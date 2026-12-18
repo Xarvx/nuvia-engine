@@ -13,3 +13,6 @@ export/
 # internal notes for the AI assistant, never published
 CLAUDE.md
 .claude/
+spike/jolt/lib/
+spike/jolt/*.dll
+spike/jolt/*.exe
