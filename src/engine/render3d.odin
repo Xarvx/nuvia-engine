@@ -253,6 +253,7 @@ render_3d :: proc(cam: ^Node, dst: ^SDL.Rect, dst_w, dst_h: int, scale: f32) {
 	}
 	draw_meshes(g.root, &view, &light, true)
 
+	if g.antialias { smooth_edges() }
 	SDL.UpdateTexture(r3d.tex, nil, raw_data(r3d.color), i32(w * 4))
 	SDL.RenderCopy(g.renderer, r3d.tex, nil, dst)
 }
@@ -457,4 +458,79 @@ ray_hit_mesh :: proc(n: ^Node, origin, dir: Vec3) -> f32 {
 	// t is in local units along a non-normalised direction: convert to world distance (ld was not renormalised, so
 	// the parameter is the same in world space as long as `dir` has unit length and the matrices are affine)
 	return t0
+}
+
+
+// ---------------- edge smoothing ----------------
+// A small post filter in the spirit of FXAA, run on the low-res 3D image before it is stretched to the screen. It finds
+// edges from colour contrast AND from the depth buffer (so a green box on a green floor still gets smoothed), then blends
+// the pixel with samples taken along the edge. Cheap: only edge pixels pay for it.
+
+@(private) aa_src: []u32
+
+@(private)
+luma_of :: proc(c: u32) -> f32 {
+	return (f32((c >> 16) & 255) * 0.299 + f32((c >> 8) & 255) * 0.587 + f32(c & 255) * 0.114) / 255
+}
+
+@(private)
+rgb_of :: proc(c: u32) -> [3]f32 { return {f32((c >> 16) & 255), f32((c >> 8) & 255), f32(c & 255)} }
+
+@(private)
+sample_bilinear :: proc(src: []u32, w, h: int, x, y: f32) -> [3]f32 {
+	fx, fy := clamp(x - 0.5, 0, f32(w - 1)), clamp(y - 0.5, 0, f32(h - 1))
+	x0, y0 := int(fx), int(fy)
+	x1, y1 := min(x0 + 1, w - 1), min(y0 + 1, h - 1)
+	tx, ty := fx - f32(x0), fy - f32(y0)
+	a := rgb_of(src[y0 * w + x0]); b := rgb_of(src[y0 * w + x1])
+	c := rgb_of(src[y1 * w + x0]); d := rgb_of(src[y1 * w + x1])
+	top := a + (b - a) * tx
+	bot := c + (d - c) * tx
+	return top + (bot - top) * ty
+}
+
+@(private)
+smooth_edges :: proc() {
+	w, h := r3d.w, r3d.h
+	if w < 3 || h < 3 { return }
+	if len(aa_src) != len(r3d.color) { delete(aa_src); aa_src = make([]u32, len(r3d.color)) }
+	copy(aa_src, r3d.color)
+	src := aa_src
+	dep := r3d.depth
+	for y in 1 ..< h - 1 {
+		for x in 1 ..< w - 1 {
+			i := y * w + x
+			lm := luma_of(src[i])
+			lnw, lne := luma_of(src[i - w - 1]), luma_of(src[i - w + 1])
+			lsw, lse := luma_of(src[i + w - 1]), luma_of(src[i + w + 1])
+			lmin := min(lm, min(min(lnw, lne), min(lsw, lse)))
+			lmax := max(lm, max(max(lnw, lne), max(lsw, lse)))
+			// depth edge: 1/z of the cross neighbours differs a lot from the centre (0 = sky)
+			zc := dep[i]
+			zmax := max(max(dep[i - 1], dep[i + 1]), max(dep[i - w], dep[i + w]), zc)
+			zmin := min(min(dep[i - 1], dep[i + 1]), min(dep[i - w], dep[i + w]), zc)
+			depth_edge := zmax - zmin > zmax * 0.12
+			if lmax - lmin < max(0.03, lmax * 0.1) && !depth_edge { continue }
+
+			dx := -((lnw + lne) - (lsw + lse))
+			dy := (lnw + lsw) - (lne + lse)
+			if abs(dx) + abs(dy) < 1e-4 && depth_edge { // no colour gradient: follow the depth edge instead
+				znw, zne := dep[i - w - 1], dep[i - w + 1]
+				zsw, zse := dep[i + w - 1], dep[i + w + 1]
+				dx = -((znw + zne) - (zsw + zse))
+				dy = (znw + zsw) - (zne + zse)
+			}
+			reduce := max((lnw + lne + lsw + lse) * 0.25 * 0.125, 1.0 / 128)
+			rcp := 1 / (min(abs(dx), abs(dy)) + reduce)
+			dx, dy = clamp(dx * rcp, -6, 6), clamp(dy * rcp, -6, 6)
+			if dx == 0 && dy == 0 { continue }
+			px, py := f32(x) + 0.5, f32(y) + 0.5
+			a := (sample_bilinear(src, w, h, px + dx * (1.0 / 3 - 0.5), py + dy * (1.0 / 3 - 0.5)) +
+			      sample_bilinear(src, w, h, px + dx * (2.0 / 3 - 0.5), py + dy * (2.0 / 3 - 0.5))) * 0.5
+			b := a * 0.5 + (sample_bilinear(src, w, h, px - dx * 0.5, py - dy * 0.5) + sample_bilinear(src, w, h, px + dx * 0.5, py + dy * 0.5)) * 0.25
+			lb := (b.r * 0.299 + b.g * 0.587 + b.b * 0.114) / 255
+			out := (lb < lmin || lb > lmax) && !depth_edge ? a : b
+			r3d.color[i] = 0xFF000000 | u32(clamp(out.r, 0, 255) + 0.5) << 16 | u32(clamp(out.g, 0, 255) + 0.5) << 8 | u32(clamp(out.b, 0, 255) + 0.5)
+		}
+	}
 }

@@ -27,6 +27,7 @@ Project :: struct {
 	version:      string, // user-visible version, default "1.0"
 	version_code: int,    // Android versionCode, default 1
 	render_scale: f32,    // 3D internal resolution (0.25..1, default 0.5: soft and cheap)
+	no_antialias: bool,   // project.nuvia: antialias = false turns the 3D edge smoothing off
 	max_fps:      int,    // frame cap (0 = unlimited, i.e. vsync only). Default: 60 on Android, 0 elsewhere
 }
 
@@ -78,6 +79,7 @@ Engine :: struct {
 	time:     f64,
 	fps:      f32,
 	view_size: Vec2,
+	antialias: bool,   // 3D edge smoothing (render3d.odin: smooth_edges)
 	render_scale: f32, // internal 3D resolution relative to the window (project.nuvia: render_scale)
 	pending_scene: string,
 	headless: bool, // no window (used by tests / CI)
@@ -109,6 +111,7 @@ parse_project :: proc(source: string) -> Project {
 		case "version":      p.version = strings.clone(val)
 		case "version_code": p.version_code = strconv.parse_int(val) or_else 1
 		case "render_scale": p.render_scale = clamp(strconv.parse_f32(val) or_else 0.5, 0.25, 1)
+		case "antialias":    p.no_antialias = val == "false" || val == "0" || val == "off"
 		case "max_fps":      p.max_fps = max(strconv.parse_int(val) or_else 0, 0)
 		}
 	}
@@ -134,6 +137,7 @@ init :: proc(headless := false, editor := false) -> bool {
 	g.project = parse_project(ptext)
 	g.view_size = {f32(g.project.width), f32(g.project.height)}
 	g.render_scale = g.project.render_scale
+	g.antialias = !g.project.no_antialias
 
 	if !headless {
 		if SDL.Init({.VIDEO, .EVENTS}) != 0 {

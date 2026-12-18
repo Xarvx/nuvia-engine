@@ -261,7 +261,7 @@ make_walker :: proc(r: ^Rec, n: ^Node) {
 	st.base.shape = r.shape
 	st.base.up = {0, 1, 0}
 	st.base.max_slope_angle = max(n.max_slope, 1) * DEG
-	st.mass = 70
+	st.mass = 0 // mass > 0 makes Jolt add the weight of the character (M*g) as an impulse on whatever it stands on: it flung light crates around
 	st.max_strength = 0 // do not push dynamic bodies: the push (and the weight on a light crate) made crates jitter when stood on
 	jp := jv(pos)
 	r.char = CharacterVirtual_Create(&st, &jp, &q, 0, p3.sys)

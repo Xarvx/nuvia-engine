@@ -43,7 +43,7 @@ el motor. Sube escalones pequeños, se pega a rampas y se frena en pendientes de
 | `gravity` | Aceleración hacia abajo (22). |
 | `max_slope` | Pendiente máxima en grados (50). |
 
-Un Walker3D **no empuja** cuerpos dinámicos (a propósito: así una caja ligera no tiembla bajo su peso); usa `push()`.
+Un Walker3D **no empuja ni pesa** sobre los cuerpos dinámicos (a propósito: con masa, Jolt le suma su peso como impulso a lo que pisa y una caja ligera sale disparada o tiembla); usa `push()`.
 Tampoco tiene malla: ponle un `Mesh3D` hijo para dibujarlo.
 
 ```
