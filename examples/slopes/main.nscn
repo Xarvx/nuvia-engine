@@ -1,0 +1,86 @@
+[Node2D] Main
+    script = "main.ks"
+    [Camera2D] Camera
+        position = Vec2(480, 270)
+    [ColorRect] Sky
+        size = Vec2(960, 540)
+        color = "#1b2a41"
+        z_index = -10
+    [StaticBody2D] Ground
+        position = Vec2(480, 520)
+        [ColorRect] Look
+            position = Vec2(-480, -20)
+            size = Vec2(960, 40)
+            color = "#324a5f"
+        [CollisionShape2D] Shape
+            size = Vec2(960, 40)
+    [StaticBody2D] Ramp
+        position = Vec2(470, 452)
+        rotation = -0.35
+        [ColorRect] Look
+            position = Vec2(-180, -10)
+            size = Vec2(360, 20)
+            color = "#ccc9dc"
+        [CollisionShape2D] Shape
+            size = Vec2(360, 20)
+    [StaticBody2D] Ledge
+        position = Vec2(790, 398)
+        [ColorRect] Look
+            position = Vec2(-130, -10)
+            size = Vec2(260, 20)
+            color = "#ccc9dc"
+        [CollisionShape2D] Shape
+            size = Vec2(260, 20)
+    [StaticBody2D] Roof
+        position = Vec2(230, 400)
+        [ColorRect] Look
+            position = Vec2(-60, -8)
+            size = Vec2(120, 16)
+            color = "#8d99ae"
+        [CollisionShape2D] Shape
+            size = Vec2(120, 16)
+    [ColorRect] Crate1
+        position = Vec2(780, 352)
+        size = Vec2(36, 36)
+        color = "#e07a5f"
+        body = "dynamic"
+        friction = 0.6
+    [ColorRect] Crate2
+        position = Vec2(830, 358)
+        size = Vec2(30, 30)
+        color = "#f2cc8f"
+        body = "dynamic"
+        friction = 0.6
+    [ColorRect] Ball
+        position = Vec2(880, 360)
+        size = Vec2(30, 30)
+        color = "#81b29a"
+        body = "dynamic"
+        shape = "circle"
+        bounce = 0.5
+    [CharacterBody2D] Hero
+        script = "hero.ks"
+        position = Vec2(60, 480)
+        [ColorRect] Look
+            position = Vec2(-14, -20)
+            size = Vec2(28, 40)
+            color = "#f4f1de"
+        [CollisionShape2D] Shape
+            position = Vec2(0, 0)
+            size = Vec2(28, 40)
+    [Label] Hint
+        position = Vec2(16, 12)
+        text = "Slopes: walk up the ramp, push the crates off the ledge, jump"
+        font_size = 18
+    [Label] Status
+        position = Vec2(16, 40)
+        text = ""
+        font_size = 18
+    [Joystick] Stick
+        position = Vec2(110, 430)
+        radius = 70
+    [TouchButton] Jump
+        position = Vec2(860, 440)
+        size = Vec2(90, 90)
+        text = "JUMP"
+        action = "ui_accept"

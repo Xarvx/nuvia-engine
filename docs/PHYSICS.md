@@ -91,6 +91,7 @@ Android: la plantilla compila y enlaza con Box2D; sin ejecutar en dispositivo. P
 (radio = la mitad del lado más corto; una caja cuadrada se comporta como círculo), que se lanza y desliza contra todo lo sólido.
 Consecuencias: **las rampas se suben y bajan** solas (`StaticBody2D` rotado), las esquinas son suaves, y `velocity` queda
 recortada por lo que toca. `is_on_floor/is_on_wall/is_on_ceiling` salen de las normales de contacto (suelo: normal hacia arriba).
+Ejemplo jugable con rampa, cajas y bola: `examples/slopes` (joystick + botón JUMP).
 La geometría se sincroniza al empezar cada paso físico: un `StaticBody2D` añadido durante un `_physics_process` cuenta desde el siguiente.
 **Verificado en Windows** (aterrizar, pared, rampa de 23 grados, empujar caja, tiles, platformer/tilemap/touch/gamepad).
 
