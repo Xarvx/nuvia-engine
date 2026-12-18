@@ -473,6 +473,7 @@ step :: proc(dt: f64, accum: ^f64) {
 	steps := 0
 	for accum^ >= phys_dt && steps < 5 { // cap avoids spiral of death
 		ctx := Delta_Ctx{phys_dt}
+		physics2d_prepare()
 		walk_tree(g.root, call_physics, &ctx)
 		physics2d_step(f32(phys_dt))
 		physics3d_step(f32(phys_dt))

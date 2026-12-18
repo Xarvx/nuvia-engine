@@ -61,7 +61,8 @@ y su forma sale de su `size`. Ejemplo: `examples/physics2d`.
 
 Lo demás sólido participa para que los cuerpos dinámicos choquen con ello: `StaticBody2D` (con sus `CollisionShape2D`, ahora
 con rotación), los **tiles sólidos** de un `TileMap` y los `CharacterBody2D` (cuerpo cinemático: empujan y sirven de suelo).
-`move_and_slide` sigue siendo el solucionador AABB de arriba, así que un personaje no es empujado por cuerpos dinámicos.
+`move_and_slide` también va sobre Box2D (ver abajo): el personaje es una cápsula que desliza por suelos, paredes, rampas y tiles, se apoya
+en cajas y **empuja** los cuerpos dinámicos contra los que camina. Un personaje no es empujado por ellos.
 Un `Area2D` también detecta cuerpos dinámicos/cinemáticos (por su caja, sin rotación).
 
 Señales: un cuerpo emite `touched(otro)` y `untouched(otro)`.
@@ -84,7 +85,16 @@ Windows y macOS vienen con Odin; Linux y Android se compilan una vez (`tools/box
 Android: la plantilla compila y enlaza con Box2D; sin ejecutar en dispositivo. Pendiente: juntas, círculos/polígonos en
 `StaticBody2D`, capas y máscaras, y migrar `move_and_slide` a Box2D.
 
-## Límites actuales (del solucionador AABB de personajes)
+## move_and_slide sobre Box2D
+
+`CharacterBody2D.move_and_slide()` usa el *mover* de Box2D: el personaje es una **cápsula** ajustada a sus `CollisionShape2D`
+(radio = la mitad del lado más corto; una caja cuadrada se comporta como círculo), que se lanza y desliza contra todo lo sólido.
+Consecuencias: **las rampas se suben y bajan** solas (`StaticBody2D` rotado), las esquinas son suaves, y `velocity` queda
+recortada por lo que toca. `is_on_floor/is_on_wall/is_on_ceiling` salen de las normales de contacto (suelo: normal hacia arriba).
+La geometría se sincroniza al empezar cada paso físico: un `StaticBody2D` añadido durante un `_physics_process` cuenta desde el siguiente.
+**Verificado en Windows** (aterrizar, pared, rampa de 23 grados, empujar caja, tiles, platformer/tilemap/touch/gamepad).
+
+## Límites del antiguo solucionador AABB (ya no se usa para personajes)
 
 - Sólo AABB; sin círculos/polígonos, sin capas/máscaras.
 - `CharacterBody2D` sólo colisiona con `StaticBody2D` (no entre personajes).

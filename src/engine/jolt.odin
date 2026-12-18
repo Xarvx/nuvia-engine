@@ -105,6 +105,8 @@ when JOLT {
 		BodyCreationSettings_Destroy :: proc(s: rawptr) ---
 		BodyCreationSettings_SetFriction :: proc(s: rawptr, v: f32) ---
 		BodyCreationSettings_SetRestitution :: proc(s: rawptr, v: f32) ---
+		BodyCreationSettings_SetLinearDamping :: proc(s: rawptr, v: f32) ---
+		BodyCreationSettings_SetAngularDamping :: proc(s: rawptr, v: f32) ---
 		BodyCreationSettings_SetGravityFactor :: proc(s: rawptr, v: f32) ---
 		BodyCreationSettings_SetOverrideMassProperties :: proc(s: rawptr, v: Override_Mass) ---
 		BodyCreationSettings_SetMassPropertiesOverride :: proc(s: rawptr, mp: ^Mass_Properties) ---

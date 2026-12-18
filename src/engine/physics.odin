@@ -6,7 +6,7 @@ import ks "../kscript"
 // 2D collisions: axis-aligned boxes. A body owns its direct `CollisionShape2D` children
 // (rect of `size`, centred on the shape's origin, scaled by the global scale; rotation is ignored).
 //   StaticBody2D    - solid, never moves.
-//   CharacterBody2D - `velocity` + move_and_slide(): moves per axis and slides along StaticBody2Ds.
+//   CharacterBody2D - `velocity` + move_and_slide(): a capsule mover on Box2D (see physics2d.odin move_and_slide).
 //   Area2D          - detects overlapping bodies (get_overlapping_bodies).
 
 Rect2 :: struct { lo, hi: Vec2 }
@@ -62,48 +62,6 @@ collect_body_nodes :: proc(n: ^Node, out: ^[dynamic]^Node) {
 shift_global :: proc(n: ^Node, d: Vec2) {
 	p := node_global_transform(n).o + d
 	node_set_prop(&n.native, "global_position", ks.Vec2(p))
-}
-
-// Moves `body` by velocity * physics step, stopping/sliding against static bodies.
-move_and_slide :: proc(body: ^Node) -> bool {
-	dt := 1 / f32(PHYSICS_FPS)
-	statics := make([dynamic]^Node, context.temp_allocator)
-	if g.root != nil { collect_bodies(g.root, .StaticBody2D, &statics) }
-
-	maps := make([dynamic]^Node, context.temp_allocator)
-	if g.root != nil { collect_bodies(g.root, .TileMap, &maps) }
-
-	body.on_floor, body.on_wall, body.on_ceiling = false, false, false
-	motion := body.velocity * dt
-	hit := false
-
-	for axis in 0 ..< 2 {
-		m := motion[axis]
-		if m == 0 { continue }
-		d: Vec2
-		d[axis] = m
-		shift_global(body, d)
-
-		// solid rects: static shapes + the solid tiles around the body
-		solids := make([dynamic]Rect2, context.temp_allocator)
-		for s in statics { append(&solids, ..body_rects(s)[:]) }
-		for br in body_rects(body) {
-			area := Rect2{br.lo - {2, 2}, br.hi + {2, 2}}
-			for tm in maps { tm_solid_rects(tm, area, &solids) }
-		}
-		for sr in solids {
-			for br in body_rects(body) {
-				if !rects_overlap(br, sr) { continue }
-				fix: Vec2
-				if m > 0 { fix[axis] = sr.lo[axis] - br.hi[axis] } else { fix[axis] = sr.hi[axis] - br.lo[axis] }
-				shift_global(body, fix)
-				body.velocity[axis] = 0
-				hit = true
-				if axis == 0 { body.on_wall = true } else if m > 0 { body.on_floor = true } else { body.on_ceiling = true }
-			}
-		}
-	}
-	return hit
 }
 
 // Emits body_entered / body_exited for areas whose overlap set changed since the last physics step.

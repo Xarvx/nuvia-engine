@@ -43,7 +43,7 @@ el motor. Sube escalones pequeños, se pega a rampas y se frena en pendientes de
 | `gravity` | Aceleración hacia abajo (22). |
 | `max_slope` | Pendiente máxima en grados (50). |
 
-Un Walker3D **no empuja ni pesa** sobre los cuerpos dinámicos (a propósito: con masa, Jolt le suma su peso como impulso a lo que pisa y una caja ligera sale disparada o tiembla); usa `push()`.
+Un Walker3D **empuja** los cuerpos dinámicos contra los que camina, en cualquier dirección (fuerza limitada), y **no pesa** sobre lo que pisa (a propósito: con masa, Jolt le suma su peso como impulso a lo que pisa y una caja ligera sale disparada o tiembla). Los cuerpos dinámicos llevan un pequeño amortiguamiento, así que una bola empujada termina parando.
 Tampoco tiene malla: ponle un `Mesh3D` hijo para dibujarlo.
 
 ```
@@ -91,5 +91,5 @@ sueltan su cuerpo en el siguiente paso. En el editor la física no corre (solo a
 - Verificado en **Windows** (caída, apilado, rebote, rayos, caminar, saltar, aterrizar).
 - **Android**: la plantilla compila y enlaza con Jolt (arm64); sin probar en dispositivo.
 - **Linux / macOS**: pendiente de compilar Jolt en CI; sin Jolt `Physics3D.available` es `false` y los cuerpos no se mueven.
-- Falta: `touched` en Walker3D, juntas, formas de malla, colisión Walker3D↔cuerpos dinámicos (empuje) y capas.
+- Falta: `touched` en Walker3D, juntas, formas de malla, capas.
 - Cómo obtener las librerías: `tools/jolt/README.md`.

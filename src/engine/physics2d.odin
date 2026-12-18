@@ -11,8 +11,8 @@ import b2 "vendor:box2d"
 //   CharacterBody2D (+ shapes)                                           -> kinematic body that follows the node
 // Box2D comes from `vendor:box2d`. Windows and macOS ship its library with Odin; on Linux and Android build it once
 // (tools/box2d/README.md).
-// Character movement itself (move_and_slide) is still the AABB solver in physics.odin; Box2D gives you rotation,
-// circles, stacking, bounce, friction and contacts for everything that is not a character.
+// Character movement (move_and_slide) is Box2D's capsule mover: it casts and slides the character against static
+// geometry, tiles, slopes and bodies, and pushes dynamic bodies it walks into.
 
 PHYSICS2D_AVAILABLE :: true
 
@@ -115,11 +115,111 @@ p2_init :: proc() -> bool {
 	return p2.ready
 }
 
+// Any node that needs the Box2D world: bodies, static/character bodies and TileMaps with solid tiles.
 scene_has_bodies2d :: proc(n: ^Node) -> bool {
 	if n.freed { return false }
-	if body2d_kind(n) { return true }
+	if body2d_kind(n) || n.kind == .StaticBody2D || n.kind == .CharacterBody2D { return true }
+	if n.kind == .TileMap && len(n.solid_ids) > 0 { return true }
 	for c in n.children { if scene_has_bodies2d(c) { return true } }
 	return false
+}
+
+CHARACTER_CATEGORY :: u64(2) // shapes of CharacterBody2Ds: the mover ignores them (it is one)
+MOVER_FILTER :: b2.QueryFilter{categoryBits = 0xFFFF_FFFF, maskBits = 0xFFFF_FFFF & ~CHARACTER_CATEGORY}
+
+// Creates the world (if the scene has anything solid) and brings it up to date; called before scripts run each step.
+physics2d_prepare :: proc() {
+	root := g.root
+	if root == nil || g.edit_mode { return }
+	if !p2.ready && !scene_has_bodies2d(root) { return }
+	if !p2_init() { return }
+	p2_sync()
+}
+
+p2_sync :: proc() {
+	p2.epoch += 1
+	sync_node2d(g.root)
+	stale := make([dynamic]^Node, context.temp_allocator)
+	for n, r in p2.recs { if r.seen != p2.epoch { append(&stale, n) } }
+	for n in stale { rec_free2d(p2.recs[n]); delete_key(&p2.recs, n) }
+}
+
+Mover_Ctx :: struct {
+	planes: [24]b2.CollisionPlane,
+	shapes: [24]b2.ShapeId,
+	count:  int,
+}
+
+collect_plane :: proc "c" (shape: b2.ShapeId, plane: ^b2.PlaneResult, user: rawptr) -> bool {
+	c := cast(^Mover_Ctx)user
+	if !plane.hit || c.count >= len(c.planes) { return true }
+	c.planes[c.count] = b2.CollisionPlane{plane = plane.plane, pushLimit = max(f32), clipVelocity = true}
+	c.shapes[c.count] = shape
+	c.count += 1
+	return true
+}
+
+// Moves `body` by velocity * physics step, sliding along everything solid. Returns true if it hit something.
+// The character is a capsule fitted to its CollisionShape2D boxes (radius = half the shorter side).
+move_and_slide :: proc(body: ^Node) -> bool {
+	body.on_floor, body.on_wall, body.on_ceiling = false, false, false
+	dt := 1 / f32(PHYSICS_FPS)
+	rects := body_rects(body)
+	if !p2.ready || len(rects) == 0 {
+		shift_global(body, body.velocity * dt)
+		return false
+	}
+	lo, hi := rects[0].lo, rects[0].hi
+	for r in rects { lo = {min(lo.x, r.lo.x), min(lo.y, r.lo.y)}; hi = {max(hi.x, r.hi.x), max(hi.y, r.hi.y)} }
+	size := hi - lo
+	start := node_global_transform(body).o
+	off := (lo + hi) * 0.5 - start
+	rad := max(min(size.x, size.y) * 0.5, 0.5)
+	span := max(size.x, size.y) * 0.5 - rad
+	cap: b2.Capsule
+	if size.y >= size.x {
+		cap = {center1 = off + Vec2{0, -span}, center2 = off + Vec2{0, span}, radius = rad}
+	} else {
+		cap = {center1 = off + Vec2{-span, 0}, center2 = off + Vec2{span, 0}, radius = rad}
+	}
+
+	target := start + body.velocity * dt
+	origin := start
+	for _ in 0 ..< 5 {
+		ctx: Mover_Ctx
+		b2.World_CollideMover(p2.world, origin, cap, MOVER_FILTER, collect_plane, &ctx)
+		res := b2.SolvePlanes(target - origin, ctx.planes[:ctx.count])
+		frac := b2.World_CastMover(p2.world, origin, cap, res.delta, MOVER_FILTER)
+		step := res.delta * frac
+		origin += step
+		if abs(step.x) + abs(step.y) < 0.01 { break }
+	}
+
+	// final contacts: flags, velocity clipping and pushing bodies we run into
+	ctx: Mover_Ctx
+	b2.World_CollideMover(p2.world, origin, cap, MOVER_FILTER, collect_plane, &ctx)
+	hit := ctx.count > 0
+	for i in 0 ..< ctx.count {
+		n := ctx.planes[i].plane.normal
+		if n.y < -0.7 { body.on_floor = true } else if n.y > 0.7 { body.on_ceiling = true } else { body.on_wall = true }
+		sb := b2.Shape_GetBody(ctx.shapes[i])
+		if b2.Body_GetType(sb) == .dynamicBody && abs(n.x) > 0.5 {
+			into := -b2.Dot(body.velocity, n) // speed against the surface
+			cur := -b2.Dot(b2.Body_GetLinearVelocity(sb), n)
+			if into > cur {
+				mass := max(b2.Body_GetMass(sb), 0.001)
+				dv := (into - cur) * clamp(4 / mass, 0.1, 1)
+				b2.Body_ApplyLinearImpulseToCenter(sb, -n * dv * mass, true)
+			}
+		}
+	}
+	if !body.on_floor && body.velocity.y >= 0 { // resting exactly on the surface can report no plane: probe a little below
+		if b2.World_CastMover(p2.world, origin, cap, {0, 1.5}, MOVER_FILTER) < 1 { body.on_floor, hit = true, true }
+	}
+	if ctx.count > 0 { body.velocity = b2.ClipVector(body.velocity, raw_data(ctx.planes[:]), i32(ctx.count)) }
+	if body.on_floor && body.velocity.y > 0 { body.velocity.y = 0 }
+	shift_global(body, origin - start)
+	return hit
 }
 
 // global position, rotation (radians) and scale of a node
@@ -147,6 +247,7 @@ shape_def :: proc(n: ^Node, density, friction, bounce: f32) -> b2.ShapeDef {
 	d.material.restitution = bounce
 	d.enableContactEvents = true
 	d.userData = rawptr(n)
+	if n.kind == .CharacterBody2D { d.filter.categoryBits = CHARACTER_CATEGORY }
 	return d
 }
 
@@ -339,11 +440,7 @@ physics2d_step :: proc(dt: f32) {
 	if root == nil || g.edit_mode { return }
 	if !p2.ready && !scene_has_bodies2d(root) { return }
 	if !p2_init() { return }
-	p2.epoch += 1
-	sync_node2d(root)
-	stale := make([dynamic]^Node, context.temp_allocator)
-	for n, r in p2.recs { if r.seen != p2.epoch { append(&stale, n) } }
-	for n in stale { rec_free2d(p2.recs[n]); delete_key(&p2.recs, n) }
+	p2_sync()
 	b2.World_Step(p2.world, dt, 4)
 	// contacts -> touched / untouched
 	ev := b2.World_GetContactEvents(p2.world)

@@ -233,6 +233,8 @@ make_body :: proc(r: ^Rec, n: ^Node) {
 	BodyCreationSettings_SetFriction(bcs, n.friction)
 	BodyCreationSettings_SetRestitution(bcs, n.bounce)
 	BodyCreationSettings_SetGravityFactor(bcs, n.gravity_scale)
+	BodyCreationSettings_SetLinearDamping(bcs, 0.2)
+	BodyCreationSettings_SetAngularDamping(bcs, 3.0) // balls come to rest instead of rolling forever
 	if n.body == .Dynamic {
 		mp: Mass_Properties
 		mp.mass = max(n.mass, 0.001)
@@ -262,7 +264,7 @@ make_walker :: proc(r: ^Rec, n: ^Node) {
 	st.base.up = {0, 1, 0}
 	st.base.max_slope_angle = max(n.max_slope, 1) * DEG
 	st.mass = 0 // mass > 0 makes Jolt add the weight of the character (M*g) as an impulse on whatever it stands on: it flung light crates around
-	st.max_strength = 0 // do not push dynamic bodies: the push (and the weight on a light crate) made crates jitter when stood on
+	st.max_strength = 100 // pushes bodies it walks into; with mass 0 it adds no weight on what it stands on, and Jolt drops downward pushes
 	jp := jv(pos)
 	r.char = CharacterVirtual_Create(&st, &jp, &q, 0, p3.sys)
 	r.sig = walker_sig(n)

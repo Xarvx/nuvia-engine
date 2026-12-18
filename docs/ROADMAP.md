@@ -5,7 +5,7 @@ Lista viva de lo que queremos hacer, en orden aproximado.
 1. **Anti-aliasing en 3D**: hecho un primer paso (filtro tipo FXAA con bordes por color y profundidad, `antialias` en project.nuvia).
    Pendiente evaluar en móviles (¿suficiente a media resolución?) y, si no, cobertura analítica de bordes o supermuestreo selectivo.
 2. **Física 2D con Box2D**: hecho el primer paso (`engine/physics2d.odin`: cuerpos `body`, tiles y estáticos, señales `touched`,
-   `Physics2D.raycast`; ver docs/PHYSICS.md). Falta: migrar `move_and_slide` de `CharacterBody2D` a Box2D (hoy sigue AABB),
+   `Physics2D.raycast`; ver docs/PHYSICS.md). `move_and_slide` ya usa el mover de Box2D (cápsula, rampas, empuja cuerpos). Falta:
    juntas, formas circulares/poligonales en StaticBody2D, capas/máscaras, y compilar Box2D en el CI de Linux (`tools/box2d/README.md`).
 3. Compilar Jolt para Linux y macOS (CI) y verificar la física 3D en Android.
 4. Física 3D: `touched` en Walker3D, juntas, formas de malla.
