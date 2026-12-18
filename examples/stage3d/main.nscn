@@ -28,5 +28,7 @@
         color = "#3d405b"
     [Label] Hint
         position = Vec2(20, 16)
-        text = "Nuvia 3D  -  arrows orbit, W/S zoom"
+        text = "Nuvia 3D  -  stick or arrows to orbit"
         font_size = 20
+    [Joystick] Stick
+        position = Vec2(150, 560)

@@ -78,8 +78,9 @@ if (-not (Test-Path "$dst\classes.dex")) { throw "d8 failed" }
 
 # ---- runtime (Odin) ----
 $env:ODIN_ANDROID_SDK = $sdk; $env:ODIN_ANDROID_NDK = $ndk
+$joltDef = if (Test-Path (Join-Path $repo "third_party\jolt\android\libjoltc.a")) { "-define:NUVIA_JOLT=true" } else { "-define:NUVIA_JOLT=false" }
 $wl = (Join-Path $WorkDir "ndkobj\local\arm64-v8a") -replace '\\', '/'
-& "$odinDir\odin.exe" build (Join-Path $repo "src\android") -target:linux_arm64 -subtarget:android -build-mode:shared -o:speed -obfuscate-source-code-locations "-out:$dst\libmain.so" "-extra-linker-flags:-L$wl"
+& "$odinDir\odin.exe" build (Join-Path $repo "src\android") -target:linux_arm64 -subtarget:android -build-mode:shared -o:speed -obfuscate-source-code-locations $joltDef "-out:$dst\libmain.so" "-extra-linker-flags:-L$wl"
 if ($LASTEXITCODE -ne 0) { throw "odin android build failed" }
 Copy-Item $sdlSo "$dst\libSDL2.so" -Force
 foreach ($so in 'libmain.so', 'libSDL2.so') { & "$llvm\llvm-strip.exe" --strip-unneeded "$dst\$so" }

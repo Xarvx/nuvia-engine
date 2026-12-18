@@ -31,6 +31,7 @@ gc_roots :: proc() {
 	if g.root != nil { ks.gc_mark_value(&g.root.native) }
 	for tw in tweens { ks.gc_mark_value(&tw.native) }
 	for f in fluxes { ks.gc_mark_value(&f.native) }
+	physics3d_trace()
 }
 
 vec2_of :: proc(v: ks.Value) -> (Vec2, bool) {
@@ -389,6 +390,41 @@ input_call :: proc(it: ^ks.Interp, self: ^ks.Native, name: string, args: []ks.Va
 	return nil, false
 }
 
+// ---------------- Physics3D ----------------
+
+physics3d_native := ks.Native{class_name = "Physics3D", vt = &physics3d_vtable}
+physics3d_vtable := ks.Native_VTable{get = physics3d_get, set = physics3d_set, call = physics3d_call}
+
+physics3d_get :: proc(self: ^ks.Native, name: string) -> (ks.Value, bool) {
+	switch name {
+	case "available": return PHYSICS3D_AVAILABLE, true
+	case "gravity": return ks.Vec3(physics3d_gravity()), true
+	}
+	return nil, false
+}
+
+physics3d_set :: proc(self: ^ks.Native, name: string, v: ks.Value) -> bool {
+	if name == "gravity" { if p, ok := vec3_of(v); ok { physics3d_set_gravity(p); return true } }
+	return false
+}
+
+// Physics3D.raycast(from, to) -> null, or {position, node, distance}
+physics3d_call :: proc(it: ^ks.Interp, self: ^ks.Native, name: string, args: []ks.Value) -> (ks.Value, bool) {
+	if name == "raycast" && len(args) == 2 {
+		a, ok1 := vec3_of(args[0])
+		b, ok2 := vec3_of(args[1])
+		if !ok1 || !ok2 { return nil, true }
+		pos, node, hit := physics3d_raycast(a, b)
+		if !hit { return nil, true }
+		d := ks.new_dict()
+		ks.dict_set(d, "position", ks.Vec3(pos))
+		ks.dict_set(d, "distance", f64(vlen(pos - a)))
+		if node != nil { ks.dict_set(d, "node", &node.native) } else { ks.dict_set(d, "node", nil) }
+		return d, true
+	}
+	return nil, false
+}
+
 // ---------------- Audio ----------------
 
 audio_native := ks.Native{class_name = "Audio", vt = &audio_vtable}
@@ -493,6 +529,7 @@ register_bindings :: proc() {
 	ks.set_global(it, "Flux", &flux_global)
 	audio_native.vt = &audio_vtable
 	ks.set_global(it, "Audio", &audio_native)
+	ks.set_global(it, "Physics3D", &physics3d_native)
 	for k in Node_Kind {
 		n := new(ks.Native)
 		n^ = {class_name = "Class", data = rawptr(uintptr(k)), vt = &class_vtable}

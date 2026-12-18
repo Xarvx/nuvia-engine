@@ -39,9 +39,13 @@ randf|randf() -> float|Random float in [0, 1).|if randf() < 0.25: spawn()
 randi|randi() -> int|Random non-negative integer.|var pick = randi() % 4
 randf_range|randf_range(lo, hi) -> float|Random float between lo and hi.|var wait = randf_range(0.5, 2.0)
 randi_range|randi_range(lo, hi) -> int|Random integer between lo and hi (inclusive).|var dice = randi_range(1, 6)
+Walker3D|Walker3D|3D character (capsule, origin at the feet). Set velocity x/z to walk; gravity and floors are handled for you. Properties: velocity, on_floor, radius, height, gravity, max_slope. Method jump(speed).|hero.velocity = Vec3(dir.x * 5, hero.velocity.y, dir.y * 5)\nif hero.on_floor:\n    hero.jump(8)
+Physics3D|Physics3D|Global for 3D physics. gravity (Vec3), available, raycast(from, to) -> null or {position, distance, node}. Give a Mesh3D body = "static", "dynamic" or "kinematic" to make it solid.|var hit = Physics3D.raycast(a, b)\nif hit != null:\n    hit.node.push(Vec3(0, 5, 0))
+push|push(impulse)|3D: kicks a dynamic Mesh3D (a body) with an instant impulse.|crate.push(Vec3(0, 6, 0))
+jump|jump(speed)|Walker3D: jumps if standing on something; returns whether it did.|if Input.is_action_just_pressed("ui_accept"):\n    hero.jump(8)
 Vec3|Vec3(x, y, z)|3D vector (same operators as Vec2). Fields x, y, z; methods length(), normalized(), dot(), cross(), distance_to(), lerp(), abs().|var v = Vec3(1, 2, 3)\nprint(v.cross(Vec3(0, 1, 0)))
 Node3D|Node3D|Empty 3D node: a position, rotation (degrees) and scale that its children inherit. +Y is up, a node looks along its -Z.|var pivot = Node3D.new()
-Mesh3D|Mesh3D|A solid primitive: shape "box", "sphere", "plane", "cylinder" or "cone", with size (Vec3) and color.|var m = Mesh3D.new()\nm.shape = "sphere"\nm.color = "#f2cc8f"
+Mesh3D|Mesh3D|A solid primitive: shape "box", "sphere", "plane", "cylinder" or "cone", with size (Vec3) and color. Set body = "static", "dynamic" or "kinematic" (+ mass, friction, bounce, velocity) to make it a physics body.|var m = Mesh3D.new()\nm.shape = "sphere"\nm.color = "#f2cc8f"
 Camera3D|Camera3D|Looks at the scene. The first Camera3D in the tree draws the 3D layer. Properties: fov (degrees), near, far.|get_node("Camera").fov = 60
 Sun3D|Sun3D|Directional light that shines along its -Z. Properties: color, energy, bands (0 = smooth, 3-5 = soft toon steps).|get_node("Sun").bands = 4
 Sky3D|Sky3D|Sky gradient + ambient light + fog. Properties: top, bottom, ambient, fog.|get_node("Sky").fog = 0.03

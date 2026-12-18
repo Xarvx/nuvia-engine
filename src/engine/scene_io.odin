@@ -46,6 +46,16 @@ write_node :: proc(sb: ^strings.Builder, n: ^Node, depth: int) {
 		if n.shape != def.shape { prop(sb, pad2, "shape", quote(SHAPE_NAMES[n.shape])) }
 		if n.size3 != def.size3 { prop(sb, pad2, "size", vec3(n.size3)) }
 		if n.color != def.color { prop(sb, pad2, "color", quote(color_to_hex(n.color))) }
+		if n.body != def.body { prop(sb, pad2, "body", quote(BODY_NAMES[n.body])) }
+		if n.mass != def.mass { prop(sb, pad2, "mass", fmt.tprintf("%v", n.mass)) }
+		if n.friction != def.friction { prop(sb, pad2, "friction", fmt.tprintf("%v", n.friction)) }
+		if n.bounce != def.bounce { prop(sb, pad2, "bounce", fmt.tprintf("%v", n.bounce)) }
+		if n.gravity_scale != def.gravity_scale { prop(sb, pad2, "gravity_scale", fmt.tprintf("%v", n.gravity_scale)) }
+	case .Walker3D:
+		if n.radius != def.radius { prop(sb, pad2, "radius", fmt.tprintf("%v", n.radius)) }
+		if n.height != def.height { prop(sb, pad2, "height", fmt.tprintf("%v", n.height)) }
+		if n.gravity != def.gravity { prop(sb, pad2, "gravity", fmt.tprintf("%v", n.gravity)) }
+		if n.max_slope != def.max_slope { prop(sb, pad2, "max_slope", fmt.tprintf("%v", n.max_slope)) }
 	case .Camera3D:
 		if n.fov != def.fov { prop(sb, pad2, "fov", fmt.tprintf("%v", n.fov)) }
 		if n.near_clip != def.near_clip { prop(sb, pad2, "near", fmt.tprintf("%v", n.near_clip)) }

@@ -1,0 +1,4 @@
+name = "Physics 3D"
+main_scene = "main.nscn"
+width = 1280
+height = 720

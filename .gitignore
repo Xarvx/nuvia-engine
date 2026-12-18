@@ -16,3 +16,4 @@ CLAUDE.md
 spike/jolt/lib/
 spike/jolt/*.dll
 spike/jolt/*.exe
+third_party/jolt/*/

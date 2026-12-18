@@ -1,0 +1,40 @@
+[Node] Main
+    script = "main.ks"
+    [Sky3D] Sky
+    [Sun3D] Sun
+    [Camera3D] Camera
+        position = Vec3(0, 6, 14)
+    [Mesh3D] Floor
+        shape = "plane"
+        size = Vec3(30, 1, 30)
+        color = "#7fb069"
+        body = "static"
+    [Mesh3D] Ramp
+        position = Vec3(4, 0.8, -2)
+        rotation = Vec3(0, 0, 18)
+        size = Vec3(6, 0.4, 4)
+        color = "#d9bf8c"
+        body = "static"
+    [Walker3D] Hero
+        position = Vec3(-4, 0.5, 2)
+        [Mesh3D] Body
+            shape = "cylinder"
+            position = Vec3(0, 0.9, 0)
+            size = Vec3(0.7, 1.8, 0.7)
+            color = "#e07a5f"
+    [Label] Hint
+        position = Vec2(20, 16)
+        text = "Physics 3D  -  stick/arrows: walk, jump button/space, crate button/F"
+        font_size = 20
+    [Joystick] Stick
+        position = Vec2(150, 570)
+    [TouchButton] Jump
+        position = Vec2(1130, 580)
+        size = Vec2(110, 110)
+        text = "JUMP"
+        action = "ui_accept"
+    [TouchButton] Crate
+        position = Vec2(980, 620)
+        size = Vec2(80, 80)
+        text = "CRATE"
+        action = "ui_cancel"

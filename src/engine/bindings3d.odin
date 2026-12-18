@@ -26,6 +26,21 @@ node3d_get_prop :: proc(n: ^Node, name: string) -> (ks.Value, bool) {
 		case "size": return ks.Vec3(n.size3), true
 		case "shape": return SHAPE_NAMES[n.shape], true
 		case "color": return color_value(n.color), true
+		case "body": return BODY_NAMES[n.body], true
+		case "mass": return f64(n.mass), true
+		case "friction": return f64(n.friction), true
+		case "bounce": return f64(n.bounce), true
+		case "gravity_scale": return f64(n.gravity_scale), true
+		case "velocity": return ks.Vec3(physics3d_get_velocity(n)), true
+		}
+	case .Walker3D:
+		switch name {
+		case "velocity": return ks.Vec3(n.vel3), true
+		case "on_floor": return n.on_floor, true
+		case "radius": return f64(n.radius), true
+		case "height": return f64(n.height), true
+		case "gravity": return f64(n.gravity), true
+		case "max_slope": return f64(n.max_slope), true
 		}
 	case .Camera3D:
 		switch name {
@@ -72,6 +87,21 @@ node3d_set_prop :: proc(n: ^Node, name: string, v: ks.Value) -> bool {
 		case "shape":
 			if s, ok := v.(string); ok { for nm, sh in SHAPE_NAMES { if nm == s { n.shape = sh; return true } } }
 		case "color": if c, ok := color_of(v); ok { n.color = c; return true }
+		case "body":
+			if s, ok := v.(string); ok { for nm, m in BODY_NAMES { if nm == s { n.body = m; return true } } }
+		case "mass": if f, ok := ks.to_f64(v); ok && f > 0 { n.mass = f32(f); return true }
+		case "friction": if f, ok := ks.to_f64(v); ok && f >= 0 { n.friction = f32(f); return true }
+		case "bounce": if f, ok := ks.to_f64(v); ok && f >= 0 { n.bounce = f32(min(f, 1)); return true }
+		case "gravity_scale": if f, ok := ks.to_f64(v); ok { n.gravity_scale = f32(f); return true }
+		case "velocity": if p, ok := vec3_of(v); ok { physics3d_set_velocity(n, p); return true }
+		}
+	case .Walker3D:
+		switch name {
+		case "velocity": if p, ok := vec3_of(v); ok { n.vel3 = p; return true }
+		case "radius": if f, ok := ks.to_f64(v); ok && f > 0.02 { n.radius = f32(f); return true }
+		case "height": if f, ok := ks.to_f64(v); ok && f > 0.1 { n.height = f32(f); return true }
+		case "gravity": if f, ok := ks.to_f64(v); ok { n.gravity = f32(f); return true }
+		case "max_slope": if f, ok := ks.to_f64(v); ok && f > 0 && f < 89 { n.max_slope = f32(f); return true }
 		}
 	case .Camera3D:
 		switch name {
@@ -110,6 +140,15 @@ node3d_call :: proc(it: ^ks.Interp, n: ^Node, name: string, args: []ks.Value) ->
 		}
 	case "rotate": // add degrees
 		if len(args) == 1 { if p, ok := vec3_of(args[0]); ok { n.rot3 += p; return nil, true } }
+	case "push": // push(impulse): kick a dynamic body (mass * velocity change)
+		if len(args) == 1 && n.kind == .Mesh3D { if p, ok := vec3_of(args[0]); ok { physics3d_push(n, p); return nil, true } }
+	case "jump": // Walker3D: jump(speed), only works while standing on something. Returns whether it jumped.
+		if len(args) == 1 && n.kind == .Walker3D {
+			if f, ok := ks.to_f64(args[0]); ok {
+				if n.on_floor { n.vel3.y = f32(f); n.on_floor = false; return true, true }
+				return false, true
+			}
+		}
 	case "look_at": // look_at(target) or look_at(target, up)
 		if len(args) >= 1 {
 			if p, ok := vec3_of(args[0]); ok {

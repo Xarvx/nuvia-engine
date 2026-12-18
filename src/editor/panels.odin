@@ -121,6 +121,7 @@ kind_icon :: proc(k: engine.Node_Kind) -> (mu.Icon, [4]u8) {
 	case .Joystick:         return IC_STICK, {120, 220, 160, 255}
 	case .Node3D:           return IC_MOVE, {190, 160, 255, 255}
 	case .Mesh3D:           return IC_RECT, {190, 160, 255, 255}
+	case .Walker3D:         return IC_CAMERA, {120, 220, 160, 255}
 	case .Camera3D:         return IC_CAMERA, {190, 160, 255, 255}
 	case .Sun3D:            return IC_INFO, {255, 220, 120, 255}
 	case .Sky3D:            return IC_AREA, {130, 190, 255, 255}
@@ -132,7 +133,7 @@ NODE_MENU :: [?]struct{ title: string, kinds: []engine.Node_Kind }{
 	{"Core", {.Node, .Node2D}},
 	{"Visual", {.Sprite2D, .AnimatedSprite2D, .ColorRect, .Label, .TileMap, .Camera2D}},
 	{"Physics", {.CollisionShape2D, .StaticBody2D, .CharacterBody2D, .Area2D}},
-	{"3D", {.Node3D, .Mesh3D, .Camera3D, .Sun3D, .Sky3D}},
+	{"3D", {.Node3D, .Mesh3D, .Walker3D, .Camera3D, .Sun3D, .Sky3D}},
 	{"Touch controls", {.TouchButton, .Joystick}},
 }
 
@@ -582,7 +583,28 @@ inspector_panel :: proc(ctx: ^mu.Context) {
 			}
 			changed |= edit_vec3(ctx, "Size", &n.size3, 0.05)
 			changed |= edit_color(ctx, "Color", &n.color)
+			mu.layout_row(ctx, {80, -1}, 0)
+			mu.label(ctx, "Body")
+			if .SUBMIT in mu.button(ctx, fmt.tprintf("%s  (click: next)", engine.BODY_NAMES[n.body])) {
+				n.body = engine.Body_Mode((int(n.body) + 1) % len(engine.Body_Mode))
+				changed = true
+			}
+			if n.body != .None {
+				changed |= edit_float(ctx, "Mass", &n.mass, 0.05)
+				changed |= edit_float(ctx, "Friction", &n.friction, 0.01)
+				changed |= edit_float(ctx, "Bounce", &n.bounce, 0.01)
+				n.mass = max(n.mass, 0.001); n.friction = max(n.friction, 0); n.bounce = clamp(n.bounce, 0, 1)
+			}
 			if changed { mark_changed() }
+		}
+	case .Walker3D:
+		if .ACTIVE in mu.header(ctx, "Walker3D", {.EXPANDED}) {
+			c := edit_float(ctx, "Radius", &n.radius, 0.01)
+			c |= edit_float(ctx, "Height", &n.height, 0.02)
+			c |= edit_float(ctx, "Gravity", &n.gravity, 0.1)
+			c |= edit_float(ctx, "Max slope", &n.max_slope, 0.5, "%.0f deg")
+			n.radius = max(n.radius, 0.05); n.height = max(n.height, n.radius * 2 + 0.05)
+			if c { mark_changed() }
 		}
 	case .Camera3D:
 		if .ACTIVE in mu.header(ctx, "Camera3D", {.EXPANDED}) {

@@ -18,7 +18,7 @@ SHAPE_NAMES := [Mesh_Shape]string{.Box = "box", .Sphere = "sphere", .Plane = "pl
 
 is_3d :: proc(n: ^Node) -> bool {
 	#partial switch n.kind {
-	case .Node3D, .Mesh3D, .Camera3D, .Sun3D, .Sky3D: return true
+	case .Node3D, .Mesh3D, .Camera3D, .Sun3D, .Sky3D, .Walker3D: return true
 	}
 	return false
 }

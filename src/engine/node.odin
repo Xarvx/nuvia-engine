@@ -24,6 +24,7 @@ Node_Kind :: enum {
 	Camera3D,
 	Sun3D,
 	Sky3D,
+	Walker3D,
 }
 
 NODE_KIND_NAMES := [Node_Kind]string{
@@ -32,7 +33,7 @@ NODE_KIND_NAMES := [Node_Kind]string{
 	.CollisionShape2D = "CollisionShape2D", .StaticBody2D = "StaticBody2D",
 	.CharacterBody2D = "CharacterBody2D", .Area2D = "Area2D", .AnimatedSprite2D = "AnimatedSprite2D",
 	.TileMap = "TileMap", .TouchButton = "TouchButton", .Joystick = "Joystick",
-	.Node3D = "Node3D", .Mesh3D = "Mesh3D", .Camera3D = "Camera3D", .Sun3D = "Sun3D", .Sky3D = "Sky3D",
+	.Node3D = "Node3D", .Mesh3D = "Mesh3D", .Camera3D = "Camera3D", .Sun3D = "Sun3D", .Sky3D = "Sky3D", .Walker3D = "Walker3D",
 }
 
 JOYSTICK_DEFAULT_ACTIONS :: "ui_left,ui_right,ui_up,ui_down"
@@ -126,6 +127,12 @@ Node :: struct {
 	energy:    f32,            // Sun3D: light strength. Sky3D: ambient strength
 	fog:       f32,            // Sky3D: fog density towards the horizon colour
 	bands:     int,            // Sun3D: 0 = smooth light, N = N soft toon steps
+
+	// Physics3D (physics3d.odin)
+	body:      Body_Mode,      // Mesh3D: none | static | dynamic | kinematic
+	mass, friction, bounce, gravity_scale: f32, // Mesh3D bodies
+	height, gravity, max_slope: f32, // Walker3D (radius = `radius`; origin at the feet)
+	vel3:      Vec3,           // Walker3D velocity (y is managed while airborne)
 }
 
 is_2d :: proc(n: ^Node) -> bool { return n.kind != .Node && !is_3d(n) }
@@ -156,7 +163,10 @@ node_init_defaults :: proc(n: ^Node, kind: Node_Kind) {
 	n.scale3, n.size3 = {1, 1, 1}, {1, 1, 1}
 	n.fov, n.near_clip, n.far_clip = 70, 0.1, 500
 	n.energy = 1
+	n.mass, n.friction, n.gravity_scale = 1, 0.5, 1
 	#partial switch kind {
+	case .Walker3D:
+		n.radius, n.height, n.gravity, n.max_slope = 0.35, 1.8, 22, 50
 	case .Sun3D:
 		n.rot3 = {-50, -30, 0}
 		n.color = {1, 0.96, 0.88, 1}
