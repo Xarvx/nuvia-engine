@@ -9,7 +9,7 @@ Sin ellas el motor compila igual y `Physics3D.available` es `false`.
 |---|---|---|
 | `windows/` | `joltc.lib`, `Jolt.lib` | compilado y verificado |
 | `android/` | `libjoltc.a`, `libJolt.a` (arm64, NDK 30, API 29) | compila y enlaza; **sin ejecutar en dispositivo** |
-| `linux/` (x86-64), `macos/` (arm64) | `libjoltc.a`, `libJolt.a` | `build_posix.sh`; los compila el CI de plantillas (pendiente de ver el resultado de la primera ejecución) |
+| `linux/` (x86-64), `macos/` (arm64) | `libjoltc.a`, `libJolt.a` | `build_posix.sh`; los compila el CI de plantillas y pasan el smoke test (`tests/ci/physics_smoke`) |
 
 ## Windows
 `build_windows.bat` (editar las rutas del principio) clona/usa JoltC, configura con CMake+Ninja y MSVC **estático, sin LTO**

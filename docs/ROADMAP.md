@@ -7,6 +7,6 @@ Lista viva de lo que queremos hacer, en orden aproximado.
 2. **Física 2D con Box2D**: hecho el primer paso (`engine/physics2d.odin`: cuerpos `body`, tiles y estáticos, señales `touched`,
    `Physics2D.raycast`; ver docs/PHYSICS.md). `move_and_slide` ya usa el mover de Box2D (cápsula, rampas, empuja cuerpos). Falta:
    juntas, formas circulares/poligonales en StaticBody2D, capas/máscaras, y compilar Box2D en el CI de Linux (`tools/box2d/README.md`).
-3. Compilar Jolt para Linux y macOS (CI) y verificar la física 3D en Android.
+3. Jolt en Linux/macOS: hecho en CI (plantillas con Physics3D y smoke test). Falta verificar la física 3D en Android y en equipos reales.
 4. Física 3D: `touched` en Walker3D, juntas, formas de malla.
 5. 3D: luces puntuales, sombras, texturas y mallas importadas, gizmos de mover/rotar en el editor 3D.

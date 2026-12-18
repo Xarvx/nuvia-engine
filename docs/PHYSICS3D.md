@@ -90,6 +90,6 @@ sueltan su cuerpo en el siguiente paso. En el editor la física no corre (solo a
 ## Estado
 - Verificado en **Windows** (caída, apilado, rebote, rayos, caminar, saltar, aterrizar).
 - **Android**: la plantilla compila y enlaza con Jolt (arm64); sin probar en dispositivo.
-- **Linux / macOS**: pendiente de compilar Jolt en CI; sin Jolt `Physics3D.available` es `false` y los cuerpos no se mueven.
+- **Linux (x86-64) / macOS (arm64) / Windows**: el CI de plantillas compila Jolt (`tools/jolt/build_posix.sh`, `build_windows_ci.ps1`) y ejecuta `tests/ci/physics_smoke` (una caja 3D con Jolt y una 2D con Box2D deben caer y quedar en reposo): **verificado en los runners de CI** (cabeceras sin pantalla, SDL "dummy"), no en un equipo real de Linux/macOS. Sin Jolt `Physics3D.available` es `false` y los cuerpos no se mueven.
 - Falta: `touched` en Walker3D, juntas, formas de malla, capas.
 - Cómo obtener las librerías: `tools/jolt/README.md`.
