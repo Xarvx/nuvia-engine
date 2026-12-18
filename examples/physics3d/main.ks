@@ -12,6 +12,11 @@ func _ready():
     for i in 5:
         drop(Vec3(-1 + i * 0.4, 3 + i * 1.5, 0), "box")
     drop(Vec3(2, 8, 1), "sphere")
+    get_node("Pad").body_entered.connect(self.on_pad)
+    get_node("Pad").body_exited.connect(self.on_pad)
+
+func on_pad(body):
+    get_node("Count").text = "On the golden pad: " + str(get_node("Pad").overlapping().size())
 
 func drop(pos, shape):
     var m = Mesh3D.new()

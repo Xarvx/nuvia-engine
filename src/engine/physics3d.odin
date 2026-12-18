@@ -1,5 +1,6 @@
 package engine
 
+import "base:runtime"
 import "core:math"
 import ks "../kscript"
 
@@ -10,6 +11,8 @@ import ks "../kscript"
 
 @(private) _keep_math :: math.PI // imports are only used when Jolt is built in
 @(private) _keep_ks :: ks.Value
+
+@(private) _keep_rt :: runtime.Context
 
 Body_Mode :: enum { None, Static, Dynamic, Kinematic }
 BODY_NAMES := [Body_Mode]string{.None = "none", .Static = "static", .Dynamic = "dynamic", .Kinematic = "kinematic"}
@@ -25,6 +28,7 @@ when !JOLT {
 	physics3d_raycast :: proc(from, to: Vec3) -> (pos: Vec3, node: ^Node, ok: bool) { return }
 	physics3d_gravity :: proc() -> Vec3 { return {0, -9.81, 0} }
 	physics3d_trace :: proc() {}
+	physics3d_contacts :: proc() {}
 	physics3d_set_gravity :: proc(v: Vec3) {}
 } else {
 
@@ -50,6 +54,7 @@ P3 :: struct {
 	epoch:   u64,
 	ready, failed: bool,
 	gravity: Vec3,
+	events:  [dynamic][3]u32, // [kind (0 added, 1 removed), body1, body2] queued by Jolt callbacks, emitted after the step
 }
 p3 := P3{gravity = {0, -9.81, 0}}
 
@@ -81,8 +86,42 @@ p3_init :: proc() -> bool {
 	p3.gravity = {0, -9.81, 0}
 	g := JVec3{0, -9.81, 0}
 	PhysicsSystem_SetGravity(p3.sys, &g)
+	contact_procs = {added = rawptr(on_contact_added), removed = rawptr(on_contact_removed)}
+	ContactListener_SetProcs(&contact_procs)
+	PhysicsSystem_SetContactListener(p3.sys, ContactListener_Create(nil))
 	p3.ready = true
 	return true
+}
+
+contact_procs: Contact_Procs // must outlive the listener: JoltC keeps the pointer
+
+on_contact_added :: proc "c" (user: rawptr, b1, b2: rawptr, manifold: rawptr, settings: rawptr) {
+	context = runtime.default_context()
+	append(&p3.events, [3]u32{0, u32(Body_GetID(b1)), u32(Body_GetID(b2))})
+}
+
+on_contact_removed :: proc "c" (user: rawptr, pair: ^Sub_Shape_Pair) {
+	context = runtime.default_context()
+	append(&p3.events, [3]u32{1, u32(pair.body1), u32(pair.body2)})
+}
+
+// Turns the queued Jolt contacts into `touched` / `untouched` signals (a pair of bodies = one event per node).
+physics3d_contacts :: proc() {
+	evs := p3.events
+	p3.events = {}
+	defer delete(evs)
+	for e in evs {
+		a, ha := p3.by_body[e[1]]
+		b, hb := p3.by_body[e[2]]
+		if !ha || !hb || a.freed || b.freed { continue }
+		emit_touch(a, b, e[0] == 0)
+		emit_touch(b, a, e[0] == 0)
+	}
+}
+
+emit_touch :: proc(n, other: ^Node, added: bool) {
+	if n.sig_entered == nil { return }
+	ks.emit_signal(&g.interp, added ? n.sig_entered : n.sig_exited, node_value(other))
 }
 
 jv :: proc(v: Vec3) -> JVec3 { return {v.x, v.y, v.z} }
@@ -223,6 +262,7 @@ make_walker :: proc(r: ^Rec, n: ^Node) {
 	st.base.up = {0, 1, 0}
 	st.base.max_slope_angle = max(n.max_slope, 1) * DEG
 	st.mass = 70
+	st.max_strength = 0 // do not push dynamic bodies: the push (and the weight on a light crate) made crates jitter when stood on
 	jp := jv(pos)
 	r.char = CharacterVirtual_Create(&st, &jp, &q, 0, p3.sys)
 	r.sig = walker_sig(n)
@@ -326,6 +366,7 @@ physics3d_step :: proc(dt: f32) {
 	for n in stale { rec_free(p3.recs[n]); delete_key(&p3.recs, n) }
 	for n, r in p3.recs { if n.kind == .Walker3D { walker_step(r, n, dt) } }
 	PhysicsSystem_Update(p3.sys, dt, 1, p3.temp, p3.jobs)
+	physics3d_contacts()
 	for n, r in p3.recs {
 		if n.kind != .Mesh3D || n.body != .Dynamic || r.id == 0 { continue }
 		jp: JVec3

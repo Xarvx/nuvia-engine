@@ -122,6 +122,7 @@ kind_icon :: proc(k: engine.Node_Kind) -> (mu.Icon, [4]u8) {
 	case .Node3D:           return IC_MOVE, {190, 160, 255, 255}
 	case .Mesh3D:           return IC_RECT, {190, 160, 255, 255}
 	case .Walker3D:         return IC_CAMERA, {120, 220, 160, 255}
+	case .Zone3D:           return IC_RECT, {120, 200, 255, 255}
 	case .Camera3D:         return IC_CAMERA, {190, 160, 255, 255}
 	case .Sun3D:            return IC_INFO, {255, 220, 120, 255}
 	case .Sky3D:            return IC_AREA, {130, 190, 255, 255}
@@ -133,7 +134,7 @@ NODE_MENU :: [?]struct{ title: string, kinds: []engine.Node_Kind }{
 	{"Core", {.Node, .Node2D}},
 	{"Visual", {.Sprite2D, .AnimatedSprite2D, .ColorRect, .Label, .TileMap, .Camera2D}},
 	{"Physics", {.CollisionShape2D, .StaticBody2D, .CharacterBody2D, .Area2D}},
-	{"3D", {.Node3D, .Mesh3D, .Walker3D, .Camera3D, .Sun3D, .Sky3D}},
+	{"3D", {.Node3D, .Mesh3D, .Walker3D, .Zone3D, .Camera3D, .Sun3D, .Sky3D}},
 	{"Touch controls", {.TouchButton, .Joystick}},
 }
 
@@ -595,6 +596,18 @@ inspector_panel :: proc(ctx: ^mu.Context) {
 				changed |= edit_float(ctx, "Bounce", &n.bounce, 0.01)
 				n.mass = max(n.mass, 0.001); n.friction = max(n.friction, 0); n.bounce = clamp(n.bounce, 0, 1)
 			}
+			if changed { mark_changed() }
+		}
+	case .Zone3D:
+		if .ACTIVE in mu.header(ctx, "Zone3D", {.EXPANDED}) {
+			changed := false
+			mu.layout_row(ctx, {80, -1}, 0)
+			mu.label(ctx, "Shape")
+			if .SUBMIT in mu.button(ctx, fmt.tprintf("%s  (click: next)", engine.SHAPE_NAMES[n.shape])) {
+				n.shape = engine.Mesh_Shape((int(n.shape) + 1) % len(engine.Mesh_Shape))
+				changed = true
+			}
+			changed |= edit_vec3(ctx, "Size", &n.size3, 0.05)
 			if changed { mark_changed() }
 		}
 	case .Walker3D:

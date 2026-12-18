@@ -43,7 +43,8 @@ el motor. Sube escalones pequeños, se pega a rampas y se frena en pendientes de
 | `gravity` | Aceleración hacia abajo (22). |
 | `max_slope` | Pendiente máxima en grados (50). |
 
-Un Walker3D no tiene malla: ponle un `Mesh3D` hijo para dibujarlo.
+Un Walker3D **no empuja** cuerpos dinámicos (a propósito: así una caja ligera no tiembla bajo su peso); usa `push()`.
+Tampoco tiene malla: ponle un `Mesh3D` hijo para dibujarlo.
 
 ```
 func _physics_process(delta):
@@ -52,6 +53,29 @@ func _physics_process(delta):
     if Input.is_action_just_pressed("ui_accept"):
         hero.jump(8)
 ```
+
+## Señales de contacto: `touched`
+Un `Mesh3D` con `body` emite `touched(otro)` cuando empieza a tocar a otro cuerpo y `untouched(otro)` cuando deja de tocarlo.
+
+```
+crate.touched.connect(self.on_touch)
+func on_touch(other):
+    print("toqué a ", other.name)
+```
+(Los Walker3D todavía no emiten `touched`; usa una `Zone3D`.)
+
+## Zone3D: zonas
+Un volumen invisible (`shape`: `box`, `sphere` o `cylinder`, y `size`) que sabe qué hay dentro. Señales `body_entered(cuerpo)` y
+`body_exited(cuerpo)`, y `overlapping()` que devuelve la lista de lo que está dentro ahora. Ve cuerpos `"dynamic"` y
+`"kinematic"` y Walker3D. El test es aproximado a propósito: un cuerpo cuenta como dentro cuando su esfera envolvente toca la
+zona (así funciona igual con o sin Jolt y casi no cuesta). Se mueve y rota como cualquier nodo 3D.
+
+```
+get_node("Meta").body_entered.connect(self.llego)
+func llego(quien):
+    if quien == hero: print("¡ganaste!")
+```
+Ejemplo: la plataforma dorada de `examples/physics3d`.
 
 ## Physics3D (global)
 - `Physics3D.gravity` (Vec3, por defecto `(0, -9.81, 0)`), se lee y se escribe.
@@ -67,5 +91,5 @@ sueltan su cuerpo en el siguiente paso. En el editor la física no corre (solo a
 - Verificado en **Windows** (caída, apilado, rebote, rayos, caminar, saltar, aterrizar).
 - **Android**: la plantilla compila y enlaza con Jolt (arm64); sin probar en dispositivo.
 - **Linux / macOS**: pendiente de compilar Jolt en CI; sin Jolt `Physics3D.available` es `false` y los cuerpos no se mueven.
-- Falta: señales de contacto/áreas 3D, juntas, formas de malla, colisión Walker3D↔cuerpos dinámicos (empuje) y capas.
+- Falta: `touched` en Walker3D, juntas, formas de malla, colisión Walker3D↔cuerpos dinámicos (empuje) y capas.
 - Cómo obtener las librerías: `tools/jolt/README.md`.

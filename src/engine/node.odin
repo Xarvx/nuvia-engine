@@ -25,6 +25,7 @@ Node_Kind :: enum {
 	Sun3D,
 	Sky3D,
 	Walker3D,
+	Zone3D,
 }
 
 NODE_KIND_NAMES := [Node_Kind]string{
@@ -33,7 +34,7 @@ NODE_KIND_NAMES := [Node_Kind]string{
 	.CollisionShape2D = "CollisionShape2D", .StaticBody2D = "StaticBody2D",
 	.CharacterBody2D = "CharacterBody2D", .Area2D = "Area2D", .AnimatedSprite2D = "AnimatedSprite2D",
 	.TileMap = "TileMap", .TouchButton = "TouchButton", .Joystick = "Joystick",
-	.Node3D = "Node3D", .Mesh3D = "Mesh3D", .Camera3D = "Camera3D", .Sun3D = "Sun3D", .Sky3D = "Sky3D", .Walker3D = "Walker3D",
+	.Node3D = "Node3D", .Mesh3D = "Mesh3D", .Camera3D = "Camera3D", .Sun3D = "Sun3D", .Sky3D = "Sky3D", .Walker3D = "Walker3D", .Zone3D = "Zone3D",
 }
 
 JOYSTICK_DEFAULT_ACTIONS :: "ui_left,ui_right,ui_up,ui_down"

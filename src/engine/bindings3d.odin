@@ -19,6 +19,12 @@ node3d_get_prop :: proc(n: ^Node, name: string) -> (ks.Value, bool) {
 	case "forward": return ks.Vec3(-vnorm(mat_col(node_global_matrix3(n), 2))), true
 	case "right": return ks.Vec3(vnorm(mat_col(node_global_matrix3(n), 0))), true
 	case "up": return ks.Vec3(vnorm(mat_col(node_global_matrix3(n), 1))), true
+	case "touched", "untouched", "body_entered", "body_exited":
+		first, second := "touched", "untouched"
+		if n.kind == .Zone3D { first, second = "body_entered", "body_exited" } else if n.kind != .Mesh3D { return nil, false }
+		if name != first && name != second { return nil, false }
+		if n.sig_entered == nil { n.sig_entered, n.sig_exited = ks.new_signal(first), ks.new_signal(second) }
+		return name == first ? n.sig_entered : n.sig_exited, true
 	}
 	#partial switch n.kind {
 	case .Mesh3D:
@@ -32,6 +38,11 @@ node3d_get_prop :: proc(n: ^Node, name: string) -> (ks.Value, bool) {
 		case "bounce": return f64(n.bounce), true
 		case "gravity_scale": return f64(n.gravity_scale), true
 		case "velocity": return ks.Vec3(physics3d_get_velocity(n)), true
+		}
+	case .Zone3D:
+		switch name {
+		case "size": return ks.Vec3(n.size3), true
+		case "shape": return SHAPE_NAMES[n.shape], true
 		}
 	case .Walker3D:
 		switch name {
@@ -95,6 +106,12 @@ node3d_set_prop :: proc(n: ^Node, name: string, v: ks.Value) -> bool {
 		case "gravity_scale": if f, ok := ks.to_f64(v); ok { n.gravity_scale = f32(f); return true }
 		case "velocity": if p, ok := vec3_of(v); ok { physics3d_set_velocity(n, p); return true }
 		}
+	case .Zone3D:
+		switch name {
+		case "size": if p, ok := vec3_of(v); ok { n.size3 = p; return true }
+		case "shape":
+			if s, ok := v.(string); ok { for nm, sh in SHAPE_NAMES { if nm == s { n.shape = sh; return true } } }
+		}
 	case .Walker3D:
 		switch name {
 		case "velocity": if p, ok := vec3_of(v); ok { n.vel3 = p; return true }
@@ -140,6 +157,12 @@ node3d_call :: proc(it: ^ks.Interp, n: ^Node, name: string, args: []ks.Value) ->
 		}
 	case "rotate": // add degrees
 		if len(args) == 1 { if p, ok := vec3_of(args[0]); ok { n.rot3 += p; return nil, true } }
+	case "overlapping": // Zone3D: array of the bodies inside right now
+		if len(args) == 0 && n.kind == .Zone3D {
+			a := ks.new_array()
+			for b in n.prev_overlaps { if !b.freed { append(&a.items, node_value(b)) } }
+			return a, true
+		}
 	case "push": // push(impulse): kick a dynamic body (mass * velocity change)
 		if len(args) == 1 && n.kind == .Mesh3D { if p, ok := vec3_of(args[0]); ok { physics3d_push(n, p); return nil, true } }
 	case "jump": // Walker3D: jump(speed), only works while standing on something. Returns whether it jumped.

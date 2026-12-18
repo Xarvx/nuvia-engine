@@ -51,6 +51,9 @@ write_node :: proc(sb: ^strings.Builder, n: ^Node, depth: int) {
 		if n.friction != def.friction { prop(sb, pad2, "friction", fmt.tprintf("%v", n.friction)) }
 		if n.bounce != def.bounce { prop(sb, pad2, "bounce", fmt.tprintf("%v", n.bounce)) }
 		if n.gravity_scale != def.gravity_scale { prop(sb, pad2, "gravity_scale", fmt.tprintf("%v", n.gravity_scale)) }
+	case .Zone3D:
+		if n.shape != def.shape { prop(sb, pad2, "shape", quote(SHAPE_NAMES[n.shape])) }
+		if n.size3 != def.size3 { prop(sb, pad2, "size", vec3(n.size3)) }
 	case .Walker3D:
 		if n.radius != def.radius { prop(sb, pad2, "radius", fmt.tprintf("%v", n.radius)) }
 		if n.height != def.height { prop(sb, pad2, "height", fmt.tprintf("%v", n.height)) }

@@ -35,6 +35,9 @@ when JOLT {
 		object_vs_broad_phase_layer_filter: rawptr,
 	}
 
+	Contact_Procs :: struct { validate, added, persisted, removed: rawptr }
+	Sub_Shape_Pair :: struct { body1: Body_ID, sub1: u32, body2: Body_ID, sub2: u32 }
+
 	Mass_Properties :: struct { mass: f32, inertia: [16]f32 }
 
 	Ray_Hit :: struct { body: Body_ID, fraction: f32, sub_shape: u32 }
@@ -106,6 +109,10 @@ when JOLT {
 		BodyCreationSettings_SetOverrideMassProperties :: proc(s: rawptr, v: Override_Mass) ---
 		BodyCreationSettings_SetMassPropertiesOverride :: proc(s: rawptr, mp: ^Mass_Properties) ---
 		BodyCreationSettings_SetUserData :: proc(s: rawptr, v: u64) ---
+		Body_GetID :: proc(body: rawptr) -> Body_ID ---
+		ContactListener_SetProcs :: proc(procs: ^Contact_Procs) ---
+		ContactListener_Create :: proc(user: rawptr) -> rawptr ---
+		PhysicsSystem_SetContactListener :: proc(s: rawptr, l: rawptr) ---
 		BodyInterface_CreateAndAddBody :: proc(bi: rawptr, s: rawptr, act: Activation) -> Body_ID ---
 		BodyInterface_RemoveAndDestroyBody :: proc(bi: rawptr, id: Body_ID) ---
 		BodyInterface_SetPositionAndRotation :: proc(bi: rawptr, id: Body_ID, p: ^JVec3, r: ^JQuat, act: Activation) ---
