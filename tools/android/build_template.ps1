@@ -60,7 +60,7 @@ $stbSrc = "$odinDir\vendor\stb\src"; $stbLib = "$odinDir\vendor\stb\lib"
 foreach ($n in 'stb_image', 'stb_image_write', 'stb_image_resize2', 'stb_rect_pack', 'stb_sprintf', 'stb_truetype', 'stb_vorbis') {
     if (Test-Path "$stbLib\$n.a") { continue }
     $o = Join-Path $WorkDir "$n.o"
-    & "$llvm\aarch64-linux-android$MinApi-clang.cmd" -c -O2 -fPIC "$stbSrc\$n.c" -o $o
+    & "$llvm\aarch64-linux-android$MinApi-clang.cmd" -c -O2 -fPIC -DNDEBUG -fmacro-prefix-map="$stbSrc=stb" -ffile-prefix-map="$stbSrc=stb" "$stbSrc\$n.c" -o $o
     & "$llvm\llvm-ar.exe" rcs "$stbLib\$n.a" $o
 }
 
@@ -79,7 +79,7 @@ if (-not (Test-Path "$dst\classes.dex")) { throw "d8 failed" }
 # ---- runtime (Odin) ----
 $env:ODIN_ANDROID_SDK = $sdk; $env:ODIN_ANDROID_NDK = $ndk
 $wl = (Join-Path $WorkDir "ndkobj\local\arm64-v8a") -replace '\\', '/'
-& "$odinDir\odin.exe" build (Join-Path $repo "src\android") -target:linux_arm64 -subtarget:android -build-mode:shared -o:speed "-out:$dst\libmain.so" "-extra-linker-flags:-L$wl"
+& "$odinDir\odin.exe" build (Join-Path $repo "src\android") -target:linux_arm64 -subtarget:android -build-mode:shared -o:speed -obfuscate-source-code-locations "-out:$dst\libmain.so" "-extra-linker-flags:-L$wl"
 if ($LASTEXITCODE -ne 0) { throw "odin android build failed" }
 Copy-Item $sdlSo "$dst\libSDL2.so" -Force
 foreach ($so in 'libmain.so', 'libSDL2.so') { & "$llvm\llvm-strip.exe" --strip-unneeded "$dst\$so" }
