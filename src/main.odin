@@ -45,13 +45,17 @@ main :: proc() {
 	case "run":
 		dir := "."
 		scene := ""
+		control := ""
 		for i := 1; i < len(args); i += 1 {
-			if args[i] == "--scene" && i + 1 < len(args) { scene = args[i + 1]; i += 1 } else { dir = args[i] }
+			if args[i] == "--scene" && i + 1 < len(args) { scene = args[i + 1]; i += 1 }
+			else if args[i] == "--control" && i + 1 < len(args) { control = args[i + 1]; i += 1 }
+			else { dir = args[i] }
 		}
 		engine.vfs_mount_dir(dir)
 		if !engine.init() { os.exit(1) }
 		defer engine.shutdown()
 		if scene != "" { engine.g.project.main_scene = scene }
+		engine.g.control_path = control
 		engine.run()
 	case "new":
 		if len(args) < 2 { fmt.eprintln("usage: nuvia new <dir> [name]"); os.exit(2) }

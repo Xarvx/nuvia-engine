@@ -1,0 +1,13 @@
+[Node2D] Main
+    script = "main.ks"
+    [ColorRect] Box
+        position = Vec2(60, 60)
+        size = Vec2(40, 40)
+        color = "#ff6644"
+    [ColorRect] Ball
+        position = Vec2(60, 200)
+        size = Vec2(24, 24)
+        color = "#44aaff"
+    [Label] Info
+        position = Vec2(8, 8)
+        text = "Flux: sequence, parallel, loop, yoyo, eases"

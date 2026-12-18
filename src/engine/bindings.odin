@@ -30,6 +30,7 @@ node_trace :: proc(self: ^ks.Native) {
 gc_roots :: proc() {
 	if g.root != nil { ks.gc_mark_value(&g.root.native) }
 	for tw in tweens { ks.gc_mark_value(&tw.native) }
+	for f in fluxes { ks.gc_mark_value(&f.native) }
 }
 
 vec2_of :: proc(v: ks.Value) -> (Vec2, bool) {
@@ -486,6 +487,7 @@ register_bindings :: proc() {
 	input_native.vt = &input_vtable
 	ks.set_global(it, "Input", &input_native)
 	ks.set_global(it, "Game", &game_native)
+	ks.set_global(it, "Flux", &flux_global)
 	audio_native.vt = &audio_vtable
 	ks.set_global(it, "Audio", &audio_native)
 	for k in Node_Kind {

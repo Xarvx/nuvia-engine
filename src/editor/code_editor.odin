@@ -5,14 +5,13 @@ import "core:strings"
 import mu "vendor:microui"
 import SDL "vendor:sdl2"
 import "../engine"
-import ks "../kscript"
 
 // Integrated KScript editor: syntax highlighting, error markers (live parse), undo/redo,
 // selection, clipboard, auto-indent. Text is stored as lines of bytes (UTF-8).
 
-CELL_W   :: 8
-LINE_H   :: 18
-GUTTER_W :: 52
+CELL_W   :: 9
+LINE_H   :: 20
+GUTTER_W :: 62
 TAB_W    :: 4
 
 Tok :: enum u8 { Normal, Keyword, String, Number, Comment, Builtin, Func, Type }
@@ -37,8 +36,11 @@ Doc :: struct {
 	top:    int, // first visible line
 	left:   int, // horizontal scroll in cells
 	dirty:  bool,
-	err_line: int, // -1 = none
+	err_line: int, // first error (gutter / status bar), -1 = none
 	err_msg:  string,
+	diags:    [dynamic]Diag,
+	hover_px: [2]i32, // mouse position the hover timer is counting for
+	hover_since: u64,
 	edit_ms:  u64,
 	checked:  bool,
 	undo, redo: [dynamic]string,
@@ -53,7 +55,7 @@ KEYWORDS := []string{
 }
 TYPES := []string{
 	"int", "float", "bool", "String", "Vec2", "Array", "Dict", "Variant", "Color",
-	"Node", "Node2D", "Sprite2D", "ColorRect", "Camera2D", "Label", "CollisionShape2D", "StaticBody2D", "CharacterBody2D", "Area2D", "AnimatedSprite2D", "TileMap", "TouchButton", "Joystick", "Input", "Game",
+	"Node", "Node2D", "Sprite2D", "ColorRect", "Camera2D", "Label", "CollisionShape2D", "StaticBody2D", "CharacterBody2D", "Area2D", "AnimatedSprite2D", "TileMap", "TouchButton", "Joystick", "Input", "Game", "Audio", "Flux", "Tween",
 }
 BUILTINS := []string{
 	"print", "str", "len", "range", "abs", "sign", "min", "max", "clamp", "lerp", "sqrt", "sin", "cos", "tan",
@@ -492,13 +494,94 @@ parse_err_line :: proc(msg: string) -> int {
 
 doc_check :: proc(d: ^Doc) {
 	d.checked = true
-	d.err_line = -1
-	d.err_msg = ""
-	_, err := ks.parse_script(doc_text(d), d.path)
-	if err != "" {
-		d.err_line = parse_err_line(err)
-		d.err_msg = strings.clone(err)
+	doc_diagnose(d)
+}
+
+// ---------------- documentation lookup ----------------
+
+// "## text" lines directly above a declaration (func / var / const / signal) become its hover documentation:
+//   ## Moves the player.
+//   ## Usage: move(Vec2(1, 0))
+//   func move(dir):
+user_doc_for :: proc(d: ^Doc, word: string) -> (e: Doc_Entry, ok: bool) {
+	for l, i in d.lines {
+		line := strings.trim_space(string(l[:]))
+		decl := ""
+		for kw in ([]string{"func ", "var ", "const ", "signal "}) {
+			if strings.has_prefix(line, kw) {
+				rest := strings.trim_space(line[len(kw):])
+				n := 0
+				for n < len(rest) && is_ident_char(rest[n]) { n += 1 }
+				if rest[:n] == word { decl = line }
+			}
+		}
+		if decl == "" { continue }
+		first := i
+		for first > 0 && strings.has_prefix(strings.trim_space(string(d.lines[first - 1][:])), "##") { first -= 1 }
+		desc := make([dynamic]string, context.temp_allocator)
+		ex := make([dynamic]string, context.temp_allocator)
+		in_ex := false
+		for k in first ..< i {
+			t := strings.trim_space(string(d.lines[k][:]))[2:]
+			t = strings.trim_prefix(t, " ")
+			low := strings.to_lower(t, context.temp_allocator)
+			for tag in ([]string{"uso:", "usage:", "ejemplo:", "example:"}) {
+				if strings.has_prefix(low, tag) { in_ex = true; t = strings.trim_space(t[len(tag):]) }
+			}
+			if in_ex {
+				t = strings.trim_space(t)
+				if strings.has_prefix(t, "{") && strings.has_suffix(t, "}") { t = strings.trim_space(t[1:len(t) - 1]) } // {example} placeholder braces
+				if t != "" { append(&ex, t) }
+			} else { append(&desc, t) }
+		}
+		e.name = word
+		e.sig = strings.trim_suffix(decl, ":")
+		e.desc = strings.join(desc[:], "\n", context.temp_allocator)
+		e.desc, _ = strings.replace_all(e.desc, "\\n", "\n", context.temp_allocator)
+		e.example = strings.join(ex[:], "\n", context.temp_allocator)
+		return e, true
 	}
+	return
+}
+
+word_bounds :: proc(line: []u8, bx: int) -> (s, e: int) {
+	if bx < 0 || bx >= len(line) || !is_ident_char(line[bx]) { return 0, 0 }
+	s, e = bx, bx
+	for s > 0 && is_ident_char(line[s - 1]) { s -= 1 }
+	for e < len(line) && is_ident_char(line[e]) { e += 1 }
+	return
+}
+
+// The card to show for the text under (line, byte column), if any.
+card_at :: proc(d: ^Doc, y, bx: int) -> (c: Card, ok: bool) {
+	for dg in d.diags {
+		if dg.line != y { continue }
+		line_len := len(d.lines[y])
+		c0, c1 := dg.col0, dg.col1
+		if c1 <= c0 { c0, c1 = indent_of(d.lines[y][:]), line_len }
+		if bx >= c0 && bx < max(c1, c0 + 1) {
+			badge := C_ERR
+			label := "Error"
+			if dg.sev == .Warning { badge, label = C_WARN, "Warning" } else if dg.sev == .Info { badge, label = C_ACCENT, "Note" }
+			return Card{icon = label, badge = badge, desc = dg.msg, hint = dg.hint}, true
+		}
+	}
+	line := d.lines[y][:]
+	s, e := word_bounds(line, bx)
+	if s == e { return }
+	word := string(line[s:e])
+	if s > 0 && line[s - 1] == '.' { // method / property: Receiver.word
+		rs := s - 1
+		re := rs
+		for rs > 0 && is_ident_char(line[rs - 1]) { rs -= 1 }
+		recv := string(line[rs:re])
+		if ent, found := doc_lookup(word, recv); found { return Card{sig = ent.sig, desc = ent.desc, example = ent.example}, true }
+	}
+	if ent, found := user_doc_for(d, word); found && (ent.desc != "" || ent.example != "") {
+		return Card{sig = ent.sig, desc = ent.desc, example = ent.example}, true
+	}
+	if ent, found := doc_lookup(word, ""); found { return Card{sig = ent.sig, desc = ent.desc, example = ent.example}, true }
+	return
 }
 
 // ---------------- mouse + draw ----------------
@@ -549,11 +632,10 @@ draw_code :: proc() {
 	d := ed.doc
 	r := code_rect()
 	rend := engine.g.renderer
-	area := SDL.Rect{r.x, r.y, r.w, r.h}
-	SDL.SetRenderDrawColor(rend, 30, 32, 40, 255)
-	SDL.RenderFillRect(rend, &area)
+	ui := &ed.ui
+	fill_rect(rend, r.x, r.y, r.w, r.h, C_BG_DEEP)
 	if d == nil {
-		ui_text_mono(&ed.ui, r.x + 20, r.y + 20, "Open a script from Files or the Inspector (Script > Open).", {150, 150, 160, 255})
+		draw_text(ui, .Sans, r.x + 24, r.y + 24, "Open a script from Files or the Inspector (Script > Edit).", C_TEXT_DIM)
 		return
 	}
 	ta := text_area(r)
@@ -571,7 +653,8 @@ draw_code :: proc() {
 	d.top = clamp(d.top, 0, max(0, len(d.lines) - 1))
 	d.left = max(d.left, 0)
 
-	if !d.checked && SDL.GetTicks64() - d.edit_ms > 400 { doc_check(d) }
+	// diagnostics run once the user has been quiet for a while (not on every keystroke)
+	if !d.checked && SDL.GetTicks64() - d.edit_ms > DIAG_DELAY_MS { doc_check(d) }
 
 	SDL.RenderSetClipRect(rend, &SDL.Rect{ta.x, ta.y, ta.w, ta.h})
 	sy, sx, ey, ex := sel_range(d)
@@ -581,19 +664,12 @@ draw_code :: proc() {
 		if y >= len(d.lines) { break }
 		py := ta.y + i32(i * LINE_H)
 		line := d.lines[y][:]
-		if y == d.err_line {
-			SDL.SetRenderDrawColor(rend, 90, 36, 40, 255)
-			SDL.RenderFillRect(rend, &SDL.Rect{ta.x, py, ta.w, LINE_H})
-		} else if y == d.cy && !has_sel(d) {
-			SDL.SetRenderDrawColor(rend, 40, 43, 54, 255)
-			SDL.RenderFillRect(rend, &SDL.Rect{ta.x, py, ta.w, LINE_H})
-		}
+		if y == d.cy && !has_sel(d) { fill_rect(rend, ta.x, py, ta.w, LINE_H, {26, 29, 38, 255}) }
 		// selection
 		if has_sel(d) && y >= sy && y <= ey {
 			a := y == sy ? visual_col(line, sx) : 0
 			b := y == ey ? visual_col(line, ex) : visual_col(line, len(line)) + 1
-			SDL.SetRenderDrawColor(rend, 62, 90, 140, 255)
-			SDL.RenderFillRect(rend, &SDL.Rect{ta.x + i32((a - d.left) * CELL_W), py, i32((b - a) * CELL_W), LINE_H})
+			fill_rect(rend, ta.x + i32((a - d.left) * CELL_W), py, i32((b - a) * CELL_W), LINE_H, {50, 76, 128, 255})
 		}
 		// text
 		if len(line) <= len(toks) {
@@ -605,41 +681,91 @@ draw_code :: proc() {
 			if line[k] & 0xC0 == 0x80 { continue }
 			if col >= d.left && col < d.left + visible_cols + 1 && line[k] != ' ' {
 				c := tok_colors[len(line) <= len(toks) ? toks[k] : .Normal]
-				ui_glyph(&ed.ui, line[k], ta.x + i32((col - d.left) * CELL_W), py, {c[0], c[1], c[2], 255})
+				ui_glyph(ui, line[k], ta.x + i32((col - d.left) * CELL_W), py, {c[0], c[1], c[2], 255})
 			}
 			col += 1
+		}
+		// squiggles under diagnostics
+		for dg in d.diags {
+			if dg.line != y { continue }
+			c0, c1 := dg.col0, dg.col1
+			if c1 <= c0 { c0, c1 = indent_of(line), len(line) }
+			if c1 <= c0 { c1 = c0 + 1 }
+			x0 := ta.x + i32((visual_col(line, c0) - d.left) * CELL_W)
+			x1 := ta.x + i32((visual_col(line, min(c1, len(line))) - d.left) * CELL_W)
+			if x1 <= x0 { x1 = x0 + CELL_W }
+			sc := dg.sev == .Error ? C_ERR : (dg.sev == .Warning ? C_WARN : C_ACCENT)
+			for x := x0; x < x1; x += 2 {
+				fill_rect(rend, x, py + LINE_H - 3 + ((x - x0) / 2 % 2), 2, 1, sc)
+			}
 		}
 	}
 	// cursor (blinks while idle)
 	if ed.code_focus && (SDL.GetTicks64() / 500) % 2 == 0 && d.cy >= d.top && d.cy < d.top + visible_lines + 1 {
 		col := visual_col(d.lines[d.cy][:], d.cx) - d.left
-		SDL.SetRenderDrawColor(rend, 240, 240, 250, 255)
-		SDL.RenderFillRect(rend, &SDL.Rect{ta.x + i32(col * CELL_W), ta.y + i32((d.cy - d.top) * LINE_H), 2, LINE_H})
+		fill_rect(rend, ta.x + i32(col * CELL_W), ta.y + i32((d.cy - d.top) * LINE_H), 2, LINE_H, {240, 242, 250, 255})
 	}
 	SDL.RenderSetClipRect(rend, nil)
 
 	// gutter
-	SDL.SetRenderDrawColor(rend, 26, 28, 35, 255)
-	SDL.RenderFillRect(rend, &SDL.Rect{r.x, r.y, GUTTER_W, ta.h})
+	fill_rect(rend, r.x, r.y, GUTTER_W, ta.h, {21, 23, 30, 255})
 	SDL.RenderSetClipRect(rend, &SDL.Rect{r.x, r.y, GUTTER_W, ta.h})
 	for i in 0 ..< visible_lines + 1 {
 		y := d.top + i
 		if y >= len(d.lines) { break }
-		c := y == d.err_line ? [4]u8{240, 100, 100, 255} : (y == d.cy ? [4]u8{200, 200, 210, 255} : [4]u8{100, 105, 120, 255})
-		ui_text_mono(&ed.ui, r.x + 6, ta.y + i32(i * LINE_H), fmt.tprintf("%4d", y + 1), c)
+		sev := -1
+		for dg in d.diags { if dg.line == y { sev = sev < 0 ? int(dg.sev) : min(sev, int(dg.sev)) } }
+		c := y == d.cy ? C_TEXT : [4]u8{92, 99, 116, 255}
+		if sev >= 0 {
+			ic := sev == 0 ? IC_ERROR : (sev == 1 ? IC_WARNING : IC_INFO)
+			ccol := sev == 0 ? C_ERR : (sev == 1 ? C_WARN : C_ACCENT)
+			draw_icon(rend, ic, {r.x + 4, ta.y + i32(i * LINE_H) + 2, 14, 14}, ccol)
+		}
+		num := fmt.tprintf("%4d", y + 1)
+		ui_text_mono(ui, r.x + 18, ta.y + i32(i * LINE_H), num, c)
 	}
 	SDL.RenderSetClipRect(rend, nil)
 
 	// status bar
 	bar := SDL.Rect{r.x, r.y + r.h - LINE_H - 4, r.w, LINE_H + 4}
-	SDL.SetRenderDrawColor(rend, 24, 26, 32, 255)
-	SDL.RenderFillRect(rend, &bar)
+	fill_rect(rend, bar.x, bar.y, bar.w, bar.h, C_BG_RAISED)
+	fill_rect(rend, bar.x, bar.y, bar.w, 1, C_BORDER)
 	SDL.RenderSetClipRect(rend, &bar)
-	if d.err_msg != "" {
-		ui_text_mono(&ed.ui, bar.x + 8, bar.y + 3, d.err_msg, {240, 110, 110, 255})
+	errs, warns := 0, 0
+	for dg in d.diags { if dg.sev == .Error { errs += 1 } else if dg.sev == .Warning { warns += 1 } }
+	x := bar.x + 10
+	pending := !d.checked
+	if errs > 0 || warns > 0 {
+		draw_icon(rend, IC_ERROR, {x, bar.y + 4, 14, 14}, errs > 0 ? C_ERR : C_BG_RAISED)
+		x += 16 + draw_text(ui, .Small, x + 16, bar.y + 5, fmt.tprintf("%d", errs), errs > 0 ? C_ERR : C_TEXT_DIM) + 8
+		draw_icon(rend, IC_WARNING, {x, bar.y + 4, 14, 14}, warns > 0 ? C_WARN : C_TEXT_DIM)
+		x += 16 + draw_text(ui, .Small, x + 16, bar.y + 5, fmt.tprintf("%d", warns), warns > 0 ? C_WARN : C_TEXT_DIM) + 14
 	} else {
-		info := fmt.tprintf("%s%s   Ln %d, Col %d   Ctrl+S save  Ctrl+Z undo   syntax OK", d.path, d.dirty ? "*" : "", d.cy + 1, visual_col(d.lines[d.cy][:], d.cx) + 1)
-		ui_text_mono(&ed.ui, bar.x + 8, bar.y + 3, info, {140, 150, 170, 255})
+		draw_icon(rend, IC_CHECK_OK, {x, bar.y + 4, 14, 14}, pending ? C_TEXT_DIM : C_OK)
+		x += 20
+		x += draw_text(ui, .Small, x, bar.y + 5, pending ? "checking soon..." : "No problems", pending ? C_TEXT_DIM : C_OK) + 14
 	}
+	info := fmt.tprintf("%s%s    Ln %d, Col %d", d.path, d.dirty ? " *" : "", d.cy + 1, visual_col(d.lines[d.cy][:], d.cx) + 1)
+	if errs + warns > 0 && d.err_msg != "" { info = d.err_msg }
+	draw_text(ui, .Small, x, bar.y + 5, info, errs > 0 ? C_TEXT : C_TEXT_DIM)
 	SDL.RenderSetClipRect(rend, nil)
+
+	// hover documentation: rest the pointer on a name (or an underline) for a moment
+	mx, my: i32
+	SDL.GetMouseState(&mx, &my)
+	if ed.test_mouse != {} { mx, my = ed.test_mouse.x, ed.test_mouse.y } // NUVIA_EDITOR_MOUSE (self-test)
+	if point_in(ta, mx, my) && (ed.ui.ctx.hover_root == nil || ed.test_mouse != {}) {
+		if abs(mx - d.hover_px.x) > 2 || abs(my - d.hover_px.y) > 2 { d.hover_px, d.hover_since = {mx, my}, SDL.GetTicks64() }
+		if SDL.GetTicks64() - d.hover_since > 550 {
+			y := clamp(d.top + int(my - ta.y) / LINE_H, 0, len(d.lines) - 1)
+			col := int(mx - ta.x) / CELL_W + d.left
+			bx := byte_at_col(d.lines[y][:], col)
+			if col < visual_col(d.lines[y][:], len(d.lines[y])) + 1 {
+				if card, ok := card_at(d, y, bx); ok {
+					ed.card, ed.card_on = card, true
+					ed.card_pos = {mx + 12, my + 20}
+				}
+			}
+		}
+	} else { d.hover_since = SDL.GetTicks64() }
 }

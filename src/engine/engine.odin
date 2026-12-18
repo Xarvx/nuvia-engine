@@ -71,6 +71,8 @@ Engine :: struct {
 	input:    Input_State,
 	running:  bool,
 	paused:   bool, // Android: app is in the background (no stepping/rendering, no GL calls)
+	control_path: string, // editor "Pause": the file holds "pause" or "run" (polled ~5 times a second)
+	user_paused:  bool,   // paused from the editor: the window keeps drawing the last frame, nothing steps
 	time:     f64,
 	fps:      f32,
 	view_size: Vec2,
@@ -338,12 +340,16 @@ action_just_released :: proc(name: string) -> bool {
 	return !action_state(name, &g.input.keys_now) && action_state(name, &g.input.keys_prev)
 }
 
-// Window pixels -> logical (viewport) coordinates.
-window_to_logical :: proc(p: Vec2) -> Vec2 {
-	if g.renderer == nil { return p }
-	x, y: f32
-	SDL.RenderWindowToLogical(g.renderer, i32(p.x), i32(p.y), &x, &y)
-	return {x, y}
+// IMPORTANT: once SDL_RenderSetLogicalSize is active, SDL's renderer event watcher rewrites every mouse event
+// (x/y) and finger event (normalized x/y) IN PLACE into logical-viewport coordinates before we see them. Converting
+// them again (RenderWindowToLogical) double-applies the letterbox: it is invisible when the window has the game's
+// aspect ratio (desktop) but on a 19.5:9 phone it pushes touches away from the screen centre, so buttons only
+// reacted on their outer half. Events are therefore used as delivered.
+logical_size :: proc() -> Vec2 {
+	if g.renderer != nil && !g.edit_mode { return {f32(g.project.width), f32(g.project.height)} }
+	w, h: i32 = 1, 1
+	if g.window != nil { SDL.GetWindowSize(g.window, &w, &h) }
+	return {f32(w), f32(h)}
 }
 
 touch_slot :: proc(id: i64, create: bool) -> int {
@@ -356,9 +362,7 @@ touch_slot :: proc(id: i64, create: bool) -> int {
 // Applies a finger event (normalized 0..1 window coordinates). The first finger also drives the mouse so
 // every game that handles clicks works on touch screens without extra code.
 input_finger :: proc(kind: SDL.EventType, id: i64, nx, ny: f32) {
-	w, h: i32 = 1, 1
-	if g.window != nil { SDL.GetWindowSize(g.window, &w, &h) }
-	pos := window_to_logical({nx * f32(w), ny * f32(h)})
+	pos := Vec2{nx, ny} * logical_size()
 	slot := touch_slot(id, kind == .FINGERDOWN)
 	if slot < 0 { return }
 	t := &g.input.touches[slot]
@@ -390,7 +394,7 @@ poll_events :: proc() {
 		case .APP_TERMINATING: g.running = false
 		case .MOUSEBUTTONDOWN: if e.button.button == SDL.BUTTON_LEFT { g.input.mouse_down = true }
 		case .MOUSEBUTTONUP:   if e.button.button == SDL.BUTTON_LEFT { g.input.mouse_down = false }
-		case .MOUSEMOTION:     g.input.mouse_pos = window_to_logical({f32(e.motion.x), f32(e.motion.y)})
+		case .MOUSEMOTION:     g.input.mouse_pos = {f32(e.motion.x), f32(e.motion.y)}
 		case .FINGERDOWN, .FINGERUP, .FINGERMOTION:
 			input_finger(e.type, i64(e.tfinger.fingerId), e.tfinger.x, e.tfinger.y)
 		}
@@ -469,6 +473,7 @@ step :: proc(dt: f64, accum: ^f64) {
 	ctx := Delta_Ctx{dt}
 	walk_tree(g.root, call_process, &ctx)
 	update_tweens(dt)
+	update_fluxes(dt)
 	update_animations(dt)
 	flush_freed(g.root)
 	if ks.gc_should_collect() { ks.gc_collect(&g.interp) } // safe point: no script is running
@@ -497,6 +502,15 @@ run :: proc() {
 			last = SDL.GetPerformanceCounter()
 			continue
 		}
+		if g.control_path != "" && frame % 12 == 0 { poll_control() }
+		if g.user_paused {
+			render()
+			SDL.Delay(30)
+			last = SDL.GetPerformanceCounter()
+			frame += 1
+			free_all(context.temp_allocator)
+			continue
+		}
 		work_start := SDL.GetPerformanceCounter()
 		step(dt, &accum)
 		render()
@@ -509,6 +523,17 @@ run :: proc() {
 		frame += 1
 		if quit_after > 0 && frame >= quit_after { g.running = false }
 		free_all(context.temp_allocator)
+	}
+}
+
+// Editor -> game control channel (Pause / Resume). A plain file keeps it portable and dependency free.
+poll_control :: proc() {
+	data, ok := read_file(g.control_path, context.temp_allocator)
+	if !ok { return }
+	want := strings.has_prefix(strings.trim_space(string(data)), "pause")
+	if want != g.user_paused {
+		g.user_paused = want
+		audio_pause(want)
 	}
 }
 

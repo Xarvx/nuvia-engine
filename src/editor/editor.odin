@@ -3,7 +3,10 @@ package editor
 import "core:fmt"
 import "core:os"
 import "core:path/filepath"
+import "core:c"
+import "core:strconv"
 import "core:strings"
+import img "vendor:stb/image"
 import mu "vendor:microui"
 import SDL "vendor:sdl2"
 import "../engine"
@@ -64,6 +67,9 @@ Editor :: struct {
 	log_stamp:  u64,
 	log_scroll: bool,
 
+	paused:     bool,   // game paused from the editor (control file)
+	control_path: string,
+	console_tab: int,   // 0 output, 1 problems
 	status:     string,
 	status_until: u64,
 	quit:       bool,
@@ -87,6 +93,12 @@ Editor :: struct {
 	dnd_active: bool,
 	dnd_start:  [2]i32,
 	fit_pending: bool,
+
+	// overlay card (hover documentation / diagnostics), drawn after the UI
+	card:       Card,
+	card_on:    bool,
+	card_pos:   [2]i32,
+	test_mouse: [2]i32, // self-test: pretend the pointer is here
 }
 
 ed: Editor
@@ -100,6 +112,7 @@ run :: proc(exe_path, project_dir: string) {
 
 	ed = Editor{exe_path = exe_path, project_dir = project_dir, cam_zoom = 1}
 	ed.log_path = fmt.aprintf("%s/.nuvia/play.log", project_dir)
+	ed.control_path = fmt.aprintf("%s/.nuvia/control", project_dir)
 	os.make_directory_all(fmt.tprintf("%s/.nuvia", project_dir))
 	ui_init(&ed.ui, engine.g.renderer)
 	SDL.StartTextInput()
@@ -107,11 +120,33 @@ run :: proc(exe_path, project_dir: string) {
 	scan_files()
 	open_scene(engine.g.project.main_scene)
 
+	// self-test hooks (no user data involved): NUVIA_EDITOR_SHOT=<png> [NUVIA_EDITOR_SHOT_FRAMES=n]
+	// [NUVIA_EDITOR_SCRIPT=<rel .ks>] [NUVIA_EDITOR_MOUSE=x,y] save a screenshot of the editor window only, then quit
+	shot := os.get_env("NUVIA_EDITOR_SHOT", context.allocator)
+	shot_frames := strconv.parse_int(os.get_env("NUVIA_EDITOR_SHOT_FRAMES", context.temp_allocator)) or_else 40
+	if sc := os.get_env("NUVIA_EDITOR_SCRIPT", context.temp_allocator); sc != "" { open_script(sc) }
+	mouse_at := os.get_env("NUVIA_EDITOR_MOUSE", context.allocator)
+	n_frames := 0
 	for !ed.quit {
 		free_all(context.temp_allocator)
+		if mouse_at != "" {
+			parts := strings.split(mouse_at, ",", context.temp_allocator)
+			if len(parts) == 2 { ed.test_mouse = {i32(strconv.parse_int(parts[0]) or_else 0), i32(strconv.parse_int(parts[1]) or_else 0)} }
+		}
 		frame()
+		n_frames += 1
+		if shot != "" && n_frames == shot_frames { save_shot(shot); ed.quit = true }
 	}
 	if ed.playing { stop_play() }
+}
+
+save_shot :: proc(path: string) {
+	w, h: i32
+	SDL.GetRendererOutputSize(engine.g.renderer, &w, &h)
+	pix := make([]byte, int(w * h) * 4, context.temp_allocator)
+	SDL.RenderReadPixels(engine.g.renderer, nil, u32(SDL.PixelFormatEnum.ABGR8888), raw_data(pix), w * 4)
+	for i in 0 ..< int(w * h) { pix[i * 4 + 3] = 255 }
+	img.write_png(strings.clone_to_cstring(path, context.temp_allocator), w, h, 4, raw_data(pix), c.ptrdiff_t(w) * 4)
 }
 
 set_status :: proc(format: string, args: ..any) {
@@ -158,6 +193,8 @@ frame :: proc() {
 	SDL.SetWindowTitle(engine.g.window, fmt.ctprintf("Nuvia Editor - %s - %s%s", engine.g.project.name, ed.scene_path, ed.dirty ? "*" : ""))
 
 	poll_play()
+	ui_tip_begin(&ed.ui)
+	ed.card_on = false
 	mu.begin(ctx)
 	build_ui(w, h)
 	if ed.fit_pending && ed.viewport.w > 0 { fit_view(); ed.fit_pending = false }
@@ -169,6 +206,8 @@ frame :: proc() {
 	SDL.RenderClear(engine.g.renderer)
 	if ed.tab == .Scene { draw_viewport() } else { draw_code() }
 	ui_render(&ed.ui)
+	ui_tip_end(&ed.ui, w, h)
+	if ed.card_on { draw_card(&ed.ui, ed.card_pos.x, ed.card_pos.y, ed.card, w, h) }
 	SDL.RenderPresent(engine.g.renderer)
 }
 
@@ -476,7 +515,7 @@ play :: proc() {
 	f, ferr := os.open(ed.log_path, {.Write, .Create, .Trunc, .Inheritable}, os.Permissions_Default)
 	if ferr != nil { set_status("cannot create log file"); return }
 	desc := os.Process_Desc{
-		command = []string{ed.exe_path, "run", ed.project_dir, "--scene", ed.scene_path},
+		command = []string{ed.exe_path, "run", ed.project_dir, "--scene", ed.scene_path, "--control", ed.control_path},
 		stdout = f,
 		stderr = f,
 	}
@@ -485,6 +524,8 @@ play :: proc() {
 	ed.proc_ = p
 	ed.log_file = f
 	ed.playing = true
+	ed.paused = false
+	write_control("run")
 	delete(ed.log_text)
 	ed.log_text = ""
 	set_status("Playing %s", ed.scene_path)
@@ -497,8 +538,37 @@ stop_play :: proc() {
 	finish_play()
 }
 
+write_control :: proc(word: string) { engine.write_file(ed.control_path, transmute([]byte)word) }
+
+toggle_pause :: proc() {
+	if !ed.playing { return }
+	ed.paused = !ed.paused
+	write_control(ed.paused ? "pause" : "run")
+	set_status(ed.paused ? "Game paused" : "Game resumed")
+}
+
+// Runs `nuvia export <platform>` for the open project and shows the result in the console.
+export_platform :: proc(platform: string) {
+	save_current()
+	out := fmt.tprintf("%s/.nuvia/export.log", ed.project_dir)
+	f, ferr := os.open(out, {.Write, .Create, .Trunc, .Inheritable}, os.Permissions_Default)
+	if ferr != nil { set_status("cannot create export log"); return }
+	desc := os.Process_Desc{command = []string{ed.exe_path, "export", platform, ed.project_dir}, stdout = f, stderr = f}
+	p, err := os.process_start(desc)
+	if err != nil { os.close(f); set_status("cannot start the exporter"); return }
+	state, _ := os.process_wait(p)
+	os.close(f)
+	data, _ := engine.read_file(out, context.temp_allocator)
+	delete(ed.log_text)
+	ed.log_text = strings.clone(string(data))
+	ed.log_scroll = true
+	ed.console_tab = 0
+	set_status(state.exit_code == 0 ? "Exported for %s (see Output)" : "Export for %s FAILED (see Output)", platform)
+}
+
 finish_play :: proc() {
 	ed.playing = false
+	ed.paused = false
 	if ed.log_file != nil { os.close(ed.log_file); ed.log_file = nil }
 	read_log()
 	ed.log_text = strings.concatenate({ed.log_text, "\n-- game finished --\n"})

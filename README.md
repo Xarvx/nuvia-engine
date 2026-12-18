@@ -47,4 +47,4 @@ tests/          tests de KScript
 ```
 
 ## Licencia
-Aún sin licencia definida; todos los derechos reservados hasta que se añada una. SDL2 (zlib) y stb (dominio público) se redistribuyen en las plantillas.
+[zlib](LICENSE). Terceros incluidos: SDL2 (zlib), stb (dominio público/MIT) y las fuentes IBM Plex del editor (SIL OFL 1.1, `src/editor/fonts/OFL.txt`).

@@ -5,111 +5,247 @@ import "core:math"
 import "core:os"
 import "core:strings"
 import mu "vendor:microui"
+import SDL "vendor:sdl2"
 import "../engine"
 
-TOOLBAR_H :: 34
-LEFT_W    :: 270
+MENU_H    :: 38
+LEFT_W    :: 280
 RIGHT_W   :: 340
-CONSOLE_H :: 170
-TAB_H     :: 28
+CONSOLE_H :: 190
+TAB_H     :: 38
+
+POPUPS :: [?]string{"menu_file", "menu_edit", "menu_node", "menu_run", "menu_project", "new_scene", "unsaved"}
 
 build_ui :: proc(w, h: i32) {
 	ctx := &ed.ui.ctx
-	tree_h := (h - TOOLBAR_H) * 55 / 100
+	tree_h := (h - MENU_H) * 55 / 100
+	vw := w - LEFT_W - RIGHT_W
 
-	if panel_window(ctx, "Tabs", {LEFT_W, TOOLBAR_H, w - LEFT_W - RIGHT_W, TAB_H}, {.NO_TITLE}) {
-		tabs_bar(ctx)
+	if panel_window(ctx, "Tabs", {LEFT_W, MENU_H, vw, TAB_H}, {.NO_TITLE, .NO_SCROLL}) {
+		tabs_bar(ctx, vw)
 		mu.end_window(ctx)
 	}
-	if panel_window(ctx, "Toolbar", {0, 0, w, TOOLBAR_H}, {.NO_TITLE}) {
-		toolbar(ctx)
+	if panel_window(ctx, "Toolbar", {0, 0, w, MENU_H}, {.NO_TITLE, .NO_SCROLL}) {
+		toolbar(ctx, w)
 		mu.end_window(ctx)
 	}
-	if panel_window(ctx, "Scene", {0, TOOLBAR_H, LEFT_W, tree_h}) {
+	if panel_window(ctx, "SCENE", {0, MENU_H, LEFT_W, tree_h}, {}, true) {
 		scene_panel(ctx)
 		mu.end_window(ctx)
 	}
-	if panel_window(ctx, "Files", {0, TOOLBAR_H + tree_h, LEFT_W, h - TOOLBAR_H - tree_h}) {
+	if panel_window(ctx, "FILES", {0, MENU_H + tree_h, LEFT_W, h - MENU_H - tree_h}, {}, true) {
 		files_panel(ctx)
 		mu.end_window(ctx)
 	}
-	if panel_window(ctx, "Inspector", {w - RIGHT_W, TOOLBAR_H, RIGHT_W, h - TOOLBAR_H}) {
+	if panel_window(ctx, "INSPECTOR", {w - RIGHT_W, MENU_H, RIGHT_W, h - MENU_H}, {}, true) {
 		inspector_panel(ctx)
 		mu.end_window(ctx)
 	}
-	if panel_window(ctx, "Console", {LEFT_W, h - CONSOLE_H, w - LEFT_W - RIGHT_W, CONSOLE_H}) {
+	if panel_window(ctx, "CONSOLE", {LEFT_W, h - CONSOLE_H, vw, CONSOLE_H}, {}, true) {
 		console_panel(ctx)
 		mu.end_window(ctx)
 	}
-	ed.viewport = {LEFT_W, TOOLBAR_H + TAB_H, w - LEFT_W - RIGHT_W, h - TOOLBAR_H - TAB_H - CONSOLE_H}
+	ed.viewport = {LEFT_W, MENU_H + TAB_H, vw, h - MENU_H - TAB_H - CONSOLE_H}
 }
 
-// Fixed-position window (the editor layout is not draggable).
-panel_window :: proc(ctx: ^mu.Context, title: string, r: mu.Rect, extra: mu.Options = {}) -> bool {
+// Fixed-position window (the editor layout is not draggable). `bold_title` draws the title in the bold face.
+panel_window :: proc(ctx: ^mu.Context, title: string, r: mu.Rect, extra: mu.Options = {}, bold_title := false) -> bool {
 	cnt := mu.get_container(ctx, title)
 	cnt.rect = r
-	return mu.begin_window(ctx, title, r, {.NO_RESIZE, .NO_CLOSE} + extra)
+	if bold_title { ctx.style.font = mu.Font(&ed.ui.fonts[.Bold]) }
+	ok := mu.begin_window(ctx, title, r, {.NO_RESIZE, .NO_CLOSE} + extra)
+	ctx.style.font = mu.Font(&ed.ui.fonts[.Sans])
+	return ok
 }
 
-// ---------------- toolbar ----------------
+// ---------------- menu widgets ----------------
 
-toolbar :: proc(ctx: ^mu.Context) {
-	mu.layout_row(ctx, {52, 46, 52, 52, 64, 64, 46, 40, 46, 36, 36, 46, 46, 46, 50, -1}, 24)
-	if .SUBMIT in mu.button(ctx, "Save") { save_current() }
-	if .SUBMIT in mu.button(ctx, "New") { mu.open_popup(ctx, "new_scene") }
-	if .SUBMIT in mu.button(ctx, "Undo") { do_undo() }
-	if .SUBMIT in mu.button(ctx, "Redo") { do_redo() }
-	if ed.playing {
-		if .SUBMIT in mu.button(ctx, "Stop") { stop_play() }
-	} else {
-		if .SUBMIT in mu.button(ctx, "Play") { play() }
+menu_button :: proc(ctx: ^mu.Context, label, popup: string) {
+	id := mu.get_id(ctx, label)
+	r := mu.layout_next(ctx)
+	mu.update_control(ctx, id, r, {})
+	cnt := mu.get_container(ctx, popup)
+	hovered := ctx.hover_id == id
+	if hovered || cnt.open { mu_fill_round(ctx, r, 5, mu_col({52, 58, 74, 255})) }
+	mu.draw_control_text(ctx, label, r, .TEXT, {})
+	if ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id {
+		for name in POPUPS { mu.get_container(ctx, name).open = false }
+		mu.open_popup(ctx, popup)
+		cnt.rect = {r.x, r.y + r.h + 2, 1, 1}
 	}
-	if .SUBMIT in mu.button(ctx, "+ Node") { mu.open_popup(ctx, "add_node") }
-	if .SUBMIT in mu.button(ctx, "Del") { delete_selected() }
-	if .SUBMIT in mu.button(ctx, "Up") { reorder_selected(-1) }
-	if .SUBMIT in mu.button(ctx, "Down") { reorder_selected(1) }
-	if .SUBMIT in mu.button(ctx, "In") { indent_selected() }
-	if .SUBMIT in mu.button(ctx, "Out") { outdent_selected() }
-	tool_button(ctx, "Move", .Move)
-	tool_button(ctx, "Rot", .Rotate)
-	tool_button(ctx, "Scale", .Scale)
-	tool_button(ctx, "Paint", .Paint)
-	if ed.status != "" && engine_ticks() < ed.status_until {
-		mu.label(ctx, ed.status)
-	} else {
-		mu.label(ctx, fmt.tprintf("%s%s", ed.scene_path, ed.dirty ? " *" : ""))
-	}
+}
 
-	// popups: grab the containers *before* begin_popup (inside it the id stack is different)
-	add_cnt := mu.get_container(ctx, "add_node")
-	new_cnt := mu.get_container(ctx, "new_scene")
-	unsaved_cnt := mu.get_container(ctx, "unsaved")
-	// microui creates containers "open": close them once so no popup shows at startup
+menu_item :: proc(ctx: ^mu.Context, icon: mu.Icon, label: string, shortcut := "", enabled := true, popup := "") -> bool {
+	id := mu.get_id(ctx, label)
+	r := mu.layout_next(ctx)
+	mu.update_control(ctx, id, r, {})
+	hovered := ctx.hover_id == id && enabled
+	if hovered { mu_fill_round(ctx, r, 4, mu_col(C_ACCENT_BG)) }
+	col := enabled ? C_TEXT : [4]u8{100, 106, 122, 255}
+	if icon != .NONE { mu.draw_icon(ctx, icon, {r.x + 6, r.y + (r.h - 16) / 2, 16, 16}, mu_col(enabled ? [4]u8{150, 160, 185, 255} : col)) }
+	th := ctx.text_height(ctx.style.font)
+	mu.draw_text(ctx, ctx.style.font, label, {r.x + 30, r.y + (r.h - th) / 2}, mu_col(col))
+	if shortcut != "" {
+		tw := ctx.text_width(mu.Font(&ed.ui.fonts[.Small]), shortcut)
+		mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Small]), shortcut, {r.x + r.w - tw - 8, r.y + (r.h - th) / 2 + 1}, mu_col(C_TEXT_DIM))
+	}
+	clicked := enabled && ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id
+	if clicked && popup != "" { mu.get_container(ctx, popup).open = false }
+	return clicked
+}
+
+menu_header :: proc(ctx: ^mu.Context, text: string) {
+	r := mu.layout_next(ctx)
+	mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Small]), text, {r.x + 8, r.y + 6}, mu_col(C_TEXT_DIM))
+}
+
+menu_sep :: proc(ctx: ^mu.Context) {
+	r := mu.layout_next(ctx)
+	mu.draw_rect(ctx, {r.x + 4, r.y + r.h / 2, r.w - 8, 1}, mu_col(C_BORDER))
+}
+
+kind_icon :: proc(k: engine.Node_Kind) -> (mu.Icon, [4]u8) {
+	switch k {
+	case .Node:             return IC_NODE, {150, 160, 185, 255}
+	case .Node2D:           return IC_MOVE, {120, 170, 255, 255}
+	case .Sprite2D:         return IC_IMAGE, {120, 170, 255, 255}
+	case .AnimatedSprite2D: return IC_IMAGE, {170, 140, 255, 255}
+	case .ColorRect:        return IC_RECT, {120, 170, 255, 255}
+	case .Label:            return IC_TEXT, {120, 220, 160, 255}
+	case .Camera2D:         return IC_CAMERA, {240, 200, 110, 255}
+	case .CollisionShape2D: return IC_SHAPE, {255, 150, 110, 255}
+	case .StaticBody2D, .CharacterBody2D: return IC_BODY, {255, 150, 110, 255}
+	case .Area2D:           return IC_AREA, {255, 150, 110, 255}
+	case .TileMap:          return IC_TILES, {120, 170, 255, 255}
+	case .TouchButton:      return IC_TOUCH, {120, 220, 160, 255}
+	case .Joystick:         return IC_STICK, {120, 220, 160, 255}
+	}
+	return IC_NODE, C_TEXT
+}
+
+NODE_MENU :: [?]struct{ title: string, kinds: []engine.Node_Kind }{
+	{"Core", {.Node, .Node2D}},
+	{"Visual", {.Sprite2D, .AnimatedSprite2D, .ColorRect, .Label, .TileMap, .Camera2D}},
+	{"Physics", {.CollisionShape2D, .StaticBody2D, .CharacterBody2D, .Area2D}},
+	{"Touch controls", {.TouchButton, .Joystick}},
+}
+
+// ---------------- top bar ----------------
+
+toolbar :: proc(ctx: ^mu.Context, w: i32) {
+	// the popups must exist (and start closed) before the row is built
 	@(static) popups_inited: bool
 	if !popups_inited {
-		add_cnt.open, new_cnt.open, unsaved_cnt.open = false, false, false
+		for name in POPUPS { mu.get_container(ctx, name).open = false }
 		popups_inited = true
 	}
 
-	// add node popup
-	if mu.begin_popup(ctx, "add_node") {
-		for kind in engine.Node_Kind {
-			if .SUBMIT in mu.button(ctx, engine.NODE_KIND_NAMES[kind], .NONE, {}) {
-				add_node(kind)
-				add_cnt.open = false
+	left: i32 = 100 + 46 + 46 + 48 + 44 + 70 + 6 * 5 + 8
+	spacer := max(w / 2 - 58 - left, 8)
+	mu.layout_row(ctx, {100, 46, 46, 48, 44, 70, spacer, 34, 34, 34, 14, -1}, 28)
+	brand := mu.layout_next(ctx)
+	ctx.style.font = mu.Font(&ed.ui.fonts[.Bold])
+	mu.draw_icon(ctx, IC_NODE, {brand.x + 4, brand.y + 6, 16, 16}, mu_col(C_ACCENT))
+	mu.draw_text(ctx, ctx.style.font, "Nuvia", {brand.x + 26, brand.y + 5}, mu_col(C_TEXT))
+	ctx.style.font = mu.Font(&ed.ui.fonts[.Sans])
+	menu_button(ctx, "File", "menu_file")
+	menu_button(ctx, "Edit", "menu_edit")
+	menu_button(ctx, "Node", "menu_node")
+	menu_button(ctx, "Run", "menu_run")
+	menu_button(ctx, "Project", "menu_project")
+	mu.layout_next(ctx)
+
+	// transport: play / pause / stop
+	if icon_button(ctx, IC_PLAY, "Play scene (F5)", ed.playing && !ed.paused, C_OK, !ed.playing) { play() }
+	if icon_button(ctx, IC_PAUSE, ed.paused ? "Resume" : "Pause", ed.paused, C_WARN, ed.playing) { toggle_pause() }
+	if icon_button(ctx, IC_STOP, "Stop", false, C_ERR, ed.playing) { stop_play() }
+	mu.layout_next(ctx)
+
+	r := mu.layout_next(ctx)
+	status := ""
+	col := C_TEXT_DIM
+	switch {
+	case ed.status != "" && engine_ticks() < ed.status_until: status = ed.status; col = C_TEXT
+	case ed.playing && ed.paused: status = "Paused"; col = C_WARN
+	case ed.playing: status = "Running"; col = C_OK
+	case: status = fmt.tprintf("%s%s", ed.scene_path, ed.dirty ? " *" : "")
+	}
+	ctx.style.font = mu.Font(&ed.ui.fonts[.Small])
+	mu.draw_control_text(ctx, status, r, .TEXT, {.ALIGN_RIGHT})
+	_ = col
+	ctx.style.font = mu.Font(&ed.ui.fonts[.Sans])
+
+	// ---- popups (grab containers before begin_popup: inside it the id stack differs)
+	file_cnt := mu.get_container(ctx, "menu_file")
+	_ = file_cnt
+	if mu.begin_popup(ctx, "menu_file") {
+		mu.layout_row(ctx, {230}, 26)
+		if menu_item(ctx, IC_SCENE, "New scene...", "", true, "menu_file") { mu.open_popup(ctx, "new_scene") }
+		if menu_item(ctx, IC_SAVE, "Save", "Ctrl+S", true, "menu_file") { save_current() }
+		menu_sep(ctx)
+		menu_header(ctx, "EXPORT (needs templates: nuvia templates install)")
+		for plat in ([]string{"windows", "linux", "macos", "android"}) {
+			label := fmt.tprintf("Export for %s", plat)
+			if menu_item(ctx, IC_EXPORT, label, "", true, "menu_file") { export_platform(plat) }
+		}
+		menu_sep(ctx)
+		if menu_item(ctx, IC_CLOSE_X, "Quit", "", true, "menu_file") { request_quit() }
+		mu.end_popup(ctx)
+	}
+	if mu.begin_popup(ctx, "menu_edit") {
+		mu.layout_row(ctx, {230}, 26)
+		if menu_item(ctx, IC_UNDO, "Undo", "Ctrl+Z", true, "menu_edit") { do_undo() }
+		if menu_item(ctx, IC_REDO, "Redo", "Ctrl+Y", true, "menu_edit") { do_redo() }
+		menu_sep(ctx)
+		if menu_item(ctx, IC_COPY, "Duplicate", "Ctrl+D", true, "menu_edit") { duplicate_selected() }
+		if menu_item(ctx, IC_TRASH, "Delete node", "Del", true, "menu_edit") { delete_selected() }
+		menu_sep(ctx)
+		if menu_item(ctx, IC_UP, "Move up", "", true, "menu_edit") { reorder_selected(-1) }
+		if menu_item(ctx, IC_DOWN, "Move down", "", true, "menu_edit") { reorder_selected(1) }
+		if menu_item(ctx, IC_INDENT, "Make child of previous", "", true, "menu_edit") { indent_selected() }
+		if menu_item(ctx, IC_OUTDENT, "Move out of parent", "", true, "menu_edit") { outdent_selected() }
+		mu.end_popup(ctx)
+	}
+	if mu.begin_popup(ctx, "menu_node") {
+		mu.layout_row(ctx, {230}, 26)
+		for cat in NODE_MENU {
+			menu_header(ctx, cat.title)
+			for kind in cat.kinds {
+				ic, icol := kind_icon(kind)
+				id := mu.get_id(ctx, engine.NODE_KIND_NAMES[kind])
+				rr := mu.layout_next(ctx)
+				mu.update_control(ctx, id, rr, {})
+				if ctx.hover_id == id { mu_fill_round(ctx, rr, 4, mu_col(C_ACCENT_BG)) }
+				mu.draw_icon(ctx, ic, {rr.x + 6, rr.y + 5, 16, 16}, mu_col(icol))
+				mu.draw_text(ctx, ctx.style.font, engine.NODE_KIND_NAMES[kind], {rr.x + 30, rr.y + 4}, mu_col(C_TEXT))
+				if ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id { add_node(kind); mu.get_container(ctx, "menu_node").open = false }
 			}
 		}
+		mu.end_popup(ctx)
+	}
+	if mu.begin_popup(ctx, "menu_run") {
+		mu.layout_row(ctx, {230}, 26)
+		if menu_item(ctx, IC_PLAY, "Play scene", "F5", !ed.playing, "menu_run") { play() }
+		if menu_item(ctx, IC_PAUSE, ed.paused ? "Resume" : "Pause", "", ed.playing, "menu_run") { toggle_pause() }
+		if menu_item(ctx, IC_STOP, "Stop", "", ed.playing, "menu_run") { stop_play() }
+		mu.end_popup(ctx)
+	}
+	if mu.begin_popup(ctx, "menu_project") {
+		mu.layout_row(ctx, {230}, 26)
+		if menu_item(ctx, IC_SCENE, "Use this scene as main", "", true, "menu_project") { set_main_scene() }
+		if menu_item(ctx, IC_REFRESH, "Refresh files", "", true, "menu_project") { scan_files() }
 		mu.end_popup(ctx)
 	}
 
 	// new scene popup
 	if mu.begin_popup(ctx, "new_scene") {
+		mu.layout_row(ctx, {220}, 0)
 		mu.label(ctx, "Scene file name:")
 		mu.textbox(ctx, ed.newscene_buf[:], &ed.newscene_len)
 		if .SUBMIT in mu.button(ctx, "Create") {
 			create_scene(string(ed.newscene_buf[:ed.newscene_len]))
 			ed.newscene_len = 0
-			new_cnt.open = false
+			mu.get_container(ctx, "new_scene").open = false
 		}
 		mu.end_popup(ctx)
 	}
@@ -122,6 +258,7 @@ toolbar :: proc(ctx: ^mu.Context) {
 	}
 	if shown {
 		if mu.begin_popup(ctx, "unsaved") {
+			mu.layout_row(ctx, {260}, 0)
 			mu.label(ctx, "Unsaved changes in this scene.")
 			choice := 0
 			mu.layout_row(ctx, {80, 80, 80}, 0)
@@ -135,7 +272,7 @@ toolbar :: proc(ctx: ^mu.Context) {
 				}
 				ed.pending_open = ""
 				shown = false
-				unsaved_cnt.open = false
+				mu.get_container(ctx, "unsaved").open = false
 			}
 			mu.end_popup(ctx)
 		} else {
@@ -145,6 +282,8 @@ toolbar :: proc(ctx: ^mu.Context) {
 	}
 }
 
+IC_CLOSE_X :: mu.Icon.CLOSE
+
 engine_ticks :: proc() -> u64 { return sdl_ticks() }
 
 // ---------------- scene tree ----------------
@@ -152,41 +291,72 @@ engine_ticks :: proc() -> u64 { return sdl_ticks() }
 scene_panel :: proc(ctx: ^mu.Context) {
 	root := scene_root()
 	if root == nil { mu.label(ctx, "No scene open"); return }
+	mu.layout_row(ctx, {28, 28, 28, 28, 28, 28}, 26)
+	if icon_button(ctx, IC_PLUS, "Add node") { mu.open_popup(ctx, "menu_node") }
+	if icon_button(ctx, IC_COPY, "Duplicate (Ctrl+D)") { duplicate_selected() }
+	if icon_button(ctx, IC_TRASH, "Delete (Del)", false, C_ERR) { delete_selected() }
+	if icon_button(ctx, IC_UP, "Move up") { reorder_selected(-1) }
+	if icon_button(ctx, IC_DOWN, "Move down") { reorder_selected(1) }
+	if icon_button(ctx, IC_SCENE, "Use as main scene") { set_main_scene() }
 	mu.layout_row(ctx, {-1}, 0)
 	tree_row(ctx, root, 0)
-	mu.layout_row(ctx, {80, 80, -1}, 0)
 	tree_dnd(ctx)
-	if .SUBMIT in mu.button(ctx, "Duplicate") { duplicate_selected() }
-	if .SUBMIT in mu.button(ctx, "Set Main") { set_main_scene() }
 }
 
 tree_row :: proc(ctx: ^mu.Context, n: ^Node, depth: int) {
 	mu.push_id(ctx, uintptr(n))
-	mu.layout_row(ctx, {i32(depth * 14 + 1), -1}, 0)
-	mu.label(ctx, "")
+	mu.layout_row(ctx, {-1}, 24)
+	r := mu.layout_next(ctx)
+	id := mu.get_id(ctx, "row")
+	mu.update_control(ctx, id, r, {})
+	hovered := ctx.hover_id == id
 	selected := n == ed.selected
-	saved := ctx.style.colors
-	if selected {
-		ctx.style.colors[.BUTTON] = {70, 110, 190, 255}
-		ctx.style.colors[.BUTTON_HOVER] = {85, 125, 205, 255}
-		ctx.style.colors[.BUTTON_FOCUS] = {85, 125, 205, 255}
-	}
-	text := fmt.tprintf("%s  [%s]%s", n.name, engine.NODE_KIND_NAMES[n.kind], n.script_path != "" ? " *" : "")
-	if .SUBMIT in mu.button(ctx, text, .NONE, {}) { ed.selected = n }
-	append(&ed.tree_rects, Tree_Rect{n, ctx.last_rect})
-	ctx.style.colors = saved
+	if selected { mu_fill_round(ctx, r, 5, mu_col(C_ACCENT_BG)) } else if hovered { mu_fill_round(ctx, r, 5, mu_col({36, 40, 51, 255})) }
+	ind := i32(depth) * 14
+	if depth > 0 { mu.draw_rect(ctx, {r.x + 14 + ind - 8, r.y, 1, r.h}, mu_col(C_BORDER)) }
+	ic, col := kind_icon(n.kind)
+	mu.draw_icon(ctx, ic, {r.x + 6 + ind, r.y + 4, 16, 16}, mu_col(col))
+	th := ctx.text_height(ctx.style.font)
+	mu.draw_text(ctx, ctx.style.font, n.name, {r.x + 28 + ind, r.y + (r.h - th) / 2}, mu_col(selected ? [4]u8{235, 240, 255, 255} : C_TEXT))
+	if n.script_path != "" { mu.draw_icon(ctx, IC_SCRIPT, {r.x + r.w - 22, r.y + 4, 16, 16}, mu_col(C_ACCENT)) }
+	if ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id { ed.selected = n }
+	if hovered { ui_tip(&ed.ui, id, r, true, engine.NODE_KIND_NAMES[n.kind]) }
+	append(&ed.tree_rects, Tree_Rect{n, r})
 	mu.pop_id(ctx)
 	for c in n.children { tree_row(ctx, c, depth + 1) }
 }
 
 // ---------------- files ----------------
 
+file_icon :: proc(f: string) -> (mu.Icon, [4]u8) {
+	switch {
+	case strings.has_suffix(f, ".nscn"): return IC_SCENE, {120, 170, 255, 255}
+	case strings.has_suffix(f, ".ks"):   return IC_SCRIPT, {240, 200, 110, 255}
+	case strings.has_suffix(f, ".png"), strings.has_suffix(f, ".jpg"), strings.has_suffix(f, ".jpeg"), strings.has_suffix(f, ".bmp"): return IC_IMAGE, {120, 220, 160, 255}
+	case strings.has_suffix(f, ".wav"), strings.has_suffix(f, ".ogg"): return IC_AUDIO, {255, 150, 110, 255}
+	case strings.has_suffix(f, ".ttf"): return IC_FONT, {190, 160, 255, 255}
+	}
+	return IC_FILE, {150, 160, 185, 255}
+}
+
 files_panel :: proc(ctx: ^mu.Context) {
-	mu.layout_row(ctx, {-1}, 0)
-	if .SUBMIT in mu.button(ctx, "Refresh") { scan_files() }
+	mu.layout_row(ctx, {28, -1}, 26)
+	if icon_button(ctx, IC_REFRESH, "Refresh file list") { scan_files() }
+	mu.label(ctx, fmt.tprintf("%d files", len(ed.files)))
 	for f in ed.files {
 		mu.push_id(ctx, f)
-		if .SUBMIT in mu.button(ctx, f, .NONE, {}) { file_clicked(f) }
+		mu.layout_row(ctx, {-1}, 22)
+		r := mu.layout_next(ctx)
+		id := mu.get_id(ctx, "file")
+		mu.update_control(ctx, id, r, {})
+		hovered := ctx.hover_id == id
+		current := f == ed.scene_path || (ed.doc != nil && ed.doc.path == f && ed.tab == .Script)
+		if current { mu_fill_round(ctx, r, 5, mu_col(C_ACCENT_BG)) } else if hovered { mu_fill_round(ctx, r, 5, mu_col({36, 40, 51, 255})) }
+		ic, col := file_icon(f)
+		mu.draw_icon(ctx, ic, {r.x + 6, r.y + 3, 16, 16}, mu_col(col))
+		th := ctx.text_height(ctx.style.font)
+		mu.draw_text(ctx, ctx.style.font, f, {r.x + 28, r.y + (r.h - th) / 2}, mu_col(C_TEXT))
+		if ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id { file_clicked(f) }
 		mu.pop_id(ctx)
 	}
 }
@@ -214,10 +384,48 @@ file_clicked :: proc(f: string) {
 // ---------------- console ----------------
 
 console_panel :: proc(ctx: ^mu.Context) {
-	mu.layout_row(ctx, {70, -1}, 0)
-	if .SUBMIT in mu.button(ctx, "Clear") { delete(ed.log_text); ed.log_text = "" }
-	mu.label(ctx, ed.playing ? "game running..." : "Play (F5) runs the current scene; output appears here")
+	nprob := 0
+	if ed.doc != nil { nprob = len(ed.doc.diags) }
+	mu.layout_row(ctx, {90, 130, -34, 28}, 26)
+	if console_tab(ctx, "Output", ed.console_tab == 0) { ed.console_tab = 0 }
+	if console_tab(ctx, fmt.tprintf("Problems %d", nprob), ed.console_tab == 1) { ed.console_tab = 1 }
+	mu.layout_next(ctx)
+	if icon_button(ctx, IC_TRASH, "Clear output") { delete(ed.log_text); ed.log_text = "" }
+
+	if ed.console_tab == 1 {
+		mu.layout_row(ctx, {-1}, 22)
+		if ed.doc == nil || len(ed.doc.diags) == 0 {
+			mu.label(ctx, ed.doc == nil ? "Open a script to see its problems." : "No problems found in the open script.")
+			return
+		}
+		for dg, i in ed.doc.diags {
+			mu.push_id(ctx, uintptr(i))
+			r := mu.layout_next(ctx)
+			id := mu.get_id(ctx, "diag")
+			mu.update_control(ctx, id, r, {})
+			hovered := ctx.hover_id == id
+			if hovered { mu_fill_round(ctx, r, 4, mu_col({36, 40, 51, 255})) }
+			ic := dg.sev == .Error ? IC_ERROR : (dg.sev == .Warning ? IC_WARNING : IC_INFO)
+			col := dg.sev == .Error ? C_ERR : (dg.sev == .Warning ? C_WARN : C_ACCENT)
+			mu.draw_icon(ctx, ic, {r.x + 6, r.y + 3, 16, 16}, mu_col(col))
+			th := ctx.text_height(ctx.style.font)
+			mu.draw_text(ctx, ctx.style.font, fmt.tprintf("%s:%d   %s", ed.doc.path, dg.line + 1, dg.msg), {r.x + 28, r.y + (r.h - th) / 2}, mu_col(C_TEXT))
+			if hovered {
+				badge, label := C_ERR, "Error"
+				if dg.sev == .Warning { badge, label = C_WARN, "Warning" } else if dg.sev == .Info { badge, label = C_ACCENT, "Note" }
+				ed.card, ed.card_on = Card{icon = label, badge = badge, desc = dg.msg, hint = dg.hint}, true
+				mx, my: i32
+				SDL.GetMouseState(&mx, &my)
+				ed.card_pos = {mx + 12, my - 150}
+			}
+			if ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id { goto_line(ed.doc, dg.line) }
+			mu.pop_id(ctx)
+		}
+		return
+	}
+
 	mu.layout_row(ctx, {-1}, 0)
+	if ed.log_text == "" && !ed.playing { mu.label(ctx, "Play (F5) runs the current scene; its output appears here.") }
 	for line in strings.split_lines(ed.log_text, context.temp_allocator) {
 		if line != "" { mu.label(ctx, line) }
 	}
@@ -226,6 +434,24 @@ console_panel :: proc(ctx: ^mu.Context) {
 		cnt.scroll.y = cnt.content_size.y
 		ed.log_scroll = false
 	}
+}
+
+console_tab :: proc(ctx: ^mu.Context, label: string, active: bool) -> bool {
+	id := mu.get_id(ctx, label)
+	r := mu.layout_next(ctx)
+	mu.update_control(ctx, id, r, {})
+	hovered := ctx.hover_id == id
+	if active { mu_fill_round(ctx, r, 5, mu_col(C_ACCENT_BG)) } else if hovered { mu_fill_round(ctx, r, 5, mu_col({36, 40, 51, 255})) }
+	mu.draw_control_text(ctx, label, r, .TEXT, {})
+	return ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id
+}
+
+goto_line :: proc(d: ^Doc, line: int) {
+	ed.tab = .Script
+	ed.code_focus = true
+	d.cy = clamp(line, 0, len(d.lines) - 1)
+	d.cx, d.ax, d.ay = 0, 0, d.cy
+	d.reveal = true
 }
 
 // ---------------- inspector ----------------
@@ -495,29 +721,38 @@ create_script :: proc(n: ^Node, path_in: string) {
 	attach(n, path)
 }
 
-tool_button :: proc(ctx: ^mu.Context, label: string, t: Tool) {
-	active := ed.tool == t
-	saved := ctx.style.colors
-	if active {
-		ctx.style.colors[.BUTTON] = {70, 110, 190, 255}
-		ctx.style.colors[.BUTTON_HOVER] = {85, 125, 205, 255}
-		ctx.style.colors[.BUTTON_FOCUS] = {85, 125, 205, 255}
-	}
-	if .SUBMIT in mu.button(ctx, label) { ed.tool = t }
-	ctx.style.colors = saved
+tab_item :: proc(ctx: ^mu.Context, icon: mu.Icon, label: string, active: bool, tint: [4]u8) -> bool {
+	id := mu.get_id(ctx, label)
+	r := mu.layout_next(ctx)
+	mu.update_control(ctx, id, r, {})
+	hovered := ctx.hover_id == id
+	if active { mu.draw_rect(ctx, r, mu_col(C_BG_DEEP)); mu.draw_rect(ctx, {r.x, r.y + r.h - 2, r.w, 2}, mu_col(C_ACCENT)) } else if hovered { mu.draw_rect(ctx, r, mu_col({30, 33, 42, 255})) }
+	mu.draw_icon(ctx, icon, {r.x + 10, r.y + (r.h - 16) / 2, 16, 16}, mu_col(tint))
+	th := ctx.text_height(ctx.style.font)
+	mu.draw_text(ctx, ctx.style.font, label, {r.x + 32, r.y + (r.h - th) / 2}, mu_col(active ? C_TEXT : C_TEXT_DIM))
+	return ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id
 }
 
-tabs_bar :: proc(ctx: ^mu.Context) {
-	mu.layout_row(ctx, {90, 220, 90, -1}, 22)
-	if .SUBMIT in mu.button(ctx, "Scene") { ed.tab = .Scene }
+tabs_bar :: proc(ctx: ^mu.Context, vw: i32) {
+	spacer := max(vw - 120 - 250 - 5 * 30 - 7 * 5 - 16, 4)
+	mu.layout_row(ctx, {120, 250, spacer, 30, 30, 30, 30, 30}, 28)
+	if tab_item(ctx, IC_SCENE, "Scene", ed.tab == .Scene, {120, 170, 255, 255}) { ed.tab = .Scene }
 	label := "Script"
 	if ed.doc != nil { label = fmt.tprintf("%s%s", ed.doc.path, ed.doc.dirty ? " *" : "") }
-	if .SUBMIT in mu.button(ctx, label) { if ed.doc != nil { ed.tab = .Script; ed.code_focus = true } }
-	if ed.tab == .Script && ed.doc != nil {
-		if .SUBMIT in mu.button(ctx, "Save (Ctrl+S)") { doc_save(ed.doc) }
-	} else { mu.label(ctx, "") }
-	switch ed.tab {
-	case .Scene:  mu.label(ctx, fmt.tprintf("Tool: %v  (W/E/R/B)   Drag rows in the tree to reparent", ed.tool))
-	case .Script: mu.label(ctx, "Click the code to type; Tab/Shift+Tab indent")
+	if tab_item(ctx, IC_SCRIPT, label, ed.tab == .Script, {240, 200, 110, 255}) { if ed.doc != nil { ed.tab = .Script; ed.code_focus = true } }
+	mu.layout_next(ctx)
+	if ed.tab == .Scene {
+		tool_button(ctx, IC_MOVE, "Move (W)", .Move)
+		tool_button(ctx, IC_ROTATE, "Rotate (E)", .Rotate)
+		tool_button(ctx, IC_SCALE, "Scale (R)", .Scale)
+		tool_button(ctx, IC_PAINT, "Paint tiles (B)", .Paint)
+		if icon_button(ctx, IC_FIT, "Fit view (F)") { fit_view() }
+	} else {
+		for _ in 0 ..< 4 { mu.layout_next(ctx) }
+		if icon_button(ctx, IC_SAVE, "Save (Ctrl+S)", false, C_TEXT, ed.doc != nil && ed.doc.dirty) { doc_save(ed.doc) }
 	}
+}
+
+tool_button :: proc(ctx: ^mu.Context, icon: mu.Icon, tip: string, t: Tool) {
+	if icon_button(ctx, icon, tip, ed.tool == t) { ed.tool = t }
 }

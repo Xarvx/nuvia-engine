@@ -45,3 +45,5 @@ Límites: sólo propiedades `float` y `Vec2` (`position`, `scale`, `rotation`, `
 ## Estado
 
 Verificado en Windows con `examples/animation`: ciclo de fotogramas, `animation_finished`, tween con `finished`, recorte de UV (captura). Guardado de escena y panel del editor: sólo compilados (sin probar a mano).
+
+Para secuencias, paralelismo, bucles y yoyo usa **Flux** (`FLUX.md`).

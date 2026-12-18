@@ -98,7 +98,7 @@ anim_step :: proc(n: ^Node, data: rawptr) {
 
 // ---------------- Tween ----------------
 // Game.tween(node, "position", Vec2(100, 0), 0.5, "out") -> Tween (signal `finished`, method kill()).
-// Animates a float or Vec2 property from its current value. Eases: linear, in, out, in_out.
+// Animates a float or Vec2 property from its current value. Eases: see flux.odin (linear, in/out/in_out, <mode>_<curve>).
 
 Tween :: struct {
 	node:   ^Node,
@@ -142,15 +142,6 @@ tween_get :: proc(self: ^ks.Native, name: string) -> (ks.Value, bool) {
 tween_call :: proc(it: ^ks.Interp, self: ^ks.Native, name: string, args: []ks.Value) -> (ks.Value, bool) {
 	if name == "kill" { (cast(^Tween)self.data).active = false; return nil, true }
 	return nil, false
-}
-
-ease_apply :: proc(name: string, k: f32) -> f32 {
-	switch name {
-	case "in":     return k * k
-	case "out":    return 1 - (1 - k) * (1 - k)
-	case "in_out": return k < 0.5 ? 2 * k * k : 1 - 2 * (1 - k) * (1 - k)
-	}
-	return k
 }
 
 tween_start :: proc(n: ^Node, prop: string, target: ks.Value, dur: f32, ease: string) -> (^Tween, string) {
