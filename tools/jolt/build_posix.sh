@@ -13,7 +13,10 @@ case "$(uname -s)" in
 esac
 mkdir -p "$work"
 if [ ! -d "$work/joltc" ]; then
-	git clone https://github.com/amerkoleci/joltc "$work/joltc"
+	for i in 1 2 3 4 5; do
+		git clone https://github.com/amerkoleci/joltc "$work/joltc" && break
+		rm -rf "$work/joltc"; sleep 10
+	done
 fi
 git -C "$work/joltc" checkout -q "$JOLTC_COMMIT"
 

@@ -7,7 +7,8 @@ $JoltcCommit = "add2fad"
 $here = Resolve-Path (Join-Path $PSScriptRoot "..\..")
 New-Item -ItemType Directory -Force $Work | Out-Null
 $src = Join-Path $Work "joltc"
-if (-not (Test-Path $src)) { git clone https://github.com/amerkoleci/joltc $src; if ($LASTEXITCODE) { throw "clone failed" } }
+for ($i = 0; $i -lt 5 -and -not (Test-Path $src); $i++) { git clone https://github.com/amerkoleci/joltc $src; if ($LASTEXITCODE) { Remove-Item $src -Recurse -Force -ErrorAction SilentlyContinue; Start-Sleep 10 } }
+if (-not (Test-Path $src)) { throw "clone failed" }
 git -C $src checkout -q $JoltcCommit
 # static builds have no PDB to install
 $cm = Join-Path $src "CMakeLists.txt"
