@@ -41,7 +41,50 @@ func on_body_entered(body):
 
   Si el cuerpo se libera estando dentro, se emite `body_exited` con su nodo ya liberado.
 
-## Límites actuales
+## Cuerpos físicos con Box2D (Physics2D)
+
+Desde la v0.2 la física de objetos usa [Box2D](https://box2d.org) 3.2 (`engine/physics2d.odin`). Igual que en 3D, **no hay nodos
+"cuerpo" y "forma" separados**: un `ColorRect`, `Sprite2D` o `AnimatedSprite2D` con `body` distinto de `"none"` *es* el cuerpo,
+y su forma sale de su `size`. Ejemplo: `examples/physics2d`.
+
+| Propiedad | Qué hace |
+|---|---|
+| `body` | `"none"` (por defecto), `"static"`, `"dynamic"` (lo mueve la física), `"kinematic"` (lo mueves tú y empuja). |
+| `shape` | `"box"` (por defecto) o `"circle"` (un `ColorRect` circular se dibuja como disco). |
+| `mass`, `friction`, `bounce` | Masa (1), rozamiento (0.5), rebote 0..1 (0). |
+| `gravity_scale` | Multiplica la gravedad (1). |
+| `lock_rotation` | `true` = nunca rota. |
+| `velocity`, `spin` | Velocidad lineal (Vec2, px/s) y angular (rad/s), lectura y escritura. |
+
+`push(impulso)` da un empujón. Los cuerpos giran con su nodo (`rotation` en radianes) y moverlos con `position = ...` los
+**teletransporta**. Las unidades son píxeles (1 m = 100 px, gravedad por defecto `(0, 980)`).
+
+Lo demás sólido participa para que los cuerpos dinámicos choquen con ello: `StaticBody2D` (con sus `CollisionShape2D`, ahora
+con rotación), los **tiles sólidos** de un `TileMap` y los `CharacterBody2D` (cuerpo cinemático: empujan y sirven de suelo).
+`move_and_slide` sigue siendo el solucionador AABB de arriba, así que un personaje no es empujado por cuerpos dinámicos.
+Un `Area2D` también detecta cuerpos dinámicos/cinemáticos (por su caja, sin rotación).
+
+Señales: un cuerpo emite `touched(otro)` y `untouched(otro)`.
+
+```
+var bola = ColorRect.new()
+bola.size = Vec2(30, 30)
+bola.shape = "circle"
+bola.body = "dynamic"
+bola.bounce = 0.6
+add_child(bola)
+bola.touched.connect(self.on_touch)
+```
+
+Global `Physics2D`: `gravity` (Vec2), `available`, `raycast(desde, hasta)` -> `null` o `{position, normal, distance, node}`.
+
+Box2D sólo se pone en marcha si la escena tiene algún cuerpo (`body`): los juegos que no los usan no pagan nada. Las librerías:
+Windows y macOS vienen con Odin; Linux y Android se compilan una vez (`tools/box2d/README.md`).
+**Verificado en Windows** (rebote, apilado, rampas giradas, tiles, personaje empujando una caja, rayos, señales, Area2D).
+Android: la plantilla compila y enlaza con Box2D; sin ejecutar en dispositivo. Pendiente: juntas, círculos/polígonos en
+`StaticBody2D`, capas y máscaras, y migrar `move_and_slide` a Box2D.
+
+## Límites actuales (del solucionador AABB de personajes)
 
 - Sólo AABB; sin círculos/polígonos, sin capas/máscaras.
 - `CharacterBody2D` sólo colisiona con `StaticBody2D` (no entre personajes).

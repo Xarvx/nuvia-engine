@@ -133,6 +133,8 @@ Node :: struct {
 	body:      Body_Mode,      // Mesh3D: none | static | dynamic | kinematic
 	mass, friction, bounce, gravity_scale: f32, // Mesh3D bodies
 	height, gravity, max_slope: f32, // Walker3D (radius = `radius`; origin at the feet)
+	lock_rotation: bool,       // 2D bodies: never rotate
+	tm_rev:    int,            // TileMap: bumped when tiles change (Physics2D rebuilds its shapes)
 	vel3:      Vec3,           // Walker3D velocity (y is managed while airborne)
 }
 

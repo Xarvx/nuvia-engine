@@ -1,0 +1,403 @@
+package engine
+
+import "core:math"
+import ks "../kscript"
+import b2 "vendor:box2d"
+
+// Physics2D on Box2D (vendor:box2d). Same idea as the 3D side: a ColorRect / Sprite2D / AnimatedSprite2D whose `body` is
+// "static", "dynamic" or "kinematic" *is* the body, with its shape taken from its own size ("box") or "circle".
+// Everything else that is solid takes part too, so dynamic bodies collide with it:
+//   StaticBody2D (+ its CollisionShape2D children), TileMap solid tiles  -> static geometry
+//   CharacterBody2D (+ shapes)                                           -> kinematic body that follows the node
+// Box2D comes from `vendor:box2d`. Windows and macOS ship its library with Odin; on Linux and Android build it once
+// (tools/box2d/README.md).
+// Character movement itself (move_and_slide) is still the AABB solver in physics.odin; Box2D gives you rotation,
+// circles, stacking, bounce, friction and contacts for everything that is not a character.
+
+PHYSICS2D_AVAILABLE :: true
+
+body2d_kind :: proc(n: ^Node) -> bool {
+	#partial switch n.kind {
+	case .ColorRect, .Sprite2D, .AnimatedSprite2D: return n.body != .None
+	}
+	return false
+}
+
+// Local-space rectangle (offset of its centre, size) used as the shape of a body node.
+body2d_rect :: proc(n: ^Node) -> (center, size: Vec2) {
+	#partial switch n.kind {
+	case .ColorRect:
+		return n.size * 0.5, n.size
+	case .Sprite2D:
+		s := n.size
+		if s == {} { s = n.texture != nil ? n.texture.size : Vec2{32, 32} }
+		return n.centered ? Vec2{} : s * 0.5, s
+	case .AnimatedSprite2D:
+		s := sprite_cell_size(n)
+		return n.centered ? Vec2{} : s * 0.5, s
+	}
+	return {}, {32, 32}
+}
+
+body2d_capable :: proc(n: ^Node) -> bool {
+	#partial switch n.kind {
+	case .ColorRect, .Sprite2D, .AnimatedSprite2D: return true
+	}
+	return false
+}
+
+// KScript properties of a 2D body node (ColorRect / Sprite2D / AnimatedSprite2D with `body`).
+body2d_get_prop :: proc(n: ^Node, name: string) -> (ks.Value, bool) {
+	switch name {
+	case "body": return BODY_NAMES[n.body], true
+	case "mass": return f64(n.mass), true
+	case "friction": return f64(n.friction), true
+	case "bounce": return f64(n.bounce), true
+	case "gravity_scale": return f64(n.gravity_scale), true
+	case "lock_rotation": return n.lock_rotation, true
+	case "spin": return f64(physics2d_get_spin(n)), true
+	case "shape": return n.shape == .Sphere ? "circle" : "box", true
+	case "velocity": return ks.Vec2(physics2d_get_velocity(n)), true
+	case "touched", "untouched":
+		if n.sig_entered == nil { n.sig_entered, n.sig_exited = ks.new_signal("touched"), ks.new_signal("untouched") }
+		return name == "touched" ? n.sig_entered : n.sig_exited, true
+	}
+	return nil, false
+}
+
+body2d_set_prop :: proc(n: ^Node, name: string, v: ks.Value) -> bool {
+	switch name {
+	case "body": if s, ok := v.(string); ok { for nm, m in BODY_NAMES { if nm == s { n.body = m; return true } } }
+	case "mass": if f, ok := ks.to_f64(v); ok && f > 0 { n.mass = f32(f); return true }
+	case "friction": if f, ok := ks.to_f64(v); ok && f >= 0 { n.friction = f32(f); return true }
+	case "bounce": if f, ok := ks.to_f64(v); ok && f >= 0 { n.bounce = f32(min(f, 1)); return true }
+	case "gravity_scale": if f, ok := ks.to_f64(v); ok { n.gravity_scale = f32(f); return true }
+	case "lock_rotation": if b, ok := v.(bool); ok { n.lock_rotation = b; return true }
+	case "spin": if f, ok := ks.to_f64(v); ok { physics2d_set_spin(n, f32(f)); return true }
+	case "shape": if s, ok := v.(string); ok { if s == "circle" { n.shape = .Sphere; return true } else if s == "box" { n.shape = .Box; return true } }
+	case "velocity": if p, ok := v.(ks.Vec2); ok { physics2d_set_velocity(n, Vec2(p)); return true }
+	}
+	return false
+}
+
+
+LENGTH_UNITS :: 100 // pixels per Box2D meter
+
+Rec2 :: struct {
+	node: ^Node,
+	body: b2.BodyId,
+	kind: Node_Kind,
+	mode: Body_Mode,
+	sig:  [8]f32,
+	pos:  Vec2, // last local pose we wrote into the node (a difference = a script moved it)
+	rot:  f32,
+	seen: u64,
+}
+
+P2 :: struct {
+	world:  b2.WorldId,
+	recs:   map[^Node]^Rec2,
+	epoch:  u64,
+	ready:  bool,
+	gravity: Vec2,
+}
+p2 := P2{gravity = {0, 980}}
+
+physics2d_trace :: proc() { for n in p2.recs { ks.gc_mark_value(&n.native) } }
+
+p2_init :: proc() -> bool {
+	if p2.ready { return true }
+	b2.SetLengthUnitsPerMeter(LENGTH_UNITS)
+	def := b2.DefaultWorldDef()
+	def.gravity = p2.gravity
+	p2.world = b2.CreateWorld(def)
+	p2.ready = b2.World_IsValid(p2.world)
+	return p2.ready
+}
+
+scene_has_bodies2d :: proc(n: ^Node) -> bool {
+	if n.freed { return false }
+	if body2d_kind(n) { return true }
+	for c in n.children { if scene_has_bodies2d(c) { return true } }
+	return false
+}
+
+// global position, rotation (radians) and scale of a node
+gpose :: proc(n: ^Node) -> (pos: Vec2, rot: f32, scale: Vec2) {
+	t := node_global_transform(n)
+	return t.o, math.atan2(t.x.y, t.x.x), {math.sqrt(t.x.x * t.x.x + t.x.y * t.x.y), math.sqrt(t.y.x * t.y.x + t.y.y * t.y.y)}
+}
+
+// Writes a global pose into the node's local transform.
+set_gpose :: proc(n: ^Node, pos: Vec2, rot: f32) {
+	if n.parent != nil && is_2d(n.parent) {
+		pt := node_global_transform(n.parent)
+		prot := math.atan2(pt.x.y, pt.x.x)
+		n.position = transform_xform(transform_inverse(pt), pos)
+		n.rotation = rot - prot
+	} else {
+		n.position, n.rotation = pos, rot
+	}
+}
+
+shape_def :: proc(n: ^Node, density, friction, bounce: f32) -> b2.ShapeDef {
+	d := b2.DefaultShapeDef()
+	d.density = density
+	d.material.friction = friction
+	d.material.restitution = bounce
+	d.enableContactEvents = true
+	d.userData = rawptr(n)
+	return d
+}
+
+// Direct CollisionShape2D children of a StaticBody2D / CharacterBody2D as boxes of the body, relative to its origin.
+add_child_boxes :: proc(body: b2.BodyId, n: ^Node, friction, bounce: f32) -> (count: int, sig: [8]f32) {
+	_, _, bscale := gpose(n)
+	for c in n.children {
+		if c.kind != .CollisionShape2D || c.freed { continue }
+		_, _, cs := gpose(c)
+		half := Vec2{abs(c.size.x) * cs.x, abs(c.size.y) * cs.y} * 0.5
+		if half.x <= 0 || half.y <= 0 { continue }
+		off := Vec2{c.position.x * bscale.x, c.position.y * bscale.y}
+		poly := b2.MakeOffsetBox(half.x, half.y, off, b2.MakeRot(c.rotation))
+		_ = b2.CreatePolygonShape(body, shape_def(n, 1, friction, bounce), poly)
+		count += 1
+		sig[0] += 1; sig[1] += half.x; sig[2] += half.y; sig[3] += off.x; sig[4] += off.y; sig[5] += c.rotation
+	}
+	return
+}
+
+make_rec :: proc(r: ^Rec2, n: ^Node) -> bool {
+	pos, rot, sc := gpose(n)
+	bd := b2.DefaultBodyDef()
+	bd.position = pos
+	bd.rotation = b2.MakeRot(rot)
+	bd.userData = rawptr(n)
+	#partial switch n.kind {
+	case .StaticBody2D:
+		bd.type = .staticBody
+	case .CharacterBody2D:
+		bd.type = .kinematicBody
+	case .TileMap:
+		bd.type = .staticBody
+		bd.position, bd.rotation = {}, b2.MakeRot(0)
+	case:
+		switch n.body {
+		case .Static, .None: bd.type = .staticBody
+		case .Dynamic:       bd.type = .dynamicBody
+		case .Kinematic:     bd.type = .kinematicBody
+		}
+		bd.gravityScale = n.gravity_scale
+		bd.motionLocks.angularZ = n.lock_rotation
+	}
+	r.body = b2.CreateBody(p2.world, bd)
+	r.kind, r.mode = n.kind, n.body
+	r.pos, r.rot = n.position, n.rotation
+	#partial switch n.kind {
+	case .StaticBody2D, .CharacterBody2D:
+		count, sig := add_child_boxes(r.body, n, 0.6, 0)
+		r.sig = sig
+		if count == 0 { b2.DestroyBody(r.body); return false }
+	case .TileMap:
+		r.sig = build_tile_shapes(r.body, n)
+	case:
+		center, size := body2d_rect(n)
+		half := Vec2{abs(size.x) * sc.x, abs(size.y) * sc.y} * 0.5
+		off := center * sc
+		area: f32
+		if n.shape == .Sphere {
+			area = math.PI * max(half.x, half.y) * max(half.x, half.y)
+		} else {
+			area = max(4 * half.x * half.y, 1)
+		}
+		density := max(n.mass, 0.001) / max(area, 1)
+		sd := shape_def(n, density, n.friction, n.bounce)
+		if n.shape == .Sphere {
+			_ = b2.CreateCircleShape(r.body, sd, b2.Circle{center = off, radius = max(half.x, half.y)})
+		} else {
+			_ = b2.CreatePolygonShape(r.body, sd, b2.MakeOffsetBox(max(half.x, 0.5), max(half.y, 0.5), off, b2.MakeRot(0)))
+		}
+		r.sig = body_sig2d(n)
+	}
+	return true
+}
+
+body_sig2d :: proc(n: ^Node) -> [8]f32 {
+	_, size := body2d_rect(n)
+	_, _, sc := gpose(n)
+	return {f32(n.shape), size.x * sc.x, size.y * sc.y, n.mass, n.friction, n.bounce, n.lock_rotation ? 1 : 0, n.gravity_scale}
+}
+
+// One box per horizontal run of solid tiles.
+build_tile_shapes :: proc(body: b2.BodyId, tm: ^Node) -> (sig: [8]f32) {
+	t := node_global_transform(tm)
+	cw, ch := max(tm.tile_size.x, 1) * math.sqrt(t.x.x * t.x.x + t.x.y * t.x.y), max(tm.tile_size.y, 1) * math.sqrt(t.y.x * t.y.x + t.y.y * t.y.y)
+	rows := make(map[int][dynamic]int, context.temp_allocator)
+	for cell, id in tm.tiles {
+		if !tm_is_solid(tm, id) { continue }
+		if cell.y not_in rows { rows[cell.y] = make([dynamic]int, context.temp_allocator) }
+		append(&rows[cell.y], cell.x)
+	}
+	count := 0
+	for y, xs in rows {
+		xs := xs
+		// sort + merge runs
+		for i in 1 ..< len(xs) { j := i; for j > 0 && xs[j - 1] > xs[j] { xs[j - 1], xs[j] = xs[j], xs[j - 1]; j -= 1 } }
+		start := 0
+		for i in 0 ..< len(xs) {
+			if i + 1 == len(xs) || xs[i + 1] != xs[i] + 1 {
+				w := f32(xs[i] - xs[start] + 1) * cw
+				center := Vec2{t.o.x + (f32(xs[start]) + f32(xs[i] - xs[start] + 1) * 0.5) * cw, t.o.y + (f32(y) + 0.5) * ch}
+				_ = b2.CreatePolygonShape(body, shape_def(tm, 1, 0.6, 0), b2.MakeOffsetBox(w * 0.5, ch * 0.5, center, b2.MakeRot(0)))
+				count += 1
+				start = i + 1
+			}
+		}
+	}
+	return {f32(count), f32(len(tm.tiles)), cw, ch, t.o.x, t.o.y, f32(tm.tm_rev), f32(len(tm.solid_ids))}
+}
+
+rec_sig_now :: proc(n: ^Node) -> [8]f32 {
+	#partial switch n.kind {
+	case .StaticBody2D, .CharacterBody2D:
+		sig: [8]f32
+		_, _, bs := gpose(n)
+		for c in n.children {
+			if c.kind != .CollisionShape2D || c.freed { continue }
+			_, _, cs := gpose(c)
+			half := Vec2{abs(c.size.x) * cs.x, abs(c.size.y) * cs.y} * 0.5
+			if half.x <= 0 || half.y <= 0 { continue }
+			sig[0] += 1; sig[1] += half.x; sig[2] += half.y; sig[3] += c.position.x * bs.x; sig[4] += c.position.y * bs.y; sig[5] += c.rotation
+		}
+		return sig
+	case .TileMap:
+		t := node_global_transform(n)
+		return {f32(0), f32(len(n.tiles)), max(n.tile_size.x, 1) * math.sqrt(t.x.x * t.x.x + t.x.y * t.x.y), max(n.tile_size.y, 1) * math.sqrt(t.y.x * t.y.x + t.y.y * t.y.y), t.o.x, t.o.y, f32(n.tm_rev), f32(len(n.solid_ids))}
+	}
+	return body_sig2d(n)
+}
+
+sync_node2d :: proc(n: ^Node) {
+	if n.freed { return }
+	tracked := body2d_kind(n) || n.kind == .StaticBody2D || n.kind == .CharacterBody2D || (n.kind == .TileMap && len(n.solid_ids) > 0)
+	if tracked {
+		r, found := p2.recs[n]
+		if found {
+			stale := r.mode != n.body && body2d_kind(n)
+			now := rec_sig_now(n)
+			if n.kind == .TileMap { now[0] = r.sig[0] } // run count is only known when built
+			if stale || (r.sig != now && !(n.kind == .TileMap && false)) {
+				rec_free2d(r); delete_key(&p2.recs, n); found = false
+			}
+		}
+		if !found {
+			r = new(Rec2)
+			r.node = n
+			if make_rec(r, n) { p2.recs[n] = r } else { free(r); r = nil }
+		}
+		if r != nil {
+			r.seen = p2.epoch
+			sync_in2d(r, n)
+		}
+	}
+	for c in n.children { sync_node2d(c) }
+}
+
+rec_free2d :: proc(r: ^Rec2) {
+	if b2.Body_IsValid(r.body) { b2.DestroyBody(r.body) }
+	free(r)
+}
+
+// script -> physics
+sync_in2d :: proc(r: ^Rec2, n: ^Node) {
+	moved := n.position != r.pos || n.rotation != r.rot
+	pos, rot, _ := gpose(n)
+	#partial switch n.kind {
+	case .TileMap: return
+	case .CharacterBody2D:
+		b2.Body_SetTargetTransform(r.body, {p = pos, q = b2.MakeRot(rot)}, 1.0 / f32(PHYSICS_FPS), true)
+	case .StaticBody2D:
+		if moved { b2.Body_SetTransform(r.body, pos, b2.MakeRot(rot)) }
+	case:
+		switch n.body {
+		case .Static: if moved { b2.Body_SetTransform(r.body, pos, b2.MakeRot(rot)) }
+		case .Kinematic: b2.Body_SetTargetTransform(r.body, {p = pos, q = b2.MakeRot(rot)}, 1.0 / f32(PHYSICS_FPS), true)
+		case .Dynamic:
+			if moved {
+				b2.Body_SetTransform(r.body, pos, b2.MakeRot(rot))
+				b2.Body_SetLinearVelocity(r.body, {})
+				b2.Body_SetAngularVelocity(r.body, 0)
+			}
+		case .None:
+		}
+	}
+	r.pos, r.rot = n.position, n.rotation
+}
+
+physics2d_step :: proc(dt: f32) {
+	root := g.root
+	if root == nil || g.edit_mode { return }
+	if !p2.ready && !scene_has_bodies2d(root) { return }
+	if !p2_init() { return }
+	p2.epoch += 1
+	sync_node2d(root)
+	stale := make([dynamic]^Node, context.temp_allocator)
+	for n, r in p2.recs { if r.seen != p2.epoch { append(&stale, n) } }
+	for n in stale { rec_free2d(p2.recs[n]); delete_key(&p2.recs, n) }
+	b2.World_Step(p2.world, dt, 4)
+	// contacts -> touched / untouched
+	ev := b2.World_GetContactEvents(p2.world)
+	for i in 0 ..< int(ev.beginCount) { emit_touch2d(ev.beginEvents[i].shapeIdA, ev.beginEvents[i].shapeIdB, true) }
+	for i in 0 ..< int(ev.endCount) { emit_touch2d(ev.endEvents[i].shapeIdA, ev.endEvents[i].shapeIdB, false) }
+	// physics -> nodes
+	for n, r in p2.recs {
+		if n.kind == .StaticBody2D || n.kind == .CharacterBody2D || n.kind == .TileMap || n.body != .Dynamic { continue }
+		set_gpose(n, b2.Body_GetPosition(r.body), b2.Rot_GetAngle(b2.Body_GetRotation(r.body)))
+		r.pos, r.rot = n.position, n.rotation
+	}
+}
+
+emit_touch2d :: proc(a, b: b2.ShapeId, added: bool) {
+	if !b2.Shape_IsValid(a) || !b2.Shape_IsValid(b) { return }
+	na, nb := cast(^Node)b2.Shape_GetUserData(a), cast(^Node)b2.Shape_GetUserData(b)
+	if na == nil || nb == nil || na.freed || nb.freed { return }
+	if na.sig_entered != nil { ks.emit_signal(&g.interp, added ? na.sig_entered : na.sig_exited, node_value(nb)) }
+	if nb.sig_entered != nil { ks.emit_signal(&g.interp, added ? nb.sig_entered : nb.sig_exited, node_value(na)) }
+}
+
+physics2d_push :: proc(n: ^Node, v: Vec2) {
+	if r, ok := p2.recs[n]; ok { b2.Body_ApplyLinearImpulseToCenter(r.body, v, true) }
+}
+
+physics2d_get_velocity :: proc(n: ^Node) -> Vec2 {
+	if r, ok := p2.recs[n]; ok { return b2.Body_GetLinearVelocity(r.body) }
+	return {}
+}
+
+physics2d_set_velocity :: proc(n: ^Node, v: Vec2) {
+	if r, ok := p2.recs[n]; ok { b2.Body_SetLinearVelocity(r.body, v); b2.Body_SetAwake(r.body, true) }
+}
+
+physics2d_get_spin :: proc(n: ^Node) -> f32 {
+	if r, ok := p2.recs[n]; ok { return b2.Body_GetAngularVelocity(r.body) }
+	return 0
+}
+
+physics2d_set_spin :: proc(n: ^Node, v: f32) {
+	if r, ok := p2.recs[n]; ok { b2.Body_SetAngularVelocity(r.body, v); b2.Body_SetAwake(r.body, true) }
+}
+
+physics2d_raycast :: proc(from, to: Vec2) -> (pos, normal: Vec2, node: ^Node, ok: bool) {
+	if !p2.ready { return }
+	res := b2.World_CastRayClosest(p2.world, from, to - from, b2.DefaultQueryFilter())
+	if !res.hit { return }
+	if b2.Shape_IsValid(res.shapeId) { node = cast(^Node)b2.Shape_GetUserData(res.shapeId); if node != nil && node.freed { node = nil } }
+	return res.point, res.normal, node, true
+}
+
+physics2d_gravity :: proc() -> Vec2 { return p2.gravity }
+
+physics2d_set_gravity :: proc(v: Vec2) {
+	p2.gravity = v
+	if p2.ready { b2.World_SetGravity(p2.world, v) }
+}

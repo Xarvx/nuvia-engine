@@ -1,0 +1,42 @@
+[Node2D] Main
+    script = "main.ks"
+    [Camera2D] Camera
+        position = Vec2(480, 270)
+    [ColorRect] Backdrop
+        size = Vec2(960, 540)
+        color = "#2b2d42"
+        z_index = -10
+    [StaticBody2D] Ground
+        position = Vec2(480, 520)
+        [CollisionShape2D] Shape
+            size = Vec2(960, 40)
+        [ColorRect] Look
+            position = Vec2(-480, -20)
+            size = Vec2(960, 40)
+            color = "#8d99ae"
+    [ColorRect] Ramp
+        position = Vec2(300, 360)
+        rotation = 0.35
+        size = Vec2(280, 18)
+        color = "#edf2f4"
+        body = "static"
+        friction = 0.4
+    [ColorRect] Shelf
+        position = Vec2(640, 330)
+        rotation = -0.25
+        size = Vec2(260, 18)
+        color = "#edf2f4"
+        body = "static"
+    [Label] Hint
+        position = Vec2(16, 12)
+        text = "Physics 2D (Box2D)  -  click: drop a ball, space: drop a crate"
+        font_size = 18
+    [Label] Count
+        position = Vec2(16, 40)
+        text = "bodies: 0"
+        font_size = 18
+    [TouchButton] Crate
+        position = Vec2(880, 480)
+        size = Vec2(80, 60)
+        text = "CRATE"
+        action = "ui_accept"

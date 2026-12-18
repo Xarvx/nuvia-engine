@@ -18,6 +18,7 @@ import SDL "vendor:sdl2"
 // Collision: solid tiles block CharacterBody2D.move_and_slide (axis-aligned; the TileMap's rotation is ignored).
 
 tm_set :: proc(n: ^Node, x, y, id: int) {
+	n.tm_rev += 1
 	if id < 0 { delete_key(&n.tiles, [2]int{x, y}) } else { n.tiles[{x, y}] = id }
 }
 
@@ -26,7 +27,7 @@ tm_get :: proc(n: ^Node, x, y: int) -> int {
 	return -1
 }
 
-tm_clear :: proc(n: ^Node) { clear(&n.tiles) }
+tm_clear :: proc(n: ^Node) { n.tm_rev += 1; clear(&n.tiles) }
 
 tm_columns :: proc(n: ^Node) -> int {
 	if n.texture == nil || n.tile_size.x <= 0 { return 1 }

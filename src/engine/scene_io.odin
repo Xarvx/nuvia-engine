@@ -41,6 +41,15 @@ write_node :: proc(sb: ^strings.Builder, n: ^Node, depth: int) {
 		if n.scale != def.scale { prop(sb, pad2, "scale", vec(n.scale)) }
 		if n.z_index != def.z_index { prop(sb, pad2, "z_index", fmt.tprintf("%d", n.z_index)) }
 	}
+	if body2d_capable(n) && n.body != def.body {
+		prop(sb, pad2, "body", quote(BODY_NAMES[n.body]))
+		if n.shape != def.shape { prop(sb, pad2, "shape", quote(n.shape == .Sphere ? "circle" : "box")) }
+		if n.mass != def.mass { prop(sb, pad2, "mass", fmt.tprintf("%v", n.mass)) }
+		if n.friction != def.friction { prop(sb, pad2, "friction", fmt.tprintf("%v", n.friction)) }
+		if n.bounce != def.bounce { prop(sb, pad2, "bounce", fmt.tprintf("%v", n.bounce)) }
+		if n.gravity_scale != def.gravity_scale { prop(sb, pad2, "gravity_scale", fmt.tprintf("%v", n.gravity_scale)) }
+		if n.lock_rotation { prop(sb, pad2, "lock_rotation", "true") }
+	}
 	#partial switch n.kind {
 	case .Mesh3D:
 		if n.shape != def.shape { prop(sb, pad2, "shape", quote(SHAPE_NAMES[n.shape])) }

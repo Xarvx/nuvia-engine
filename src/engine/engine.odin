@@ -474,6 +474,7 @@ step :: proc(dt: f64, accum: ^f64) {
 	for accum^ >= phys_dt && steps < 5 { // cap avoids spiral of death
 		ctx := Delta_Ctx{phys_dt}
 		walk_tree(g.root, call_physics, &ctx)
+		physics2d_step(f32(phys_dt))
 		physics3d_step(f32(phys_dt))
 		update_zones()
 		update_areas()
@@ -617,6 +618,10 @@ render_world :: proc(view: Transform2D, ui_view: Maybe(Transform2D) = nil) {
 		} else {
 			size = n.size
 		}
+		if n.kind == .ColorRect && n.shape == .Sphere { // a "circle" ColorRect draws as a disc
+			draw_disc(t, size * 0.5, max(size.x, size.y) * 0.5, n.color)
+			continue
+		}
 		off := is_sprite(n) && n.centered ? -size * 0.5 : Vec2{0, 0}
 		draw_quad(t, off, size, n.color, tex, uv)
 	}
@@ -636,6 +641,25 @@ draw_quad :: proc(t: Transform2D, off, size: Vec2, c: Color, tex: ^Texture, uv :
 	handle: ^SDL.Texture = nil
 	if tex != nil { handle = tex.handle }
 	SDL.RenderGeometry(g.renderer, handle, &verts[0], 4, &indices[0], 6)
+}
+
+// Filled circle (a triangle fan) of `radius` around `center`, in the node's local space.
+draw_disc :: proc(t: Transform2D, center: Vec2, radius: f32, c: Color) {
+	SEG :: 32
+	col := SDL.Color{u8(clamp(c.r, 0, 1) * 255), u8(clamp(c.g, 0, 1) * 255), u8(clamp(c.b, 0, 1) * 255), u8(clamp(c.a, 0, 1) * 255)}
+	verts: [SEG + 1]SDL.Vertex
+	p0 := transform_xform(t, center)
+	verts[0] = SDL.Vertex{position = {p0.x, p0.y}, color = col}
+	for i in 0 ..< SEG {
+		a := f32(i) / SEG * 2 * math.PI
+		p := transform_xform(t, center + Vec2{math.cos(a), math.sin(a)} * radius)
+		verts[i + 1] = SDL.Vertex{position = {p.x, p.y}, color = col}
+	}
+	idx: [SEG * 3]i32
+	for i in 0 ..< SEG {
+		idx[i * 3], idx[i * 3 + 1], idx[i * 3 + 2] = 0, i32(i + 1), i32((i + 1) % SEG + 1)
+	}
+	SDL.RenderGeometry(g.renderer, nil, &verts[0], SEG + 1, &idx[0], SEG * 3)
 }
 
 atan2_impl :: proc(y, x: f32) -> f32 { return math.atan2(y, x) }

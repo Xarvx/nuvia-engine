@@ -56,3 +56,12 @@ color_from_hex :: proc(s: string) -> (c: Color, ok: bool) {
 	}
 	return vals, true
 }
+
+transform_inverse :: proc(t: Transform2D) -> Transform2D {
+	det := t.x.x * t.y.y - t.y.x * t.x.y
+	if det == 0 { return TRANSFORM_IDENTITY }
+	inv := 1 / det
+	xx, xy := t.y.y * inv, -t.x.y * inv
+	yx, yy := -t.y.x * inv, t.x.x * inv
+	return Transform2D{x = {xx, xy}, y = {yx, yy}, o = {-(xx * t.o.x + yx * t.o.y), -(xy * t.o.x + yy * t.o.y)}}
+}

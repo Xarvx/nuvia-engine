@@ -564,6 +564,29 @@ inspector_panel :: proc(ctx: ^mu.Context) {
 		if changed { mark_changed() }
 	}
 
+	if engine.body2d_capable(n) && .ACTIVE in mu.header(ctx, "Physics 2D", {.EXPANDED}) {
+		changed := false
+		mu.layout_row(ctx, {80, -1}, 0)
+		mu.label(ctx, "Body")
+		if .SUBMIT in mu.button(ctx, fmt.tprintf("%s  (click: next)", engine.BODY_NAMES[n.body])) {
+			n.body = engine.Body_Mode((int(n.body) + 1) % len(engine.Body_Mode))
+			changed = true
+		}
+		if n.body != .None {
+			mu.layout_row(ctx, {80, -1}, 0)
+			mu.label(ctx, "Shape")
+			if .SUBMIT in mu.button(ctx, n.shape == .Sphere ? "circle  (click: box)" : "box  (click: circle)") {
+				n.shape = n.shape == .Sphere ? .Box : .Sphere
+				changed = true
+			}
+			changed |= edit_float(ctx, "Mass", &n.mass, 0.05)
+			changed |= edit_float(ctx, "Friction", &n.friction, 0.01)
+			changed |= edit_float(ctx, "Bounce", &n.bounce, 0.01)
+			n.mass = max(n.mass, 0.001); n.friction = max(n.friction, 0); n.bounce = clamp(n.bounce, 0, 1)
+		}
+		if changed { mark_changed() }
+	}
+
 	if engine.is_3d(n) && .ACTIVE in mu.header(ctx, "Transform 3D", {.EXPANDED}) {
 		changed := false
 		changed |= edit_vec3(ctx, "Position", &n.pos3, 0.05)

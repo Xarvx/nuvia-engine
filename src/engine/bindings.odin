@@ -32,6 +32,7 @@ gc_roots :: proc() {
 	for tw in tweens { ks.gc_mark_value(&tw.native) }
 	for f in fluxes { ks.gc_mark_value(&f.native) }
 	physics3d_trace()
+	physics2d_trace()
 }
 
 vec2_of :: proc(v: ks.Value) -> (Vec2, bool) {
@@ -83,6 +84,7 @@ node_get_prop :: proc(self: ^ks.Native, name: string) -> (ks.Value, bool) {
 	}
 	if is_3d(n) { return node3d_get_prop(n, name) }
 	if !is_2d(n) { return nil, false }
+	if body2d_capable(n) { if v, ok := body2d_get_prop(n, name); ok { return v, true } }
 	switch name {
 	case "position": return ks.Vec2(n.position), true
 	case "global_position": return ks.Vec2(node_global_transform(n).o), true
@@ -155,6 +157,7 @@ node_set_prop :: proc(self: ^ks.Native, name: string, v: ks.Value) -> bool {
 	if name == "name" { if s, ok := v.(string); ok { n.name = strings.clone(s); return true }; return false }
 	if is_3d(n) { return node3d_set_prop(n, name, v) }
 	if !is_2d(n) { return false }
+	if body2d_capable(n) && body2d_set_prop(n, name, v) { return true }
 	switch name {
 	case "position": if p, ok := vec2_of(v); ok { n.position = p; return true }
 	case "global_position":
@@ -211,6 +214,9 @@ node_set_prop :: proc(self: ^ks.Native, name: string, v: ks.Value) -> bool {
 node_call :: proc(it: ^ks.Interp, self: ^ks.Native, name: string, args: []ks.Value) -> (ks.Value, bool) {
 	n := cast(^Node)self.data
 	if is_3d(n) { if r, ok := node3d_call(it, n, name, args); ok { return r, true } }
+	if name == "push" && body2d_capable(n) && len(args) == 1 {
+		if p, ok := vec2_of(args[0]); ok { physics2d_push(n, p); return nil, true }
+	}
 	switch name {
 	case "get_node":
 		if len(args) == 1 { if p, ok := args[0].(string); ok { return node_value(node_get(n, p)), true } }
@@ -390,6 +396,42 @@ input_call :: proc(it: ^ks.Interp, self: ^ks.Native, name: string, args: []ks.Va
 	return nil, false
 }
 
+// ---------------- Physics2D ----------------
+
+physics2d_native := ks.Native{class_name = "Physics2D", vt = &physics2d_vtable}
+physics2d_vtable := ks.Native_VTable{get = physics2d_get, set = physics2d_set, call = physics2d_call}
+
+physics2d_get :: proc(self: ^ks.Native, name: string) -> (ks.Value, bool) {
+	switch name {
+	case "available": return PHYSICS2D_AVAILABLE, true
+	case "gravity": return ks.Vec2(physics2d_gravity()), true
+	}
+	return nil, false
+}
+
+physics2d_set :: proc(self: ^ks.Native, name: string, v: ks.Value) -> bool {
+	if name == "gravity" { if p, ok := vec2_of(v); ok { physics2d_set_gravity(p); return true } }
+	return false
+}
+
+// Physics2D.raycast(from, to) -> null, or {position, normal, distance, node}
+physics2d_call :: proc(it: ^ks.Interp, self: ^ks.Native, name: string, args: []ks.Value) -> (ks.Value, bool) {
+	if name == "raycast" && len(args) == 2 {
+		a, ok1 := vec2_of(args[0])
+		b, ok2 := vec2_of(args[1])
+		if !ok1 || !ok2 { return nil, true }
+		pos, normal, node, hit := physics2d_raycast(a, b)
+		if !hit { return nil, true }
+		d := ks.new_dict()
+		ks.dict_set(d, "position", ks.Vec2(pos))
+		ks.dict_set(d, "normal", ks.Vec2(normal))
+		ks.dict_set(d, "distance", f64(linalg_len(pos - a)))
+		if node != nil { ks.dict_set(d, "node", &node.native) } else { ks.dict_set(d, "node", nil) }
+		return d, true
+	}
+	return nil, false
+}
+
 // ---------------- Physics3D ----------------
 
 physics3d_native := ks.Native{class_name = "Physics3D", vt = &physics3d_vtable}
@@ -530,6 +572,7 @@ register_bindings :: proc() {
 	audio_native.vt = &audio_vtable
 	ks.set_global(it, "Audio", &audio_native)
 	ks.set_global(it, "Physics3D", &physics3d_native)
+	ks.set_global(it, "Physics2D", &physics2d_native)
 	for k in Node_Kind {
 		n := new(ks.Native)
 		n^ = {class_name = "Class", data = rawptr(uintptr(k)), vt = &class_vtable}

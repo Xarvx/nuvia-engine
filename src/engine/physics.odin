@@ -29,6 +29,16 @@ rects_overlap :: proc(a, b: Rect2) -> bool {
 // Rects of the active shapes that are direct children of `body`.
 body_rects :: proc(body: ^Node) -> [dynamic]Rect2 {
 	out := make([dynamic]Rect2, context.temp_allocator)
+	if body2d_kind(body) { // a Box2D body node: its box (rotation ignored, so Area2D sees its bounding box roughly)
+		center, size := body2d_rect(body)
+		t := node_global_transform(body)
+		sx := math.sqrt(t.x.x * t.x.x + t.x.y * t.x.y)
+		sy := math.sqrt(t.y.x * t.y.x + t.y.y * t.y.y)
+		half := Vec2{abs(size.x) * sx, abs(size.y) * sy} * 0.5
+		c := transform_xform(t, center)
+		append(&out, Rect2{c - half, c + half})
+		return out
+	}
 	for c in body.children {
 		if c.kind == .CollisionShape2D && !c.freed { append(&out, shape_rect(c)) }
 	}
@@ -41,6 +51,12 @@ collect_bodies :: proc(n: ^Node, kind: Node_Kind, out: ^[dynamic]^Node) {
 	if n.freed { return }
 	if n.kind == kind { append(out, n) }
 	for c in n.children { collect_bodies(c, kind, out) }
+}
+
+collect_body_nodes :: proc(n: ^Node, out: ^[dynamic]^Node) {
+	if n.freed { return }
+	if body2d_kind(n) && n.body != .Static { append(out, n) }
+	for c in n.children { collect_body_nodes(c, out) }
 }
 
 shift_global :: proc(n: ^Node, d: Vec2) {
@@ -122,6 +138,7 @@ area_overlapping_bodies :: proc(area: ^Node) -> [dynamic]^Node {
 	candidates := make([dynamic]^Node, context.temp_allocator)
 	collect_bodies(g.root, .StaticBody2D, &candidates)
 	collect_bodies(g.root, .CharacterBody2D, &candidates)
+	collect_body_nodes(g.root, &candidates)
 	mine := body_rects(area)
 	for b in candidates {
 		found := false

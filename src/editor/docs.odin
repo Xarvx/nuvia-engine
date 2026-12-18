@@ -42,9 +42,11 @@ randi_range|randi_range(lo, hi) -> int|Random integer between lo and hi (inclusi
 Zone3D|Zone3D|Invisible 3D volume (shape + size). Signals body_entered / body_exited and overlapping() list the dynamic or kinematic bodies and Walker3Ds inside (approximate: bounding sphere).|get_node("Goal").body_entered.connect(self.reached)
 touched|touched(other)|Signal of a Mesh3D body: it started touching another body. Its pair is untouched(other).|crate.touched.connect(self.on_touch)
 overlapping|overlapping() -> Array|Zone3D: the bodies inside the zone right now.|for b in get_node("Pad").overlapping():\n    print(b.name)
+Physics2D|Physics2D|Global for 2D physics (Box2D). gravity (Vec2, pixels/s2), available, raycast(from, to) -> null or {position, normal, distance, node}. Give a ColorRect / Sprite2D body = "static", "dynamic" or "kinematic" to make it solid.|var hit = Physics2D.raycast(a, b)\nif hit != null:\n    print(hit.node.name)
+lock_rotation|lock_rotation|2D dynamic body: never rotates (good for upright characters).|body.lock_rotation = true
 Walker3D|Walker3D|3D character (capsule, origin at the feet). Set velocity x/z to walk; gravity and floors are handled for you. Properties: velocity, on_floor, radius, height, gravity, max_slope. Method jump(speed).|hero.velocity = Vec3(dir.x * 5, hero.velocity.y, dir.y * 5)\nif hero.on_floor:\n    hero.jump(8)
 Physics3D|Physics3D|Global for 3D physics. gravity (Vec3), available, raycast(from, to) -> null or {position, distance, node}. Give a Mesh3D body = "static", "dynamic" or "kinematic" to make it solid.|var hit = Physics3D.raycast(a, b)\nif hit != null:\n    hit.node.push(Vec3(0, 5, 0))
-push|push(impulse)|3D: kicks a dynamic Mesh3D (a body) with an instant impulse.|crate.push(Vec3(0, 6, 0))
+push|push(impulse)|Kicks a dynamic body (Mesh3D in 3D, ColorRect/Sprite2D in 2D) with an instant impulse.|crate.push(Vec3(0, 6, 0))
 jump|jump(speed)|Walker3D: jumps if standing on something; returns whether it did.|if Input.is_action_just_pressed("ui_accept"):\n    hero.jump(8)
 Vec3|Vec3(x, y, z)|3D vector (same operators as Vec2). Fields x, y, z; methods length(), normalized(), dot(), cross(), distance_to(), lerp(), abs().|var v = Vec3(1, 2, 3)\nprint(v.cross(Vec3(0, 1, 0)))
 Node3D|Node3D|Empty 3D node: a position, rotation (degrees) and scale that its children inherit. +Y is up, a node looks along its -Z.|var pivot = Node3D.new()
