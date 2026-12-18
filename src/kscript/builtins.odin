@@ -124,6 +124,7 @@ register_builtins :: proc(it: ^Interp) {
 		if len(a) != 3 { return nil }
 		t, _ := to_f64(a[2])
 		if va, ok := a[0].(Vec2); ok { if vb, ok2 := a[1].(Vec2); ok2 { return va + (vb - va) * f32(t) } }
+		if va, ok := a[0].(Vec3); ok { if vb, ok2 := a[1].(Vec3); ok2 { return va + (vb - va) * f32(t) } }
 		x, _ := to_f64(a[0]); y, _ := to_f64(a[1])
 		return x + (y - x) * t
 	})
@@ -142,6 +143,11 @@ register_builtins :: proc(it: ^Interp) {
 		if len(a) == 0 { return Vec2{} }
 		x, _ := arg_f(a, 0); y, _ := arg_f(a, 1)
 		return Vec2{f32(x), f32(y)}
+	})
+	register_builtin(it, "Vec3", proc(it: ^Interp, a: []Value) -> Value {
+		if len(a) == 0 { return Vec3{} }
+		x, _ := arg_f(a, 0); y, _ := arg_f(a, 1); z, _ := arg_f(a, 2)
+		return Vec3{f32(x), f32(y), f32(z)}
 	})
 	register_builtin(it, "push_error", proc(it: ^Interp, a: []Value) -> Value {
 		sb := strings.builder_make(context.temp_allocator)
@@ -327,6 +333,30 @@ vec2_method :: proc(it: ^Interp, v: Vec2, name: string, args: []Value, line: int
 		t, _ := arg_f(args, 1)
 		return v + (o - v) * f32(t), true
 	case "abs": return Vec2{abs(v.x), abs(v.y)}, true
+	}
+	return nil, false
+}
+
+vec3_method :: proc(it: ^Interp, v: Vec3, name: string, args: []Value, line: int) -> (Value, bool) {
+	arg_v :: proc(a: []Value, i: int) -> Vec3 { if i < len(a) { if x, ok := a[i].(Vec3); ok { return x } }; return {} }
+	len3 :: proc(v: Vec3) -> f32 { return math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z) }
+	switch name {
+	case "length":         return f64(len3(v)), true
+	case "length_squared": return f64(v.x * v.x + v.y * v.y + v.z * v.z), true
+	case "normalized":
+		l := len3(v)
+		if l == 0 { return Vec3{}, true }
+		return v / l, true
+	case "dot": o := arg_v(args, 0); return f64(v.x * o.x + v.y * o.y + v.z * o.z), true
+	case "cross":
+		o := arg_v(args, 0)
+		return Vec3{v.y * o.z - v.z * o.y, v.z * o.x - v.x * o.z, v.x * o.y - v.y * o.x}, true
+	case "distance_to": return f64(len3(arg_v(args, 0) - v)), true
+	case "lerp":
+		o := arg_v(args, 0)
+		t, _ := arg_f(args, 1)
+		return v + (o - v) * f32(t), true
+	case "abs": return Vec3{abs(v.x), abs(v.y), abs(v.z)}, true
 	}
 	return nil, false
 }

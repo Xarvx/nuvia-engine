@@ -17,7 +17,7 @@ func take(d: int = 1) -> int:
 ```
 
 ## Tipos
-`int` (64 bit), `float`, `bool`, `String`, `Vec2`, `Array`, `Dict` (claves String), `null`, nodos.
+`int` (64 bit), `float`, `bool`, `String`, `Vec2`, `Vec3` (3D, ver 3D.md), `Array`, `Dict` (claves String), `null`, nodos.
 `int/int` = división entera. `"%d %s %.2f" % [a, b, c]` formatea. `Color("#rrggbb")`/`Color(r,g,b,a)`.
 
 ## Control de flujo

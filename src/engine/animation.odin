@@ -150,11 +150,13 @@ tween_start :: proc(n: ^Node, prop: string, target: ks.Value, dur: f32, ease: st
 	if !ok { return nil, fmt.aprintf("cannot tween '%s' on %s", prop, NODE_KIND_NAMES[n.kind]) }
 	_, to_vec := to.(ks.Vec2)
 	_, from_vec := from.(ks.Vec2)
-	if to_vec != from_vec { return nil, fmt.aprintf("tween '%s': target must be %s", prop, from_vec ? "a Vec2" : "a number") }
-	if !to_vec {
+	_, to_vec3 := to.(ks.Vec3)
+	_, from_vec3 := from.(ks.Vec3)
+	if to_vec != from_vec || to_vec3 != from_vec3 { return nil, fmt.aprintf("tween '%s': target must be %s", prop, from_vec ? "a Vec2" : (from_vec3 ? "a Vec3" : "a number")) }
+	if !to_vec && !to_vec3 {
 		f, ok1 := ks.to_f64(from)
 		t, ok2 := ks.to_f64(to)
-		if !ok1 || !ok2 { return nil, fmt.aprintf("tween '%s': only floats and Vec2 are supported", prop) }
+		if !ok1 || !ok2 { return nil, fmt.aprintf("tween '%s': only floats, Vec2 and Vec3 are supported", prop) }
 		if _, is_int := from.(i64); is_int { return nil, fmt.aprintf("tween '%s': integer properties are not supported", prop) }
 		from, to = f, t
 	}
@@ -181,6 +183,9 @@ update_tweens :: proc(dt: f64) {
 		switch f in tw.from {
 		case ks.Vec2:
 			b := tw.to.(ks.Vec2)
+			node_set_prop(&tw.node.native, tw.prop, f + (b - f) * k)
+		case ks.Vec3:
+			b := tw.to.(ks.Vec3)
 			node_set_prop(&tw.node.native, tw.prop, f + (b - f) * k)
 		case f64:
 			b := tw.to.(f64)

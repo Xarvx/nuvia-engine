@@ -90,7 +90,7 @@ gc_request :: proc() { gc.requested = true }
 
 gc_mark_value :: proc(v: Value) {
 	switch x in v {
-	case nil, bool, i64, f64, Vec2:
+	case nil, bool, i64, f64, Vec2, Vec3:
 	case string:
 		if len(x) > 0 { if e, ok := &gc.strings[raw_data(x)]; ok { e.epoch = gc.epoch } }
 	case ^Array:

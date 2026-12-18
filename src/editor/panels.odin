@@ -119,6 +119,11 @@ kind_icon :: proc(k: engine.Node_Kind) -> (mu.Icon, [4]u8) {
 	case .TileMap:          return IC_TILES, {120, 170, 255, 255}
 	case .TouchButton:      return IC_TOUCH, {120, 220, 160, 255}
 	case .Joystick:         return IC_STICK, {120, 220, 160, 255}
+	case .Node3D:           return IC_MOVE, {190, 160, 255, 255}
+	case .Mesh3D:           return IC_RECT, {190, 160, 255, 255}
+	case .Camera3D:         return IC_CAMERA, {190, 160, 255, 255}
+	case .Sun3D:            return IC_INFO, {255, 220, 120, 255}
+	case .Sky3D:            return IC_AREA, {130, 190, 255, 255}
 	}
 	return IC_NODE, C_TEXT
 }
@@ -127,6 +132,7 @@ NODE_MENU :: [?]struct{ title: string, kinds: []engine.Node_Kind }{
 	{"Core", {.Node, .Node2D}},
 	{"Visual", {.Sprite2D, .AnimatedSprite2D, .ColorRect, .Label, .TileMap, .Camera2D}},
 	{"Physics", {.CollisionShape2D, .StaticBody2D, .CharacterBody2D, .Area2D}},
+	{"3D", {.Node3D, .Mesh3D, .Camera3D, .Sun3D, .Sky3D}},
 	{"Touch controls", {.TouchButton, .Joystick}},
 }
 
@@ -488,6 +494,15 @@ edit_vec2 :: proc(ctx: ^mu.Context, label: string, v: ^Vec2, step: f32) -> bool 
 	return a || b
 }
 
+edit_vec3 :: proc(ctx: ^mu.Context, label: string, v: ^[3]f32, step: f32, fmt_s := "%.2f") -> bool {
+	mu.layout_row(ctx, {80, -1, -1, -1}, 0)
+	mu.label(ctx, label)
+	a := .CHANGE in mu.number(ctx, &v.x, step, fmt_s)
+	b := .CHANGE in mu.number(ctx, &v.y, step, fmt_s)
+	c := .CHANGE in mu.number(ctx, &v.z, step, fmt_s)
+	return a || b || c
+}
+
 edit_float :: proc(ctx: ^mu.Context, label: string, v: ^f32, step: f32, fmt_s := "%.2f") -> bool {
 	mu.layout_row(ctx, {80, -1}, 0)
 	mu.label(ctx, label)
@@ -547,7 +562,54 @@ inspector_panel :: proc(ctx: ^mu.Context) {
 		if changed { mark_changed() }
 	}
 
+	if engine.is_3d(n) && .ACTIVE in mu.header(ctx, "Transform 3D", {.EXPANDED}) {
+		changed := false
+		changed |= edit_vec3(ctx, "Position", &n.pos3, 0.05)
+		changed |= edit_vec3(ctx, "Rotation", &n.rot3, 0.5, "%.1f")
+		changed |= edit_vec3(ctx, "Scale", &n.scale3, 0.01)
+		if changed { mark_changed() }
+	}
+
 	#partial switch n.kind {
+	case .Mesh3D:
+		if .ACTIVE in mu.header(ctx, "Mesh3D", {.EXPANDED}) {
+			changed := false
+			mu.layout_row(ctx, {80, -1}, 0)
+			mu.label(ctx, "Shape")
+			if .SUBMIT in mu.button(ctx, fmt.tprintf("%s  (click: next)", engine.SHAPE_NAMES[n.shape])) {
+				n.shape = engine.Mesh_Shape((int(n.shape) + 1) % len(engine.Mesh_Shape))
+				changed = true
+			}
+			changed |= edit_vec3(ctx, "Size", &n.size3, 0.05)
+			changed |= edit_color(ctx, "Color", &n.color)
+			if changed { mark_changed() }
+		}
+	case .Camera3D:
+		if .ACTIVE in mu.header(ctx, "Camera3D", {.EXPANDED}) {
+			c := edit_float(ctx, "FOV", &n.fov, 0.5, "%.0f deg")
+			c |= edit_float(ctx, "Near", &n.near_clip, 0.01)
+			c |= edit_float(ctx, "Far", &n.far_clip, 1, "%.0f")
+			n.fov = clamp(n.fov, 5, 170); n.near_clip = max(n.near_clip, 0.001)
+			if c { mark_changed() }
+		}
+	case .Sun3D:
+		if .ACTIVE in mu.header(ctx, "Sun3D", {.EXPANDED}) {
+			c := edit_float(ctx, "Energy", &n.energy, 0.02)
+			b := f32(n.bands)
+			if edit_float(ctx, "Bands", &b, 0.1, "%.0f") { n.bands = clamp(int(b), 0, 16); c = true }
+			c |= edit_color(ctx, "Color", &n.color)
+			mu.layout_row(ctx, {-1}, 0)
+			mu.label(ctx, "The sun shines along its -Z. Bands 0 = smooth, 3-5 = soft toon.")
+			if c { mark_changed() }
+		}
+	case .Sky3D:
+		if .ACTIVE in mu.header(ctx, "Sky3D", {.EXPANDED}) {
+			c := edit_color(ctx, "Top", &n.color)
+			c |= edit_color(ctx, "Bottom", &n.color2)
+			c |= edit_float(ctx, "Ambient", &n.energy, 0.02)
+			c |= edit_float(ctx, "Fog", &n.fog, 0.001, "%.3f")
+			if c { mark_changed() }
+		}
 	case .ColorRect:
 		if .ACTIVE in mu.header(ctx, "ColorRect", {.EXPANDED}) {
 			c1 := edit_vec2(ctx, "Size", &n.size, 1)

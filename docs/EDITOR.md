@@ -25,6 +25,10 @@ build\nuvia.exe edit examples\hello
 
 Flechas = empujar el nodo seleccionado.
 
+## Escenas 3D
+
+Con nodos 3D la pestaña Scene muestra la vista 3D (clic derecho = orbitar, central = desplazar, rueda = zoom, clic = seleccionar). Ver [3D.md](3D.md).
+
 ## Aspecto y menús
 
 Tema oscuro con tipografía IBM Plex (licencia OFL, incrustada). La barra superior agrupa las funciones en menús:

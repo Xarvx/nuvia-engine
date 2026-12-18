@@ -20,7 +20,7 @@ import ks "../kscript"
 // Game.tween(...) is the one-liner for a single property; both share the same easing curves.
 
 Flux_Kind :: enum { Prop, Wait, Call }
-Flux_Val :: enum { Float, Vec, Color }
+Flux_Val :: enum { Float, Vec, Vec3, Color }
 
 Flux_Step :: struct {
 	kind:             Flux_Kind,
@@ -184,6 +184,7 @@ flux_convert :: proc(v: ks.Value, s: ^Flux_Step) -> (out: [4]f32, ok: bool) {
 	case f64: s.vk = .Float; return {f32(x), 0, 0, 0}, true
 	case i64: s.vk = .Float; return {f32(x), 0, 0, 0}, true
 	case ks.Vec2: s.vk = .Vec; return {x.x, x.y, 0, 0}, true
+	case ks.Vec3: s.vk = .Vec3; return {x.x, x.y, x.z, 0}, true
 	case ^ks.Array:
 		if len(x.items) == 4 {
 			for i in 0 ..< 4 { d, good := ks.to_f64(x.items[i]); if !good { return {}, false }; out[i] = f32(d) }
@@ -207,6 +208,7 @@ flux_write :: proc(s: ^Flux_Step, v: [4]f32) {
 	switch s.vk {
 	case .Float: node_set_prop(&s.node.native, s.prop, f64(v.x))
 	case .Vec:   node_set_prop(&s.node.native, s.prop, ks.Vec2{v.x, v.y})
+	case .Vec3:  node_set_prop(&s.node.native, s.prop, ks.Vec3{v.x, v.y, v.z})
 	case .Color:
 		a := ks.new_array()
 		for i in 0 ..< 4 { append(&a.items, f64(v[i])) }

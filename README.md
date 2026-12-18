@@ -2,13 +2,14 @@
 
 # Nuvia Engine
 
-Motor de videojuegos **2D** (3D en el futuro) escrito en [Odin](https://odin-lang.org), con su propio lenguaje de scripting **KScript** (sintaxis y tipado a lo Python; nodos, escenas y señales al estilo Godot). Exporta a **Windows, Linux, macOS y Android**.
+Motor de videojuegos **2D y 3D** (el 3D acaba de nacer) escrito en [Odin](https://odin-lang.org), con su propio lenguaje de scripting **KScript** (sintaxis y tipado a lo Python; nodos, escenas y señales al estilo Godot). Exporta a **Windows, Linux, macOS y Android**.
 
 > Estado: v0.1, en desarrollo activo. Verificado en Windows y en un Android real (Galaxy S25 Ultra); Linux y macOS se compilan por CI pero aún no se han probado en máquinas reales. Ver [docs/EXPORT.md](docs/EXPORT.md).
 
 ## Qué incluye
 - **KScript**: clases por archivo, `signal`, `match`, tipado verificado en runtime, GC propio ([docs/KSCRIPT.md](docs/KSCRIPT.md), [docs/GC.md](docs/GC.md)).
 - **Nodos y escenas** `.nscn`: Node2D, Sprite2D, AnimatedSprite2D, TileMap, Label, Camera2D, colisiones AABB (Area2D / StaticBody2D / CharacterBody2D), audio, tweens.
+- **3D** (primera luz): `Mesh3D`, `Camera3D`, `Sun3D`, `Sky3D`, `Vec3`, vista 3D en el editor, mezclable con UI 2D: [docs/3D.md](docs/3D.md). Cómo pensamos Nuvia: [docs/IDENTITY.md](docs/IDENTITY.md).
 - **Editor visual** (árbol, viewport con gizmos, inspector, editor de código con resaltado, pintura de TileMap, undo/redo): [docs/EDITOR.md](docs/EDITOR.md).
 - **Táctil**: multitouch y mando virtual (`Joystick`, `TouchButton`): [docs/INPUT.md](docs/INPUT.md).
 - **Exportación** por plantillas + pack `.npk`; APK de Android generado sin Gradle.

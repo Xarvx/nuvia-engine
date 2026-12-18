@@ -80,6 +80,7 @@ node_get_prop :: proc(self: ^ks.Native, name: string) -> (ks.Value, bool) {
 	case "parent": return node_value(n.parent), true
 	case "visible": return n.visible, true
 	}
+	if is_3d(n) { return node3d_get_prop(n, name) }
 	if !is_2d(n) { return nil, false }
 	switch name {
 	case "position": return ks.Vec2(n.position), true
@@ -151,6 +152,7 @@ node_set_prop :: proc(self: ^ks.Native, name: string, v: ks.Value) -> bool {
 	n := cast(^Node)self.data
 	if name == "visible" { if b, ok := v.(bool); ok { n.visible = b; return true }; return false }
 	if name == "name" { if s, ok := v.(string); ok { n.name = strings.clone(s); return true }; return false }
+	if is_3d(n) { return node3d_set_prop(n, name, v) }
 	if !is_2d(n) { return false }
 	switch name {
 	case "position": if p, ok := vec2_of(v); ok { n.position = p; return true }
@@ -207,6 +209,7 @@ node_set_prop :: proc(self: ^ks.Native, name: string, v: ks.Value) -> bool {
 
 node_call :: proc(it: ^ks.Interp, self: ^ks.Native, name: string, args: []ks.Value) -> (ks.Value, bool) {
 	n := cast(^Node)self.data
+	if is_3d(n) { if r, ok := node3d_call(it, n, name, args); ok { return r, true } }
 	switch name {
 	case "get_node":
 		if len(args) == 1 { if p, ok := args[0].(string); ok { return node_value(node_get(n, p)), true } }

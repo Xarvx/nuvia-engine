@@ -234,3 +234,8 @@ finalized: int
 		testing.expect(t, arr.items[0].(string) == "ab" && d.items["k"].(string) == "cd", "value corrupted after AST release")
 	}
 }
+
+@(test) vec3_basics :: proc(t: ^testing.T) {
+	expect_out(t, "func _ready():\n    var a = Vec3(1, 2, 3)\n    var b = Vec3(0, 1, 0)\n    a.z = 5\n    print(a + b, a * 2, a.x, a[2], b.cross(Vec3(1, 0, 0)), Vec3(3, 4, 0).length(), typeof(a))\n    var c: Vec3 = Vec3()\n    print(c == Vec3(0, 0, 0), lerp(Vec3(0, 0, 0), Vec3(2, 4, 6), 0.5))\n",
+		"(1, 3, 5) (2, 4, 10) 1 5 (0, 0, -1) 5 Vec3\ntrue (1, 2, 3)\n")
+}

@@ -1,5 +1,6 @@
 package engine
 
+import "core:c"
 import "core:fmt"
 import "core:math"
 import "core:os"
@@ -25,6 +26,7 @@ Project :: struct {
 	orientation:  string, // landscape | portrait | auto (default: from width/height)
 	version:      string, // user-visible version, default "1.0"
 	version_code: int,    // Android versionCode, default 1
+	render_scale: f32,    // 3D internal resolution (0.25..1, default 0.5: soft and cheap)
 	max_fps:      int,    // frame cap (0 = unlimited, i.e. vsync only). Default: 60 on Android, 0 elsewhere
 }
 
@@ -76,6 +78,7 @@ Engine :: struct {
 	time:     f64,
 	fps:      f32,
 	view_size: Vec2,
+	render_scale: f32, // internal 3D resolution relative to the window (project.nuvia: render_scale)
 	pending_scene: string,
 	headless: bool, // no window (used by tests / CI)
 	edit_mode: bool, // editor: scenes are loaded but scripts are NOT executed
@@ -87,7 +90,7 @@ g: ^Engine
 
 parse_project :: proc(source: string) -> Project {
 	text := source
-	p := Project{name = "Nuvia Game", main_scene = "main.nscn", width = 1280, height = 720, version = "1.0", version_code = 1, max_fps = DEFAULT_MAX_FPS}
+	p := Project{name = "Nuvia Game", main_scene = "main.nscn", width = 1280, height = 720, version = "1.0", version_code = 1, max_fps = DEFAULT_MAX_FPS, render_scale = 0.5}
 	for line in strings.split_lines_iterator(&text) {
 		l := strings.trim_space(line)
 		if l == "" || l[0] == '#' || l[0] == ';' { continue }
@@ -105,6 +108,7 @@ parse_project :: proc(source: string) -> Project {
 		case "orientation":  p.orientation = strings.clone(val)
 		case "version":      p.version = strings.clone(val)
 		case "version_code": p.version_code = strconv.parse_int(val) or_else 1
+		case "render_scale": p.render_scale = clamp(strconv.parse_f32(val) or_else 0.5, 0.25, 1)
 		case "max_fps":      p.max_fps = max(strconv.parse_int(val) or_else 0, 0)
 		}
 	}
@@ -129,6 +133,7 @@ init :: proc(headless := false, editor := false) -> bool {
 	}
 	g.project = parse_project(ptext)
 	g.view_size = {f32(g.project.width), f32(g.project.height)}
+	g.render_scale = g.project.render_scale
 
 	if !headless {
 		if SDL.Init({.VIDEO, .EVENTS}) != 0 {
@@ -521,7 +526,10 @@ run :: proc() {
 			if spent < budget - 1 { SDL.Delay(u32(budget - spent - 1)) }
 		}
 		frame += 1
-		if quit_after > 0 && frame >= quit_after { g.running = false }
+		if quit_after > 0 && frame >= quit_after { // NUVIA_SHOT=<png>: save the last frame (docs, CI, bug reports)
+			if shot := os.get_env("NUVIA_SHOT", context.temp_allocator); shot != "" { save_screenshot(shot) }
+			g.running = false
+		}
 		free_all(context.temp_allocator)
 	}
 }
@@ -561,6 +569,9 @@ render :: proc() {
 	SDL.SetRenderDrawColor(g.renderer, 24, 26, 33, 255)
 	SDL.RenderClear(g.renderer)
 
+	if cam3 := find_camera3d(); cam3 != nil { // the 3D layer sits under everything 2D (UI, HUD, sprites)
+		render_3d(cam3, nil, int(g.view_size.x), int(g.view_size.y), g.render_scale)
+	}
 	view := TRANSFORM_IDENTITY
 	if cam := find_camera(g.root); cam != nil {
 		ct := node_global_transform(cam)
@@ -622,3 +633,13 @@ draw_quad :: proc(t: Transform2D, off, size: Vec2, c: Color, tex: ^Texture, uv :
 }
 
 atan2_impl :: proc(y, x: f32) -> f32 { return math.atan2(y, x) }
+
+// Saves the current render target as a PNG (what the player would see).
+save_screenshot :: proc(path: string) -> bool {
+	w, h: i32
+	SDL.GetRendererOutputSize(g.renderer, &w, &h)
+	pix := make([]byte, int(w) * int(h) * 4, context.temp_allocator)
+	SDL.RenderReadPixels(g.renderer, nil, u32(SDL.PixelFormatEnum.ABGR8888), raw_data(pix), w * 4)
+	for i in 0 ..< int(w) * int(h) { pix[i * 4 + 3] = 255 }
+	return stbi.write_png(strings.clone_to_cstring(path, context.temp_allocator), w, h, 4, raw_data(pix), c.ptrdiff_t(w) * 4) != 0
+}

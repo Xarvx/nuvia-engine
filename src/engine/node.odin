@@ -19,6 +19,11 @@ Node_Kind :: enum {
 	TileMap,
 	TouchButton,
 	Joystick,
+	Node3D,
+	Mesh3D,
+	Camera3D,
+	Sun3D,
+	Sky3D,
 }
 
 NODE_KIND_NAMES := [Node_Kind]string{
@@ -27,6 +32,7 @@ NODE_KIND_NAMES := [Node_Kind]string{
 	.CollisionShape2D = "CollisionShape2D", .StaticBody2D = "StaticBody2D",
 	.CharacterBody2D = "CharacterBody2D", .Area2D = "Area2D", .AnimatedSprite2D = "AnimatedSprite2D",
 	.TileMap = "TileMap", .TouchButton = "TouchButton", .Joystick = "Joystick",
+	.Node3D = "Node3D", .Mesh3D = "Mesh3D", .Camera3D = "Camera3D", .Sun3D = "Sun3D", .Sky3D = "Sky3D",
 }
 
 JOYSTICK_DEFAULT_ACTIONS :: "ui_left,ui_right,ui_up,ui_down"
@@ -109,9 +115,20 @@ Node :: struct {
 	ctl_ptr:  int,             // runtime: that pointer (touch slot, -1 = mouse)
 	ctl_down: bool,            // runtime: pressed
 	stick:    Vec2,            // runtime: Joystick output, length 0..1
+
+	// 3D (render3d.odin). Angles in DEGREES, +Y up, forward = -Z.
+	pos3, rot3, scale3: Vec3,  // Node3D transform (all 3D kinds)
+	size3:     Vec3,           // Mesh3D: box size / sphere diameter / ...
+	shape:     Mesh_Shape,     // Mesh3D
+	fov:       f32,            // Camera3D: vertical field of view
+	near_clip, far_clip: f32,  // Camera3D
+	color2:    Color,          // Sky3D: horizon colour (colour = zenith)
+	energy:    f32,            // Sun3D: light strength. Sky3D: ambient strength
+	fog:       f32,            // Sky3D: fog density towards the horizon colour
+	bands:     int,            // Sun3D: 0 = smooth light, N = N soft toon steps
 }
 
-is_2d :: proc(n: ^Node) -> bool { return n.kind != .Node }
+is_2d :: proc(n: ^Node) -> bool { return n.kind != .Node && !is_3d(n) }
 
 node_new :: proc(kind: Node_Kind, name := "") -> ^Node {
 	n := new(Node)
@@ -136,6 +153,17 @@ node_init_defaults :: proc(n: ^Node, kind: Node_Kind) {
 	if kind == .Joystick { n.action = JOYSTICK_DEFAULT_ACTIONS } // literal: node_new replaces it with a heap copy
 	n.hframes, n.vframes, n.fps, n.loop_anim = 1, 1, 10, true
 	n.tile_size = {16, 16}
+	n.scale3, n.size3 = {1, 1, 1}, {1, 1, 1}
+	n.fov, n.near_clip, n.far_clip = 70, 0.1, 500
+	n.energy = 1
+	#partial switch kind {
+	case .Sun3D:
+		n.rot3 = {-50, -30, 0}
+		n.color = {1, 0.96, 0.88, 1}
+	case .Sky3D:
+		n.color, n.color2 = {0.36, 0.52, 0.86, 1}, {0.86, 0.92, 1, 1}
+		n.energy, n.fog = 0.45, 0.012
+	}
 	n.native = ks.Native{class_name = NODE_KIND_NAMES[kind], data = n, vt = &node_vtable}
 }
 

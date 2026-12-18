@@ -39,6 +39,15 @@ randf|randf() -> float|Random float in [0, 1).|if randf() < 0.25: spawn()
 randi|randi() -> int|Random non-negative integer.|var pick = randi() % 4
 randf_range|randf_range(lo, hi) -> float|Random float between lo and hi.|var wait = randf_range(0.5, 2.0)
 randi_range|randi_range(lo, hi) -> int|Random integer between lo and hi (inclusive).|var dice = randi_range(1, 6)
+Vec3|Vec3(x, y, z)|3D vector (same operators as Vec2). Fields x, y, z; methods length(), normalized(), dot(), cross(), distance_to(), lerp(), abs().|var v = Vec3(1, 2, 3)\nprint(v.cross(Vec3(0, 1, 0)))
+Node3D|Node3D|Empty 3D node: a position, rotation (degrees) and scale that its children inherit. +Y is up, a node looks along its -Z.|var pivot = Node3D.new()
+Mesh3D|Mesh3D|A solid primitive: shape "box", "sphere", "plane", "cylinder" or "cone", with size (Vec3) and color.|var m = Mesh3D.new()\nm.shape = "sphere"\nm.color = "#f2cc8f"
+Camera3D|Camera3D|Looks at the scene. The first Camera3D in the tree draws the 3D layer. Properties: fov (degrees), near, far.|get_node("Camera").fov = 60
+Sun3D|Sun3D|Directional light that shines along its -Z. Properties: color, energy, bands (0 = smooth, 3-5 = soft toon steps).|get_node("Sun").bands = 4
+Sky3D|Sky3D|Sky gradient + ambient light + fog. Properties: top, bottom, ambient, fog.|get_node("Sky").fog = 0.03
+orbit|orbit(target, yaw, pitch, distance)|3D: places the node around a target point and looks at it (angles in degrees). Perfect for cameras.|get_node("Camera").orbit(Vec3(0, 1, 0), 30, 20, 10)
+translate_local|translate_local(offset)|3D: moves along the node's own axes (x = right, y = up, -z = forward).|translate_local(Vec3(0, 0, -speed * delta))
+forward|forward -> Vec3|3D: the direction the node is looking (global).|position += forward * 5 * delta
 Vec2|Vec2(x, y)|2D vector. Fields x, y; methods length(), normalized(), dot(), distance_to(), angle(), rotated(), lerp(), abs().|var v = Vec2(3, 4)\nprint(v.length())   # 5
 push_error|push_error(message)|Logs an error with the script line, the game keeps running.|push_error("missing target")
 assert|assert(condition, message = "")|Logs an error when the condition is false (does not stop the game).|assert(hp >= 0, "negative hp")
@@ -70,9 +79,9 @@ get_child_count|get_child_count() -> int|Number of direct children.|print(get_ch
 add_child|add_child(node)|Adds a node (e.g. from Game.instantiate) as a child.|add_child(Game.instantiate("coin.nscn"))
 remove_child|remove_child(node)|Detaches a child without freeing it.|remove_child(old)
 queue_free|queue_free()|Removes the node at the end of the frame. Never touch it afterwards.|queue_free()
-translate|translate(offset)|Moves the node by a Vec2.|translate(Vec2(10, 0))
+translate|translate(offset)|Moves the node by a Vec2 (2D) or a Vec3 in world axes (3D).|translate(Vec2(10, 0))
 rotate|rotate(radians)|Rotates the node by an angle.|rotate(0.1)
-look_at|look_at(point)|Rotates the node to face a point.|look_at(target.global_position)
+look_at|look_at(point)|Rotates the node to face a point. In 3D: look_at(target, up = Vec3(0, 1, 0)) points the node's -Z at the target.|look_at(target.global_position)
 is_inside_tree|is_inside_tree() -> bool|True while the node is part of the scene tree.|if is_inside_tree(): fire()
 move_and_slide|move_and_slide()|CharacterBody2D: moves by 'velocity', slides along solids and updates is_on_floor() etc.|velocity.y += 900 * delta\nmove_and_slide()
 is_on_floor|is_on_floor() -> bool|CharacterBody2D: touching the ground after the last move_and_slide.|if is_on_floor() and Input.is_action_just_pressed("jump"):\n    velocity.y = -400

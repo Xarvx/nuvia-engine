@@ -4,6 +4,7 @@ import "core:fmt"
 import "core:strings"
 
 Vec2 :: [2]f32
+Vec3 :: [3]f32
 
 // Dynamic value of KScript. `nil` (the union's zero value) is `null`.
 Value :: union {
@@ -12,6 +13,7 @@ Value :: union {
 	f64,
 	string,
 	Vec2,
+	Vec3,
 	^Array,
 	^Dict,
 	^Native,
@@ -73,6 +75,7 @@ type_name_of :: proc(v: Value) -> string {
 	case f64:        return "float"
 	case string:     return "String"
 	case Vec2:       return "Vec2"
+	case Vec3:       return "Vec3"
 	case ^Array:     return "Array"
 	case ^Dict:      return "Dict"
 	case ^Native:    return x.class_name
@@ -91,6 +94,7 @@ truthy :: proc(v: Value) -> bool {
 	case f64:        return x != 0
 	case string:     return len(x) > 0
 	case Vec2:       return x != {}
+	case Vec3:       return x != {}
 	case ^Array:     return len(x.items) > 0
 	case ^Dict:      return len(x.items) > 0
 	case ^Native, ^Instance, ^Callable, ^Signal: return true
@@ -118,6 +122,7 @@ to_string :: proc(v: Value, allocator := context.temp_allocator) -> string {
 		return s
 	case string:  return x
 	case Vec2:    return fmt.aprintf("(%v, %v)", x.x, x.y)
+	case Vec3:    return fmt.aprintf("(%v, %v, %v)", x.x, x.y, x.z)
 	case ^Array:
 		sb := strings.builder_make()
 		strings.write_byte(&sb, '[')
@@ -158,6 +163,7 @@ values_equal :: proc(a, b: Value) -> bool {
 	case i64, f64:  return false
 	case string:    y, ok := b.(string); return ok && x == y
 	case Vec2:      y, ok := b.(Vec2); return ok && x == y
+	case Vec3:      y, ok := b.(Vec3); return ok && x == y
 	case ^Array:
 		y, ok := b.(^Array)
 		if !ok { return false }

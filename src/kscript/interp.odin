@@ -182,6 +182,9 @@ coerce :: proc(type_name: string, v: Value) -> (Value, bool) {
 	case "Vec2":
 		if _, ok := v.(Vec2); ok { return v, true }
 		return v, false
+	case "Vec3":
+		if _, ok := v.(Vec3); ok { return v, true }
+		return v, false
 	case "Array":
 		if _, ok := v.(^Array); ok { return v, true }
 		return v, false
@@ -410,6 +413,17 @@ assign_to :: proc(it: ^Interp, target: Expr, v: Value, line: int) {
 			case: rt_error(it, line, "Vec2 has no member '%s'", t.name); return
 			}
 			assign_to(it, t.object, nv, line)
+		case Vec3:
+			nv := o
+			fv, ok := to_f64(v)
+			if !ok { rt_error(it, line, "Vec3.%s expects a number", t.name); return }
+			switch t.name {
+			case "x": nv.x = f32(fv)
+			case "y": nv.y = f32(fv)
+			case "z": nv.z = f32(fv)
+			case: rt_error(it, line, "Vec3 has no member '%s'", t.name); return
+			}
+			assign_to(it, t.object, nv, line)
 		case ^Native:   native_set(it, o, t.name, v, line)
 		case ^Instance: instance_set(it, o, t.name, v, line)
 		case ^Dict:     dict_set(o, t.name, v)
@@ -543,6 +557,7 @@ eval :: proc(it: ^Interp, e: Expr) -> Value {
 			case i64:  return -n
 			case f64:  return -n
 			case Vec2: return -n
+			case Vec3: return -n
 			}
 			rt_error(it, x.line, "cannot negate %s", type_name_of(v))
 		}
@@ -604,6 +619,12 @@ get_member :: proc(it: ^Interp, obj: Value, name: string, line: int) -> Value {
 		case "x": return f64(o.x)
 		case "y": return f64(o.y)
 		}
+	case Vec3:
+		switch name {
+		case "x": return f64(o.x)
+		case "y": return f64(o.y)
+		case "z": return f64(o.z)
+		}
 	case ^Native:
 		if v, ok := native_get(it, o, name); ok { return v }
 	case ^Instance:
@@ -644,6 +665,9 @@ index_value :: proc(it: ^Interp, obj, idx: Value, line: int) -> Value {
 	case Vec2:
 		i, ok := idx.(i64)
 		if ok && (i == 0 || i == 1) { return f64(o[i]) }
+	case Vec3:
+		i, ok := idx.(i64)
+		if ok && i >= 0 && i <= 2 { return f64(o[i]) }
 	}
 	rt_error(it, line, "cannot index %s", type_name_of(obj))
 	return nil
@@ -713,6 +737,8 @@ call_member :: proc(it: ^Interp, obj: Value, name: string, args: []Value, line: 
 		if v, ok := string_method(it, o, name, args, line); ok { return v }
 	case Vec2:
 		if v, ok := vec2_method(it, o, name, args, line); ok { return v }
+	case Vec3:
+		if v, ok := vec3_method(it, o, name, args, line); ok { return v }
 	case bool, i64, f64, ^Callable:
 	case nil:
 		rt_error(it, line, "cannot call '%s' on null", name)
@@ -833,6 +859,26 @@ binary_op :: proc(it: ^Interp, op: Token_Kind, a, b: Value, line: int) -> Value 
 		}
 	}
 	if vb, ok := b.(Vec2); ok {
+		if fa, ok2 := to_f64(a); ok2 && op == .Star { return vb * f32(fa) }
+	}
+	// Vec3
+	if va, ok := a.(Vec3); ok {
+		if vb, ok2 := b.(Vec3); ok2 {
+			#partial switch op {
+			case .Plus:  return va + vb
+			case .Minus: return va - vb
+			case .Star:  return va * vb
+			case .Slash: return va / vb
+			}
+		}
+		if fb, ok2 := to_f64(b); ok2 {
+			#partial switch op {
+			case .Star:  return va * f32(fb)
+			case .Slash: return va / f32(fb)
+			}
+		}
+	}
+	if vb, ok := b.(Vec3); ok {
 		if fa, ok2 := to_f64(a); ok2 && op == .Star { return vb * f32(fa) }
 	}
 	// strings
@@ -960,7 +1006,7 @@ detach_value :: proc(v: Value) -> Value {
 		for &item in x.items { item = detach_value(item) }
 	case ^Dict:
 		for _, &item in x.items { item = detach_value(item) }
-	case nil, bool, i64, f64, Vec2, ^Native, ^Instance, ^Callable, ^Signal:
+	case nil, bool, i64, f64, Vec2, Vec3, ^Native, ^Instance, ^Callable, ^Signal:
 	}
 	return v
 }

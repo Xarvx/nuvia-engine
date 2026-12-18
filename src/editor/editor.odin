@@ -35,6 +35,9 @@ Editor :: struct {
 	// viewport camera: world point shown at the viewport centre
 	cam_pos:    Vec2,
 	cam_zoom:   f32,
+	cam3_yaw, cam3_pitch, cam3_dist: f32, // 3D view (viewport3d.odin)
+	cam3_target: [3]f32,
+	is3d:       bool,   // the open scene has 3D nodes -> the Scene tab shows the 3D view
 	viewport:   mu.Rect,
 	drag:       Drag_Mode,
 	grab_off:   Vec2, // world offset between mouse and node origin while moving
@@ -111,6 +114,7 @@ run :: proc(exe_path, project_dir: string) {
 	defer engine.shutdown()
 
 	ed = Editor{exe_path = exe_path, project_dir = project_dir, cam_zoom = 1}
+	cam3_reset()
 	ed.log_path = fmt.aprintf("%s/.nuvia/play.log", project_dir)
 	ed.control_path = fmt.aprintf("%s/.nuvia/control", project_dir)
 	os.make_directory_all(fmt.tprintf("%s/.nuvia", project_dir))
@@ -172,7 +176,7 @@ frame :: proc() {
 		case .QUIT: request_quit()
 		case .MOUSEWHEEL:
 			if over_vp {
-				if script_tab { code_scroll(ed.doc, e.wheel.y) } else if ed.tab == .Scene { zoom_at(Vec2{f32(mx), f32(my)}, e.wheel.y > 0 ? 1.15 : 1 / 1.15) }
+				if script_tab { code_scroll(ed.doc, e.wheel.y) } else if ed.tab == .Scene && ed.is3d { ed.cam3_dist = clamp(ed.cam3_dist * (e.wheel.y > 0 ? 0.88 : 1.14), 0.5, 200) } else if ed.tab == .Scene { zoom_at(Vec2{f32(mx), f32(my)}, e.wheel.y > 0 ? 1.15 : 1 / 1.15) }
 			}
 		case .KEYDOWN, .KEYUP, .TEXTINPUT:
 			if script_tab && ed.code_focus { // the code editor owns the keyboard
@@ -198,13 +202,14 @@ frame :: proc() {
 	mu.begin(ctx)
 	build_ui(w, h)
 	if ed.fit_pending && ed.viewport.w > 0 { fit_view(); ed.fit_pending = false }
-	if script_tab { code_mouse(ed.doc, over_vp, mx, my) } else if ed.tab == .Scene { viewport_input(over_vp, mx, my) }
+	ed.is3d = scene_is_3d(scene_root())
+		if script_tab { code_mouse(ed.doc, over_vp, mx, my) } else if ed.tab == .Scene && ed.is3d { viewport3d_input(over_vp, mx, my) } else if ed.tab == .Scene { viewport_input(over_vp, mx, my) }
 	mu.end(ctx)
 	commit_if_idle()
 
 	SDL.SetRenderDrawColor(engine.g.renderer, 30, 30, 36, 255)
 	SDL.RenderClear(engine.g.renderer)
-	if ed.tab == .Scene { draw_viewport() } else { draw_code() }
+	if ed.tab == .Scene && ed.is3d { draw_viewport3d() } else if ed.tab == .Scene { draw_viewport() } else { draw_code() }
 	ui_render(&ed.ui)
 	ui_tip_end(&ed.ui, w, h)
 	if ed.card_on { draw_card(&ed.ui, ed.card_pos.x, ed.card_pos.y, ed.card, w, h) }

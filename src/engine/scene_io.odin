@@ -31,11 +31,34 @@ write_node :: proc(sb: ^strings.Builder, n: ^Node, depth: int) {
 	}
 	if n.script_path != "" { prop(sb, pad2, "script", quote(n.script_path)) }
 	if !n.visible { prop(sb, pad2, "visible", "false") }
-	if n.position != def.position { prop(sb, pad2, "position", vec(n.position)) }
-	if n.rotation != def.rotation { prop(sb, pad2, "rotation", fmt.tprintf("%v", n.rotation)) }
-	if n.scale != def.scale { prop(sb, pad2, "scale", vec(n.scale)) }
-	if n.z_index != def.z_index { prop(sb, pad2, "z_index", fmt.tprintf("%d", n.z_index)) }
+	if is_3d(n) {
+		if n.pos3 != def.pos3 { prop(sb, pad2, "position", vec3(n.pos3)) }
+		if n.rot3 != def.rot3 { prop(sb, pad2, "rotation", vec3(n.rot3)) }
+		if n.scale3 != def.scale3 { prop(sb, pad2, "scale", vec3(n.scale3)) }
+	} else {
+		if n.position != def.position { prop(sb, pad2, "position", vec(n.position)) }
+		if n.rotation != def.rotation { prop(sb, pad2, "rotation", fmt.tprintf("%v", n.rotation)) }
+		if n.scale != def.scale { prop(sb, pad2, "scale", vec(n.scale)) }
+		if n.z_index != def.z_index { prop(sb, pad2, "z_index", fmt.tprintf("%d", n.z_index)) }
+	}
 	#partial switch n.kind {
+	case .Mesh3D:
+		if n.shape != def.shape { prop(sb, pad2, "shape", quote(SHAPE_NAMES[n.shape])) }
+		if n.size3 != def.size3 { prop(sb, pad2, "size", vec3(n.size3)) }
+		if n.color != def.color { prop(sb, pad2, "color", quote(color_to_hex(n.color))) }
+	case .Camera3D:
+		if n.fov != def.fov { prop(sb, pad2, "fov", fmt.tprintf("%v", n.fov)) }
+		if n.near_clip != def.near_clip { prop(sb, pad2, "near", fmt.tprintf("%v", n.near_clip)) }
+		if n.far_clip != def.far_clip { prop(sb, pad2, "far", fmt.tprintf("%v", n.far_clip)) }
+	case .Sun3D:
+		if n.color != def.color { prop(sb, pad2, "color", quote(color_to_hex(n.color))) }
+		if n.energy != def.energy { prop(sb, pad2, "energy", fmt.tprintf("%v", n.energy)) }
+		if n.bands != def.bands { prop(sb, pad2, "bands", fmt.tprintf("%d", n.bands)) }
+	case .Sky3D:
+		if n.color != def.color { prop(sb, pad2, "top", quote(color_to_hex(n.color))) }
+		if n.color2 != def.color2 { prop(sb, pad2, "bottom", quote(color_to_hex(n.color2))) }
+		if n.energy != def.energy { prop(sb, pad2, "ambient", fmt.tprintf("%v", n.energy)) }
+		if n.fog != def.fog { prop(sb, pad2, "fog", fmt.tprintf("%v", n.fog)) }
 	case .ColorRect:
 		if n.size != def.size { prop(sb, pad2, "size", vec(n.size)) }
 		if n.color != def.color { prop(sb, pad2, "color", quote(color_to_hex(n.color))) }
@@ -94,6 +117,9 @@ write_node :: proc(sb: ^strings.Builder, n: ^Node, depth: int) {
 	}
 	for c in n.children { write_node(sb, c, depth + 1) }
 }
+
+@(private)
+vec3 :: proc(v: Vec3) -> string { return fmt.tprintf("Vec3(%v, %v, %v)", v.x, v.y, v.z) }
 
 @(private)
 vec :: proc(v: Vec2) -> string { return fmt.tprintf("Vec2(%v, %v)", v.x, v.y) }
