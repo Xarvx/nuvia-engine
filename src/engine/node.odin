@@ -1,0 +1,240 @@
+package engine
+
+import "core:fmt"
+import "core:strings"
+import ks "../kscript"
+
+Node_Kind :: enum {
+	Node,
+	Node2D,
+	Sprite2D,
+	ColorRect,
+	Camera2D,
+	Label,
+	CollisionShape2D,
+	StaticBody2D,
+	CharacterBody2D,
+	Area2D,
+	AnimatedSprite2D,
+	TileMap,
+	TouchButton,
+	Joystick,
+}
+
+NODE_KIND_NAMES := [Node_Kind]string{
+	.Node = "Node", .Node2D = "Node2D", .Sprite2D = "Sprite2D",
+	.ColorRect = "ColorRect", .Camera2D = "Camera2D", .Label = "Label",
+	.CollisionShape2D = "CollisionShape2D", .StaticBody2D = "StaticBody2D",
+	.CharacterBody2D = "CharacterBody2D", .Area2D = "Area2D", .AnimatedSprite2D = "AnimatedSprite2D",
+	.TileMap = "TileMap", .TouchButton = "TouchButton", .Joystick = "Joystick",
+}
+
+JOYSTICK_DEFAULT_ACTIONS :: "ui_left,ui_right,ui_up,ui_down"
+
+node_kind_from_name :: proc(name: string) -> (Node_Kind, bool) {
+	for n, k in NODE_KIND_NAMES { if n == name { return k, true } }
+	return .Node, false
+}
+
+// Every node type shares this struct (data-oriented: fields unused by a kind are ignored).
+// Kind hierarchy: Node > Node2D > {Sprite2D, ColorRect, Camera2D, Label}
+Node :: struct {
+	name:     string,
+	kind:     Node_Kind,
+	parent:   ^Node,
+	children: [dynamic]^Node,
+	native:   ks.Native,      // bridge to KScript (native.instance = attached script)
+	in_tree:  bool,
+	ready:    bool,
+	script_path: string,      // attached .ks (kept even in edit mode, where it is not instantiated)
+	freed:    bool,           // queue_free'd: removed at end of frame
+
+	// Node2D
+	position: Vec2,
+	rotation: f32,            // radians
+	scale:    Vec2,
+	visible:  bool,
+	z_index:  int,
+
+	// ColorRect / Sprite2D
+	size:     Vec2,           // ColorRect size (Sprite2D uses the texture size unless set)
+	color:    Color,          // ColorRect colour / Sprite2D modulate
+	texture:  ^Texture,
+	centered: bool,
+
+	// Camera2D
+	zoom:     f32,
+
+	// Label
+	text:      string,
+	font_path: string,  // "" = built-in font
+	font_size: int,
+	align:     Text_Align,
+
+	// CharacterBody2D (runtime only, not serialised)
+	velocity:   Vec2,
+	on_floor:   bool,
+	on_wall:    bool,
+	on_ceiling: bool,
+
+	// Area2D (runtime only)
+	sig_entered:   ^ks.Signal,
+	sig_exited:    ^ks.Signal,
+	prev_overlaps: [dynamic]^Node,
+
+	// AnimatedSprite2D: sprite sheet of hframes x vframes cells; `animations` = "idle:0-3,run:4-9"
+	hframes, vframes: int,
+	frame:      int,
+	fps:        f32,
+	playing:    bool,
+	loop_anim:  bool,
+	animations: string,
+	animation:  string,   // current animation name ("" = whole sheet)
+	anim_start, anim_end: int,
+	anim_time:  f32,
+	sig_finished: ^ks.Signal,
+
+	// TileMap: sparse cells (x, y) -> tile id in the tileset texture (row-major, tile_size cells)
+	tile_size:   Vec2,
+	tiles:       map[[2]int]int,
+	solid_tiles: string,       // "1,2,5" ids that block CharacterBody2D
+	solid_ids:   [dynamic]int,
+	map_offset:  Vec2,         // cell of the first row/column of the `map` string (load-time only)
+
+	// TouchButton / Joystick: screen-space virtual controls (touch_controls.odin). Position = centre.
+	action:   string,          // TouchButton: action it presses. Joystick: "left,right,up,down" action names
+	radius:   f32,             // Joystick
+	deadzone: f32,             // Joystick: 0..0.95
+	ctl_held: bool,            // runtime: a finger/mouse owns this control
+	ctl_ptr:  int,             // runtime: that pointer (touch slot, -1 = mouse)
+	ctl_down: bool,            // runtime: pressed
+	stick:    Vec2,            // runtime: Joystick output, length 0..1
+}
+
+is_2d :: proc(n: ^Node) -> bool { return n.kind != .Node }
+
+node_new :: proc(kind: Node_Kind, name := "") -> ^Node {
+	n := new(Node)
+	node_init_defaults(n, kind)
+	n.name = strings.clone(name == "" ? NODE_KIND_NAMES[kind] : name)
+	if n.action != "" { n.action = strings.clone(n.action) }
+	ks.gc_track_native(&n.native, node_finalize) // only heap nodes: node_init_defaults also runs on stack temporaries
+	return n
+}
+
+node_init_defaults :: proc(n: ^Node, kind: Node_Kind) {
+	n.kind = kind
+	n.scale = {1, 1}
+	n.visible = true
+	n.color = {1, 1, 1, 1}
+	n.zoom = 1
+	n.centered = true
+	n.font_size = 16
+	if kind == .CollisionShape2D { n.size = {32, 32} }
+	if kind == .TouchButton { n.size = {48, 48} }
+	n.radius, n.deadzone = 48, 0.2
+	if kind == .Joystick { n.action = JOYSTICK_DEFAULT_ACTIONS } // literal: node_new replaces it with a heap copy
+	n.hframes, n.vframes, n.fps, n.loop_anim = 1, 1, 10, true
+	n.tile_size = {16, 16}
+	n.native = ks.Native{class_name = NODE_KIND_NAMES[kind], data = n, vt = &node_vtable}
+}
+
+// GC finalizer: the node is unreachable (no tree, no script value). Releases only its own memory.
+node_finalize :: proc(self: ^ks.Native) {
+	n := cast(^Node)self.data
+	for s in ([]string{n.name, n.text, n.font_path, n.script_path, n.animations, n.animation, n.solid_tiles, n.action}) {
+		if len(s) > 0 { delete(s) }
+	}
+	delete(n.children)
+	delete(n.prev_overlaps)
+	delete(n.tiles)
+	delete(n.solid_ids)
+	free(n)
+}
+
+node_add_child :: proc(parent, child: ^Node) {
+	if child.parent != nil { node_remove_child(child.parent, child) }
+	child.parent = parent
+	// unique sibling names (Godot-style auto rename)
+	base := child.name
+	idx := 2
+	for node_find_child(parent, child.name) != nil {
+		child.name = fmt.aprintf("%s%d", base, idx)
+		idx += 1
+	}
+	append(&parent.children, child)
+	if parent.in_tree { node_enter_tree(child) }
+}
+
+node_remove_child :: proc(parent, child: ^Node) {
+	for c, i in parent.children {
+		if c == child { ordered_remove(&parent.children, i); break }
+	}
+	child.parent = nil
+	node_exit_tree(child)
+}
+
+node_find_child :: proc(parent: ^Node, name: string) -> ^Node {
+	for c in parent.children { if c.name == name { return c } }
+	return nil
+}
+
+// Resolve "Child/Grandchild", "../Sibling", "." relative to `from`.
+node_get :: proc(from: ^Node, path: string) -> ^Node {
+	cur := from
+	if strings.has_prefix(path, "/") {
+		cur = g.root
+	}
+	for part in strings.split(path, "/", context.temp_allocator) {
+		switch part {
+		case "", ".":
+		case "..":
+			if cur.parent == nil { return nil }
+			cur = cur.parent
+		case:
+			cur = node_find_child(cur, part)
+			if cur == nil { return nil }
+		}
+	}
+	return cur
+}
+
+node_enter_tree :: proc(n: ^Node) {
+	n.in_tree = true
+	for c in n.children { node_enter_tree(c) }
+	// `_ready` fires children-first, once.
+	if !n.ready {
+		n.ready = true
+		if n.native.instance != nil { ks.call_method(&g.interp, n.native.instance, "_ready") }
+	}
+}
+
+node_exit_tree :: proc(n: ^Node) {
+	if !n.in_tree { return }
+	n.in_tree = false
+	for c in n.children { node_exit_tree(c) }
+	if n.native.instance != nil { ks.call_method(&g.interp, n.native.instance, "_exit_tree") }
+}
+
+node_queue_free :: proc(n: ^Node) { n.freed = true }
+
+// Detaches and tears down a subtree.
+node_destroy :: proc(n: ^Node) {
+	if n.parent != nil { node_remove_child(n.parent, n) } else { node_exit_tree(n) }
+	for len(n.children) > 0 { node_destroy(n.children[len(n.children) - 1]) }
+	delete(n.children)
+	n.freed = true
+	n.native.instance = nil // the GC reclaims the script instance; a tombstone must not keep a dangling pointer
+	// NOTE: the Node memory is kept as a tombstone (scripts may still hold a ^Native pointing at it; every
+	// native accessor checks `freed`). The GC finalizes it (node_finalize) once nothing references it.
+}
+
+node_local_transform :: proc(n: ^Node) -> Transform2D {
+	return transform_from(n.position, n.rotation, n.scale)
+}
+
+node_global_transform :: proc(n: ^Node) -> Transform2D {
+	t := node_local_transform(n)
+	if n.parent != nil && is_2d(n.parent) { t = transform_mul(node_global_transform(n.parent), t) }
+	return t
+}

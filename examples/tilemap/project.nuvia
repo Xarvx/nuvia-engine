@@ -1,0 +1,4 @@
+name = "TileMap"
+main_scene = "main.nscn"
+width = 640
+height = 360

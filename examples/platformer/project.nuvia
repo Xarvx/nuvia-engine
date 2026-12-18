@@ -1,0 +1,4 @@
+name = "Platformer"
+main_scene = "main.nscn"
+width = 960
+height = 540

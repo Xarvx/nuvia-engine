@@ -1,0 +1,510 @@
+package engine
+
+import "core:fmt"
+import "core:strings"
+import SDL "vendor:sdl2"
+import ks "../kscript"
+
+// KScript <-> engine bridge: how scripts see nodes, Input and Game.
+
+node_vtable := ks.Native_VTable{get = node_get_prop_gc, set = node_set_prop, call = node_call, trace = node_trace}
+
+// Scripts get their own (GC-tracked) copy of node strings: node memory can change or die independently.
+node_get_prop_gc :: proc(self: ^ks.Native, name: string) -> (ks.Value, bool) {
+	v, ok := node_get_prop(self, name)
+	if s, is_s := v.(string); is_s && len(s) > 0 { return ks.gc_string(strings.clone(s)), ok }
+	return v, ok
+}
+
+// GC: everything a node keeps alive besides its script instance (traversed by the Native itself).
+node_trace :: proc(self: ^ks.Native) {
+	n := cast(^Node)self.data
+	for c in n.children { ks.gc_mark_value(&c.native) }
+	if n.parent != nil { ks.gc_mark_value(&n.parent.native) } // holding a child keeps its ancestors valid
+	for o in n.prev_overlaps { ks.gc_mark_value(&o.native) }
+	if n.sig_entered != nil { ks.gc_mark_value(n.sig_entered); ks.gc_mark_value(n.sig_exited) }
+	if n.sig_finished != nil { ks.gc_mark_value(n.sig_finished) }
+}
+
+// GC roots owned by the engine: the live node tree and the active tweens.
+gc_roots :: proc() {
+	if g.root != nil { ks.gc_mark_value(&g.root.native) }
+	for tw in tweens { ks.gc_mark_value(&tw.native) }
+}
+
+vec2_of :: proc(v: ks.Value) -> (Vec2, bool) {
+	if x, ok := v.(ks.Vec2); ok { return Vec2(x), true }
+	return {}, false
+}
+
+color_of :: proc(v: ks.Value) -> (Color, bool) {
+	#partial switch x in v {
+	case string: return color_from_hex(x)
+	case ^ks.Array:
+		if len(x.items) < 3 { return {}, false }
+		c := Color{0, 0, 0, 1}
+		for i in 0 ..< min(4, len(x.items)) {
+			f, ok := ks.to_f64(x.items[i])
+			if !ok { return {}, false }
+			c[i] = f32(f)
+		}
+		return c, true
+	}
+	return {}, false
+}
+
+color_value :: proc(c: Color) -> ks.Value {
+	a := ks.new_array()
+	for i in 0 ..< 4 { append(&a.items, f64(c[i])) }
+	return a
+}
+
+node_of :: proc(v: ks.Value) -> ^Node {
+	if n, ok := v.(^ks.Native); ok && n.vt == &node_vtable {
+		node := cast(^Node)n.data
+		if !node.freed || !node.in_tree { return node }
+	}
+	return nil
+}
+
+node_value :: proc(n: ^Node) -> ks.Value {
+	if n == nil { return nil }
+	return &n.native
+}
+
+node_get_prop :: proc(self: ^ks.Native, name: string) -> (ks.Value, bool) {
+	n := cast(^Node)self.data
+	switch name {
+	case "name": return n.name, true
+	case "parent": return node_value(n.parent), true
+	case "visible": return n.visible, true
+	}
+	if !is_2d(n) { return nil, false }
+	switch name {
+	case "position": return ks.Vec2(n.position), true
+	case "global_position": return ks.Vec2(node_global_transform(n).o), true
+	case "rotation": return f64(n.rotation), true
+	case "rotation_degrees": return f64(n.rotation * 180 / 3.14159265), true
+	case "scale": return ks.Vec2(n.scale), true
+	case "z_index": return i64(n.z_index), true
+	case "size": return ks.Vec2(n.size), true
+	case "color", "modulate": return color_value(n.color), true
+	case "centered": return n.centered, true
+	case "zoom": return f64(n.zoom), true
+	case "velocity": return ks.Vec2(n.velocity), true
+	case "tile_size": return ks.Vec2(n.tile_size), true
+	case "solid_tiles": return n.solid_tiles, true
+	case "map_offset": return ks.Vec2(n.map_offset), true
+	case "map":
+		if n.kind == .TileMap { text, _ := tm_serialize(n); return text, true }
+	case "hframes": return i64(n.hframes), true
+	case "vframes": return i64(n.vframes), true
+	case "frame": return i64(n.frame), true
+	case "fps": return f64(n.fps), true
+	case "playing": return n.playing, true
+	case "loop": return n.loop_anim, true
+	case "animations": return n.animations, true
+	case "animation": return n.animation, true
+	case "animation_finished":
+		if n.kind == .AnimatedSprite2D {
+			if n.sig_finished == nil { n.sig_finished = ks.new_signal("animation_finished") }
+			return n.sig_finished, true
+		}
+	case "body_entered", "body_exited":
+		if n.kind == .Area2D {
+			if n.sig_entered == nil {
+				n.sig_entered = ks.new_signal("body_entered")
+				n.sig_exited = ks.new_signal("body_exited")
+			}
+			return name == "body_entered" ? n.sig_entered : n.sig_exited, true
+		}
+	case "action": return n.action, true
+	case "radius": return f64(n.radius), true
+	case "deadzone": return f64(n.deadzone), true
+	case "value": return ks.Vec2(n.stick), true      // Joystick output (length 0..1, y down)
+	case "down": return n.ctl_down, true             // TouchButton pressed / Joystick held
+	case "pressed", "released":
+		if n.kind == .TouchButton {
+			if n.sig_entered == nil {
+				n.sig_entered = ks.new_signal("pressed")
+				n.sig_exited = ks.new_signal("released")
+			}
+			return name == "pressed" ? n.sig_entered : n.sig_exited, true
+		}
+	case "text": return n.text, true
+	case "font": return n.font_path, true
+	case "font_size": return i64(n.font_size), true
+	case "align": return ALIGN_NAMES[n.align], true
+	case "text_size":
+		if n.kind == .Label {
+			l := layout_text(get_font(n.font_path, n.font_size), n.text, n.align, n.size.x)
+			return ks.Vec2(l.size), true
+		}
+	}
+	return nil, false
+}
+
+ALIGN_NAMES := [Text_Align]string{.Left = "left", .Center = "center", .Right = "right"}
+
+node_set_prop :: proc(self: ^ks.Native, name: string, v: ks.Value) -> bool {
+	n := cast(^Node)self.data
+	if name == "visible" { if b, ok := v.(bool); ok { n.visible = b; return true }; return false }
+	if name == "name" { if s, ok := v.(string); ok { n.name = strings.clone(s); return true }; return false }
+	if !is_2d(n) { return false }
+	switch name {
+	case "position": if p, ok := vec2_of(v); ok { n.position = p; return true }
+	case "global_position":
+		if p, ok := vec2_of(v); ok {
+			if n.parent != nil && is_2d(n.parent) {
+				pt := node_global_transform(n.parent)
+				// invert translation-only (rotation/scale of parents handled via inverse basis)
+				det := pt.x.x * pt.y.y - pt.y.x * pt.x.y
+				if det != 0 {
+					d := p - pt.o
+					n.position = {(d.x * pt.y.y - d.y * pt.y.x) / det, (d.y * pt.x.x - d.x * pt.x.y) / det}
+					return true
+				}
+			}
+			n.position = p
+			return true
+		}
+	case "rotation": if f, ok := ks.to_f64(v); ok { n.rotation = f32(f); return true }
+	case "rotation_degrees": if f, ok := ks.to_f64(v); ok { n.rotation = f32(f) * 3.14159265 / 180; return true }
+	case "scale": if p, ok := vec2_of(v); ok { n.scale = p; return true }
+	case "z_index": if i, ok := v.(i64); ok { n.z_index = int(i); return true }
+	case "size": if p, ok := vec2_of(v); ok { n.size = p; return true }
+	case "color", "modulate": if c, ok := color_of(v); ok { n.color = c; return true }
+	case "centered": if b, ok := v.(bool); ok { n.centered = b; return true }
+	case "zoom": if f, ok := ks.to_f64(v); ok { n.zoom = f32(f); return true }
+	case "velocity": if p, ok := vec2_of(v); ok { n.velocity = p; return true }
+	case "tile_size": if p, ok := vec2_of(v); ok && p.x >= 1 && p.y >= 1 { n.tile_size = p; return true }
+	case "solid_tiles": if s, ok := v.(string); ok { tm_set_solid(n, s); return true }
+	case "map_offset": if p, ok := vec2_of(v); ok { n.map_offset = p; return true }
+	case "map": if s, ok := v.(string); ok && n.kind == .TileMap { tm_parse(n, s); return true }
+	case "hframes": if i, ok := v.(i64); ok && i >= 1 && i <= 1024 { n.hframes = int(i); return true }
+	case "vframes": if i, ok := v.(i64); ok && i >= 1 && i <= 1024 { n.vframes = int(i); return true }
+	case "frame": if i, ok := v.(i64); ok { n.frame = clamp(int(i), 0, frame_count(n) - 1); return true }
+	case "fps": if f, ok := ks.to_f64(v); ok { n.fps = f32(f); return true }
+	case "playing": if b, ok := v.(bool); ok { n.playing = b; return true }
+	case "loop": if b, ok := v.(bool); ok { n.loop_anim = b; return true }
+	case "animations": if s, ok := v.(string); ok { n.animations = strings.clone(s); return true }
+	case "animation": if s, ok := v.(string); ok { return anim_play(n, s) }
+	case "texture": if s, ok := v.(string); ok { n.texture = load_texture(s); return n.texture != nil }
+	case "action": if s, ok := v.(string); ok { if len(n.action) > 0 { delete(n.action) }; n.action = strings.clone(s); return true }
+	case "radius": if f, ok := ks.to_f64(v); ok && f > 0 { n.radius = f32(f); return true }
+	case "deadzone": if f, ok := ks.to_f64(v); ok { n.deadzone = f32(clamp(f, 0, 0.95)); return true }
+	case "text": if s, ok := v.(string); ok { delete(n.text); n.text = strings.clone(s); return true }
+	case "font": if s, ok := v.(string); ok { n.font_path = strings.clone(s); return true }
+	case "font_size": if i, ok := v.(i64); ok && i > 0 && i <= 512 { n.font_size = int(i); return true }
+	case "align":
+		if s, ok := v.(string); ok {
+			for aname, a in ALIGN_NAMES { if aname == s { n.align = a; return true } }
+		}
+	}
+	return false
+}
+
+node_call :: proc(it: ^ks.Interp, self: ^ks.Native, name: string, args: []ks.Value) -> (ks.Value, bool) {
+	n := cast(^Node)self.data
+	switch name {
+	case "get_node":
+		if len(args) == 1 { if p, ok := args[0].(string); ok { return node_value(node_get(n, p)), true } }
+	case "get_parent": return node_value(n.parent), true
+	case "get_children":
+		a := ks.new_array()
+		for c in n.children { append(&a.items, node_value(c)) }
+		return a, true
+	case "get_child_count": return i64(len(n.children)), true
+	case "add_child":
+		if len(args) == 1 {
+			if c := node_of(args[0]); c != nil && c != n { node_add_child(n, c); return nil, true }
+		}
+	case "remove_child":
+		if len(args) == 1 { if c := node_of(args[0]); c != nil && c.parent == n { node_remove_child(n, c); return nil, true } }
+	case "queue_free": node_queue_free(n); return nil, true
+	case "translate":
+		if len(args) == 1 { if p, ok := vec2_of(args[0]); ok { n.position += p; return nil, true } }
+	case "rotate":
+		if len(args) == 1 { if f, ok := ks.to_f64(args[0]); ok { n.rotation += f32(f); return nil, true } }
+	case "look_at":
+		if len(args) == 1 {
+			if p, ok := vec2_of(args[0]); ok {
+				d := p - node_global_transform(n).o
+				n.rotation = atan2_f32(d.y, d.x)
+				return nil, true
+			}
+		}
+	case "move_and_slide":
+		if n.kind == .CharacterBody2D { return move_and_slide(n), true }
+	case "is_on_floor":   if n.kind == .CharacterBody2D { return n.on_floor, true }
+	case "is_on_wall":    if n.kind == .CharacterBody2D { return n.on_wall, true }
+	case "is_on_ceiling": if n.kind == .CharacterBody2D { return n.on_ceiling, true }
+	case "get_overlapping_bodies":
+		if n.kind == .Area2D {
+			a := ks.new_array()
+			for b in area_overlapping_bodies(n) { append(&a.items, node_value(b)) }
+			return a, true
+		}
+	case "overlaps_body":
+		if n.kind == .Area2D && len(args) == 1 {
+			if o := node_of(args[0]); o != nil {
+				for b in area_overlapping_bodies(n) { if b == o { return true, true } }
+				return false, true
+			}
+		}
+	case "set_cell":
+		if n.kind == .TileMap && len(args) == 3 {
+			x, ok1 := args[0].(i64); y, ok2 := args[1].(i64); id, ok3 := args[2].(i64)
+			if ok1 && ok2 && ok3 { tm_set(n, int(x), int(y), int(id)); return nil, true }
+		}
+	case "erase_cell":
+		if n.kind == .TileMap && len(args) == 2 {
+			x, ok1 := args[0].(i64); y, ok2 := args[1].(i64)
+			if ok1 && ok2 { tm_set(n, int(x), int(y), -1); return nil, true }
+		}
+	case "get_cell":
+		if n.kind == .TileMap && len(args) == 2 {
+			x, ok1 := args[0].(i64); y, ok2 := args[1].(i64)
+			if ok1 && ok2 { return i64(tm_get(n, int(x), int(y))), true }
+		}
+	case "clear":
+		if n.kind == .TileMap { tm_clear(n); return nil, true }
+	case "local_to_map": // local position -> cell (as a Vec2 of whole numbers)
+		if n.kind == .TileMap && len(args) == 1 {
+			if p, ok := vec2_of(args[0]); ok { c := tm_local_to_map(n, p); return ks.Vec2{f32(c.x), f32(c.y)}, true }
+		}
+	case "world_to_map": // world position -> cell (translation + scale only)
+		if n.kind == .TileMap && len(args) == 1 {
+			if p, ok := vec2_of(args[0]); ok {
+				t := node_global_transform(n)
+				sx, sy := max(abs(t.x.x), 0.0001), max(abs(t.y.y), 0.0001)
+				c := tm_local_to_map(n, {(p.x - t.o.x) / sx, (p.y - t.o.y) / sy})
+				return ks.Vec2{f32(c.x), f32(c.y)}, true
+			}
+		}
+	case "map_to_local": // cell -> local position of the cell's centre
+		if n.kind == .TileMap && len(args) == 1 {
+			if p, ok := vec2_of(args[0]); ok { return ks.Vec2{(p.x + 0.5) * n.tile_size.x, (p.y + 0.5) * n.tile_size.y}, true }
+		}
+	case "play":
+		if n.kind == .AnimatedSprite2D {
+			anim := n.animation
+			if len(args) >= 1 { anim = args[0].(string) or_else anim }
+			if !anim_play(n, anim, len(args) == 0) { ks.rt_error(it, 0, "no animation '%s' (animations = \"%s\")", anim, n.animations) }
+			return nil, true
+		}
+	case "stop":
+		if n.kind == .AnimatedSprite2D { n.playing = false; return nil, true }
+	case "is_inside_tree": return n.in_tree, true
+	case "set_texture", "load_texture":
+		if len(args) == 1 { if s, ok := args[0].(string); ok { n.texture = load_texture(s); return n.texture != nil, true } }
+	}
+	return nil, false
+}
+
+// ---------------- class objects: `Sprite2D.new()` ----------------
+
+class_vtable := ks.Native_VTable{call = class_call}
+
+class_call :: proc(it: ^ks.Interp, self: ^ks.Native, name: string, args: []ks.Value) -> (ks.Value, bool) {
+	if name == "new" {
+		kind := Node_Kind(uintptr(self.data))
+		return node_value(node_new(kind)), true
+	}
+	return nil, false
+}
+
+// ---------------- Input ----------------
+
+input_native := ks.Native{class_name = "Input", vt = &input_vtable}
+input_vtable := ks.Native_VTable{get = input_get, call = input_call}
+
+input_get :: proc(self: ^ks.Native, name: string) -> (ks.Value, bool) {
+	switch name {
+	case "mouse_position": return ks.Vec2(g.input.mouse_pos), true
+	case "touch_count":
+		c := 0
+		for t in g.input.touches { if t.active && t.down { c += 1 } }
+		return i64(c), true
+	}
+	return nil, false
+}
+
+input_call :: proc(it: ^ks.Interp, self: ^ks.Native, name: string, args: []ks.Value) -> (ks.Value, bool) {
+	arg_s :: proc(a: []ks.Value) -> string { if len(a) > 0 { if s, ok := a[0].(string); ok { return s } }; return "" }
+	switch name {
+	case "is_action_pressed":       return action_down(arg_s(args)), true
+	case "is_action_just_pressed":  return action_just_pressed(arg_s(args)), true
+	case "is_action_just_released": return action_just_released(arg_s(args)), true
+	case "is_key_pressed":          return key_down(arg_s(args)), true
+	case "is_mouse_button_pressed": return g.input.mouse_down, true
+	// Touch: index = finger slot (0 = first finger down). Positions are in viewport coordinates.
+	case "is_touch_down", "is_touch_just_pressed", "is_touch_just_released", "get_touch_position":
+		if len(args) != 1 { return nil, false }
+		i, ok := args[0].(i64)
+		if !ok || i < 0 || i >= MAX_TOUCHES { return nil, false }
+		t := g.input.touches[i]
+		switch name {
+		case "is_touch_down":          return t.active && t.down, true
+		case "is_touch_just_pressed":  return t.active && t.pressed, true
+		case "is_touch_just_released": return t.active && t.released, true
+		}
+		return ks.Vec2(t.pos), true
+	case "inject_touch": // test utility: pushes a REAL SDL finger event (id, x, y, "down"|"move"|"up")
+		if len(args) == 4 && g.window != nil {
+			id, ok1 := args[0].(i64)
+			x, ok2 := ks.to_f64(args[1])
+			y, ok3 := ks.to_f64(args[2])
+			phase, ok4 := args[3].(string)
+			if !(ok1 && ok2 && ok3 && ok4) { return nil, false }
+			wx, wy: i32
+			if g.renderer != nil { SDL.RenderLogicalToWindow(g.renderer, f32(x), f32(y), &wx, &wy) }
+			w, h: i32
+			SDL.GetWindowSize(g.window, &w, &h)
+			ev: SDL.Event
+			ev.tfinger = {type = phase == "down" ? .FINGERDOWN : phase == "up" ? .FINGERUP : .FINGERMOTION,
+				fingerId = SDL.FingerID(id), x = f32(wx) / f32(w), y = f32(wy) / f32(h)}
+			SDL.PushEvent(&ev)
+			return nil, true
+		}
+	case "get_axis":
+		if len(args) == 2 {
+			neg, pos := args[0].(string) or_else "", args[1].(string) or_else ""
+			return f64(action_strength(pos) - action_strength(neg)), true
+		}
+	case "get_vector":
+		if len(args) == 4 {
+			s :: proc(v: ks.Value) -> string { return v.(string) or_else "" }
+			x := action_strength(s(args[1])) - action_strength(s(args[0]))
+			y := action_strength(s(args[3])) - action_strength(s(args[2]))
+			v := ks.Vec2{x, y}
+			if l := linalg_len(Vec2(v)); l > 1 { v /= l }
+			return v, true
+		}
+	}
+	return nil, false
+}
+
+// ---------------- Audio ----------------
+
+audio_native := ks.Native{class_name = "Audio", vt = &audio_vtable}
+audio_vtable := ks.Native_VTable{get = audio_get, set = audio_set, call = audio_call}
+
+audio_get :: proc(self: ^ks.Native, name: string) -> (ks.Value, bool) {
+	switch name {
+	case "volume": return f64(audio.master), true
+	case "available": return audio.ok, true
+	}
+	return nil, false
+}
+
+audio_set :: proc(self: ^ks.Native, name: string, v: ks.Value) -> bool {
+	if name == "volume" { if f, ok := ks.to_f64(v); ok { audio.master = clamp(f32(f), 0, 2); return true } }
+	return false
+}
+
+audio_call :: proc(it: ^ks.Interp, self: ^ks.Native, name: string, args: []ks.Value) -> (ks.Value, bool) {
+	path_arg :: proc(it: ^ks.Interp, a: []ks.Value) -> ^Sound {
+		if len(a) < 1 { return nil }
+		p, ok := a[0].(string)
+		if !ok { return nil }
+		s := load_sound(p)
+		if s == nil { ks.rt_error(it, 0, "cannot load sound '%s' (.wav / .ogg)", p) }
+		return s
+	}
+	vol_arg :: proc(a: []ks.Value) -> f32 {
+		if len(a) >= 2 { if f, ok := ks.to_f64(a[1]); ok { return f32(f) } }
+		return 1
+	}
+	switch name {
+	case "play":
+		return i64(audio_play(path_arg(it, args), vol_arg(args), false, false)), true
+	case "play_music":
+		loop := true
+		if len(args) >= 3 { loop = args[2].(bool) or_else true }
+		return i64(audio_play(path_arg(it, args), vol_arg(args), loop, true)), true
+	case "stop_music": audio_stop_music(); return nil, true
+	case "stop_all": audio_stop_all(); return nil, true
+	case "stop":
+		if len(args) == 1 { if i, ok := args[0].(i64); ok { audio_stop(int(i)); return nil, true } }
+	case "is_playing":
+		if len(args) == 1 { if i, ok := args[0].(i64); ok { return audio_is_playing(int(i)), true } }
+	}
+	return nil, false
+}
+
+// ---------------- Game (engine singleton) ----------------
+
+game_native := ks.Native{class_name = "Game", vt = &game_vtable}
+game_vtable := ks.Native_VTable{get = game_get, call = game_call}
+
+game_get :: proc(self: ^ks.Native, name: string) -> (ks.Value, bool) {
+	switch name {
+	case "root": return node_value(g.root), true
+	case "time": return g.time, true
+	case "fps": return f64(g.fps), true
+	case "screen_size": return ks.Vec2(g.view_size), true
+	case "touch_available": return SDL.GetNumTouchDevices() > 0, true
+	case "gc_objects": return i64(ks.gc_object_count()), true     // live tracked script objects (arrays, dicts, strings...)
+	case "gc_collections": return i64(ks.gc.collections), true
+	}
+	return nil, false
+}
+
+game_call :: proc(it: ^ks.Interp, self: ^ks.Native, name: string, args: []ks.Value) -> (ks.Value, bool) {
+	switch name {
+	case "quit": g.running = false; return nil, true
+	case "gc_collect": ks.gc_request(); return nil, true // runs at the end of the frame (a script cannot collect mid-call)
+	case "change_scene":
+		if len(args) == 1 { if p, ok := args[0].(string); ok { g.pending_scene = strings.clone(p); return nil, true } }
+	case "tween":
+		// tween(node, "prop", target, duration, ease = "linear")
+		if len(args) >= 4 {
+			n := node_of(args[0])
+			prop, ok1 := args[1].(string)
+			dur, ok2 := ks.to_f64(args[3])
+			if n == nil || !ok1 || !ok2 { ks.rt_error(it, 0, "tween(node, \"prop\", target, seconds, ease)"); return nil, true }
+			ease := len(args) >= 5 ? args[4].(string) or_else "linear" : "linear"
+			tw, err := tween_start(n, prop, args[2], f32(dur), ease)
+			if err != "" { ks.rt_error(it, 0, "%s", err); return nil, true }
+			return &tw.native, true
+		}
+	case "instantiate":
+		if len(args) == 1 {
+			if p, ok := args[0].(string); ok {
+				n, err := load_scene(p)
+				if err != "" { ks.rt_error(it, 0, "%s", err); return nil, true }
+				return node_value(n), true
+			}
+		}
+	}
+	return nil, false
+}
+
+register_bindings :: proc() {
+	it := &g.interp
+	input_native.vt = &input_vtable
+	ks.set_global(it, "Input", &input_native)
+	ks.set_global(it, "Game", &game_native)
+	audio_native.vt = &audio_vtable
+	ks.set_global(it, "Audio", &audio_native)
+	for k in Node_Kind {
+		n := new(ks.Native)
+		n^ = {class_name = "Class", data = rawptr(uintptr(k)), vt = &class_vtable}
+		ks.set_global(it, NODE_KIND_NAMES[k], n)
+	}
+	ks.register_builtin(it, "Color", proc(it: ^ks.Interp, a: []ks.Value) -> ks.Value {
+		if len(a) == 1 { if s, ok := a[0].(string); ok { if c, ok2 := color_from_hex(s); ok2 { return color_value(c) } } }
+		r, _ := ks.arg_f(a, 0); gg, _ := ks.arg_f(a, 1); b, _ := ks.arg_f(a, 2)
+		al, ok := ks.arg_f(a, 3)
+		if !ok { al = 1 }
+		return color_value({f32(r), f32(gg), f32(b), f32(al)})
+	})
+}
+
+atan2_f32 :: proc(y, x: f32) -> f32 {
+	// avoid importing core:math here twice; thin wrapper
+	return atan2_impl(y, x)
+}
+
+format_error :: proc(format: string, args: ..any) -> string { return fmt.aprintf(format, ..args) }

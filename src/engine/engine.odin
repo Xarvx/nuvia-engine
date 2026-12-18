@@ -1,0 +1,599 @@
+package engine
+
+import "core:fmt"
+import "core:math"
+import "core:os"
+import "core:slice"
+import "core:strconv"
+import "core:strings"
+import SDL "vendor:sdl2"
+import stbi "vendor:stb/image"
+import ks "../kscript"
+
+ENGINE_NAME    :: "Nuvia Engine"
+ENGINE_VERSION :: "0.1.0"
+PHYSICS_FPS    :: 60
+
+Project :: struct {
+	name:       string,
+	main_scene: string,
+	width:      int,
+	height:     int,
+	// export metadata (all optional)
+	icon:         string, // launcher icon (png) relative to the project
+	package_name: string, // Android application id, default dev.nuvia.<name>
+	orientation:  string, // landscape | portrait | auto (default: from width/height)
+	version:      string, // user-visible version, default "1.0"
+	version_code: int,    // Android versionCode, default 1
+	max_fps:      int,    // frame cap (0 = unlimited, i.e. vsync only). Default: 60 on Android, 0 elsewhere
+}
+
+// Phones refresh at 90/120/144 Hz: rendering that fast burns battery and heats mid-range devices for no gain in a
+// 60 Hz-designed game, so Android defaults to 60. Set `max_fps = 0` (or 120) in project.nuvia to opt out.
+when ODIN_PLATFORM_SUBTARGET == .Android { DEFAULT_MAX_FPS :: 60 } else { DEFAULT_MAX_FPS :: 0 }
+
+Texture :: struct {
+	handle: ^SDL.Texture,
+	size:   Vec2,
+	path:   string,
+}
+
+Input_State :: struct {
+	keys_prev:  [SDL.NUM_SCANCODES]bool,
+	keys_now:   [SDL.NUM_SCANCODES]bool,
+	mouse_pos:  Vec2,       // logical (viewport) coordinates
+	mouse_down: bool,
+	mouse_prev: bool,
+	virt_now:   [dynamic]Virt_Action, // actions held by on-screen controls this frame
+	virt_prev:  [dynamic]Virt_Action,
+	touches:    [MAX_TOUCHES]Touch,
+}
+
+MAX_TOUCHES :: 10
+
+// One finger. The slot index (0 = first finger down) is what scripts use as the touch index.
+Touch :: struct {
+	active:   bool,  // slot in use (finger down, or lifted this frame)
+	id:       i64,   // SDL finger id
+	pos:      Vec2,  // logical coordinates
+	down:     bool,
+	pressed:  bool,  // went down since the last poll
+	released: bool,  // went up since the last poll
+}
+
+Engine :: struct {
+	interp:   ks.Interp,
+	project:  Project,
+	window:   ^SDL.Window,
+	renderer: ^SDL.Renderer,
+	root:     ^Node,
+	textures: map[string]^Texture,
+	input:    Input_State,
+	running:  bool,
+	paused:   bool, // Android: app is in the background (no stepping/rendering, no GL calls)
+	time:     f64,
+	fps:      f32,
+	view_size: Vec2,
+	pending_scene: string,
+	headless: bool, // no window (used by tests / CI)
+	edit_mode: bool, // editor: scenes are loaded but scripts are NOT executed
+}
+
+g: ^Engine
+
+// ---------------- project ----------------
+
+parse_project :: proc(source: string) -> Project {
+	text := source
+	p := Project{name = "Nuvia Game", main_scene = "main.nscn", width = 1280, height = 720, version = "1.0", version_code = 1, max_fps = DEFAULT_MAX_FPS}
+	for line in strings.split_lines_iterator(&text) {
+		l := strings.trim_space(line)
+		if l == "" || l[0] == '#' || l[0] == ';' { continue }
+		eq := strings.index_byte(l, '=')
+		if eq < 0 { continue }
+		key := strings.trim_space(l[:eq])
+		val := strings.trim(strings.trim_space(l[eq + 1:]), "\"")
+		switch key {
+		case "name":       p.name = strings.clone(val)
+		case "main_scene": p.main_scene = strings.clone(val)
+		case "width":      p.width = strconv.parse_int(val) or_else 1280
+		case "height":     p.height = strconv.parse_int(val) or_else 720
+		case "icon":         p.icon = strings.clone(val)
+		case "package":      p.package_name = strings.clone(val)
+		case "orientation":  p.orientation = strings.clone(val)
+		case "version":      p.version = strings.clone(val)
+		case "version_code": p.version_code = strconv.parse_int(val) or_else 1
+		case "max_fps":      p.max_fps = max(strconv.parse_int(val) or_else 0, 0)
+		}
+	}
+	return p
+}
+
+// ---------------- init / shutdown ----------------
+
+init :: proc(headless := false, editor := false) -> bool {
+	g = new(Engine)
+	g.headless = headless
+	g.edit_mode = editor
+	ks.interp_init(&g.interp)
+	g.interp.on_print = proc(msg: string) { fmt.println(msg) }
+	g.interp.gc_roots = gc_roots
+	register_bindings()
+
+	ptext, ok := vfs_read_string("project.nuvia")
+	if !ok {
+		fmt.eprintln("error: project.nuvia not found (run from a project folder or pass its path)")
+		return false
+	}
+	g.project = parse_project(ptext)
+	g.view_size = {f32(g.project.width), f32(g.project.height)}
+
+	if !headless {
+		if SDL.Init({.VIDEO, .EVENTS}) != 0 {
+			fmt.eprintln("SDL_Init failed:", SDL.GetError())
+			return false
+		}
+		SDL.SetHint(SDL.HINT_RENDER_SCALE_QUALITY, "0") // nearest: crisp pixel art
+		// Touch is handled by the engine itself (input_finger: finger 0 also drives the mouse), so SDL must not
+		// synthesize mouse events from fingers as well (that would double every tap).
+		if !editor { SDL.SetHint(SDL.HINT_TOUCH_MOUSE_EVENTS, "0") }
+		title := strings.clone_to_cstring(g.project.name, context.temp_allocator)
+		win_w, win_h := i32(g.project.width), i32(g.project.height)
+		flags := SDL.WindowFlags{.RESIZABLE, .SHOWN, .ALLOW_HIGHDPI}
+		when ODIN_PLATFORM_SUBTARGET == .Android { flags = {.FULLSCREEN, .SHOWN, .ALLOW_HIGHDPI} } // immersive, no window chrome
+		if editor { win_w, win_h = 1440, 860; flags = {.RESIZABLE, .SHOWN}; title = "Nuvia Editor" }
+		g.window = SDL.CreateWindow(title, SDL.WINDOWPOS_CENTERED, SDL.WINDOWPOS_CENTERED, win_w, win_h, flags)
+		if g.window == nil { fmt.eprintln("CreateWindow failed:", SDL.GetError()); return false }
+		g.renderer = SDL.CreateRenderer(g.window, -1, {.ACCELERATED, .PRESENTVSYNC})
+		if g.renderer == nil { g.renderer = SDL.CreateRenderer(g.window, -1, {.SOFTWARE}) }
+		if g.renderer == nil { fmt.eprintln("CreateRenderer failed:", SDL.GetError()); return false }
+		if !editor { SDL.RenderSetLogicalSize(g.renderer, i32(g.project.width), i32(g.project.height)) }
+		SDL.SetRenderDrawBlendMode(g.renderer, .BLEND)
+		when ODIN_PLATFORM_SUBTARGET == .Android {
+			ww, wh, ow, oh: i32
+			SDL.GetWindowSize(g.window, &ww, &wh)
+			SDL.GetRendererOutputSize(g.renderer, &ow, &oh)
+			fmt.printfln("display: window %dx%d, renderer output %dx%d, logical %dx%d", ww, wh, ow, oh, g.project.width, g.project.height)
+		}
+		if !editor { audio_init() }
+	}
+
+	g.root = node_new(.Node, "root")
+	g.root.in_tree = true
+	return true
+}
+
+shutdown :: proc() {
+	if g == nil { return }
+	audio_shutdown()
+	if g.renderer != nil { SDL.DestroyRenderer(g.renderer) }
+	if g.window != nil { SDL.DestroyWindow(g.window) }
+	if !g.headless { SDL.Quit() }
+}
+
+// ---------------- textures ----------------
+
+load_texture :: proc(path: string) -> ^Texture {
+	p := normalize_path(path)
+	if t, ok := g.textures[p]; ok { return t }
+	// NOTE: `p` lives in the temp allocator; the cache key must be the cloned `tex.path` below
+	data, ok := vfs_read(p)
+	if !ok { fmt.eprintfln("texture not found: %s", p); return nil }
+	w, h, ch: i32
+	pixels := stbi.load_from_memory(raw_data(data), i32(len(data)), &w, &h, &ch, 4)
+	if pixels == nil { fmt.eprintfln("cannot decode image: %s", p); return nil }
+	defer stbi.image_free(pixels)
+	tex := new(Texture)
+	tex.path = strings.clone(p)
+	tex.size = {f32(w), f32(h)}
+	if !g.headless {
+		surf := SDL.CreateRGBSurfaceWithFormatFrom(pixels, w, h, 32, w * 4, u32(SDL.PixelFormatEnum.RGBA32))
+		if surf != nil {
+			tex.handle = SDL.CreateTextureFromSurface(g.renderer, surf)
+			SDL.FreeSurface(surf)
+		}
+	}
+	g.textures[tex.path] = tex
+	return tex
+}
+
+// ---------------- scenes ----------------
+//
+// .nscn format:
+//   [Node2D] Main                  <- node line: [Type] Name (indent 4 spaces = child)
+//       script = "main.ks"         <- property line: key = KScript expression
+//       [Sprite2D] Player
+//           position = Vec2(100, 80)
+//           texture = "player.png"
+
+Scene_Line :: struct { indent: int, text: string, num: int }
+
+load_scene :: proc(path: string) -> (root: ^Node, err: string) {
+	src, ok := vfs_read_string(path)
+	if !ok { return nil, fmt.aprintf("scene not found: %s", path) }
+	// parse_scene copies everything it keeps (names, properties are evaluated immediately): the text is temporary
+	defer vfs_release(transmute([]byte)src)
+	return parse_scene(src, path)
+}
+
+parse_scene :: proc(src, path: string) -> (root: ^Node, err: string) {
+
+	stack: [dynamic]^Node
+	defer delete(stack)
+	num := 0
+	text := src
+	for line in strings.split_lines_iterator(&text) {
+		num += 1
+		stripped := strings.trim_right_space(line)
+		body := strings.trim_left_space(stripped)
+		if body == "" || body[0] == '#' { continue }
+		indent := 0
+		for c in stripped { if c == ' ' { indent += 1 } else if c == '\t' { indent += 4 } else { break } }
+		depth := indent / 4
+
+		if body[0] == '[' {
+			close := strings.index_byte(body, ']')
+			if close < 0 { return nil, fmt.aprintf("%s:%d: missing ']'", path, num) }
+			type_name := strings.trim_space(body[1:close])
+			name := strings.trim_space(body[close + 1:])
+			kind, kok := node_kind_from_name(type_name)
+			if !kok { return nil, fmt.aprintf("%s:%d: unknown node type '%s'", path, num, type_name) }
+			n := node_new(kind, name)
+			if depth > len(stack) { return nil, fmt.aprintf("%s:%d: bad indentation", path, num) }
+			resize(&stack, depth)
+			if depth == 0 {
+				if root != nil { return nil, fmt.aprintf("%s:%d: scene already has a root node", path, num) }
+				root = n
+			} else {
+				node_add_child(stack[depth - 1], n)
+			}
+			append(&stack, n)
+		} else {
+			if len(stack) == 0 { return nil, fmt.aprintf("%s:%d: property before any node", path, num) }
+			eq := strings.index_byte(body, '=')
+			if eq < 0 { return nil, fmt.aprintf("%s:%d: expected 'key = value'", path, num) }
+			key := strings.trim_space(body[:eq])
+			expr := strings.trim_space(body[eq + 1:])
+			n := stack[len(stack) - 1]
+			if perr := set_scene_property(n, key, expr); perr != "" {
+				return nil, fmt.aprintf("%s:%d: %s", path, num, perr)
+			}
+		}
+	}
+	if root == nil { return nil, fmt.aprintf("%s: empty scene", path) }
+	return root, ""
+}
+
+set_scene_property :: proc(n: ^Node, key, expr: string) -> string {
+	v, err := ks.eval_expression(&g.interp, expr)
+	if err != "" { return err }
+	if key == "script" {
+		path, ok := v.(string)
+		if !ok { return "script must be a path string" }
+		return attach_script(n, path)
+	}
+	if !node_set_prop(&n.native, key, v) { return fmt.aprintf("cannot set '%s' on %s", key, NODE_KIND_NAMES[n.kind]) }
+	return ""
+}
+
+attach_script :: proc(n: ^Node, path: string) -> string {
+	script, cached := g.interp.scripts[normalize_path(path)]
+	if !cached || g.edit_mode { // the editor always recompiles: the file may have changed on disk
+		src, ok := vfs_read_string(path)
+		if !ok { return fmt.aprintf("script not found: %s", path) }
+		s, err := ks.compile(&g.interp, src, normalize_path(path))
+		if err != "" { return err }
+		script = s
+	}
+	n.script_path = strings.clone(path)
+	if !g.edit_mode { ks.instantiate(&g.interp, script, &n.native) }
+	return ""
+}
+
+change_scene :: proc(path: string) -> bool {
+	scene, err := load_scene(path)
+	if err != "" { fmt.eprintln("error:", err); return false }
+	for len(g.root.children) > 0 { node_destroy(g.root.children[0]) }
+	node_add_child(g.root, scene)
+	return true
+}
+
+// ---------------- main loop ----------------
+
+key_down :: proc(name: string) -> bool {
+	sc := SDL.GetScancodeFromName(strings.clone_to_cstring(name, context.temp_allocator))
+	return sc != .UNKNOWN && g.input.keys_now[sc]
+}
+
+Action_Binding :: struct { name: string, keys: []SDL.Scancode }
+actions := []Action_Binding{
+	{"ui_left",   {.LEFT, .A}},
+	{"ui_right",  {.RIGHT, .D}},
+	{"ui_up",     {.UP, .W}},
+	{"ui_down",   {.DOWN, .S}},
+	{"ui_accept", {.RETURN, .SPACE}},
+	{"ui_cancel", {.ESCAPE}},
+}
+
+action_state :: proc(name: string, table: ^[SDL.NUM_SCANCODES]bool) -> bool {
+	if action_state_keys(name, table) { return true }
+	list := table == &g.input.keys_now ? g.input.virt_now[:] : g.input.virt_prev[:]
+	return virt_find(list, name) >= VIRT_PRESS_THRESHOLD
+}
+
+action_state_keys :: proc(name: string, table: ^[SDL.NUM_SCANCODES]bool) -> bool {
+	for a in actions {
+		if a.name == name {
+			for k in a.keys { if table[k] { return true } }
+		}
+	}
+	if name == "click" { return table == &g.input.keys_now ? g.input.mouse_down : g.input.mouse_prev }
+	return false
+}
+action_down :: proc(name: string) -> bool { return action_state(name, &g.input.keys_now) }
+action_just_pressed :: proc(name: string) -> bool {
+	return action_state(name, &g.input.keys_now) && !action_state(name, &g.input.keys_prev)
+}
+action_just_released :: proc(name: string) -> bool {
+	return !action_state(name, &g.input.keys_now) && action_state(name, &g.input.keys_prev)
+}
+
+// Window pixels -> logical (viewport) coordinates.
+window_to_logical :: proc(p: Vec2) -> Vec2 {
+	if g.renderer == nil { return p }
+	x, y: f32
+	SDL.RenderWindowToLogical(g.renderer, i32(p.x), i32(p.y), &x, &y)
+	return {x, y}
+}
+
+touch_slot :: proc(id: i64, create: bool) -> int {
+	for &t, i in g.input.touches { if t.active && t.id == id { return i } }
+	if !create { return -1 }
+	for &t, i in g.input.touches { if !t.active { t = {active = true, id = id}; return i } }
+	return -1
+}
+
+// Applies a finger event (normalized 0..1 window coordinates). The first finger also drives the mouse so
+// every game that handles clicks works on touch screens without extra code.
+input_finger :: proc(kind: SDL.EventType, id: i64, nx, ny: f32) {
+	w, h: i32 = 1, 1
+	if g.window != nil { SDL.GetWindowSize(g.window, &w, &h) }
+	pos := window_to_logical({nx * f32(w), ny * f32(h)})
+	slot := touch_slot(id, kind == .FINGERDOWN)
+	if slot < 0 { return }
+	t := &g.input.touches[slot]
+	t.pos = pos
+	#partial switch kind {
+	case .FINGERDOWN: t.down, t.pressed = true, true
+	case .FINGERUP:   t.down, t.released = false, true
+	}
+	if slot == 0 {
+		g.input.mouse_pos = pos
+		g.input.mouse_down = t.down
+	}
+}
+
+poll_events :: proc() {
+	g.input.keys_prev = g.input.keys_now
+	g.input.mouse_prev = g.input.mouse_down
+	virt_rotate()
+	for &t in g.input.touches {
+		t.pressed, t.released = false, false
+		if t.active && !t.down { t.active = false } // lifted last frame: free the slot
+	}
+	e: SDL.Event
+	for SDL.PollEvent(&e) {
+		#partial switch e.type {
+		case .QUIT: g.running = false
+		case .APP_DIDENTERBACKGROUND: g.paused = true; audio_pause(true)
+		case .APP_DIDENTERFOREGROUND: g.paused = false; audio_pause(false)
+		case .APP_TERMINATING: g.running = false
+		case .MOUSEBUTTONDOWN: if e.button.button == SDL.BUTTON_LEFT { g.input.mouse_down = true }
+		case .MOUSEBUTTONUP:   if e.button.button == SDL.BUTTON_LEFT { g.input.mouse_down = false }
+		case .MOUSEMOTION:     g.input.mouse_pos = window_to_logical({f32(e.motion.x), f32(e.motion.y)})
+		case .FINGERDOWN, .FINGERUP, .FINGERMOTION:
+			input_finger(e.type, i64(e.tfinger.fingerId), e.tfinger.x, e.tfinger.y)
+		}
+	}
+	state := SDL.GetKeyboardState(nil)
+	for i in 0 ..< int(SDL.NUM_SCANCODES) { g.input.keys_now[i] = state[i] != 0 }
+}
+
+// CPU time of one frame (step + render, excluding vsync waits). Logged every 5 s on Android, or with NUVIA_PERF=1:
+// the headroom against the 16.7 ms budget tells how a slower phone would cope (a mid-range core is ~4-8x slower
+// than a flagship one).
+Perf :: struct { sum, worst: f64, n: int, on: bool, init: bool }
+perf: Perf
+
+perf_frame :: proc(ms: f64, frame: int) {
+	if !perf.init {
+		perf.init = true
+		perf.on = os.get_env("NUVIA_PERF", context.temp_allocator) != ""
+		when ODIN_PLATFORM_SUBTARGET == .Android { perf.on = true }
+	}
+	if !perf.on { return }
+	perf.sum += ms; perf.n += 1; perf.worst = max(perf.worst, ms)
+	if perf.n >= 300 {
+		fmt.printfln("perf: cpu/frame avg %.2f ms, worst %.2f ms (budget 16.67 ms at 60 fps) | %.0f fps | objects %d",
+			perf.sum / f64(perf.n), perf.worst, g.fps, ks.gc_object_count())
+		perf.sum, perf.worst, perf.n = 0, 0, 0
+	}
+}
+
+// Visits the tree in draw/process order (depth first).
+walk_tree :: proc(n: ^Node, visit: proc(n: ^Node, data: rawptr), data: rawptr) {
+	visit(n, data)
+	for i := 0; i < len(n.children); i += 1 { walk_tree(n.children[i], visit, data) }
+}
+
+Delta_Ctx :: struct { delta: f64 }
+
+call_process :: proc(n: ^Node, data: rawptr) {
+	if n.freed || n.native.instance == nil { return }
+	ctx := cast(^Delta_Ctx)data
+	ks.call_method(&g.interp, n.native.instance, "_process", ctx.delta)
+}
+call_physics :: proc(n: ^Node, data: rawptr) {
+	if n.freed || n.native.instance == nil { return }
+	ctx := cast(^Delta_Ctx)data
+	ks.call_method(&g.interp, n.native.instance, "_physics_process", ctx.delta)
+}
+
+flush_freed :: proc(n: ^Node) {
+	for i := len(n.children) - 1; i >= 0; i -= 1 {
+		c := n.children[i]
+		if c.freed { node_destroy(c) } else { flush_freed(c) }
+	}
+}
+
+// Advance the simulation by `dt` seconds (also used by headless tests).
+step :: proc(dt: f64, accum: ^f64) {
+	g.time += dt
+	if g.pending_scene != "" {
+		p := g.pending_scene
+		g.pending_scene = ""
+		change_scene(p)
+	}
+	if !g.edit_mode { controls_update() }
+	accum^ += dt
+	phys_dt := 1.0 / f64(PHYSICS_FPS)
+	steps := 0
+	for accum^ >= phys_dt && steps < 5 { // cap avoids spiral of death
+		ctx := Delta_Ctx{phys_dt}
+		walk_tree(g.root, call_physics, &ctx)
+		update_areas()
+		accum^ -= phys_dt
+		steps += 1
+	}
+	if steps == 5 { accum^ = 0 }
+	ctx := Delta_Ctx{dt}
+	walk_tree(g.root, call_process, &ctx)
+	update_tweens(dt)
+	update_animations(dt)
+	flush_freed(g.root)
+	if ks.gc_should_collect() { ks.gc_collect(&g.interp) } // safe point: no script is running
+}
+
+run :: proc() {
+	if !change_scene(g.project.main_scene) { return }
+	g.running = true
+	freq := f64(SDL.GetPerformanceFrequency())
+	last := SDL.GetPerformanceCounter()
+	accum := 0.0
+	fps_acc, fps_frames := 0.0, 0
+	// NUVIA_QUIT_AFTER_FRAMES=N: exit after N frames (smoke tests / CI)
+	quit_after := strconv.parse_int(os.get_env("NUVIA_QUIT_AFTER_FRAMES", context.temp_allocator)) or_else 0
+	frame := 0
+	for g.running {
+		now := SDL.GetPerformanceCounter()
+		dt := min(f64(now - last) / freq, 0.25)
+		last = now
+		fps_acc += dt; fps_frames += 1
+		if fps_acc >= 0.5 { g.fps = f32(f64(fps_frames) / fps_acc); fps_acc = 0; fps_frames = 0 }
+
+		poll_events()
+		if g.paused { // backgrounded: sleep until the OS wakes us (rendering now would hit a dead GL surface)
+			SDL.Delay(50)
+			last = SDL.GetPerformanceCounter()
+			continue
+		}
+		work_start := SDL.GetPerformanceCounter()
+		step(dt, &accum)
+		render()
+		perf_frame(f64(SDL.GetPerformanceCounter() - work_start) / freq * 1000, frame)
+		if g.project.max_fps > 0 { // cap: sleep away what is left of the frame budget (vsync may add its own wait)
+			budget := 1000.0 / f64(g.project.max_fps)
+			spent := f64(SDL.GetPerformanceCounter() - now) / freq * 1000
+			if spent < budget - 1 { SDL.Delay(u32(budget - spent - 1)) }
+		}
+		frame += 1
+		if quit_after > 0 && frame >= quit_after { g.running = false }
+		free_all(context.temp_allocator)
+	}
+}
+
+// ---------------- rendering ----------------
+
+Draw_Item :: struct { node: ^Node, z: int, order: int }
+
+collect_draw :: proc(n: ^Node, items: ^[dynamic]Draw_Item, parent_visible: bool) {
+	vis := parent_visible && n.visible && !n.freed
+	if !vis { return }
+	if is_sprite(n) || n.kind == .ColorRect || n.kind == .Label || n.kind == .TileMap {
+		append(items, Draw_Item{n, n.z_index, len(items)})
+	}
+	for c in n.children { collect_draw(c, items, vis) }
+}
+
+find_camera :: proc(n: ^Node) -> ^Node {
+	if n.kind == .Camera2D { return n }
+	for c in n.children { if cam := find_camera(c); cam != nil { return cam } }
+	return nil
+}
+
+render :: proc() {
+	if g.renderer == nil { return }
+	SDL.SetRenderDrawColor(g.renderer, 24, 26, 33, 255)
+	SDL.RenderClear(g.renderer)
+
+	view := TRANSFORM_IDENTITY
+	if cam := find_camera(g.root); cam != nil {
+		ct := node_global_transform(cam)
+		z := max(cam.zoom, 0.01)
+		// view = scale(zoom) * translate(-cam_pos) then centre on screen
+		view = Transform2D{x = {z, 0}, y = {0, z}, o = g.view_size * 0.5 - ct.o * z}
+	}
+	render_world(view, TRANSFORM_IDENTITY) // controls are screen-space: the camera does not move them
+	SDL.RenderPresent(g.renderer)
+}
+
+// Draws the node tree with `view` (world -> screen). Used by the game and by the editor viewport.
+render_world :: proc(view: Transform2D, ui_view: Maybe(Transform2D) = nil) {
+	items := make([dynamic]Draw_Item, context.temp_allocator)
+	collect_draw(g.root, &items, true)
+	slice.stable_sort_by(items[:], proc(a, b: Draw_Item) -> bool { return a.z < b.z })
+
+	for it in items {
+		n := it.node
+		t := transform_mul(view, node_global_transform(n))
+		if n.kind == .TileMap { tm_draw(t, n); continue }
+		if n.kind == .Label {
+			if n.text != "" {
+				f := get_font(n.font_path, n.font_size)
+				draw_layout(t, f, layout_text(f, n.text, n.align, n.size.x), n.color)
+			}
+			continue
+		}
+		size: Vec2
+		tex: ^Texture
+		uv := [2]Vec2{{0, 0}, {1, 1}}
+		if is_sprite(n) {
+			tex = n.texture
+			if tex == nil { continue }
+			size = sprite_cell_size(n)
+			uv = sprite_uv(n)
+		} else {
+			size = n.size
+		}
+		off := is_sprite(n) && n.centered ? -size * 0.5 : Vec2{0, 0}
+		draw_quad(t, off, size, n.color, tex, uv)
+	}
+	draw_controls(ui_view.? or_else view)
+}
+
+draw_quad :: proc(t: Transform2D, off, size: Vec2, c: Color, tex: ^Texture, uv := [2]Vec2{{0, 0}, {1, 1}}) {
+	corners := [4]Vec2{off, off + {size.x, 0}, off + size, off + {0, size.y}}
+	uvs := [4]SDL.FPoint{{uv[0].x, uv[0].y}, {uv[1].x, uv[0].y}, {uv[1].x, uv[1].y}, {uv[0].x, uv[1].y}}
+	col := SDL.Color{u8(clamp(c.r, 0, 1) * 255), u8(clamp(c.g, 0, 1) * 255), u8(clamp(c.b, 0, 1) * 255), u8(clamp(c.a, 0, 1) * 255)}
+	verts: [4]SDL.Vertex
+	for i in 0 ..< 4 {
+		p := transform_xform(t, corners[i])
+		verts[i] = SDL.Vertex{position = {p.x, p.y}, color = col, tex_coord = uvs[i]}
+	}
+	indices := [6]i32{0, 1, 2, 0, 2, 3}
+	handle: ^SDL.Texture = nil
+	if tex != nil { handle = tex.handle }
+	SDL.RenderGeometry(g.renderer, handle, &verts[0], 4, &indices[0], 6)
+}
+
+atan2_impl :: proc(y, x: f32) -> f32 { return math.atan2(y, x) }

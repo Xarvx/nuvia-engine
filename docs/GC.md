@@ -1,0 +1,51 @@
+# Recolector de basura (GC) de KScript
+
+Mark & sweep preciso sobre todo lo que un script puede crear en el heap: `Array`, `Dict`, `Callable`, `Signal`, instancias de script y los **strings generados en ejecución** (`+`, `str()`, `join`, `split`, `%`, `to_upper`... ). Código: `src/kscript/gc.odin`.
+
+## Cuándo se ejecuta
+
+Sólo en un **punto seguro**: al final de cada fotograma (`engine.step`), cuando no hay ningún marco de script activo. Se dispara cuando la presión de asignación desde la última recogida supera `max(20 000, vivo tras la última)`. Un script no puede recolectar a mitad de una llamada: `Game.gc_collect()` sólo *solicita* una recogida que se hace al final del fotograma.
+
+`Game.gc_objects` (objetos rastreados vivos) y `Game.gc_collections` (nº de recogidas) sirven para depurar.
+
+## Raíces
+
+- Las globales del intérprete.
+- `Interp.gc_roots` (el motor marca ahí el árbol de nodos y los tweens activos).
+- Los nodos no son del GC (siguen siendo *tombstones*): se recorren mediante `Native_VTable.trace` (hijos y señales) y su `instance` (script adjunto).
+- Una instancia de script vive mientras viva su nodo (o alguien la referencie). Al liberar un nodo (`queue_free`) el motor pone `native.instance = nil` y el GC reclama la instancia en la siguiente recogida; acceder a propiedades de script de un nodo ya liberado deja de funcionar.
+
+## Nodos y tweens (objetos del motor)
+
+Nodos y `Tween`s se registran con `ks.gc_track_native(&n.native, finalizador)` (`node_new`, `tween_start`). Tras marcar, todo objeto registrado que nadie alcanza se finaliza (`node_finalize`, `tween_finalize`: liberan solo su propia memoria, nunca tocan otros objetos rastreados).
+
+- Un nodo es alcanzable si está en el árbol (raíz), o si un script/tween/Area lo referencia. `node_trace` marca hijos, **padre** (quien guarda un hijo mantiene vivos a sus ancestros, así `get_parent()` nunca apunta a memoria liberada), `prev_overlaps` y las señales.
+- Un nodo `queue_free`d (tombstone) o creado con `Tipo.new()` y nunca añadido al árbol se reclama en cuanto ningún script lo guarda. Un tween activo mantiene vivo su nodo objetivo.
+- Las señales del motor (`body_entered`, `animation_finished`, `finished`) son `ks.new_signal` rastreadas, como las de los scripts.
+- `node_init_defaults` se usa también sobre variables locales (scene_io): el registro se hace en `node_new`, nunca ahí.
+
+## Escenas y expresiones
+
+`eval_expression` (propiedades de `.nscn`) tokeniza y parsea en el temp allocator y desvincula el resultado del AST (`detach_value` copia los strings de literales). `load_scene` libera el texto de la escena tras parsearla (`vfs_release`; los packs no se liberan porque son slices del pack).
+
+## Reglas para código del motor (bindings)
+
+1. Objetos nuevos para scripts: `ks.new_array()`, `ks.new_dict()`, `ks.new_callable()`, `ks.new_signal(name)`. Strings que se devuelven a un script y son una asignación nueva: `ks.gc_string(s)`. **Nunca** registrar un literal, un slice de otro string ni memoria del temp allocator.
+2. Un string recibido de un script **no se guarda** sin `strings.clone` (puede liberarse en la siguiente recogida). Lo mismo para punteros a `Value`s.
+3. Lo que el motor devuelva y viva en memoria propia (nombres, textos de nodo...) se entrega como copia: `node_get_prop_gc` ya lo hace para las propiedades de nodo.
+4. Si una estructura del motor retiene `Value`s entre fotogramas, debe marcarlos desde `gc_roots` o desde el `trace` de su `Native`. Las señales propias del motor (`body_entered`, tweens...) son objetos no rastreados (`new(ks.Signal)`) que se marcan por `trace`.
+5. Los strings que devuelven métodos de strings/arrays no deben alias de otro string (`split`, indexar, `keys()` ya copian).
+
+## Verificación
+
+- `tests/kscript_test.odin`: libera basura (arrays, dicts, strings, ciclos), conserva datos vivos tras varias recogidas con reutilización de memoria, comprueba que señales/callables/instancias sobreviven y que no se recolecta con un script en ejecución.
+- `examples/gc_stress`: basura por fotograma + nodos con script que se crean y liberan + señales + tweens. 6 000 fotogramas, 749 recogidas, `keep` intacto, sin errores.
+- Sólo basura de valores (9 000 fotogramas, 400 iteraciones/fotograma): memoria plana (43–45 MB) y objetos estabilizados en ~20 800.
+
+## Limitaciones conocidas
+
+- Los AST/tokens de scripts compilados (`.ks`) viven mientras viva el intérprete (están cacheados por ruta); el código fuente de cada script también, porque el AST lo referencia.
+- En el editor (`edit_mode`) el GC no corre: los nodos se acumulan hasta cerrar (el editor no pasa por `step`).
+- Sólo hay un GC global (un intérprete por proceso).
+- No es incremental: una recogida recorre todo lo vivo (milisegundos con decenas de miles de objetos).
+- Las claves de `Dict` borradas con `erase` ya se liberan; los strings de literales del código fuente nunca se liberan (son del AST).

@@ -1,0 +1,138 @@
+package engine
+
+import "core:fmt"
+import "core:strings"
+
+// Scene serialisation (.nscn). Only properties that differ from the node defaults are written,
+// so files stay small and diff-friendly. Format: see parse_scene in engine.odin.
+
+scene_to_string :: proc(root: ^Node, allocator := context.allocator) -> string {
+	sb := strings.builder_make(allocator)
+	write_node(&sb, root, 0)
+	return strings.to_string(sb)
+}
+
+save_scene :: proc(root: ^Node, path: string) -> bool {
+	text := scene_to_string(root, context.temp_allocator)
+	return write_file(fmt.tprintf("%s/%s", vfs.root, normalize_path(path)), transmute([]byte)text)
+}
+
+@(private)
+write_node :: proc(sb: ^strings.Builder, n: ^Node, depth: int) {
+	pad := strings.repeat("    ", depth, context.temp_allocator)
+	pad2 := strings.repeat("    ", depth + 1, context.temp_allocator)
+	fmt.sbprintf(sb, "%s[%s] %s\n", pad, NODE_KIND_NAMES[n.kind], n.name)
+
+	def: Node
+	node_init_defaults(&def, n.kind)
+
+	prop :: proc(sb: ^strings.Builder, pad: string, key, value: string) {
+		fmt.sbprintf(sb, "%s%s = %s\n", pad, key, value)
+	}
+	if n.script_path != "" { prop(sb, pad2, "script", quote(n.script_path)) }
+	if !n.visible { prop(sb, pad2, "visible", "false") }
+	if n.position != def.position { prop(sb, pad2, "position", vec(n.position)) }
+	if n.rotation != def.rotation { prop(sb, pad2, "rotation", fmt.tprintf("%v", n.rotation)) }
+	if n.scale != def.scale { prop(sb, pad2, "scale", vec(n.scale)) }
+	if n.z_index != def.z_index { prop(sb, pad2, "z_index", fmt.tprintf("%d", n.z_index)) }
+	#partial switch n.kind {
+	case .ColorRect:
+		if n.size != def.size { prop(sb, pad2, "size", vec(n.size)) }
+		if n.color != def.color { prop(sb, pad2, "color", quote(color_to_hex(n.color))) }
+	case .Sprite2D:
+		if n.texture != nil { prop(sb, pad2, "texture", quote(n.texture.path)) }
+		if n.size != def.size { prop(sb, pad2, "size", vec(n.size)) }
+		if !n.centered { prop(sb, pad2, "centered", "false") }
+		if n.color != def.color { prop(sb, pad2, "modulate", quote(color_to_hex(n.color))) }
+	case .TileMap:
+		// order matters on load: tileset, tile size, solids, then the cells
+		if n.texture != nil { prop(sb, pad2, "texture", quote(n.texture.path)) }
+		if n.tile_size != def.tile_size { prop(sb, pad2, "tile_size", vec(n.tile_size)) }
+		if n.solid_tiles != "" { prop(sb, pad2, "solid_tiles", quote(n.solid_tiles)) }
+		if n.color != def.color { prop(sb, pad2, "modulate", quote(color_to_hex(n.color))) }
+		if text, off := tm_serialize(n); text != "" {
+			if off != {} { prop(sb, pad2, "map_offset", vec({f32(off.x), f32(off.y)})) }
+			prop(sb, pad2, "map", quote(text))
+		}
+	case .AnimatedSprite2D:
+		// order matters on load: the sheet layout first, then animations, then the selection
+		if n.texture != nil { prop(sb, pad2, "texture", quote(n.texture.path)) }
+		if n.hframes != def.hframes { prop(sb, pad2, "hframes", fmt.tprintf("%d", n.hframes)) }
+		if n.vframes != def.vframes { prop(sb, pad2, "vframes", fmt.tprintf("%d", n.vframes)) }
+		if n.size != def.size { prop(sb, pad2, "size", vec(n.size)) }
+		if !n.centered { prop(sb, pad2, "centered", "false") }
+		if n.color != def.color { prop(sb, pad2, "modulate", quote(color_to_hex(n.color))) }
+		if n.fps != def.fps { prop(sb, pad2, "fps", fmt.tprintf("%v", n.fps)) }
+		if !n.loop_anim { prop(sb, pad2, "loop", "false") }
+		if n.animations != "" { prop(sb, pad2, "animations", quote(n.animations)) }
+		if n.animation != "" {
+			prop(sb, pad2, "animation", quote(n.animation))
+			if !n.playing { prop(sb, pad2, "playing", "false") }
+		} else if n.frame != 0 { prop(sb, pad2, "frame", fmt.tprintf("%d", n.frame)) }
+	case .TouchButton:
+		if n.size != def.size { prop(sb, pad2, "size", vec(n.size)) }
+		if n.text != "" { prop(sb, pad2, "text", quote(n.text)) }
+		if n.action != "" { prop(sb, pad2, "action", quote(n.action)) }
+		if n.font_size != def.font_size { prop(sb, pad2, "font_size", fmt.tprintf("%d", n.font_size)) }
+		if n.color != def.color { prop(sb, pad2, "color", quote(color_to_hex(n.color))) }
+	case .Joystick:
+		if n.radius != def.radius { prop(sb, pad2, "radius", fmt.tprintf("%v", n.radius)) }
+		if n.deadzone != def.deadzone { prop(sb, pad2, "deadzone", fmt.tprintf("%v", n.deadzone)) }
+		if n.action != def.action { prop(sb, pad2, "action", quote(n.action)) }
+		if n.color != def.color { prop(sb, pad2, "color", quote(color_to_hex(n.color))) }
+	case .CollisionShape2D:
+		if n.size != def.size { prop(sb, pad2, "size", vec(n.size)) }
+	case .Camera2D:
+		if n.zoom != def.zoom { prop(sb, pad2, "zoom", fmt.tprintf("%v", n.zoom)) }
+	case .Label:
+		if n.text != "" { prop(sb, pad2, "text", quote(n.text)) }
+		if n.font_path != "" { prop(sb, pad2, "font", quote(n.font_path)) }
+		if n.font_size != def.font_size { prop(sb, pad2, "font_size", fmt.tprintf("%d", n.font_size)) }
+		if n.align != def.align { prop(sb, pad2, "align", quote(ALIGN_NAMES[n.align])) }
+		if n.size != def.size { prop(sb, pad2, "size", vec(n.size)) }
+		if n.color != def.color { prop(sb, pad2, "color", quote(color_to_hex(n.color))) }
+	}
+	for c in n.children { write_node(sb, c, depth + 1) }
+}
+
+@(private)
+vec :: proc(v: Vec2) -> string { return fmt.tprintf("Vec2(%v, %v)", v.x, v.y) }
+
+@(private)
+quote :: proc(s: string) -> string {
+	sb := strings.builder_make(context.temp_allocator)
+	strings.write_byte(&sb, '"')
+	for c in transmute([]byte)s {
+		switch c {
+		case '"':  strings.write_string(&sb, "\\\"")
+		case '\\': strings.write_string(&sb, "\\\\")
+		case '\n': strings.write_string(&sb, "\\n")
+		case '\t': strings.write_string(&sb, "\\t")
+		case: strings.write_byte(&sb, c)
+		}
+	}
+	strings.write_byte(&sb, '"')
+	return strings.to_string(sb)
+}
+
+color_to_hex :: proc(c: Color) -> string {
+	b :: proc(f: f32) -> int { return int(clamp(f, 0, 1) * 255 + 0.5) }
+	if c.a >= 1 { return fmt.tprintf("#%02x%02x%02x", b(c.r), b(c.g), b(c.b)) }
+	return fmt.tprintf("#%02x%02x%02x%02x", b(c.r), b(c.g), b(c.b), b(c.a))
+}
+
+// Serialises just one subtree (used for duplicate).
+node_to_string :: proc(n: ^Node) -> string {
+	sb := strings.builder_make(context.temp_allocator)
+	write_node(&sb, n, 0)
+	return strings.to_string(sb)
+}
+
+save_project :: proc(p: Project) -> bool {
+	text := fmt.tprintf(`name = "%s"
+main_scene = "%s"
+width = %d
+height = %d
+`, p.name, p.main_scene, p.width, p.height)
+	return write_file(fmt.tprintf("%s/project.nuvia", vfs.root), transmute([]byte)text)
+}

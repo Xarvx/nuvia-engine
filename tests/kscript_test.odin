@@ -1,0 +1,236 @@
+package tests
+
+import "core:strings"
+import "core:testing"
+import ks "../src/kscript"
+
+captured: strings.Builder
+last_error: string
+
+capture_print :: proc(msg: string) {
+	strings.write_string(&captured, msg)
+	strings.write_byte(&captured, '\n')
+}
+capture_error :: proc(msg: string) { last_error = strings.clone(msg) }
+
+// Compiles `src`, instantiates it, runs `_ready`, returns everything it printed.
+run_script :: proc(src: string) -> (out: string, err: string) {
+	captured = strings.builder_make()
+	last_error = ""
+	it: ks.Interp
+	ks.interp_init(&it)
+	it.on_print = capture_print
+	it.on_error = capture_error
+	script, cerr := ks.compile(&it, src, "test.ks")
+	if cerr != "" { return "", cerr }
+	inst := ks.instantiate(&it, script, nil)
+	ks.call_method(&it, inst, "_ready")
+	return strings.to_string(captured), last_error
+}
+
+expect_out :: proc(t: ^testing.T, src, want: string, loc := #caller_location) {
+	out, err := run_script(src)
+	testing.expectf(t, err == "", "unexpected error: %s", err, loc = loc)
+	testing.expectf(t, out == want, "got %q want %q", out, want, loc = loc)
+}
+
+@(test) arithmetic :: proc(t: ^testing.T) {
+	expect_out(t, "func _ready():\n    print(1 + 2 * 3, 7 / 2, 7 % 3, 2 ** 10, 7.0 / 2)\n", "7 3 1 1024 3.5\n")
+}
+
+@(test) strings_and_format :: proc(t: ^testing.T) {
+	expect_out(t, "func _ready():\n    print(\"a\" + \"b\", \"%d-%s\" % [3, \"x\"], \"hi\".to_upper())\n", "ab 3-x HI\n")
+}
+
+@(test) control_flow :: proc(t: ^testing.T) {
+	src := `func _ready():
+    var total = 0
+    for i in range(5):
+        if i == 3:
+            continue
+        total += i
+    var n = 0
+    while true:
+        n += 1
+        if n >= 4:
+            break
+    print(total, n)
+    match n:
+        4:
+            print("four")
+        _:
+            print("other")
+`
+	expect_out(t, src, "7 4\nfour\n")
+}
+
+@(test) functions_types_and_recursion :: proc(t: ^testing.T) {
+	src := `func fib(n: int) -> int:
+    if n < 2:
+        return n
+    return fib(n - 1) + fib(n - 2)
+
+func greet(name: String, excl: bool = true):
+    print("hi " + name + ("!" if excl else ""))
+
+func _ready():
+    print(fib(15))
+    greet("ana")
+    greet("bo", false)
+`
+	expect_out(t, src, "610\nhi ana!\nhi bo\n")
+}
+
+@(test) members_signals_collections :: proc(t: ^testing.T) {
+	src := `signal done(v)
+var count: int = 0
+var items: Array = [1, 2]
+var d = {"a": 1}
+
+func bump(v):
+    count += v
+
+func _ready():
+    done.connect(self.bump)
+    done.emit(5)
+    done.emit(2)
+    items.append(3)
+    d["b"] = 2
+    print(count, items, d, len(items), "b" in d)
+    var v = Vec2(3, 4)
+    v.x += 1
+    print(v.x, v)
+`
+	expect_out(t, src, "7 [1, 2, 3] {\"a\": 1, \"b\": 2} 3 true\n4 (4, 4)\n")
+}
+
+@(test) type_errors_are_reported :: proc(t: ^testing.T) {
+	_, err := run_script("func _ready():\n    var x: int = \"no\"\n")
+	testing.expect(t, strings.contains(err, "cannot assign"), err)
+	_, err2 := run_script("func _ready():\n    var x = 1 / 0\n")
+	testing.expect(t, strings.contains(err2, "division by zero"), err2)
+	_, err3 := run_script("func _ready():\n    while true:\n        pass\n")
+	testing.expect(t, strings.contains(err3, "execution limit"), err3)
+}
+
+@(test) syntax_errors_have_line_numbers :: proc(t: ^testing.T) {
+	_, err := run_script("func _ready():\n    var = 3\n")
+	testing.expect(t, strings.contains(err, "test.ks:2"), err)
+}
+
+@(test) stack_overflow_is_caught :: proc(t: ^testing.T) {
+	_, err := run_script("func f():\n    f()\nfunc _ready():\n    f()\n")
+	testing.expect(t, strings.contains(err, "stack overflow"), err)
+}
+
+// ---------------- garbage collector ----------------
+
+// The engine keeps instances alive through the node tree; here the test instance is the only root.
+gc_test_inst: ^ks.Instance
+
+// Fresh interpreter + instance of `src` with a clean GC. Objects created by earlier tests are simply
+// forgotten (not freed): the test runner gives every test its own allocator, so freeing them here would
+// release memory through the wrong one.
+gc_setup :: proc(src: string) -> (it: ^ks.Interp, inst: ^ks.Instance) {
+	captured = strings.builder_make()
+	last_error = ""
+	ks.gc = {}
+	it = new(ks.Interp)
+	ks.interp_init(it)
+	it.on_print = capture_print
+	it.on_error = capture_error
+	script, cerr := ks.compile(it, src, "gc_test.ks")
+	if cerr != "" { return nil, nil }
+	inst = ks.instantiate(it, script, nil)
+	gc_test_inst = inst
+	it.gc_roots = proc() { ks.gc_mark_value(gc_test_inst) }
+	ks.call_method(it, inst, "_ready")
+	return
+}
+
+@(test) gc_frees_garbage_keeps_live_data :: proc(t: ^testing.T) {
+	src := `var keep = [1, "ab" + str(2), {"k": [3, "zz" + "y"]}]
+signal hit
+
+func _ready():
+    hit.connect(self.on_hit)
+
+func on_hit():
+    print("hit", keep[1])
+
+func churn():
+    for i in range(500):
+        var a = [i, str(i) + "x", {"n": str(i)}]
+        var s = "p" + str(i) + "q"
+
+func cycles():
+    var a = []
+    a.append(a)
+    var d = {}
+    d["self"] = d
+
+func fire():
+    hit.emit()
+
+func read():
+    print(keep[1], keep[2]["k"][1], keep[0])
+`
+	it, inst := gc_setup(src)
+	testing.expect(t, inst != nil, "script failed to compile")
+	ks.gc_collect(it)
+	baseline := ks.gc_object_count()
+
+	ks.call_method(it, inst, "churn")
+	ks.call_method(it, inst, "cycles")
+	testing.expectf(t, ks.gc_object_count() > baseline + 1000, "garbage not tracked: %d vs %d", ks.gc_object_count(), baseline)
+
+	freed := ks.gc_collect(it)
+	testing.expect(t, freed > 1000, "collection freed too little")
+	testing.expectf(t, ks.gc_object_count() == baseline, "live objects after collect: %d, want %d", ks.gc_object_count(), baseline)
+
+	// reused memory must not corrupt live data: churn again (overwrites freed blocks), collect, then read
+	for _ in 0 ..< 3 {
+		ks.call_method(it, inst, "churn")
+		ks.gc_collect(it)
+	}
+	ks.call_method(it, inst, "read")
+	ks.call_method(it, inst, "fire") // signal -> Callable -> Instance survived
+	testing.expectf(t, last_error == "", "error: %s", last_error)
+	testing.expectf(t, strings.to_string(captured) == "ab2 zzy 1\nhit ab2\n", "got %q", strings.to_string(captured))
+}
+
+@(test) gc_skips_unsafe_points :: proc(t: ^testing.T) {
+	it, _ := gc_setup("func _ready():\n    pass\n")
+	it.depth = 1 // pretend a script call is in flight
+	testing.expect(t, ks.gc_collect(it) == 0, "must not collect while a script is running")
+	it.depth = 0
+}
+
+finalized: int
+
+@(test) gc_finalizes_unreachable_natives :: proc(t: ^testing.T) {
+	it, _ := gc_setup("var held = null\nfunc _ready():\n    pass\n")
+	fin :: proc(n: ^ks.Native) { finalized += 1; free(n) }
+	finalized = 0
+	keep := new(ks.Native)
+	drop1, drop2 := new(ks.Native), new(ks.Native)
+	for n in ([]^ks.Native{keep, drop1, drop2}) { ks.gc_track_native(n, fin) }
+	gc_test_inst.fields["held"] = keep // reachable through the instance
+	ks.gc_collect(it)
+	testing.expectf(t, finalized == 2, "finalized %d, want 2", finalized)
+	gc_test_inst.fields["held"] = nil
+	ks.gc_collect(it)
+	testing.expectf(t, finalized == 3, "finalized %d, want 3 after dropping the last reference", finalized)
+}
+
+@(test) eval_expression_detaches_from_ast :: proc(t: ^testing.T) {
+	it, _ := gc_setup("func _ready():\n    pass\n")
+	v, err := ks.eval_expression(it, `["ab", {"k": "cd"}]`)
+	free_all(context.temp_allocator) // the temporary AST/tokens are gone: the value must still be valid
+	arr, ok := v.(^ks.Array)
+	testing.expectf(t, err == "" && ok, "eval failed: %s", err)
+	if ok {
+		d := arr.items[1].(^ks.Dict)
+		testing.expect(t, arr.items[0].(string) == "ab" && d.items["k"].(string) == "cd", "value corrupted after AST release")
+	}
+}

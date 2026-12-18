@@ -1,0 +1,22 @@
+[Node2D] Main
+    script = "main.ks"
+    [ColorRect] Player
+        position = Vec2(232, 100)
+        size = Vec2(16, 16)
+        color = "#ffcc33"
+    [Label] Info
+        position = Vec2(8, 8)
+        text = "joystick + buttons"
+    [Joystick] Stick
+        position = Vec2(80, 190)
+        radius = 52
+    [TouchButton] Jump
+        position = Vec2(420, 200)
+        size = Vec2(56, 56)
+        text = "JUMP"
+        action = "jump"
+    [TouchButton] Fire
+        position = Vec2(350, 225)
+        size = Vec2(44, 44)
+        text = "B"
+        action = "fire"

@@ -1,0 +1,21 @@
+[Node2D] Main
+    script = "main.ks"
+    [Camera2D] Camera
+    [ColorRect] Floor
+        size = Vec2(960, 40)
+        position = Vec2(-480, 230)
+        color = "#2d3142"
+    [ColorRect] Player
+        script = "player.ks"
+        size = Vec2(40, 40)
+        position = Vec2(-20, -20)
+        color = "#ef8354"
+    [Label] Title
+        text = "Nuvia Engine - Hola, ¿qué tal? Ñandú"
+        font_size = 24
+        position = Vec2(-460, -260)
+        color = "#f4f1de"
+    [Label] Fps
+        script = "fps.ks"
+        position = Vec2(-460, -225)
+        color = "#81b29a"

@@ -1,0 +1,4 @@
+name = "Touch"
+main_scene = "main.nscn"
+width = 320
+height = 180

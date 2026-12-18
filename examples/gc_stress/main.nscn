@@ -1,0 +1,3 @@
+[Node2D] Main
+    script = "main.ks"
+    [Camera2D] Camera

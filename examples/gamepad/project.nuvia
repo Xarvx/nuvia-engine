@@ -1,0 +1,4 @@
+name = "Virtual gamepad"
+main_scene = "main.nscn"
+width = 480
+height = 270

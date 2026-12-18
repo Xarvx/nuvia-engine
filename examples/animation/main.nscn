@@ -1,0 +1,15 @@
+[Node2D] Main
+    script = "main.ks"
+    [Camera2D] Camera
+    [AnimatedSprite2D] Hero
+        position = Vec2(-100, 0)
+        scale = Vec2(4, 4)
+        texture = "sheet.png"
+        hframes = 4
+        fps = 4.0
+        animations = "idle:0-1,blink:2-3"
+        animation = "idle"
+    [ColorRect] Box
+        position = Vec2(-200, 100)
+        size = Vec2(40, 40)
+        color = "#e07a5f"

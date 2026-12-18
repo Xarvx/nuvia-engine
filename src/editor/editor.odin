@@ -1,0 +1,623 @@
+package editor
+
+import "core:fmt"
+import "core:os"
+import "core:path/filepath"
+import "core:strings"
+import mu "vendor:microui"
+import SDL "vendor:sdl2"
+import "../engine"
+
+// Nuvia Editor: scene tree, viewport, inspector, file browser, console, undo/redo, play.
+// The editor never executes scripts (engine.g.edit_mode); "Play" launches the game in a child process.
+
+Node :: engine.Node
+Vec2 :: engine.Vec2
+
+Drag_Mode :: enum { None, Move, Pan, Rotate, Scale }
+Tool :: enum { Move, Rotate, Scale, Paint }
+Tab :: enum { Scene, Script }
+Tree_Rect :: struct { node: ^Node, r: mu.Rect }
+Drop_Where :: enum { Before, After, Inside }
+
+Editor :: struct {
+	ui:         UI,
+	exe_path:   string,
+	project_dir: string,
+
+	scene_path: string,
+	dirty:      bool,
+	selected:   ^Node,
+
+	// viewport camera: world point shown at the viewport centre
+	cam_pos:    Vec2,
+	cam_zoom:   f32,
+	viewport:   mu.Rect,
+	drag:       Drag_Mode,
+	grab_off:   Vec2, // world offset between mouse and node origin while moving
+
+	// undo/redo as serialised scenes
+	undo:       [dynamic]string,
+	redo:       [dynamic]string,
+	snap_base:  string,
+	changed:    bool,
+	last_change_ms: u64,
+
+	// inspector text buffers (microui textboxes need stable byte buffers)
+	synced_for: ^Node,
+	name_buf:   [128]u8, name_len:   int,
+	script_buf: [256]u8, script_len: int,
+	text_buf:   [512]u8, text_len:   int,
+	font_buf:   [256]u8, font_len:   int,
+	tex_buf:    [256]u8, tex_len:    int,
+	newscene_buf: [128]u8, newscene_len: int,
+
+	files:      [dynamic]string,
+	pending_open: string, // scene waiting for the "unsaved changes" answer
+
+	// play
+	proc_:      os.Process,
+	playing:    bool,
+	log_file:   ^os.File,
+	log_path:   string,
+	log_text:   string,
+	log_stamp:  u64,
+	log_scroll: bool,
+
+	status:     string,
+	status_until: u64,
+	quit:       bool,
+
+	// script editor
+	tab:        Tab,
+	doc:        ^Doc,
+	code_focus: bool,
+
+	// transform tools
+	tool:       Tool,
+	tool_a:     f32,   // start angle / distance
+	tool_b:     f32,   // start rotation
+	tool_scale: Vec2,  // start scale
+	paint_tile: int,   // TileMap paint tool: tile id (Shift+click erases)
+
+	// scene tree drag & drop
+	tree_rects:      [dynamic]Tree_Rect, // filled while building the UI (this frame)
+	tree_rects_prev: [dynamic]Tree_Rect, // last frame: used for hit-testing
+	dnd_node:   ^Node,
+	dnd_active: bool,
+	dnd_start:  [2]i32,
+	fit_pending: bool,
+}
+
+ed: Editor
+
+// ---------------- entry ----------------
+
+run :: proc(exe_path, project_dir: string) {
+	engine.vfs_mount_dir(project_dir)
+	if !engine.init(editor = true) { return }
+	defer engine.shutdown()
+
+	ed = Editor{exe_path = exe_path, project_dir = project_dir, cam_zoom = 1}
+	ed.log_path = fmt.aprintf("%s/.nuvia/play.log", project_dir)
+	os.make_directory_all(fmt.tprintf("%s/.nuvia", project_dir))
+	ui_init(&ed.ui, engine.g.renderer)
+	SDL.StartTextInput()
+
+	scan_files()
+	open_scene(engine.g.project.main_scene)
+
+	for !ed.quit {
+		free_all(context.temp_allocator)
+		frame()
+	}
+	if ed.playing { stop_play() }
+}
+
+set_status :: proc(format: string, args: ..any) {
+	ed.status = fmt.aprintf(format, ..args)
+	ed.status_until = SDL.GetTicks64() + 4000
+}
+
+// ---------------- frame ----------------
+
+frame :: proc() {
+	ctx := &ed.ui.ctx
+	w, h: i32
+	SDL.GetWindowSize(engine.g.window, &w, &h)
+
+	mx, my: i32
+	SDL.GetMouseState(&mx, &my)
+	over_vp := point_in(ed.viewport, mx, my) && ctx.hover_root == nil
+
+	script_tab := ed.tab == .Script && ed.doc != nil
+	e: SDL.Event
+	for SDL.PollEvent(&e) {
+		#partial switch e.type {
+		case .QUIT: request_quit()
+		case .MOUSEWHEEL:
+			if over_vp {
+				if script_tab { code_scroll(ed.doc, e.wheel.y) } else if ed.tab == .Scene { zoom_at(Vec2{f32(mx), f32(my)}, e.wheel.y > 0 ? 1.15 : 1 / 1.15) }
+			}
+		case .KEYDOWN, .KEYUP, .TEXTINPUT:
+			if script_tab && ed.code_focus { // the code editor owns the keyboard
+				#partial switch e.type {
+				case .KEYDOWN:
+					if e.key.keysym.sym == .F5 { play() } else { doc_key(ed.doc, &e) }
+				case .TEXTINPUT:
+					doc_text_input(ed.doc, string(cstring(&e.text.text[0])))
+				}
+				continue
+			}
+			if e.type == .KEYDOWN { shortcut(&e) }
+		}
+		ui_event(&ed.ui, &e, over_vp)
+	}
+	swap_tree_rects()
+	if ed.tab != .Script { ed.code_focus = false }
+	SDL.SetWindowTitle(engine.g.window, fmt.ctprintf("Nuvia Editor - %s - %s%s", engine.g.project.name, ed.scene_path, ed.dirty ? "*" : ""))
+
+	poll_play()
+	mu.begin(ctx)
+	build_ui(w, h)
+	if ed.fit_pending && ed.viewport.w > 0 { fit_view(); ed.fit_pending = false }
+	if script_tab { code_mouse(ed.doc, over_vp, mx, my) } else if ed.tab == .Scene { viewport_input(over_vp, mx, my) }
+	mu.end(ctx)
+	commit_if_idle()
+
+	SDL.SetRenderDrawColor(engine.g.renderer, 30, 30, 36, 255)
+	SDL.RenderClear(engine.g.renderer)
+	if ed.tab == .Scene { draw_viewport() } else { draw_code() }
+	ui_render(&ed.ui)
+	SDL.RenderPresent(engine.g.renderer)
+}
+
+point_in :: proc(r: mu.Rect, x, y: i32) -> bool { return x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h }
+
+shortcut :: proc(e: ^SDL.Event) {
+	ctx := &ed.ui.ctx
+	mod := e.key.keysym.mod
+	ctrl := .LCTRL in mod || .RCTRL in mod
+	shift := .LSHIFT in mod || .RSHIFT in mod
+	typing := ctx.focus_id != 0
+	#partial switch e.key.keysym.sym {
+	case .S: if ctrl { save_current() }
+	case .Z: if ctrl && !typing { if shift { do_redo() } else { do_undo() } }
+	case .Y: if ctrl && !typing { do_redo() }
+	case .D: if ctrl && !typing { duplicate_selected() }
+	case .DELETE: if !typing { delete_selected() }
+	case .F5: play()
+	case .F: if !typing { fit_view() }
+	case .W: if !typing { ed.tool = .Move }
+	case .E: if !typing { ed.tool = .Rotate }
+	case .R: if !typing { ed.tool = .Scale }
+	case .B: if !typing { ed.tool = .Paint }
+	case .LEFT, .RIGHT, .UP, .DOWN:
+		n := ed.selected
+		if !typing && n != nil && engine.is_2d(n) {
+			step: f32 = shift ? 10 : 1
+			d := Vec2{}
+			#partial switch e.key.keysym.sym {
+			case .LEFT:  d.x = -step
+			case .RIGHT: d.x = step
+			case .UP:    d.y = -step
+			case .DOWN:  d.y = step
+			}
+			n.position += d
+			mark_changed()
+		}
+	}
+}
+
+// ---------------- scene lifecycle ----------------
+
+scene_root :: proc() -> ^Node {
+	g := engine.g
+	if len(g.root.children) == 0 { return nil }
+	return g.root.children[0]
+}
+
+open_scene :: proc(path: string) -> bool {
+	g := engine.g
+	scene, err := engine.load_scene(path)
+	if err != "" { set_status("%s", err); return false }
+	for len(g.root.children) > 0 { engine.node_destroy(g.root.children[0]) }
+	engine.node_add_child(g.root, scene)
+	ed.scene_path = strings.clone(path)
+	ed.selected = scene
+	ed.dirty = false
+	ed.synced_for = nil
+	clear(&ed.undo); clear(&ed.redo)
+	ed.snap_base = engine.scene_to_string(scene)
+	ed.changed = false
+	ed.cam_pos = {}
+	ed.cam_zoom = 1
+	ed.fit_pending = true
+	set_status("Opened %s", path)
+	return true
+}
+
+request_open :: proc(path: string) {
+	if ed.dirty {
+		ed.pending_open = strings.clone(path)
+		// popup is opened by the toolbar code on the next frame
+		return
+	}
+	open_scene(path)
+}
+
+request_quit :: proc() {
+	if ed.doc != nil && ed.doc.dirty { doc_save(ed.doc) }
+	if ed.dirty { ed.pending_open = "<quit>"; return }
+	ed.quit = true
+}
+
+save_current :: proc() {
+	if ed.doc != nil && ed.doc.dirty { doc_save(ed.doc) }
+	root := scene_root()
+	if root == nil || ed.scene_path == "" { return }
+	if engine.save_scene(root, ed.scene_path) {
+		ed.dirty = false
+		set_status("Saved %s", ed.scene_path)
+	} else {
+		set_status("ERROR: could not save %s", ed.scene_path)
+	}
+}
+
+create_scene :: proc(name: string) {
+	n := strings.trim_space(name)
+	if n == "" { return }
+	if !strings.has_suffix(n, ".nscn") { n = fmt.tprintf("%s.nscn", n) }
+	full := fmt.tprintf("%s/%s", ed.project_dir, n)
+	if os.exists(full) { set_status("%s already exists", n); return }
+	text := "[Node2D] Main\n"
+	engine.write_file(full, transmute([]byte)text)
+	scan_files()
+	request_open(n)
+}
+
+set_main_scene :: proc() {
+	g := engine.g
+	g.project.main_scene = strings.clone(ed.scene_path)
+	if engine.save_project(g.project) { set_status("Main scene = %s", ed.scene_path) }
+}
+
+// ---------------- undo / redo ----------------
+
+mark_changed :: proc(immediate := false) {
+	ed.changed = true
+	ed.dirty = true
+	ed.last_change_ms = immediate ? 0 : SDL.GetTicks64()
+}
+
+// Called every frame: groups continuous edits (dragging, typing) into a single undo step.
+commit_if_idle :: proc() {
+	if !ed.changed { return }
+	mouse := SDL.GetMouseState(nil, nil)
+	if mouse & u32(SDL.BUTTON_LMASK) != 0 { return }
+	if ed.last_change_ms != 0 && SDL.GetTicks64() - ed.last_change_ms < 350 { return }
+	root := scene_root()
+	if root == nil { ed.changed = false; return }
+	cur := engine.scene_to_string(root)
+	if cur != ed.snap_base {
+		append(&ed.undo, ed.snap_base)
+		if len(ed.undo) > 100 { ordered_remove(&ed.undo, 0) }
+		clear(&ed.redo)
+		ed.snap_base = cur
+	}
+	ed.changed = false
+}
+
+selection_path :: proc() -> [dynamic]int {
+	path := make([dynamic]int, context.temp_allocator)
+	n := ed.selected
+	for n != nil && n.parent != nil && n.parent != engine.g.root {
+		for c, i in n.parent.children { if c == n { inject_at(&path, 0, i) } }
+		n = n.parent
+	}
+	return path
+}
+
+restore_scene :: proc(text: string) {
+	g := engine.g
+	path := selection_path()
+	scene, err := engine.parse_scene(text, ed.scene_path)
+	if err != "" { set_status("undo failed: %s", err); return }
+	for len(g.root.children) > 0 { engine.node_destroy(g.root.children[0]) }
+	engine.node_add_child(g.root, scene)
+	sel := scene
+	for i in path {
+		if i < len(sel.children) { sel = sel.children[i] } else { break }
+	}
+	ed.selected = sel
+	ed.synced_for = nil
+	ed.snap_base = strings.clone(text)
+	ed.dirty = true
+	ed.changed = false
+}
+
+do_undo :: proc() {
+	commit_if_idle_now()
+	if len(ed.undo) == 0 { return }
+	append(&ed.redo, ed.snap_base)
+	restore_scene(pop(&ed.undo))
+}
+
+do_redo :: proc() {
+	commit_if_idle_now()
+	if len(ed.redo) == 0 { return }
+	append(&ed.undo, ed.snap_base)
+	restore_scene(pop(&ed.redo))
+}
+
+commit_if_idle_now :: proc() {
+	ed.last_change_ms = 0
+	if ed.changed {
+		root := scene_root()
+		if root != nil {
+			cur := engine.scene_to_string(root)
+			if cur != ed.snap_base { append(&ed.undo, ed.snap_base); clear(&ed.redo); ed.snap_base = cur }
+		}
+		ed.changed = false
+	}
+}
+
+// ---------------- node operations ----------------
+
+add_node :: proc(kind: engine.Node_Kind) {
+	parent := ed.selected
+	if parent == nil { parent = scene_root() }
+	if parent == nil { return }
+	n := engine.node_new(kind)
+	engine.node_add_child(parent, n)
+	ed.selected = n
+	mark_changed(true)
+}
+
+delete_selected :: proc() {
+	n := ed.selected
+	if n == nil || n.parent == engine.g.root || n.parent == nil { return } // the scene root cannot be deleted
+	parent := n.parent
+	engine.node_destroy(n)
+	ed.selected = parent
+	mark_changed(true)
+}
+
+duplicate_selected :: proc() {
+	n := ed.selected
+	if n == nil || n.parent == nil || n.parent == engine.g.root { return }
+	copy_node, err := engine.parse_scene(engine.node_to_string(n), ed.scene_path)
+	if err != "" { set_status("%s", err); return }
+	engine.node_add_child(n.parent, copy_node)
+	ed.selected = copy_node
+	mark_changed(true)
+}
+
+move_child_to :: proc(parent, n: ^Node, idx: int) {
+	cur := -1
+	for c, i in parent.children { if c == n { cur = i } }
+	if cur < 0 { return }
+	ordered_remove(&parent.children, cur)
+	inject_at(&parent.children, clamp(idx, 0, len(parent.children)), n)
+}
+
+reorder_selected :: proc(delta: int) {
+	n := ed.selected
+	if n == nil || n.parent == nil || n.parent == engine.g.root { return }
+	for c, i in n.parent.children {
+		if c == n { move_child_to(n.parent, n, i + delta); break }
+	}
+	mark_changed(true)
+}
+
+indent_selected :: proc() { // become a child of the previous sibling
+	n := ed.selected
+	if n == nil || n.parent == nil || n.parent == engine.g.root { return }
+	for c, i in n.parent.children {
+		if c == n && i > 0 {
+			prev := n.parent.children[i - 1]
+			engine.node_add_child(prev, n)
+			mark_changed(true)
+			break
+		}
+	}
+}
+
+outdent_selected :: proc() { // become a sibling of the parent, right after it
+	n := ed.selected
+	if n == nil || n.parent == nil || n.parent == engine.g.root { return }
+	parent := n.parent
+	grand := parent.parent
+	if grand == nil || grand == engine.g.root { return }
+	idx := 0
+	for c, i in grand.children { if c == parent { idx = i } }
+	engine.node_add_child(grand, n)
+	move_child_to(grand, n, idx + 1)
+	mark_changed(true)
+}
+
+// ---------------- files ----------------
+
+scan_files :: proc() {
+	clear(&ed.files)
+	walk :: proc(dir, root: string) {
+		infos, err := os.read_all_directory_by_path(dir, context.temp_allocator)
+		if err != nil { return }
+		for info in infos {
+			if strings.has_prefix(info.name, ".") || info.name == "export" || info.name == "build" { continue }
+			full, _ := filepath.join({dir, info.name}, context.temp_allocator)
+			if info.type == .Directory { walk(full, root); continue }
+			rel := strings.trim_prefix(engine.normalize_path(full[len(root):]), "/")
+			append(&ed.files, strings.clone(rel))
+		}
+	}
+	walk(ed.project_dir, ed.project_dir)
+}
+
+open_external :: proc(rel_path: string) {
+	full := fmt.tprintf("%s/%s", ed.project_dir, rel_path)
+	when ODIN_OS == .Windows {
+		cmd := []string{"cmd", "/c", "start", "", full}
+	} else when ODIN_OS == .Darwin {
+		cmd := []string{"open", full}
+	} else {
+		cmd := []string{"xdg-open", full}
+	}
+	p, err := os.process_start(os.Process_Desc{command = cmd})
+	if err == nil { _, _ = os.process_wait(p, 0) } else { set_status("cannot open %s", rel_path) }
+}
+
+// ---------------- play ----------------
+
+play :: proc() {
+	if ed.playing { return }
+	save_current()
+	// the handle must be inheritable so the child process can write its stdout/stderr into it
+	f, ferr := os.open(ed.log_path, {.Write, .Create, .Trunc, .Inheritable}, os.Permissions_Default)
+	if ferr != nil { set_status("cannot create log file"); return }
+	desc := os.Process_Desc{
+		command = []string{ed.exe_path, "run", ed.project_dir, "--scene", ed.scene_path},
+		stdout = f,
+		stderr = f,
+	}
+	p, err := os.process_start(desc)
+	if err != nil { os.close(f); set_status("cannot start the game"); return }
+	ed.proc_ = p
+	ed.log_file = f
+	ed.playing = true
+	delete(ed.log_text)
+	ed.log_text = ""
+	set_status("Playing %s", ed.scene_path)
+}
+
+stop_play :: proc() {
+	if !ed.playing { return }
+	_ = os.process_kill(ed.proc_)
+	_, _ = os.process_wait(ed.proc_)
+	finish_play()
+}
+
+finish_play :: proc() {
+	ed.playing = false
+	if ed.log_file != nil { os.close(ed.log_file); ed.log_file = nil }
+	read_log()
+	ed.log_text = strings.concatenate({ed.log_text, "\n-- game finished --\n"})
+	ed.log_scroll = true
+}
+
+poll_play :: proc() {
+	if !ed.playing { return }
+	now := SDL.GetTicks64()
+	if now - ed.log_stamp > 250 { ed.log_stamp = now; read_log() }
+	state, err := os.process_wait(ed.proc_, 0)
+	if err == nil && state.exited { finish_play() }
+}
+
+read_log :: proc() {
+	data, ok := engine.read_file(ed.log_path, context.temp_allocator)
+	if !ok { return }
+	text := string(data)
+	if len(text) > 64 * 1024 { text = text[len(text) - 64 * 1024:] } // keep the tail
+	if text == ed.log_text { return }
+	delete(ed.log_text)
+	ed.log_text = strings.clone(text)
+	ed.log_scroll = true
+}
+
+// ---------------- scripts / tree DnD helpers ----------------
+
+open_script :: proc(path: string) {
+	if path == "" { return }
+	if ed.doc != nil && ed.doc.path == path { ed.tab = .Script; ed.code_focus = true; return }
+	if ed.doc != nil && ed.doc.dirty { doc_save(ed.doc) } // switching files never loses edits
+	d := doc_open(path)
+	if d == nil { return }
+	ed.doc = d
+	ed.tab = .Script
+	ed.code_focus = true
+}
+
+swap_tree_rects :: proc() {
+	ed.tree_rects, ed.tree_rects_prev = ed.tree_rects_prev, ed.tree_rects
+	clear(&ed.tree_rects)
+}
+
+is_descendant :: proc(n, ancestor: ^Node) -> bool {
+	for p := n; p != nil; p = p.parent { if p == ancestor { return true } }
+	return false
+}
+
+drop_target :: proc(mx, my: i32) -> (target: ^Node, where_: Drop_Where, r: mu.Rect, ok: bool) {
+	for tr in ed.tree_rects_prev {
+		if !point_in(tr.r, mx, my) { continue }
+		if is_descendant(tr.node, ed.dnd_node) { return }
+		frac := f32(my - tr.r.y) / f32(max(tr.r.h, 1))
+		is_root := tr.node.parent == engine.g.root
+		switch {
+		case !is_root && frac < 0.25: where_ = .Before
+		case !is_root && frac > 0.75: where_ = .After
+		case: where_ = .Inside
+		}
+		return tr.node, where_, tr.r, true
+	}
+	return
+}
+
+perform_drop :: proc(n, target: ^Node, where_: Drop_Where) {
+	engine.node_remove_child(n.parent, n)
+	switch where_ {
+	case .Inside:
+		engine.node_add_child(target, n)
+	case .Before, .After:
+		p := target.parent
+		engine.node_add_child(p, n)
+		idx := 0
+		for c, i in p.children { if c == target { idx = i } }
+		move_child_to(p, n, where_ == .Before ? idx : idx + 1)
+	}
+	ed.selected = n
+	mark_changed(true)
+}
+
+// Drag a row onto another to reparent/reorder. Runs inside the Scene window (draws the drop indicator).
+tree_dnd :: proc(ctx: ^mu.Context) {
+	@(static) prev_left: bool
+	mx, my: i32
+	buttons := SDL.GetMouseState(&mx, &my)
+	left := buttons & u32(SDL.BUTTON_LMASK) != 0
+	root := scene_root()
+
+	if left && !prev_left && ed.dnd_node == nil {
+		for tr in ed.tree_rects_prev {
+			if tr.node != root && point_in(tr.r, mx, my) { ed.dnd_node = tr.node; ed.dnd_start = {mx, my}; ed.dnd_active = false }
+		}
+	}
+	if ed.dnd_node != nil {
+		if left {
+			dx, dy := mx - ed.dnd_start.x, my - ed.dnd_start.y
+			if dx * dx + dy * dy > 36 { ed.dnd_active = true }
+			if ed.dnd_active {
+				col := mu.Color{255, 200, 80, 255}
+				if t, w, r, ok := drop_target(mx, my); ok && t != nil {
+					switch w {
+					case .Before: mu.draw_rect(ctx, {r.x, r.y - 1, r.w, 2}, col)
+					case .After:  mu.draw_rect(ctx, {r.x, r.y + r.h - 1, r.w, 2}, col)
+					case .Inside:
+						mu.draw_rect(ctx, {r.x, r.y, r.w, 2}, col)
+						mu.draw_rect(ctx, {r.x, r.y + r.h - 2, r.w, 2}, col)
+						mu.draw_rect(ctx, {r.x, r.y, 2, r.h}, col)
+						mu.draw_rect(ctx, {r.x + r.w - 2, r.y, 2, r.h}, col)
+					}
+				}
+				mu.draw_text(ctx, ctx.style.font, ed.dnd_node.name, {mx + 12, my - 8}, {255, 255, 255, 255})
+			}
+		} else {
+			if ed.dnd_active {
+				if t, w, _, ok := drop_target(mx, my); ok && t != nil { perform_drop(ed.dnd_node, t, w) }
+			}
+			ed.dnd_node = nil
+			ed.dnd_active = false
+		}
+	}
+	prev_left = left
+}

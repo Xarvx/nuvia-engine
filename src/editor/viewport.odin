@@ -1,0 +1,299 @@
+package editor
+
+import "core:math"
+import SDL "vendor:sdl2"
+import "../engine"
+import ks "../kscript"
+
+sdl_ticks :: proc() -> u64 { return SDL.GetTicks64() }
+
+vp_center :: proc() -> Vec2 {
+	return {f32(ed.viewport.x) + f32(ed.viewport.w) * 0.5, f32(ed.viewport.y) + f32(ed.viewport.h) * 0.5}
+}
+
+world_to_screen :: proc(p: Vec2) -> Vec2 { return (p - ed.cam_pos) * ed.cam_zoom + vp_center() }
+screen_to_world :: proc(p: Vec2) -> Vec2 { return (p - vp_center()) / ed.cam_zoom + ed.cam_pos }
+
+view_transform :: proc() -> engine.Transform2D {
+	z := ed.cam_zoom
+	return engine.Transform2D{x = {z, 0}, y = {0, z}, o = vp_center() - ed.cam_pos * z}
+}
+
+zoom_at :: proc(screen: Vec2, factor: f32) {
+	before := screen_to_world(screen)
+	ed.cam_zoom = clamp(ed.cam_zoom * factor, 0.05, 32)
+	ed.cam_pos = before - (screen - vp_center()) / ed.cam_zoom
+}
+
+transform_inverse :: proc(t: engine.Transform2D) -> engine.Transform2D {
+	det := t.x.x * t.y.y - t.y.x * t.x.y
+	if det == 0 { return engine.TRANSFORM_IDENTITY }
+	inv := 1 / det
+	xx, xy := t.y.y * inv, -t.x.y * inv
+	yx, yy := -t.y.x * inv, t.x.x * inv
+	o := Vec2{-(xx * t.o.x + yx * t.o.y), -(xy * t.o.x + yy * t.o.y)}
+	return engine.Transform2D{x = {xx, xy}, y = {yx, yy}, o = o}
+}
+
+// Local-space rectangle of a node. `area` is false for nodes drawn only as a marker.
+node_bounds :: proc(n: ^Node) -> (off, size: Vec2, area: bool) {
+	#partial switch n.kind {
+	case .ColorRect:
+		return {}, n.size, n.size.x > 0 && n.size.y > 0
+	case .Sprite2D:
+		s := n.size
+		if s == {} { s = n.texture != nil ? n.texture.size : Vec2{32, 32} }
+		return n.centered ? -s * 0.5 : Vec2{}, s, true
+	case .TileMap:
+		lo, hi, ok := engine.tm_bounds(n)
+		if !ok { return {}, {}, false }
+		ts := n.tile_size
+		return Vec2{f32(lo.x), f32(lo.y)} * ts, Vec2{f32(hi.x - lo.x + 1), f32(hi.y - lo.y + 1)} * ts, true
+	case .AnimatedSprite2D:
+		s := engine.sprite_cell_size(n)
+		return n.centered ? -s * 0.5 : Vec2{}, s, true
+	case .CollisionShape2D, .TouchButton:
+		return -n.size * 0.5, n.size, true
+	case .Joystick:
+		return {-n.radius, -n.radius}, {n.radius * 2, n.radius * 2}, true
+	case .Label:
+		f := engine.get_font(n.font_path, n.font_size)
+		l := engine.layout_text(f, n.text, n.align, n.size.x)
+		s := l.size
+		if s.x <= 0 || s.y <= 0 { s = {40, f32(n.font_size)} }
+		return {}, s, true
+	}
+	return {}, {}, false
+}
+
+hit_test :: proc(n: ^Node, world: Vec2) -> bool {
+	t := engine.node_global_transform(n)
+	local := engine.transform_xform(transform_inverse(t), world)
+	off, size, area := node_bounds(n)
+	if area { return local.x >= off.x && local.y >= off.y && local.x <= off.x + size.x && local.y <= off.y + size.y }
+	return abs(local.x) <= 10 / ed.cam_zoom && abs(local.y) <= 10 / ed.cam_zoom
+}
+
+pick :: proc(n: ^Node, world: Vec2, best: ^^Node, best_z: ^int) {
+	if engine.is_2d(n) && n.visible {
+		if hit_test(n, world) && n.z_index >= best_z^ { best^ = n; best_z^ = n.z_index }
+	}
+	for c in n.children { pick(c, world, best, best_z) }
+}
+
+viewport_input :: proc(over_vp: bool, mx, my: i32) {
+	@(static) prev_mouse: Vec2
+	@(static) prev_left: bool
+	ctx := &ed.ui.ctx
+	buttons := SDL.GetMouseState(nil, nil)
+	left := buttons & u32(SDL.BUTTON_LMASK) != 0
+	pan := buttons & (u32(SDL.BUTTON_MMASK) | u32(SDL.BUTTON_RMASK)) != 0
+	mouse := Vec2{f32(mx), f32(my)}
+	world := screen_to_world(mouse)
+
+	if ed.tool == .Paint && over_vp && left && !pan && ed.drag == .None {
+		if tm := ed.selected; tm != nil && tm.kind == .TileMap {
+			local := engine.transform_xform(transform_inverse(engine.node_global_transform(tm)), world)
+			c := engine.tm_local_to_map(tm, local)
+			id := .LSHIFT in SDL.GetModState() ? -1 : ed.paint_tile
+			if engine.tm_get(tm, c.x, c.y) != id { engine.tm_set(tm, c.x, c.y, id); mark_changed() }
+		}
+	}
+	if ed.drag == .None && over_vp {
+		if pan {
+			ed.drag = .Pan
+		} else if left && !prev_left && ed.tool != .Paint {
+			hit: ^Node
+			z := min(int)
+			if root := scene_root(); root != nil { pick(root, world, &hit, &z) }
+			ed.selected = hit
+			if hit != nil {
+				origin := engine.node_global_transform(hit).o
+				switch ed.tool {
+				case .Move:
+					ed.drag = .Move
+					ed.grab_off = origin - world
+				case .Rotate:
+					ed.drag = .Rotate
+					d := world - origin
+					ed.tool_a = math.atan2(d.y, d.x)
+					ed.tool_b = hit.rotation
+				case .Scale:
+					ed.drag = .Scale
+					ed.tool_a = max(linalg_length(world - origin), 1)
+					ed.tool_scale = hit.scale
+				case .Paint:
+				}
+			}
+		}
+	}
+	switch ed.drag {
+	case .Pan:
+		if pan { ed.cam_pos -= (mouse - prev_mouse) / ed.cam_zoom } else { ed.drag = .None }
+	case .Move:
+		if left && ed.selected != nil {
+			target := world + ed.grab_off
+			if .LCTRL in SDL.GetModState() { target = {math.round(target.x / 8) * 8, math.round(target.y / 8) * 8} }
+			cur := engine.node_global_transform(ed.selected).o
+			if cur != target && ed.selected.kind != .Node {
+				engine.node_set_prop(&ed.selected.native, "global_position", ks.Vec2(target))
+				mark_changed()
+			}
+		} else { ed.drag = .None }
+	case .Rotate:
+		if left && ed.selected != nil && engine.is_2d(ed.selected) {
+			d := world - engine.node_global_transform(ed.selected).o
+			rot := ed.tool_b + (math.atan2(d.y, d.x) - ed.tool_a)
+			if .LSHIFT in SDL.GetModState() { step := f32(math.PI / 12); rot = math.round(rot / step) * step } // 15 deg snap
+			if rot != ed.selected.rotation { ed.selected.rotation = rot; mark_changed() }
+		} else { ed.drag = .None }
+	case .Scale:
+		if left && ed.selected != nil && engine.is_2d(ed.selected) {
+			dist := max(linalg_length(world - engine.node_global_transform(ed.selected).o), 1)
+			sc := ed.tool_scale * (dist / ed.tool_a)
+			if sc != ed.selected.scale { ed.selected.scale = sc; mark_changed() }
+		} else { ed.drag = .None }
+	case .None:
+	}
+	_ = ctx
+	prev_mouse = mouse
+	prev_left = left
+}
+
+line :: proc(a, b: Vec2) { SDL.RenderDrawLineF(engine.g.renderer, a.x, a.y, b.x, b.y) }
+
+draw_viewport :: proc() {
+	r := engine.g.renderer
+	vp := SDL.Rect{ed.viewport.x, ed.viewport.y, ed.viewport.w, ed.viewport.h}
+	SDL.SetRenderDrawColor(r, 36, 38, 46, 255)
+	SDL.RenderFillRect(r, &vp)
+	SDL.RenderSetClipRect(r, &vp)
+
+	// grid
+	step: f32 = 100
+	for step * ed.cam_zoom < 24 { step *= 5 }
+	tl := screen_to_world({f32(vp.x), f32(vp.y)})
+	br := screen_to_world({f32(vp.x + vp.w), f32(vp.y + vp.h)})
+	SDL.SetRenderDrawColor(r, 48, 51, 62, 255)
+	for x := math.floor(tl.x / step) * step; x <= br.x; x += step { line(world_to_screen({x, tl.y}), world_to_screen({x, br.y})) }
+	for y := math.floor(tl.y / step) * step; y <= br.y; y += step { line(world_to_screen({tl.x, y}), world_to_screen({br.x, y})) }
+	SDL.SetRenderDrawColor(r, 120, 60, 60, 255)
+	line(world_to_screen({tl.x, 0}), world_to_screen({br.x, 0}))
+	SDL.SetRenderDrawColor(r, 60, 120, 70, 255)
+	line(world_to_screen({0, tl.y}), world_to_screen({0, br.y}))
+
+	// the game window frame (what a Camera2D at the origin shows)
+	g := engine.g
+	half := g.view_size * 0.5
+	SDL.SetRenderDrawColor(r, 90, 110, 160, 255)
+	frame_rect(-half, half)
+
+	engine.render_world(view_transform())
+
+	if root := scene_root(); root != nil { draw_overlays(root) }
+	SDL.RenderSetClipRect(r, nil)
+}
+
+frame_rect :: proc(a, b: Vec2) {
+	p := [4]Vec2{world_to_screen(a), world_to_screen({b.x, a.y}), world_to_screen(b), world_to_screen({a.x, b.y})}
+	for i in 0 ..< 4 { line(p[i], p[(i + 1) % 4]) }
+}
+
+draw_overlays :: proc(n: ^Node) {
+	r := engine.g.renderer
+	if engine.is_2d(n) {
+		t := engine.node_global_transform(n)
+		off, size, area := node_bounds(n)
+		selected := n == ed.selected
+		if area {
+			c := [4]Vec2{off, off + {size.x, 0}, off + size, off + {0, size.y}}
+			s: [4]Vec2
+			for i in 0 ..< 4 { s[i] = world_to_screen(engine.transform_xform(t, c[i])) }
+			if selected { SDL.SetRenderDrawColor(r, 255, 170, 60, 255) } else if n.kind == .CollisionShape2D { SDL.SetRenderDrawColor(r, 80, 220, 140, 230) } else { SDL.SetRenderDrawColor(r, 255, 255, 255, 40) }
+			for i in 0 ..< 4 { line(s[i], s[(i + 1) % 4]) }
+		}
+		if n.kind == .Camera2D {
+			half := engine.g.view_size * 0.5 / max(n.zoom, 0.05)
+			SDL.SetRenderDrawColor(r, 200, 120, 255, selected ? 255 : 120)
+			c := [4]Vec2{-half, {half.x, -half.y}, half, {-half.x, half.y}}
+			s: [4]Vec2
+			for i in 0 ..< 4 { s[i] = world_to_screen(engine.transform_xform(t, c[i])) }
+			for i in 0 ..< 4 { line(s[i], s[(i + 1) % 4]) }
+		}
+		if selected && n.kind == .TileMap && ed.tool == .Paint { draw_tile_grid(n) }
+		if selected { draw_gizmo(t.o) }
+		if !area || selected {
+			p := world_to_screen(t.o)
+			if selected { SDL.SetRenderDrawColor(r, 255, 170, 60, 255) } else { SDL.SetRenderDrawColor(r, 150, 200, 255, 200) }
+			line(p - {8, 0}, p + {8, 0})
+			line(p - {0, 8}, p + {0, 8})
+		}
+	}
+	for c in n.children { draw_overlays(c) }
+}
+
+// Cell grid of the selected TileMap while painting (skipped when cells would be too small to see).
+draw_tile_grid :: proc(n: ^Node) {
+	ts := n.tile_size
+	if ts.x < 1 || ts.y < 1 || ts.x * ed.cam_zoom < 6 { return }
+	t := engine.node_global_transform(n)
+	inv := transform_inverse(t)
+	a := engine.transform_xform(inv, screen_to_world({f32(ed.viewport.x), f32(ed.viewport.y)}))
+	b := engine.transform_xform(inv, screen_to_world({f32(ed.viewport.x + ed.viewport.w), f32(ed.viewport.y + ed.viewport.h)}))
+	lo, hi := Vec2{min(a.x, b.x), min(a.y, b.y)}, Vec2{max(a.x, b.x), max(a.y, b.y)}
+	SDL.SetRenderDrawColor(engine.g.renderer, 255, 255, 255, 36)
+	for x := math.floor(lo.x / ts.x) * ts.x; x <= hi.x; x += ts.x {
+		line(world_to_screen(engine.transform_xform(t, {x, lo.y})), world_to_screen(engine.transform_xform(t, {x, hi.y})))
+	}
+	for y := math.floor(lo.y / ts.y) * ts.y; y <= hi.y; y += ts.y {
+		line(world_to_screen(engine.transform_xform(t, {lo.x, y})), world_to_screen(engine.transform_xform(t, {hi.x, y})))
+	}
+}
+
+// Frames the game window rectangle inside the viewport (key F).
+fit_view :: proc() {
+	vs := engine.g.view_size
+	if vs.x <= 0 || vs.y <= 0 { return }
+	ed.cam_pos = {}
+	ed.cam_zoom = clamp(min(f32(ed.viewport.w) / vs.x, f32(ed.viewport.h) / vs.y) * 0.9, 0.05, 32)
+}
+
+linalg_length :: proc(v: Vec2) -> f32 { return math.sqrt(v.x * v.x + v.y * v.y) }
+
+// Tool hint drawn around the selected node's origin.
+draw_gizmo :: proc(origin: Vec2) {
+	r := engine.g.renderer
+	c := world_to_screen(origin)
+	switch ed.tool {
+	case .Move:
+		SDL.SetRenderDrawColor(r, 235, 90, 90, 255)
+		line(c, c + {44, 0})
+		line(c + {44, 0}, c + {38, -4}); line(c + {44, 0}, c + {38, 4})
+		SDL.SetRenderDrawColor(r, 90, 220, 120, 255)
+		line(c, c + {0, 44})
+		line(c + {0, 44}, c + {-4, 38}); line(c + {0, 44}, c + {4, 38})
+	case .Rotate:
+		SDL.SetRenderDrawColor(r, 255, 210, 90, 255)
+		prev := c + {48, 0}
+		for i in 1 ..= 32 {
+			a := f32(i) / 32 * 2 * math.PI
+			p := c + {math.cos(a) * 48, math.sin(a) * 48}
+			line(prev, p)
+			prev = p
+		}
+		if ed.selected != nil {
+			a := ed.selected.rotation
+			line(c, c + {math.cos(a) * 48, math.sin(a) * 48})
+		}
+	case .Paint:
+	case .Scale:
+		SDL.SetRenderDrawColor(r, 120, 200, 255, 255)
+		for k in 0 ..< 4 {
+			sx: f32 = k % 2 == 0 ? -1 : 1
+			sy: f32 = k < 2 ? -1 : 1
+			p := c + {sx * 40, sy * 40}
+			SDL.RenderFillRectF(r, &SDL.FRect{p.x - 4, p.y - 4, 8, 8})
+		}
+		line(c - {40, 40}, c + {40, 40}); line(c - {40, -40}, c + {40, -40})
+	}
+}

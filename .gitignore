@@ -1,0 +1,15 @@
+build/
+*.exe
+*.pdb
+*.ilk
+*.obj
+export/
+.nuvia/
+*.apk
+*.idsig
+*.keystore
+*.jks
+*.log
+# internal notes for the AI assistant, never published
+CLAUDE.md
+.claude/

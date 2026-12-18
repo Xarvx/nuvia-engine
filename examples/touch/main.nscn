@@ -1,0 +1,9 @@
+[Node2D] Main
+    script = "main.ks"
+    [Camera2D] Camera
+    [ColorRect] Dot
+        size = Vec2(16, 16)
+        color = Color(1, 0.4, 0.2)
+    [Label] Info
+        position = Vec2(8, 8)
+        text = "touch the screen"
