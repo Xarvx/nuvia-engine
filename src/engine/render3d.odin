@@ -197,20 +197,26 @@ scene_has_3d :: proc() -> bool { return find_camera3d() != nil }
 render_3d :: proc(cam: ^Node, dst: ^SDL.Rect, dst_w, dst_h: int, scale: f32) {
 	scene := extract_render_scene(cam)
 	switch active_backend() {
+	case .GL:
+		if !render_gl(&scene, dst, dst_w, dst_h, scale) { render_software(&scene, dst, dst_w, dst_h, scale) }
 	case .Software, .Auto: render_software(&scene, dst, dst_w, dst_h, scale)
 	}
+}
+
+// (Re)creates the CPU buffers + the streaming texture the 3D view is shown through (both backends use it).
+r3d_ensure :: proc(w, h: int) {
+	if r3d.w == w && r3d.h == h && r3d.tex != nil { return }
+	if r3d.tex != nil { SDL.DestroyTexture(r3d.tex) }
+	delete(r3d.color); delete(r3d.depth)
+	r3d = R3D{w = w, h = h, color = make([]u32, w * h), depth = make([]f32, w * h)}
+	r3d.tex = SDL.CreateTexture(g.renderer, .ARGB8888, .STREAMING, i32(w), i32(h))
+	SDL.SetTextureScaleMode(r3d.tex, .Linear)
 }
 
 @(private)
 render_software :: proc(scene: ^Render_Scene, dst: ^SDL.Rect, dst_w, dst_h: int, scale: f32) {
 	w, h := max(int(f32(dst_w) * scale), 16), max(int(f32(dst_h) * scale), 16)
-	if r3d.w != w || r3d.h != h || r3d.tex == nil {
-		if r3d.tex != nil { SDL.DestroyTexture(r3d.tex) }
-		delete(r3d.color); delete(r3d.depth)
-		r3d = R3D{w = w, h = h, color = make([]u32, w * h), depth = make([]f32, w * h)}
-		r3d.tex = SDL.CreateTexture(g.renderer, .ARGB8888, .STREAMING, i32(w), i32(h))
-		SDL.SetTextureScaleMode(r3d.tex, .Linear)
-	}
+	r3d_ensure(w, h)
 	light := &scene.light
 
 	// sky gradient + clear depth

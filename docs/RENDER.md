@@ -55,7 +55,7 @@ Hoy `render3d.odin` recorre el árbol y rasteriza. Antes de escribir nada de GPU
    escena fija (`tests/render3d`) da una captura idéntica byte a byte antes y después (`NUVIA_SHOT`, 30 frames).
    Para comparar tras tocar el render: `$env:NUVIA_QUIT_AFTER_FRAMES=30; $env:NUVIA_SHOT="a.png"; build\nuvia.exe run tests\render3d`
    y `Get-FileHash` (la escena no tiene scripts ni tiempo: es determinista).
-1. **Backend GL 3D**: un pase hacia delante, sol + ambiente + niebla + cielo, `bands` (toon) en el shader, suavizado de bordes
+1. **Backend GL 3D** — **HECHO en Windows** (`engine/render_gl.odin`, `renderer = "gl"`): ver «Estado de la fase 1» abajo. Un pase hacia delante, sol + ambiente + niebla + cielo, `bands` (toon) en el shader, suavizado de bordes
    (MSAA en un FBO, o el filtro actual como pasada). Objetivo: mismo aspecto que el software. Comparar capturas.
 2. **2D sobre el mismo contexto**: hoy `SDL_Renderer` y un contexto GL propio no se llevan bien. Dos caminos:
    - (a) forzar el driver OpenGL de `SDL_Renderer` y dibujar el 3D entre `SDL_RenderFlush`, restaurando estado (rápido, frágil), o
@@ -79,3 +79,24 @@ Hoy `render3d.odin` recorre el árbol y rasteriza. Antes de escribir nada de GPU
 ## Qué NO vamos a hacer (por ahora)
 
 PBR, post-proceso estilo cine, deferred, Vulkan, ray tracing. No encajan con la identidad (suave, legible, ligero) ni con móviles flojos.
+
+## Estado de la fase 1 (backend GL 3D)
+
+`renderer = "gl"` en `project.nuvia` (también en Project settings). Se eligió el camino (a) de la fase 2 en versión mínima:
+
+- Con `gl`, `SDL_Renderer` se crea con su driver **OpenGL** (`SDL_HINT_RENDER_DRIVER`), así el 2D no cambia y hay un contexto GL activo.
+  Si el driver no es GL (o falta GL 3.0) avisa y usa el software.
+- Cada frame: `SDL_RenderFlush`, dibujar el 3D en un FBO propio (MSAA x4 si `smooth_edges`, resuelto con `glBlitFramebuffer`),
+  leer los píxeles a la misma textura del camino software y `RenderCopy`. Se guarda y restaura el estado GL tocado
+  (FBO, programa, buffers, viewport, depth/cull/blend/scissor, máscara de profundidad, color de limpieza).
+- Mismas fórmulas que el software, en el *vertex shader* (GLSL 1.20): sol, ambiente hemisférico, niebla, `bands` toon; el cielo es un
+  quad con el mismo degradado suavizado. Geometría = las mismas primitivas (`get_mesh`).
+- El editor sigue con el software (su viewport 3D no usa GL todavía).
+
+Medido en esta máquina (Intel HD 630, Windows): `examples/stage3d` 44.8 ms/frame (software, 23 fps) → **8.4 ms (GL, 120 fps)**;
+`examples/physics3d` 46.4 → 8.4 ms. Diferencia con el software en `tests/render3d`: 0.15/255 de media por canal; 1385 de 230400
+píxeles difieren >12 (bordes, donde MSAA no es igual que el filtro del software).
+
+**Sin verificar:** Android (GLES: habría que cambiar la cabecera `#version`, y la lectura BGRA no existe allí), Linux, macOS (macOS 3.3 core
+no acepta `#version 120` ni el contexto de compatibilidad). Pendiente de optimizar: sin lectura a CPU (`SDL_GL_BindTexture`),
+fase 2 (batcher 2D propio), y usarlo en el editor.

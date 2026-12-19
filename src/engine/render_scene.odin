@@ -37,15 +37,15 @@ Render_Scene :: struct {
 	antialias: bool,
 }
 
-Renderer_Backend :: enum { Auto, Software }
+Renderer_Backend :: enum { Auto, Software, GL }
 
-BACKEND_NAMES := [Renderer_Backend]string{.Auto = "auto", .Software = "software"}
+BACKEND_NAMES := [Renderer_Backend]string{.Auto = "auto", .Software = "software", .GL = "gl"}
 
-// project.nuvia `renderer = "auto" | "software"` (| "gl" later). Unknown / unavailable names fall back to software.
+// project.nuvia `renderer = "auto" | "software"` | "gl". Unknown / unavailable names fall back to software.
 parse_backend :: proc(name: string) -> Renderer_Backend {
 	for n, b in BACKEND_NAMES { if n == name { return b } }
-	if name == "gl" || name == "opengl" { fmt.eprintln("note: renderer = \"gl\" is not available yet, using the software renderer") }
-	else if name != "" { fmt.eprintfln("warning: unknown renderer \"%s\", using auto", name) }
+	if name == "opengl" { return .GL }
+	if name != "" { fmt.eprintfln("warning: unknown renderer \"%s\", using auto", name) }
 	return .Auto
 }
 

@@ -26,7 +26,7 @@ Settings :: struct {
 }
 
 ORIENTATIONS :: [?]string{"auto", "landscape", "portrait"}
-RENDERERS    :: [?]string{"auto", "software"}
+RENDERERS    :: [?]string{"auto", "software", "gl"}
 
 index_of :: proc(list: []string, s: string) -> int {
 	for x, i in list { if x == s { return i } }
