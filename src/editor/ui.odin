@@ -151,6 +151,7 @@ save_prefs :: proc() {
 mouse_state :: proc(x, y: ^i32) -> u32 {
 	px, py: i32
 	b := SDL.GetMouseState(&px, &py)
+	if ed.lmb_latch { b |= u32(SDL.BUTTON_LMASK) } // a click shorter than a frame still counts for one frame
 	s := max(ed.ui.scale, 1)
 	if x != nil { x^ = i32(f32(px) / s) }
 	if y != nil { y^ = i32(f32(py) / s) }
@@ -368,6 +369,7 @@ ui_event :: proc(ui: ^UI, e: ^SDL.Event, mouse_over_viewport: bool) {
 		case: return
 		}
 		bx, by := i32(f32(e.button.x) / ui.scale), i32(f32(e.button.y) / ui.scale)
+		if e.type == .MOUSEBUTTONDOWN && btn == .LEFT { ed.lmb_latch = true }
 		if e.type == .MOUSEBUTTONDOWN { mu.input_mouse_down(ctx, bx, by, btn) } else { mu.input_mouse_up(ctx, bx, by, btn) }
 	case .KEYDOWN, .KEYUP:
 		k: mu.Key

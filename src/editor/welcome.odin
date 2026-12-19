@@ -166,6 +166,7 @@ welcome_frame :: proc() {
 	ui_render(&ed.ui)
 	ui_tip_end(&ed.ui, w, h)
 	apply_cursor()
+	ed.lmb_latch = false
 	SDL.RenderPresent(engine.g.renderer)
 }
 
@@ -254,7 +255,7 @@ welcome_ui :: proc(ctx: ^mu.Context, cw: i32) {
 		if .SUBMIT in mu.button(ctx, "Remove") {
 			for x, i in wl.recents { if x.path == r.path { ordered_remove(&wl.recents, i); break } }
 			changed = true
-			wl.message = fmt.tprintf("Removed '%s' from the list (its files were not touched)", r.name)
+			wl.message = fmt.aprintf("Removed '%s' from the list (its files were not touched)", r.name)
 		}
 		armed := wl.confirm_delete == r.path
 		if .SUBMIT in mu.button(ctx, armed ? "Sure?" : "Delete") && r.exists {
@@ -263,7 +264,7 @@ welcome_ui :: proc(ctx: ^mu.Context, cw: i32) {
 				for x, i in wl.recents { if x.path == r.path { ordered_remove(&wl.recents, i); break } }
 				wl.confirm_delete = ""
 				changed = true
-				wl.message = fmt.tprintf("Deleted '%s' from disk", r.name)
+				wl.message = fmt.aprintf("Deleted '%s' from disk", r.name)
 			} else {
 				wl.confirm_delete = r.path
 				wl.message = "Click Delete again to erase the whole project folder from disk. This cannot be undone."

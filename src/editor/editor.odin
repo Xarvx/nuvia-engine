@@ -124,6 +124,7 @@ Editor :: struct {
 	find:       Find_State,
 	ac:         Complete,
 	close_popups: bool,
+	lmb_latch: bool,
 	open_node_menu: bool, // the scene panel's + button asks the toolbar to open the Add Node popup
 	test_click: string, // self-test: pretend this file was clicked in the Files panel
 }
@@ -259,6 +260,7 @@ frame :: proc() {
 	ui_render(&ed.ui)
 	ui_tip_end(&ed.ui, w, h)
 	if ed.card_on { draw_card(&ed.ui, ed.card_pos.x, ed.card_pos.y, ed.card, w, h) }
+	ed.lmb_latch = false
 	apply_cursor()
 	SDL.RenderPresent(engine.g.renderer)
 }
