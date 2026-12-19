@@ -30,7 +30,7 @@ cam3_reset :: proc() {
 viewport3d_input :: proc(over_vp: bool, mx, my: i32) {
 	@(static) prev: [2]i32
 	@(static) prev_left: bool
-	buttons := SDL.GetMouseState(nil, nil)
+	buttons := mouse_state(nil, nil)
 	left := buttons & u32(SDL.BUTTON_LMASK) != 0
 	orbit := buttons & u32(SDL.BUTTON_RMASK) != 0
 	pan := buttons & u32(SDL.BUTTON_MMASK) != 0

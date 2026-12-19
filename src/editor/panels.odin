@@ -6,23 +6,26 @@ import "core:os"
 import "core:slice"
 import "core:strings"
 import mu "vendor:microui"
-import SDL "vendor:sdl2"
 import "../engine"
 
 MENU_H    :: 38
-LEFT_W    :: 280
-RIGHT_W   :: 340
-CONSOLE_H :: 190
+// panel sizes (UI units): recomputed every frame from the window size
+left_w:    i32 = 280
+right_w:   i32 = 340
+console_h: i32 = 190
 TAB_H     :: 38
 
-POPUPS :: [?]string{"menu_file", "menu_edit", "menu_node", "menu_run", "menu_project", "new_scene", "unsaved"}
+POPUPS :: [?]string{"menu_file", "menu_edit", "menu_node", "menu_run", "menu_project", "menu_view", "new_scene", "unsaved"}
 
 build_ui :: proc(w, h: i32) {
 	ctx := &ed.ui.ctx
+	left_w = clamp(w * 22 / 100, 230, 360)
+	right_w = clamp(w * 25 / 100, 290, 420)
+	console_h = clamp(h * 24 / 100, 150, 240)
 	tree_h := (h - MENU_H) * 55 / 100
-	vw := w - LEFT_W - RIGHT_W
+	vw := w - left_w - right_w
 
-	if panel_window(ctx, "Tabs", {LEFT_W, MENU_H, vw, TAB_H}, {.NO_TITLE, .NO_SCROLL}) {
+	if panel_window(ctx, "Tabs", {left_w, MENU_H, vw, TAB_H}, {.NO_TITLE, .NO_SCROLL}) {
 		tabs_bar(ctx, vw)
 		mu.end_window(ctx)
 	}
@@ -30,23 +33,23 @@ build_ui :: proc(w, h: i32) {
 		toolbar(ctx, w)
 		mu.end_window(ctx)
 	}
-	if panel_window(ctx, "SCENE", {0, MENU_H, LEFT_W, tree_h}, {}, true) {
+	if panel_window(ctx, "SCENE", {0, MENU_H, left_w, tree_h}, {}, true) {
 		scene_panel(ctx)
 		mu.end_window(ctx)
 	}
-	if panel_window(ctx, "FILES", {0, MENU_H + tree_h, LEFT_W, h - MENU_H - tree_h}, {}, true) {
+	if panel_window(ctx, "FILES", {0, MENU_H + tree_h, left_w, h - MENU_H - tree_h}, {}, true) {
 		files_panel(ctx)
 		mu.end_window(ctx)
 	}
-	if panel_window(ctx, "INSPECTOR", {w - RIGHT_W, MENU_H, RIGHT_W, h - MENU_H}, {}, true) {
+	if panel_window(ctx, "INSPECTOR", {w - right_w, MENU_H, right_w, h - MENU_H}, {}, true) {
 		inspector_panel(ctx)
 		mu.end_window(ctx)
 	}
-	if panel_window(ctx, "CONSOLE", {LEFT_W, h - CONSOLE_H, vw, CONSOLE_H}, {}, true) {
+	if panel_window(ctx, "CONSOLE", {left_w, h - console_h, vw, console_h}, {}, true) {
 		console_panel(ctx)
 		mu.end_window(ctx)
 	}
-	ed.viewport = {LEFT_W, MENU_H + TAB_H, vw, h - MENU_H - TAB_H - CONSOLE_H}
+	ed.viewport = {left_w, MENU_H + TAB_H, vw, h - MENU_H - TAB_H - console_h}
 	settings_window(ctx, w, h)
 }
 
@@ -151,9 +154,9 @@ toolbar :: proc(ctx: ^mu.Context, w: i32) {
 		popups_inited = true
 	}
 
-	left: i32 = 100 + 46 + 46 + 48 + 44 + 70 + 6 * 5 + 8
+	left: i32 = 100 + 46 + 46 + 48 + 44 + 70 + 48 + 7 * 5 + 8
 	spacer := max(w / 2 - 58 - left, 8)
-	mu.layout_row(ctx, {100, 46, 46, 48, 44, 70, spacer, 34, 34, 34, 14, -1}, 28)
+	mu.layout_row(ctx, {100, 46, 46, 48, 44, 70, 48, spacer, 34, 34, 34, 14, -1}, 28)
 	brand := mu.layout_next(ctx)
 	ctx.style.font = mu.Font(&ed.ui.fonts[.Bold])
 	mu.draw_icon(ctx, IC_NODE, {brand.x + 4, brand.y + 6, 16, 16}, mu_col(C_ACCENT))
@@ -164,6 +167,7 @@ toolbar :: proc(ctx: ^mu.Context, w: i32) {
 	menu_button(ctx, "Node", "menu_node")
 	menu_button(ctx, "Run", "menu_run")
 	menu_button(ctx, "Project", "menu_project")
+	menu_button(ctx, "View", "menu_view")
 	mu.layout_next(ctx)
 
 	// transport: play / pause / stop
@@ -255,6 +259,20 @@ toolbar :: proc(ctx: ^mu.Context, w: i32) {
 		mu.end_popup(ctx)
 	}
 
+	if mu.begin_popup(ctx, "menu_view") {
+		mu.layout_row(ctx, {230}, 26)
+		menu_header(ctx, "UI SIZE")
+		for v in UI_SCALES {
+			label := fmt.tprintf("%d%%%s", int(v * 100 + 0.5), abs(v - ed.ui.want) < 0.01 ? "   (current)" : "")
+			if menu_item(ctx, abs(v - ed.ui.want) < 0.01 ? IC_CHECK_OK : mu.Icon.NONE, label, "", true, "menu_view") { ui_set_want(v) }
+		}
+		menu_sep(ctx)
+		if menu_item(ctx, IC_UP, "Bigger", "Ctrl +", true, "menu_view") { ui_zoom_step(1) }
+		if menu_item(ctx, IC_DOWN, "Smaller", "Ctrl -", true, "menu_view") { ui_zoom_step(-1) }
+		if menu_item(ctx, IC_REFRESH, "Reset to 100%", "Ctrl 0", true, "menu_view") { ui_set_want(1) }
+		mu.end_popup(ctx)
+	}
+
 	// new scene popup
 	if mu.begin_popup(ctx, "new_scene") {
 		mu.layout_row(ctx, {220}, 0)
@@ -316,12 +334,31 @@ scene_panel :: proc(ctx: ^mu.Context) {
 	if icon_button(ctx, IC_UP, "Move up") { reorder_selected(-1) }
 	if icon_button(ctx, IC_DOWN, "Move down") { reorder_selected(1) }
 	if icon_button(ctx, IC_SCENE, "Use as main scene") { set_main_scene() }
+	mu.layout_row(ctx, {-1}, 26)
+	mu.textbox(ctx, ed.tree_filter[:], &ed.tree_filter_len)
+	if ed.tree_filter_len == 0 && ctx.focus_id == 0 {
+		r := ctx.last_rect
+		mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Small]), "Filter nodes...", {r.x + 8, r.y + 6}, mu_col(C_TEXT_DIM))
+	}
+	if ed.tree_sel_seen != ed.selected { // selected from the viewport: reveal it in the tree
+		ed.tree_sel_seen = ed.selected
+		for p := ed.selected != nil ? ed.selected.parent : nil; p != nil; p = p.parent { delete_key(&ed.tree_collapsed, p) }
+	}
+	ed.tree_query = strings.to_lower(string(ed.tree_filter[:ed.tree_filter_len]), context.temp_allocator)
 	mu.layout_row(ctx, {-1}, 0)
 	tree_row(ctx, root, 0)
 	tree_dnd(ctx)
 }
 
+tree_matches :: proc(n: ^Node) -> bool {
+	if ed.tree_query == "" { return true }
+	if strings.contains(strings.to_lower(n.name, context.temp_allocator), ed.tree_query) { return true }
+	for c in n.children { if tree_matches(c) { return true } }
+	return false
+}
+
 tree_row :: proc(ctx: ^mu.Context, n: ^Node, depth: int) {
+	if !tree_matches(n) { return }
 	mu.push_id(ctx, uintptr(n))
 	mu.layout_row(ctx, {-1}, 24)
 	r := mu.layout_next(ctx)
@@ -331,14 +368,46 @@ tree_row :: proc(ctx: ^mu.Context, n: ^Node, depth: int) {
 	selected := n == ed.selected
 	if selected { mu_fill_round(ctx, r, 5, mu_col(C_ACCENT_BG)) } else if hovered { mu_fill_round(ctx, r, 5, mu_col({36, 40, 51, 255})) }
 	ind := i32(depth) * 14
-	if depth > 0 { mu.draw_rect(ctx, {r.x + 14 + ind - 8, r.y, 1, r.h}, mu_col(C_BORDER)) }
+	for k in 1 ..= depth { mu.draw_rect(ctx, {r.x + 13 + i32(k - 1) * 14, r.y, 1, r.h}, mu_col(C_BORDER)) }
+	has_kids := len(n.children) > 0
+	filtering := ed.tree_query != ""
+	collapsed := !filtering && ed.tree_collapsed[n]
+	if has_kids {
+		cb := mu.Rect{r.x + 2 + ind, r.y + 2, 20, r.h - 4}
+		cid := mu.get_id(ctx, "fold")
+		mu.update_control(ctx, cid, cb, {})
+		ch := ctx.hover_id == cid
+		if ch { mu_fill_round(ctx, cb, 4, mu_col({50, 56, 72, 255})) }
+		mu.draw_icon(ctx, collapsed ? IC_CHEVRON_R : IC_CHEVRON_D, {cb.x + 2, cb.y + 2, 16, 16}, mu_col(ch ? C_TEXT : C_TEXT_DIM))
+		if ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == cid { ed.tree_collapsed[n] = !ed.tree_collapsed[n] }
+	}
 	ic, col := kind_icon(n.kind)
-	mu.draw_icon(ctx, ic, {r.x + 6 + ind, r.y + 4, 16, 16}, mu_col(col))
+	dim := !n.visible
+	if dim { col = {col[0] / 2, col[1] / 2, col[2] / 2, 255} }
+	mu.draw_icon(ctx, ic, {r.x + 22 + ind, r.y + 4, 16, 16}, mu_col(col))
 	th := ctx.text_height(ctx.style.font)
-	mu.draw_text(ctx, ctx.style.font, n.name, {r.x + 28 + ind, r.y + (r.h - th) / 2}, mu_col(selected ? [4]u8{235, 240, 255, 255} : C_TEXT))
+	tcol := selected ? [4]u8{235, 240, 255, 255} : (dim ? C_TEXT_DIM : C_TEXT)
+	mu.draw_text(ctx, ctx.style.font, n.name, {r.x + 44 + ind, r.y + (r.h - th) / 2}, mu_col(tcol))
 	if ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id { ed.selected = n }
+	// right side: script button and visibility eye
+	x := r.x + r.w - 24
+	if engine.is_2d(n) || engine.is_3d(n) {
+		eb := mu.Rect{x, r.y + 1, 22, r.h - 2}
+		eid := mu.get_id(ctx, "eye")
+		mu.update_control(ctx, eid, eb, {})
+		eh := ctx.hover_id == eid
+		if eh { mu_fill_round(ctx, eb, 4, mu_col(C_ACCENT_BG)); ed.cursor = .Hand }
+		mu.draw_icon(ctx, n.visible ? IC_EYE : IC_EYE_OFF, {eb.x + 3, eb.y + 3, 16, 16}, mu_col(eh ? C_TEXT : C_TEXT_DIM))
+		if eh { ui_tip(&ed.ui, eid, eb, true, n.visible ? "Hide in the editor and the game" : "Show") }
+		if ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == eid {
+			n.visible = !n.visible
+			log_event(.Change, "%s %s", n.visible ? "Showed" : "Hid", node_label(n))
+			mark_changed(true)
+		}
+		x -= 24
+	}
 	if n.script_path != "" {
-		sb := mu.Rect{r.x + r.w - 26, r.y + 1, 22, r.h - 2}
+		sb := mu.Rect{x, r.y + 1, 22, r.h - 2}
 		sid := mu.get_id(ctx, "script")
 		mu.update_control(ctx, sid, sb, {})
 		sh := ctx.hover_id == sid
@@ -350,7 +419,7 @@ tree_row :: proc(ctx: ^mu.Context, n: ^Node, depth: int) {
 	if hovered { ui_tip(&ed.ui, id, r, true, engine.NODE_KIND_NAMES[n.kind]) }
 	append(&ed.tree_rects, Tree_Rect{n, r})
 	mu.pop_id(ctx)
-	for c in n.children { tree_row(ctx, c, depth + 1) }
+	if !collapsed { for c in n.children { tree_row(ctx, c, depth + 1) } }
 }
 
 // ---------------- files ----------------
@@ -494,7 +563,7 @@ console_panel :: proc(ctx: ^mu.Context) {
 				if dg.sev == .Warning { badge, label = C_WARN, "Warning" } else if dg.sev == .Info { badge, label = C_ACCENT, "Note" }
 				ed.card, ed.card_on = Card{icon = label, badge = badge, desc = dg.msg, hint = dg.hint}, true
 				mx, my: i32
-				SDL.GetMouseState(&mx, &my)
+				mouse_state(&mx, &my)
 				ed.card_pos = {mx + 12, my - 150}
 			}
 			if ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id { goto_line(ed.doc, dg.line) }
@@ -1020,8 +1089,9 @@ tab_item :: proc(ctx: ^mu.Context, icon: mu.Icon, label: string, active: bool, t
 }
 
 tabs_bar :: proc(ctx: ^mu.Context, vw: i32) {
-	spacer := max(vw - 76 - 76 - 250 - 6 * 30 - 9 * 5 - 16, 4)
-	mu.layout_row(ctx, {76, 76, 250, spacer, 30, 30, 30, 30, 30, 30}, 28)
+	script_w := clamp(vw - 76 - 76 - 6 * 30 - 9 * 5 - 16 - 24, 90, 250)
+	spacer := max(vw - 76 - 76 - script_w - 6 * 30 - 9 * 5 - 16, 4)
+	mu.layout_row(ctx, {76, 76, script_w, spacer, 30, 30, 30, 30, 30, 30}, 28)
 	if tab_item(ctx, IC_SCENE, "2D", ed.tab == .Scene && !ed.view3d, {120, 170, 255, 255}) { ed.tab = .Scene; ed.view3d = false }
 	if tab_item(ctx, IC_NODE, "3D", ed.tab == .Scene && ed.view3d, {190, 160, 255, 255}) { ed.tab = .Scene; ed.view3d = true }
 	label := "Script"

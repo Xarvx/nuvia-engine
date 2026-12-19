@@ -86,6 +86,12 @@ Tres zonas: **2D**, **3D** y **Script** (pestañas grandes arriba; al abrir una 
 
 Con un nodo 3D seleccionado: **Mover** (W, ejes del mundo), **Rotar** (E, anillos alrededor de los ejes del mundo; `Shift` = saltos de 15 deg) y **Escalar** (R, ejes locales). Tamaño constante en pantalla, el eje bajo el ratón se ilumina, `Ctrl` ajusta a una rejilla (0.5 / 0.1). **Mano** (Q): arrastrar con el izquierdo orbita, `Shift` desplaza; no edita nada. Cada gesto queda en el visor de eventos.
 
+## Tamaño de la interfaz y paneles
+
+*View* (o `Ctrl +` / `Ctrl -` / `Ctrl 0`): 100 %, 110 %, 125 %, 150 %, 175 %, 200 %. Las fuentes se vuelven a dibujar al tamaño exacto (nítidas, no estiradas) y se recuerda en `~/.nuvia/editor.txt`. El tamaño efectivo se limita para que los paneles sigan cabiendo en la ventana (con una ventana pequeña el 200 % baja solo). Los anchos de los paneles se adaptan a la ventana; tamaño mínimo 900 x 560.
+
+El árbol de escena tiene **filtro** (escribe parte del nombre), **plegado** de ramas (flecha; se despliega solo al seleccionar un nodo desde el viewport) y un **ojo** por nodo para ocultarlo (se guarda en la escena).
+
 ## Ajustes del proyecto
 
 *Project > Project settings...*: nombre, escena principal, tamaño, orientación, FPS máximo, renderer 3D, resolución y suavizado 3D, icono, paquete Android, versión. **Apply** escribe `project.nuvia` (todas las claves se conservan).

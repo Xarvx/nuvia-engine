@@ -124,6 +124,7 @@ welcome_run :: proc(exe_path: string) {
 	if !engine.init(editor = true, no_project = true) { return }
 	defer engine.shutdown()
 	ed = Editor{exe_path = exe_path, cam_zoom = 1, tool = .Move}
+	load_prefs()
 	ui_init(&ed.ui, engine.g.renderer)
 	SDL.StartTextInput()
 	SDL.SetWindowTitle(engine.g.window, "Nuvia Editor")
@@ -143,7 +144,7 @@ welcome_run :: proc(exe_path: string) {
 welcome_frame :: proc() {
 	ctx := &ed.ui.ctx
 	w, h: i32
-	SDL.GetWindowSize(engine.g.window, &w, &h)
+	window_size(&w, &h)
 	e: SDL.Event
 	for SDL.PollEvent(&e) {
 		if e.type == .QUIT { wl.done = true }

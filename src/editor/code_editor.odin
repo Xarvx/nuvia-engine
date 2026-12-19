@@ -638,7 +638,7 @@ doc_pos_from_mouse :: proc(d: ^Doc, r: mu.Rect, mx, my: i32) -> (x, y: int) {
 
 code_mouse :: proc(d: ^Doc, over: bool, mx, my: i32) {
 	@(static) prev_left: bool
-	buttons := SDL.GetMouseState(nil, nil)
+	buttons := mouse_state(nil, nil)
 	left := buttons & u32(SDL.BUTTON_LMASK) != 0
 	r := code_rect()
 	ta := text_area(r)
@@ -692,7 +692,7 @@ draw_code :: proc() {
 	fill_rect(rend, ed.viewport.x, ed.viewport.y, ed.viewport.w, ed.viewport.h, C_BG_DEEP)
 	if len(ed.docs) > 0 {
 		tmx, tmy: i32
-		SDL.GetMouseState(&tmx, &tmy)
+		mouse_state(&tmx, &tmy)
 		draw_doc_tabs(tmx, tmy)
 	}
 	if d == nil {
@@ -818,7 +818,7 @@ draw_code :: proc() {
 
 	// hover documentation: rest the pointer on a name (or an underline) for a moment
 	mx, my: i32
-	SDL.GetMouseState(&mx, &my)
+	mouse_state(&mx, &my)
 	if ed.test_mouse != {} { mx, my = ed.test_mouse.x, ed.test_mouse.y } // NUVIA_EDITOR_MOUSE (self-test)
 	if point_in(ta, mx, my) && (ed.ui.ctx.hover_root == nil || ed.test_mouse != {}) {
 		ed.cursor = .IBeam

@@ -113,6 +113,11 @@ Editor :: struct {
 	events_scroll: bool,
 	ev_specific: bool, // a specific event was logged for the pending edit (skip the generic "edited")
 	drag_prev:  Drag_Mode,
+	tree_collapsed: map[^Node]bool,
+	tree_filter: [64]u8,
+	tree_filter_len: int,
+	tree_query: string,
+	tree_sel_seen: ^Node,
 	collapsed:  map[string]bool, // folders collapsed in the Files tree
 	settings:   Settings,
 	docs:       [dynamic]^Doc, // open scripts (ed.doc is the visible one)
@@ -133,7 +138,10 @@ run :: proc(exe_path, project_dir: string) {
 	if os.get_env("NUVIA_EDITOR_SHOT", context.temp_allocator) == "" { recent_touch(project_dir) } // self-tests do not pollute the list
 
 	ed = Editor{exe_path = exe_path, project_dir = project_dir, cam_zoom = 1, tool = .Move}
+	load_prefs()
+	if v := os.get_env("NUVIA_EDITOR_UISCALE", context.temp_allocator); v != "" { ed.ui.want = strconv.parse_f32(v) or_else 1 }
 	cam3_reset()
+	SDL.SetWindowMinimumSize(engine.g.window, 900, 560)
 	ed.log_path = fmt.aprintf("%s/.nuvia/play.log", project_dir)
 	ed.control_path = fmt.aprintf("%s/.nuvia/control", project_dir)
 	os.make_directory_all(fmt.tprintf("%s/.nuvia", project_dir))
@@ -192,10 +200,10 @@ set_status :: proc(format: string, args: ..any) {
 frame :: proc() {
 	ctx := &ed.ui.ctx
 	w, h: i32
-	SDL.GetWindowSize(engine.g.window, &w, &h)
+	window_size(&w, &h)
 
 	mx, my: i32
-	SDL.GetMouseState(&mx, &my)
+	mouse_state(&mx, &my)
 	over_vp := point_in(ed.viewport, mx, my) && ctx.hover_root == nil
 
 	script_tab := ed.tab == .Script && ed.doc != nil
@@ -208,6 +216,13 @@ frame :: proc() {
 				if script_tab { code_scroll(ed.doc, e.wheel.y) } else if ed.tab == .Scene && ed.is3d { ed.cam3_dist = clamp(ed.cam3_dist * (e.wheel.y > 0 ? 0.88 : 1.14), 0.5, 200) } else if ed.tab == .Scene { zoom_at(Vec2{f32(mx), f32(my)}, e.wheel.y > 0 ? 1.15 : 1 / 1.15) }
 			}
 		case .KEYDOWN, .KEYUP, .TEXTINPUT:
+			if e.type == .KEYDOWN && (.LCTRL in e.key.keysym.mod || .RCTRL in e.key.keysym.mod) { // UI zoom works everywhere
+				#partial switch e.key.keysym.sym {
+				case .EQUALS, .PLUS, .KP_PLUS: ui_zoom_step(1); continue
+				case .MINUS, .KP_MINUS: ui_zoom_step(-1); continue
+				case .NUM0, .KP_0: ui_set_want(1); continue
+				}
+			}
 			if script_tab && ed.code_focus { // the code editor owns the keyboard
 				#partial switch e.type {
 				case .KEYDOWN:
@@ -385,7 +400,7 @@ mark_changed :: proc(immediate := false) {
 // Called every frame: groups continuous edits (dragging, typing) into a single undo step.
 commit_if_idle :: proc() {
 	if !ed.changed { return }
-	mouse := SDL.GetMouseState(nil, nil)
+	mouse := mouse_state(nil, nil)
 	if mouse & u32(SDL.BUTTON_LMASK) != 0 { return }
 	if ed.last_change_ms != 0 && SDL.GetTicks64() - ed.last_change_ms < 350 { return }
 	root := scene_root()
@@ -716,7 +731,7 @@ perform_drop :: proc(n, target: ^Node, where_: Drop_Where) {
 tree_dnd :: proc(ctx: ^mu.Context) {
 	@(static) prev_left: bool
 	mx, my: i32
-	buttons := SDL.GetMouseState(&mx, &my)
+	buttons := mouse_state(&mx, &my)
 	left := buttons & u32(SDL.BUTTON_LMASK) != 0
 	root := scene_root()
 

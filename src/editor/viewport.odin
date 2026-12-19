@@ -85,7 +85,7 @@ viewport_input :: proc(over_vp: bool, mx, my: i32) {
 	@(static) prev_mouse: Vec2
 	@(static) prev_left: bool
 	ctx := &ed.ui.ctx
-	buttons := SDL.GetMouseState(nil, nil)
+	buttons := mouse_state(nil, nil)
 	left := buttons & u32(SDL.BUTTON_LMASK) != 0
 	pan := buttons & (u32(SDL.BUTTON_MMASK) | u32(SDL.BUTTON_RMASK)) != 0
 	if ed.tool == .Hand && left { pan = true }

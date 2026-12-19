@@ -1,6 +1,12 @@
 package editor
 
+import "core:fmt"
 import "core:math"
+import "core:os"
+import "core:path/filepath"
+import "core:strconv"
+import "core:strings"
+import "../engine"
 import "core:text/edit"
 import mu "vendor:microui"
 import SDL "vendor:sdl2"
@@ -20,8 +26,8 @@ NUM_CHARS  :: 224 // Latin-1
 UI_Font :: struct {
 	tex:    ^SDL.Texture,
 	chars:  [NUM_CHARS]tt.bakedchar,
-	ascent: f32,
-	height: i32,
+	ascent: f32, // physical pixels (baked at size * scale)
+	height: i32, // logical pixels
 }
 
 Font_Id :: enum { Sans, Bold, Mono, Small }
@@ -29,6 +35,8 @@ Font_Id :: enum { Sans, Bold, Mono, Small }
 UI :: struct {
 	ctx:      mu.Context,
 	renderer: ^SDL.Renderer,
+	scale:    f32, // UI scale: logical units -> physical pixels (renderer scale; fonts are baked at size * scale)
+	want:     f32, // what the user asked for (the effective scale is clamped to what fits the window)
 	fonts:    [Font_Id]UI_Font,
 	// tooltips: a widget reports "I am hovered" each frame; after a short delay the text is shown
 	tip_id:    mu.Id,
@@ -58,12 +66,14 @@ mu_col :: proc(c: [4]u8) -> mu.Color { return mu.Color{c[0], c[1], c[2], c[3]} }
 
 // ---------------- init ----------------
 
-bake_font :: proc(ui: ^UI, id: Font_Id, data: []byte, px: f32) {
+bake_font :: proc(ui: ^UI, id: Font_Id, data: []byte, px_logical: f32) {
 	f := &ui.fonts[id]
+	if f.tex != nil { SDL.DestroyTexture(f.tex); f.tex = nil }
+	px := px_logical * ui.scale
 	asc, desc, gap: f32
 	tt.GetScaledFontVMetrics(raw_data(data), 0, px, &asc, &desc, &gap)
 	f.ascent = asc
-	f.height = i32(math.ceil(asc - desc + gap))
+	f.height = i32(math.ceil((asc - desc + gap) / ui.scale))
 	dim: i32 = 256
 	pixels: []byte
 	for dim <= 2048 {
@@ -81,6 +91,79 @@ bake_font :: proc(ui: ^UI, id: Font_Id, data: []byte, px: f32) {
 	SDL.SetHint(SDL.HINT_RENDER_SCALE_QUALITY, "0")
 	SDL.SetTextureBlendMode(f.tex, .BLEND)
 	SDL.FreeSurface(surf)
+}
+
+bake_fonts :: proc(ui: ^UI) {
+	bake_font(ui, .Sans, FONT_SANS_DATA, 15)
+	bake_font(ui, .Bold, FONT_BOLD_DATA, 15)
+	bake_font(ui, .Mono, FONT_MONO_DATA, 16.6667) // advance = 10 px = CELL_W
+	bake_font(ui, .Small, FONT_SANS_DATA, 13)
+	SDL.RenderSetScale(ui.renderer, ui.scale, ui.scale)
+}
+
+// Effective scale for a window of this physical size: what the user wants, but never so big that the panels
+// (about 1000 x 620 logical units) stop fitting. Quantised to 5 % steps so resizing does not rebake constantly.
+ui_apply_scale :: proc(ui: ^UI, phys_w, phys_h: i32) {
+	eff := min(ui.want, f32(phys_w) / 1000, f32(phys_h) / 620)
+	eff = max(math.floor(eff * 20) / 20, 1)
+	if abs(eff - ui.scale) > 0.001 {
+		ui.scale = eff
+		bake_fonts(ui)
+	}
+}
+
+UI_SCALES :: [?]f32{1, 1.1, 1.25, 1.5, 1.75, 2}
+
+ui_set_want :: proc(want: f32) {
+	ed.ui.want = clamp(want, 1, 2)
+	save_prefs()
+	set_status("UI scale %d%%", int(ed.ui.want * 100 + 0.5))
+}
+
+ui_zoom_step :: proc(dir: int) {
+	s := UI_SCALES
+	best := 0
+	for v, i in s { if abs(v - ed.ui.want) < abs(s[best] - ed.ui.want) { best = i } }
+	ui_set_want(s[clamp(best + dir, 0, len(s) - 1)])
+}
+
+prefs_file :: proc() -> string { return fmt.aprintf("%s/.nuvia/editor.txt", home_dir()) }
+
+load_prefs :: proc() {
+	data, ok := engine.read_file(prefs_file(), context.temp_allocator)
+	if !ok { return }
+	for line in strings.split_lines(string(data), context.temp_allocator) {
+		if strings.has_prefix(line, "ui_scale") {
+			if eq := strings.index_byte(line, '='); eq >= 0 {
+				if v, vok := strconv.parse_f32(strings.trim_space(line[eq + 1:])); vok { ed.ui.want = clamp(v, 1, 2); ed.ui.scale = 1 }
+			}
+		}
+	}
+}
+
+save_prefs :: proc() {
+	f := prefs_file()
+	os.make_directory_all(filepath.dir(f))
+	engine.write_file(f, transmute([]byte)fmt.tprintf("ui_scale = %.2f\n", ed.ui.want))
+}
+
+// Mouse position in UI (logical) units; `nil` outputs are allowed like SDL's.
+mouse_state :: proc(x, y: ^i32) -> u32 {
+	px, py: i32
+	b := SDL.GetMouseState(&px, &py)
+	s := max(ed.ui.scale, 1)
+	if x != nil { x^ = i32(f32(px) / s) }
+	if y != nil { y^ = i32(f32(py) / s) }
+	return b
+}
+
+// Window size in UI units.
+window_size :: proc(w, h: ^i32) {
+	pw, ph: i32
+	SDL.GetWindowSize(engine.g.window, &pw, &ph)
+	ui_apply_scale(&ed.ui, pw, ph)
+	s := ed.ui.scale
+	w^, h^ = i32(f32(pw) / s), i32(f32(ph) / s)
 }
 
 @(private = "file") the_ui: ^UI // the microui callbacks have no user pointer
@@ -102,10 +185,9 @@ ui_init :: proc(ui: ^UI, renderer: ^SDL.Renderer) {
 	// the text-edit state needs allocators for its undo history (nil allocators crash on the 2nd keystroke)
 	edit.init(&ui.ctx.textbox_state, context.allocator, context.allocator)
 
-	bake_font(ui, .Sans, FONT_SANS_DATA, 15)
-	bake_font(ui, .Bold, FONT_BOLD_DATA, 15)
-	bake_font(ui, .Mono, FONT_MONO_DATA, 16.6667) // advance = 10 px = CELL_W
-	bake_font(ui, .Small, FONT_SANS_DATA, 13)
+	if ui.scale < 0.5 { ui.scale = 1 }
+	if ui.want < 0.5 { ui.want = ui.scale }
+	bake_fonts(ui)
 
 	ctx := &ui.ctx
 	ctx.style.font = mu.Font(&ui.fonts[.Sans])
@@ -162,40 +244,42 @@ glyph_index :: proc(r: rune) -> int {
 text_width :: proc(ui: ^UI, f: ^UI_Font, s: string) -> i32 {
 	w: f32
 	for r in s { w += f.chars[glyph_index(r)].xadvance }
-	return i32(math.ceil(w))
+	return i32(math.ceil(w / ui.scale))
 }
 
-// Draws `s` with its top-left corner at (x, y). Returns the advance in pixels.
+// Draws `s` with its top-left corner at (x, y) (UI units). Glyphs land on whole physical pixels.
 draw_text :: proc(ui: ^UI, id: Font_Id, x, y: i32, s: string, c: [4]u8) -> i32 {
 	f := &ui.fonts[id]
+	sc := ui.scale
 	SDL.SetTextureColorMod(f.tex, c[0], c[1], c[2])
 	SDL.SetTextureAlphaMod(f.tex, c[3])
-	pen := f32(x)
-	base := f32(y) + math.round(f.ascent)
+	pen := f32(x) * sc
+	base := f32(y) * sc + math.round(f.ascent)
 	for r in s {
 		ch := f.chars[glyph_index(r)]
 		w, h := i32(ch.x1 - ch.x0), i32(ch.y1 - ch.y0)
 		if w > 0 && h > 0 {
 			src := SDL.Rect{i32(ch.x0), i32(ch.y0), w, h}
-			dst := SDL.Rect{i32(math.round(pen + ch.xoff)), i32(math.round(base + ch.yoff)), w, h}
-			SDL.RenderCopy(ui.renderer, f.tex, &src, &dst)
+			dst := SDL.FRect{math.round(pen + ch.xoff) / sc, math.round(base + ch.yoff) / sc, f32(w) / sc, f32(h) / sc}
+			SDL.RenderCopyF(ui.renderer, f.tex, &src, &dst)
 		}
 		pen += ch.xadvance
 	}
-	return i32(math.ceil(pen)) - x
+	return i32(math.ceil(pen / sc)) - x
 }
 
 // Fixed-width text (code editor): one cell per character.
 ui_glyph :: proc(ui: ^UI, ch: u8, x, y: i32, c: [4]u8) {
 	f := &ui.fonts[.Mono]
+	sc := ui.scale
 	g := f.chars[glyph_index(rune(ch))]
 	w, h := i32(g.x1 - g.x0), i32(g.y1 - g.y0)
 	if w <= 0 || h <= 0 { return }
 	SDL.SetTextureColorMod(f.tex, c[0], c[1], c[2])
 	SDL.SetTextureAlphaMod(f.tex, c[3])
 	src := SDL.Rect{i32(g.x0), i32(g.y0), w, h}
-	dst := SDL.Rect{x + i32(math.round(g.xoff)), y + i32(math.round(f.ascent + g.yoff)), w, h}
-	SDL.RenderCopy(ui.renderer, f.tex, &src, &dst)
+	dst := SDL.FRect{math.round(f32(x) * sc + g.xoff) / sc, math.round(f32(y) * sc + f.ascent + g.yoff) / sc, f32(w) / sc, f32(h) / sc}
+	SDL.RenderCopyF(ui.renderer, f.tex, &src, &dst)
 }
 
 ui_text_mono :: proc(ui: ^UI, x, y: i32, s: string, c: [4]u8) {
@@ -270,7 +354,7 @@ draw_frame :: proc(ctx: ^mu.Context, rect: mu.Rect, colorid: mu.Color_Type) {
 ui_event :: proc(ui: ^UI, e: ^SDL.Event, mouse_over_viewport: bool) {
 	ctx := &ui.ctx
 	#partial switch e.type {
-	case .MOUSEMOTION: mu.input_mouse_move(ctx, e.motion.x, e.motion.y)
+	case .MOUSEMOTION: mu.input_mouse_move(ctx, i32(f32(e.motion.x) / ui.scale), i32(f32(e.motion.y) / ui.scale))
 	case .MOUSEWHEEL:
 		if !mouse_over_viewport { mu.input_scroll(ctx, e.wheel.x * 30, e.wheel.y * -30) }
 	case .TEXTINPUT:
@@ -283,7 +367,8 @@ ui_event :: proc(ui: ^UI, e: ^SDL.Event, mouse_over_viewport: bool) {
 		case SDL.BUTTON_MIDDLE: btn = .MIDDLE
 		case: return
 		}
-		if e.type == .MOUSEBUTTONDOWN { mu.input_mouse_down(ctx, e.button.x, e.button.y, btn) } else { mu.input_mouse_up(ctx, e.button.x, e.button.y, btn) }
+		bx, by := i32(f32(e.button.x) / ui.scale), i32(f32(e.button.y) / ui.scale)
+		if e.type == .MOUSEBUTTONDOWN { mu.input_mouse_down(ctx, bx, by, btn) } else { mu.input_mouse_up(ctx, bx, by, btn) }
 	case .KEYDOWN, .KEYUP:
 		k: mu.Key
 		#partial switch e.key.keysym.sym {
@@ -425,6 +510,8 @@ IC_EXPORT    :: mu.Icon(136)
 IC_FIT       :: mu.Icon(137)
 IC_HAND      :: mu.Icon(143)
 IC_STAR      :: mu.Icon(145)
+IC_EYE       :: mu.Icon(147)
+IC_EYE_OFF   :: mu.Icon(148)
 IC_GEAR      :: mu.Icon(146)
 IC_CHEVRON_R :: mu.Icon(144)
 IC_CHEVRON_D :: mu.Icon(138)
@@ -544,6 +631,11 @@ draw_icon :: proc(r: ^SDL.Renderer, id: mu.Icon, rc: mu.Rect, col: [4]u8) {
 			a := f32(k) * math.PI / 4
 			L(r, ox, oy, s, 8 + math.cos(a) * 5.2, 8 + math.sin(a) * 5.2, 8 + math.cos(a) * 7.4, 8 + math.sin(a) * 7.4, 2.2, col)
 		}
+	case IC_EYE, IC_EYE_OFF:
+		c := p(ox, oy, s, 8, 8)
+		arc(r, c + {0, 3 * s}, 6.2 * s, -math.PI * 0.82, -math.PI * 0.18, 1.5 * s, col)
+		arc(r, c - {0, 3 * s}, 6.2 * s, math.PI * 0.18, math.PI * 0.82, 1.5 * s, col)
+		if id == IC_EYE { arc(r, c, 1.9 * s, 0, 2 * math.PI, 3.4 * s, col) } else { L(r, ox, oy, s, 2.5, 13, 13.5, 3, 1.6, col) }
 	case IC_CHEVRON_R:
 		L(r, ox, oy, s, 6, 4, 10.5, 8, 2, col); L(r, ox, oy, s, 6, 12, 10.5, 8, 2, col)
 	case IC_INDENT:
