@@ -81,6 +81,10 @@ Tres zonas: **2D**, **3D** y **Script** (pestañas grandes arriba; al abrir una 
 - **Buscar / reemplazar**: `Ctrl+F` (con el texto seleccionado lo usa de búsqueda), `Ctrl+H` añade el campo de reemplazo; `Enter` / `F3` siguiente, `Shift+Enter` / `Shift+F3` anterior, `Tab` cambia de campo, `Esc` cierra. Marca todas las coincidencias y cuenta "3 of 12". No distingue mayúsculas.
 - **Autocompletado**: aparece al escribir 2 letras, tras un `.` o con `Ctrl+Space`. Ofrece keywords, tipos, funciones del motor, miembros del receptor (`Input.` → `get_axis`, ...) y los nombres de tu propio script, con la firma al lado. `Up/Down` eligen, `Tab`/`Enter`/clic aceptan, `Esc` cierra.
 - **Líneas**: `Ctrl+/` comenta/descomenta, `Ctrl+D` duplica, `Alt+Up/Down` mueve las líneas seleccionadas. Se resaltan los paréntesis/corchetes/llaves que se corresponden.
+- **Varios cursores**: `Alt+clic` añade un cursor (otra vez en el mismo sitio lo quita), `Ctrl+Alt+Up/Down` añade uno encima/debajo. Escribir, `Backspace`, `Supr`, `Enter`, `Tab`, pegar y las flechas actúan en todos a la vez; un clic normal, una selección o `Esc` los quitan. Todo es un único paso de deshacer.
+- **Cierre automático**: al escribir `(` `[` `{` `"` `'` se pone el cierre; escribir el cierre lo "salta"; `Backspace` entre un par vacío borra los dos; `Enter` entre `[` y `]` abre una línea con sangría; con texto seleccionado, el símbolo lo envuelve. Las comillas no se cierran pegadas a una palabra (apóstrofos).
+- **Más atajos**: `Ctrl+Shift+K` borra la línea, `Ctrl+Enter` / `Ctrl+Shift+Enter` abre una línea debajo / encima, `Ctrl+L` selecciona la línea, `Ctrl+]` / `Ctrl+[` sangra / quita sangría, `Shift+Alt+Up/Down` duplica las líneas. Se dibujan guías de sangría.
+- La fuente es JetBrains Mono (OFL, `src/editor/fonts/`) a 18 px con celda de 11 px.
 
 ## Gizmos 3D
 
@@ -99,6 +103,13 @@ El árbol de escena tiene **filtro** (escribe parte del nombre), **plegado** de 
 ## Visor de eventos
 
 Pestaña **Events** de la consola: nodo añadido/borrado/duplicado/reordenado/movido, arrastres de mover/rotar/escalar, ediciones del inspector, deshacer/rehacer, guardados, play/stop.
+
+## Menús contextuales y selector de nodos
+
+- **Clic derecho en un nodo** del árbol: añadir hijo, renombrar (`F2`), duplicar, borrar, mover, sacar del padre, adjuntar un script nuevo o abrir/quitar el que tiene. En el hueco vacío del árbol, lo mismo para el nodo seleccionado.
+- **Clic derecho en Archivos**: sobre un archivo (abrir, mostrar en el sistema, renombrar, borrar, crear aquí), sobre una carpeta (nueva carpeta/script/escena, renombrar, borrar con confirmación) o en el hueco vacío. Las carpetas vacías se ven en el árbol. Renombrar no actualiza las rutas que otros archivos escriben del antiguo nombre.
+- **Añadir nodo** (`+`, `Ctrl+A` o menú Nodo): ventana con buscador (nombre, etiquetas y descripción), secciones **Favoritos** (estrella), **Recientes** y categorías, y a la derecha la descripción del nodo. `↑/↓` mueven, `Enter` o doble clic crean, `Esc` cierra. Favoritos y recientes se guardan en `~/.nuvia/editor.txt`.
+- Los iconos del editor son SVG (`tools/icons/`, ver `docs/ICONS.md`).
 
 ## Atajos
 

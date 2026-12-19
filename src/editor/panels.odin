@@ -16,7 +16,7 @@ console_h: i32 = 190
 TAB_H     :: 38
 LABEL_W   :: 104 // inspector label column (translations are longer than English)
 
-POPUPS :: [?]string{"menu_file", "menu_edit", "menu_node", "menu_run", "menu_project", "menu_view", "new_scene", "unsaved"}
+POPUPS :: [?]string{"menu_file", "menu_edit", "menu_node", "menu_run", "menu_project", "menu_view", "menu_ctx", "new_scene", "unsaved"}
 
 build_ui :: proc(w, h: i32) {
 	ctx := &ed.ui.ctx
@@ -53,6 +53,7 @@ build_ui :: proc(w, h: i32) {
 	ed.viewport = {left_w, MENU_H + TAB_H, vw, h - MENU_H - TAB_H - console_h}
 	if ed.tab == .Text { translations_panel(ctx, ed.viewport) }
 	settings_window(ctx, w, h)
+	dialogs(ctx, w, h)
 }
 
 // Fixed-position window (the editor layout is not draggable). `bold_title` draws the title in the bold face.
@@ -117,7 +118,7 @@ kind_icon :: proc(k: engine.Node_Kind) -> (mu.Icon, [4]u8) {
 	case .Node:             return IC_NODE, {150, 160, 185, 255}
 	case .Node2D:           return IC_MOVE, {120, 170, 255, 255}
 	case .Sprite2D:         return IC_IMAGE, {120, 170, 255, 255}
-	case .AnimatedSprite2D: return IC_IMAGE, {170, 140, 255, 255}
+	case .AnimatedSprite2D: return IC_ANIMATED_SPRITE, {170, 140, 255, 255}
 	case .ColorRect:        return IC_RECT, {120, 170, 255, 255}
 	case .Label:            return IC_TEXT, {120, 220, 160, 255}
 	case .Camera2D:         return IC_CAMERA, {240, 200, 110, 255}
@@ -128,13 +129,13 @@ kind_icon :: proc(k: engine.Node_Kind) -> (mu.Icon, [4]u8) {
 	case .TouchButton:      return IC_TOUCH, {120, 220, 160, 255}
 	case .Joystick:         return IC_STICK, {120, 220, 160, 255}
 	case .Node3D:           return IC_MOVE, {190, 160, 255, 255}
-	case .Mesh3D:           return IC_RECT, {190, 160, 255, 255}
-	case .Walker3D:         return IC_CAMERA, {120, 220, 160, 255}
-	case .Zone3D:           return IC_RECT, {120, 200, 255, 255}
-	case .Joint2D:          return IC_SHAPE, {255, 200, 90, 255}
+	case .Mesh3D:           return IC_CUBE, {190, 160, 255, 255}
+	case .Walker3D:         return IC_WALKER, {120, 220, 160, 255}
+	case .Zone3D:           return IC_ZONE, {120, 200, 255, 255}
+	case .Joint2D:          return IC_JOINT, {255, 200, 90, 255}
 	case .Camera3D:         return IC_CAMERA, {190, 160, 255, 255}
-	case .Sun3D:            return IC_INFO, {255, 220, 120, 255}
-	case .Sky3D:            return IC_AREA, {130, 190, 255, 255}
+	case .Sun3D:            return IC_SUN, {255, 220, 120, 255}
+	case .Sky3D:            return IC_SKY, {130, 190, 255, 255}
 	}
 	return IC_NODE, C_TEXT
 }
@@ -234,23 +235,19 @@ toolbar :: proc(ctx: ^mu.Context, w: i32) {
 	}
 	if ed.open_node_menu {
 		ed.open_node_menu = false
-		for name in POPUPS { mu.get_container(ctx, name).open = false }
-		mu.open_popup(ctx, "menu_node")
+		pick_open()
 	}
+	ctx_menu_popup(ctx)
 	if mu.begin_popup(ctx, "menu_node") {
 		mu.layout_row(ctx, {230}, 26)
-		for cat in NODE_MENU {
-			menu_header(ctx, T(cat.title))
-			for kind in cat.kinds {
-				ic, icol := kind_icon(kind)
-				id := mu.get_id(ctx, engine.NODE_KIND_NAMES[kind])
-				rr := mu.layout_next(ctx)
-				mu.update_control(ctx, id, rr, {})
-				if ctx.hover_id == id { mu_fill_round(ctx, rr, 4, mu_col(C_ACCENT_BG)) }
-				mu.draw_icon(ctx, ic, {rr.x + 6, rr.y + 5, 16, 16}, mu_col(icol))
-				mu.draw_text(ctx, ctx.style.font, engine.NODE_KIND_NAMES[kind], {rr.x + 30, rr.y + 4}, mu_col(C_TEXT))
-				if ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id { add_node(kind); mu.get_container(ctx, "menu_node").open = false }
-			}
+		if menu_item(ctx, IC_PLUS, T("New node..."), "Ctrl+A", true, "menu_node") { pick_open() }
+		quick := make([dynamic]engine.Node_Kind, context.temp_allocator)
+		for k in mn.favorites { append(&quick, k) }
+		for k in mn.recents { if !is_fav(k) { append(&quick, k) } }
+		if len(quick) > 0 { menu_sep(ctx); menu_header(ctx, T("FAVORITES AND RECENT")) }
+		for k in quick {
+			ic, _ := kind_icon(k)
+			if menu_item(ctx, ic, engine.NODE_KIND_NAMES[k], "", true, "menu_node") { add_node(k) }
 		}
 		mu.end_popup(ctx)
 	}
@@ -367,6 +364,7 @@ scene_panel :: proc(ctx: ^mu.Context) {
 	mu.layout_row(ctx, {-1}, 0)
 	tree_row(ctx, root, 0)
 	tree_dnd(ctx)
+	blank_right_click(ctx, .Node)
 }
 
 tree_matches :: proc(n: ^Node) -> bool {
@@ -408,6 +406,7 @@ tree_row :: proc(ctx: ^mu.Context, n: ^Node, depth: int) {
 	tcol := selected ? [4]u8{235, 240, 255, 255} : (dim ? C_TEXT_DIM : C_TEXT)
 	mu.draw_text(ctx, ctx.style.font, n.name, {r.x + 44 + ind, r.y + (r.h - th) / 2}, mu_col(tcol))
 	if ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id { ed.selected = n }
+	if right_clicked(ctx, id) { open_ctx(.Node, n, "") }
 	// right side: script button and visibility eye
 	x := r.x + r.w - 24
 	if engine.is_2d(n) || engine.is_3d(n) {
@@ -478,8 +477,9 @@ files_panel :: proc(ctx: ^mu.Context) {
 	}
 	mu.label(ctx, fmt.tprintf(T("%d files"), len(ed.files)))
 	if ed.test_click != "" { file_clicked(ed.test_click); ed.test_click = "" }
-	sorted := make([]string, len(ed.files), context.temp_allocator)
+	sorted := make([]string, len(ed.files) + len(ed.empty_dirs), context.temp_allocator)
 	copy(sorted, ed.files[:])
+	copy(sorted[len(ed.files):], ed.empty_dirs[:])
 	slice.sort_by(sorted, path_less)
 	seen := make(map[string]bool, context.temp_allocator)
 	for f in sorted {
@@ -493,8 +493,9 @@ files_panel :: proc(ctx: ^mu.Context) {
 			}
 			if ed.collapsed[dir] { hidden = true }
 		}
-		if !hidden { file_row(ctx, f, parts[len(parts) - 1], len(parts) - 1, false) }
+		if !hidden && parts[len(parts) - 1] != "" { file_row(ctx, f, parts[len(parts) - 1], len(parts) - 1, false) }
 	}
+	blank_right_click(ctx, .Files_Blank)
 }
 
 // One row of the file tree. `path` is the full relative path, `name` its last segment.
@@ -505,6 +506,7 @@ file_row :: proc(ctx: ^mu.Context, path, name: string, depth: int, is_dir: bool)
 	id := mu.get_id(ctx, "file")
 	mu.update_control(ctx, id, r, {})
 	hovered := ctx.hover_id == id
+	if right_clicked(ctx, id) { open_ctx(is_dir ? .Folder : .File, nil, path) }
 	current := !is_dir && (path == ed.scene_path || (ed.doc != nil && ed.doc.path == path && ed.tab == .Script))
 	if current { mu_fill_round(ctx, r, 5, mu_col(C_ACCENT_BG)) } else if hovered { mu_fill_round(ctx, r, 5, mu_col({36, 40, 51, 255})) }
 	ind := i32(depth) * 16

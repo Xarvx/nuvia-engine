@@ -1,0 +1,62 @@
+# nombre	estado(todo|delivered|accepted|rework)	reemplaza (IC_ del editor)	descripción
+play	accepted	IC_PLAY	Triángulo de reproducir con esquinas suaves (relleno)
+pause	accepted	IC_PAUSE	Dos barras redondeadas (relleno)
+stop	accepted	IC_STOP	Cuadrado redondeado (relleno)
+save	accepted	IC_SAVE	Disquete simple
+undo	accepted	IC_UNDO	Flecha curva a la izquierda
+redo	accepted	IC_REDO	Flecha curva a la derecha
+plus	accepted	IC_PLUS	Más
+trash	accepted	IC_TRASH	Papelera con tapa
+arrow-up	accepted	IC_UP	Chevron hacia arriba
+chevron-down	accepted	IC_CHEVRON_D	Chevron hacia abajo
+chevron-right	accepted	IC_CHEVRON_R	Chevron hacia la derecha
+indent	accepted	IC_INDENT	Líneas con flecha hacia dentro
+outdent	accepted	IC_OUTDENT	Líneas con flecha hacia fuera
+move	accepted	IC_MOVE	Cuatro flechas (herramienta mover)
+rotate	accepted	IC_ROTATE	Flecha circular
+scale	accepted	IC_SCALE	Cuadrado con flecha diagonal
+paint	accepted	IC_PAINT	Pincel
+folder	accepted	IC_FOLDER	Carpeta
+folder-plus	accepted		Carpeta con un más (nueva carpeta)
+file	accepted	IC_FILE	Hoja con esquina doblada
+file-plus	accepted		Hoja con un más (nuevo archivo)
+script	accepted	IC_SCRIPT	Hoja con llaves/ángulos de código
+scene	accepted	IC_SCENE	Claqueta o marco con rombo (escena)
+node	accepted	IC_NODE	Nodo: círculo con dos ramas
+copy	accepted	IC_COPY	Dos hojas superpuestas
+rename	accepted		Lápiz sobre una línea
+refresh	accepted	IC_REFRESH	Dos flechas circulares
+warning	accepted	IC_WARNING	Triángulo con exclamación
+error	accepted	IC_ERROR	Círculo con X
+info	accepted	IC_INFO	Círculo con i
+image	accepted	IC_IMAGE	Marco con montaña y sol
+rect	accepted	IC_RECT	Rectángulo redondeado (ColorRect)
+text	accepted	IC_TEXT	Letra T con serif corto
+camera	accepted	IC_CAMERA	Cámara de vídeo/foto
+body	accepted	IC_BODY	Cuerpo físico: cuadrado con punto de masa
+area	accepted	IC_AREA	Zona: rectángulo discontinuo
+shape	accepted	IC_SHAPE	Forma de colisión: cuadrado con esquinas marcadas
+tiles	accepted	IC_TILES	Cuadrícula 2x2 de baldosas
+touch	accepted	IC_TOUCH	Botón táctil: círculo con dedo/punto
+stick	accepted	IC_STICK	Joystick: círculo con círculo menor
+export	accepted	IC_EXPORT	Caja con flecha hacia fuera
+fit	accepted	IC_FIT	Cuatro esquinas (encuadrar)
+hand	accepted	IC_HAND	Mano (desplazar vista)
+star	accepted	IC_STAR	Estrella (hueca; favorito)
+star-filled	accepted		Estrella rellena (favorito activo)
+globe	accepted	IC_GLOBE	Globo terráqueo (idiomas)
+eye	accepted	IC_EYE	Ojo
+eye-off	accepted	IC_EYE_OFF	Ojo tachado
+gear	accepted	IC_GEAR	Engranaje redondeado
+font	accepted	IC_FONT	Letra A con serif
+audio	accepted	IC_AUDIO	Altavoz con ondas
+check	accepted	IC_CHECK_OK	Marca de verificación
+search	accepted		Lupa
+clock	accepted		Reloj (recientes)
+cube	accepted		Cubo en perspectiva (Mesh3D / nodos 3D)
+sun	accepted		Sol con rayos (Sun3D)
+sky	accepted		Nube y sol (Sky3D)
+joint	accepted		Dos eslabones unidos (Joint2D)
+animated-sprite	accepted		Marco de imagen con tres cuadros de animación
+walker	accepted		Figura que camina (Walker3D)
+zone	accepted		Volumen/zona 3D: cubo discontinuo (Zone3D)

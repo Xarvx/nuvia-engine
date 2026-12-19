@@ -92,20 +92,41 @@ draw_viewport3d :: proc() {
 	engine.render_3d(&cam, &vp, int(vp.w), int(vp.h), max(engine.g.render_scale, 0.5))
 
 	w, h := f32(vp.w), f32(vp.h)
-	seg :: proc(cam: ^Node, vp: SDL.Rect, w, h: f32, a, b: Vec3, col: [4]u8) {
+	seg :: proc(cam: ^Node, vp: SDL.Rect, w, h: f32, a, b: Vec3, col: [4]u8, dy: f32 = 0) {
 		pa, pb, ok := engine.project_segment(cam, w, h, a, b)
 		if !ok { return }
 		SDL.SetRenderDrawColor(engine.g.renderer, col.r, col.g, col.b, col.a)
-		SDL.RenderDrawLineF(engine.g.renderer, pa.x + f32(vp.x), pa.y + f32(vp.y), pb.x + f32(vp.x), pb.y + f32(vp.y))
+		SDL.RenderDrawLineF(engine.g.renderer, pa.x + f32(vp.x), pa.y + f32(vp.y) + dy, pb.x + f32(vp.x), pb.y + f32(vp.y) + dy)
 	}
-	// ground grid (faint) with coloured X / Z axes
-	for i in -10 ..= 10 {
-		f := f32(i)
-		col := [4]u8{255, 255, 255, 28}
-		seg(&cam, vp, w, h, {f, 0, -10}, {f, 0, 10}, i == 0 ? [4]u8{90, 140, 255, 150} : col)
-		seg(&cam, vp, w, h, {-10, 0, f}, {10, 0, f}, i == 0 ? [4]u8{255, 90, 90, 150} : col)
-	}
+	// ground grid: thin lines every unit, stronger every 5, bold coloured X / Z axes; lines are cut into pieces
+	// whose opacity fades with distance from the origin so the far end melts into the background
 	SDL.SetRenderDrawBlendMode(r, .BLEND)
+	EXT :: 24
+	PIECES :: 8
+	fade_line :: proc(cam: ^Node, vp: SDL.Rect, w, h: f32, a, b: Vec3, col: [4]u8, seg: proc(cam: ^Node, vp: SDL.Rect, w, h: f32, a, b: Vec3, col: [4]u8, dy: f32)) {
+		for k in 0 ..< PIECES {
+			p0 := a + (b - a) * (f32(k) / PIECES)
+			p1 := a + (b - a) * (f32(k + 1) / PIECES)
+			mid := (p0 + p1) * 0.5
+			fade := clamp(1 - math.sqrt(mid.x * mid.x + mid.z * mid.z) / EXT, 0, 1)
+			c := col
+			c.a = u8(f32(col.a) * (0.25 + 0.75 * fade))
+			seg(cam, vp, w, h, p0, p1, {18, 22, 40, u8(f32(c.a) * 0.7)}, 1) // dark edge so the line reads on light floors too
+			seg(cam, vp, w, h, p0, p1, c, 0)
+		}
+	}
+	for i in -EXT ..= EXT {
+		f := f32(i)
+		if i == 0 { continue }
+		col := [4]u8{190, 200, 225, 70}
+		if i % 5 == 0 { col = {210, 220, 245, 135} }
+		fade_line(&cam, vp, w, h, {f, 0, -EXT}, {f, 0, EXT}, col, seg)
+		fade_line(&cam, vp, w, h, {-EXT, 0, f}, {EXT, 0, f}, col, seg)
+	}
+	for o in ([?]f32{-0.02, 0, 0.02}) { // 3 parallel lines = a bold axis
+		fade_line(&cam, vp, w, h, {-EXT, 0, o}, {EXT, 0, o}, {255, 96, 96, 235}, seg)
+		fade_line(&cam, vp, w, h, {o, 0, -EXT}, {o, 0, EXT}, {96, 150, 255, 235}, seg)
+	}
 
 	if sel := ed.selected; sel != nil && engine.is_3d(sel) {
 		gm := engine.node_global_matrix3(sel)

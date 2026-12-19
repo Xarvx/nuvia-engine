@@ -9,9 +9,9 @@ import "../engine"
 // Integrated KScript editor: syntax highlighting, error markers (live parse), undo/redo,
 // selection, clipboard, auto-indent. Text is stored as lines of bytes (UTF-8).
 
-CELL_W   :: 10
-LINE_H   :: 22
-GUTTER_W :: 62
+CELL_W   :: 11
+LINE_H   :: 24
+GUTTER_W :: 76
 TAB_W    :: 4
 
 Tok :: enum u8 { Normal, Keyword, String, Number, Comment, Builtin, Func, Type }
@@ -47,6 +47,8 @@ Doc :: struct {
 	snap_ms:  u64,
 	reveal:   bool, // scroll to the cursor on next draw
 	dragging: bool,
+	carets:   [dynamic]Caret, // extra carets (Alt+click)
+	batch:    bool,           // one undo step for a multi-caret edit
 }
 
 KEYWORDS := []string{
@@ -146,6 +148,7 @@ doc_set_text :: proc(d: ^Doc, text: string) {
 		append(&d.lines, l)
 	}
 	d.cx, d.cy, d.ax, d.ay = 0, 0, 0, 0
+	clear(&d.carets)
 }
 
 doc_text :: proc(d: ^Doc, allocator := context.temp_allocator) -> string {
@@ -193,6 +196,7 @@ sel_text :: proc(d: ^Doc) -> string {
 // Called before any modification: groups edits into undo steps (pause > 600 ms).
 before_edit :: proc(d: ^Doc, force := false) {
 	now := SDL.GetTicks64()
+	if d.batch { d.dirty, d.checked, d.edit_ms = true, false, now; return }
 	if force || now - d.snap_ms > 600 || len(d.undo) == 0 {
 		append(&d.undo, strings.clone(doc_text(d)))
 		if len(d.undo) > 200 { delete(d.undo[0]); ordered_remove(&d.undo, 0) }
@@ -311,6 +315,7 @@ indent_of :: proc(line: []u8) -> int {
 }
 
 doc_backspace :: proc(d: ^Doc, ctrl: bool) {
+	if !ctrl && backspace_pair(d) { return }
 	if has_sel(d) { before_edit(d, true); doc_delete_sel(d); return }
 	if d.cx > 0 {
 		before_edit(d)
@@ -357,6 +362,7 @@ remove_range :: proc(line: ^[dynamic]u8, from, to: int) {
 }
 
 doc_enter :: proc(d: ^Doc) {
+	if enter_between_pair(d) { return }
 	line := d.lines[d.cy][:]
 	indent := indent_of(line)
 	before := strings.trim_right_space(string(line[:d.cx]))
@@ -484,13 +490,26 @@ doc_key :: proc(d: ^Doc, e: ^SDL.Event) -> bool {
 	case .F: if ctrl { find_open_bar(d, false); return true }
 	case .H: if ctrl { find_open_bar(d, true); return true }
 	case .F3: find_next(d, !shift); return true
-	case .ESCAPE: if ed.find.open { find_close(); return true }
+	case .ESCAPE:
+		if len(d.carets) > 0 { clear(&d.carets); return true }
+		if ed.find.open { find_close(); return true }
 	case .SLASH, .KP_DIVIDE: if ctrl { toggle_comment(d); return true }
 	case .D: if ctrl { duplicate_lines(d); return true }
 	case .W: if ctrl { close_doc(doc_index(d)); return true }
 	case .SPACE: if ctrl { ac_update(d, true); return true }
-	case .UP: if alt { move_lines(d, -1); return true }
-	case .DOWN: if alt { move_lines(d, 1); return true }
+	case .UP:
+		if ctrl && alt { add_caret_vertical(d, -1); return true }
+		if alt && shift { duplicate_lines(d); d.cy -= 1; d.ay -= 1; return true }
+		if alt { move_lines(d, -1); return true }
+	case .DOWN:
+		if ctrl && alt { add_caret_vertical(d, 1); return true }
+		if alt && shift { duplicate_lines(d); return true }
+		if alt { move_lines(d, 1); return true }
+	case .K: if ctrl && shift { delete_lines(d); return true }
+	case .L: if ctrl { select_line(d); return true }
+	case .RETURN, .KP_ENTER: if ctrl { new_line_below(d, shift); return true }
+	case .RIGHTBRACKET: if ctrl { indent_lines(d, false); return true }
+	case .LEFTBRACKET: if ctrl { indent_lines(d, true); return true }
 	case .TAB:
 		if ctrl && len(ed.docs) > 1 {
 			i := doc_index(d)
@@ -499,6 +518,7 @@ doc_key :: proc(d: ^Doc, e: ^SDL.Event) -> bool {
 		}
 	case .S: if ctrl { save_all_docs(); return true }
 	}
+	if len(d.carets) > 0 && multi_key(d, e) { return true }
 	r := doc_key_base(d, e)
 	if sym == .BACKSPACE || sym == .DELETE { if ed.ac.open { ac_update(d) } }
 	return r
@@ -506,7 +526,7 @@ doc_key :: proc(d: ^Doc, e: ^SDL.Event) -> bool {
 
 doc_text_input :: proc(d: ^Doc, text: string) {
 	if ed.find.open && ed.find.focus != 0 { find_text_input(d, text); return }
-	doc_insert(d, text)
+	if len(d.carets) > 0 { multi_insert_text(d, text) } else { insert_typed(d, text) }
 	if len(text) == 1 && (is_ident_char(text[0]) || text[0] == '.') { ac_update(d) } else { ac_close() }
 }
 
@@ -651,8 +671,14 @@ code_mouse :: proc(d: ^Doc, over: bool, mx, my: i32) {
 			ac_close()
 			d.dragging = true
 			x, y := doc_pos_from_mouse(d, r, mx, my)
-			place_cursor(d, x, y, SDL.GetModState() & {.LSHIFT, .RSHIFT} != {})
-			d.want_col = visual_col(d.lines[d.cy][:], d.cx)
+			if ed.click_alt || SDL.GetModState() & {.LALT, .RALT} != {} { // Alt+click: one more caret
+				add_caret(d, x, y)
+				d.dragging = false
+			} else {
+				clear(&d.carets)
+				place_cursor(d, x, y, SDL.GetModState() & {.LSHIFT, .RSHIFT} != {})
+				d.want_col = visual_col(d.lines[d.cy][:], d.cx)
+			}
 		} else if !(over && point_in(r, mx, my)) {
 			ed.code_focus = false
 		}
@@ -732,6 +758,10 @@ draw_code :: proc() {
 			b := y == ey ? visual_col(line, ex) : visual_col(line, len(line)) + 1
 			fill_rect(rend, ta.x + i32((a - d.left) * CELL_W), py, i32((b - a) * CELL_W), LINE_H, {50, 76, 128, 255})
 		}
+		for k in 1 ..< indent_of(line) / TAB_W + 1 { // indent guides
+			gx := ta.x + i32((k * TAB_W - d.left) * CELL_W)
+			if k * TAB_W <= indent_of(line) && gx >= ta.x { fill_rect(rend, gx, py, 1, LINE_H, {44, 49, 63, 255}) }
+		}
 		draw_find_marks(d, line, py, SDL.Rect{ta.x, ta.y, ta.w, ta.h})
 		// text
 		if len(line) <= len(toks) {
@@ -768,6 +798,13 @@ draw_code :: proc() {
 		col := visual_col(d.lines[d.cy][:], d.cx) - d.left
 		fill_rect(rend, ta.x + i32(col * CELL_W), ta.y + i32((d.cy - d.top) * LINE_H), 2, LINE_H, {240, 242, 250, 255})
 	}
+	if ed.code_focus && (SDL.GetTicks64() / 500) % 2 == 0 {
+		for c in d.carets {
+			if c.y < d.top || c.y >= d.top + visible_lines + 1 || c.y >= len(d.lines) { continue }
+			col := visual_col(d.lines[c.y][:], c.x) - d.left
+			fill_rect(rend, ta.x + i32(col * CELL_W), ta.y + i32((c.y - d.top) * LINE_H), 2, LINE_H, {240, 242, 250, 255})
+		}
+	}
 	SDL.RenderSetClipRect(rend, nil)
 
 	// gutter
@@ -785,7 +822,7 @@ draw_code :: proc() {
 			draw_icon(rend, ic, {r.x + 4, ta.y + i32(i * LINE_H) + 2, 14, 14}, ccol)
 		}
 		num := fmt.tprintf("%4d", y + 1)
-		ui_text_mono(ui, r.x + 18, ta.y + i32(i * LINE_H), num, c)
+		ui_text_mono(ui, r.x + 20, ta.y + i32(i * LINE_H), num, c)
 	}
 	SDL.RenderSetClipRect(rend, nil)
 

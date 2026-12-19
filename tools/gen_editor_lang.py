@@ -299,6 +299,76 @@ Search keys and texts...|Buscar claves y textos...|Buscar chaves e textos...|Rec
 Show only missing|Solo los que faltan|Só os que faltam|Seulement les manquants|Nur fehlende
 This project has no translation file yet.|Este proyecto aún no tiene archivo de traducciones.|Este projeto ainda não tem arquivo de traduções.|Ce projet n'a pas encore de fichier de traductions.|Dieses Projekt hat noch keine Übersetzungsdatei.
 Sure?|¿Seguro?|Certeza?|Sûr ?|Sicher?
+Add child node...|Añadir nodo hijo...|Adicionar nó filho...|Ajouter un nœud enfant...|Kindknoten hinzufügen...
+Add node|Añadir nodo|Adicionar nó|Ajouter un nœud|Knoten hinzufügen
+New node...|Nuevo nodo...|Novo nó...|Nouveau nœud...|Neuer Knoten...
+Add to favorites|Añadir a favoritos|Adicionar aos favoritos|Ajouter aux favoris|Zu Favoriten hinzufügen
+Remove from favorites|Quitar de favoritos|Remover dos favoritos|Retirer des favoris|Aus Favoriten entfernen
+Attach new script...|Adjuntar script nuevo...|Anexar novo script...|Attacher un nouveau script...|Neues Skript anhängen...
+Detach script|Quitar script|Remover script|Détacher le script|Skript lösen
+Create node|Crear nodo|Criar nó|Créer le nœud|Knoten erstellen
+Delete node|Eliminar nodo|Excluir nó|Supprimer le nœud|Knoten löschen
+Delete folder|Eliminar carpeta|Excluir pasta|Supprimer le dossier|Ordner löschen
+Delete|Eliminar|Excluir|Supprimer|Löschen
+Delete %s? This cannot be undone.|¿Eliminar %s? No se puede deshacer.|Excluir %s? Isto não pode ser desfeito.|Supprimer %s ? Action irréversible.|%s löschen? Das kann nicht rückgängig gemacht werden.
+Delete folder %s and its %d files? This cannot be undone.|¿Eliminar la carpeta %s y sus %d archivos? No se puede deshacer.|Excluir a pasta %s e seus %d arquivos? Isto não pode ser desfeito.|Supprimer le dossier %s et ses %d fichiers ? Action irréversible.|Ordner %s und seine %d Dateien löschen? Das kann nicht rückgängig gemacht werden.
+Enter = create, Esc = close, star = favorite|Enter = crear, Esc = cerrar, estrella = favorito|Enter = criar, Esc = fechar, estrela = favorito|Entrée = créer, Échap = fermer, étoile = favori|Enter = erstellen, Esc = schließen, Stern = Favorit
+Favorites|Favoritos|Favoritos|Favoris|Favoriten
+FAVORITES AND RECENT|FAVORITOS Y RECIENTES|FAVORITOS E RECENTES|FAVORIS ET RÉCENTS|FAVORITEN UND ZULETZT
+Recent|Recientes|Recentes|Récents|Zuletzt
+Results|Resultados|Resultados|Résultats|Ergebnisse
+Search nodes...|Buscar nodos...|Buscar nós...|Rechercher des nœuds...|Knoten suchen...
+No node matches.|Ningún nodo coincide.|Nenhum nó corresponde.|Aucun nœud ne correspond.|Kein Knoten passt.
+New node under: %s|Nuevo nodo dentro de: %s|Novo nó dentro de: %s|Nouveau nœud sous : %s|Neuer Knoten unter: %s
+In .nscn files: [%s] Name|En archivos .nscn: [%s] Nombre|Em arquivos .nscn: [%s] Nome|Dans les fichiers .nscn : [%s] Nom|In .nscn-Dateien: [%s] Name
+Make child of previous|Hacer hijo del anterior|Tornar filho do anterior|Devenir enfant du précédent|Zum Kind des vorherigen machen
+Move out of parent|Sacar del padre|Tirar do pai|Sortir du parent|Aus dem Elternknoten heraus
+New folder here...|Nueva carpeta aquí...|Nova pasta aqui...|Nouveau dossier ici...|Neuer Ordner hier...
+New folder...|Nueva carpeta...|Nova pasta...|Nouveau dossier...|Neuer Ordner...
+New scene here...|Nueva escena aquí...|Nova cena aqui...|Nouvelle scène ici...|Neue Szene hier...
+New script here...|Nuevo script aquí...|Novo script aqui...|Nouveau script ici...|Neues Skript hier...
+New script...|Nuevo script...|Novo script...|Nouveau script...|Neues Skript...
+Open %s|Abrir %s|Abrir %s|Ouvrir %s|%s öffnen
+Open|Abrir|Abrir|Ouvrir|Öffnen
+Rename|Renombrar|Renomear|Renommer|Umbenennen
+Show in the system|Mostrar en el sistema|Mostrar no sistema|Afficher dans le système|Im System anzeigen
+New folder|Nueva carpeta|Nova pasta|Nouveau dossier|Neuer Ordner
+New script|Nuevo script|Novo script|Nouveau script|Neues Skript
+New scene|Nueva escena|Nova cena|Nouvelle scène|Neue Szene
+Rename node|Renombrar nodo|Renomear nó|Renommer le nœud|Knoten umbenennen
+New script for this node|Nuevo script para este nodo|Novo script para este nó|Nouveau script pour ce nœud|Neues Skript für diesen Knoten
+Folder name|Nombre de la carpeta|Nome da pasta|Nom du dossier|Ordnername
+Script name (.ks is added)|Nombre del script (se añade .ks)|Nome do script (.ks é adicionado)|Nom du script (.ks est ajouté)|Skriptname (.ks wird angehängt)
+Scene name (.nscn is added)|Nombre de la escena (se añade .nscn)|Nome da cena (.nscn é adicionado)|Nom de la scène (.nscn est ajouté)|Szenenname (.nscn wird angehängt)
+New name|Nuevo nombre|Novo nome|Nouveau nom|Neuer Name
+Node name|Nombre del nodo|Nome do nó|Nom du nœud|Knotenname
+OK|Aceptar|OK|OK|OK
+Core|Núcleo|Núcleo|Base|Kern
+Visual|Visual|Visual|Visuel|Visuell
+Physics|Física|Física|Physique|Physik
+Touch controls|Controles táctiles|Controles de toque|Contrôles tactiles|Touch-Steuerung
+The simplest node: no position, no drawing. Use it to group other nodes or to hold a script with game logic.|El nodo más simple: sin posición ni dibujo. Sirve para agrupar otros nodos o para llevar un script con la lógica del juego.
+A node with a 2D position, rotation, scale and z-index. Parent of everything that lives in the 2D world.|Un nodo con posición, rotación, escala e índice Z en 2D. Padre de todo lo que vive en el mundo 2D.
+Draws a PNG image at its position. Set 'texture' in the inspector or drop an image from the Files panel.|Dibuja una imagen PNG en su posición. Pon la 'texture' en el inspector o elige una imagen en el panel de Archivos.
+A sprite that plays frame animations (sheets cut into frames). Great for characters, coins and effects.|Un sprite que reproduce animaciones por cuadros (hojas cortadas en frames). Ideal para personajes, monedas y efectos.
+A flat coloured rectangle. Perfect for prototypes, backgrounds, health bars and panels.|Un rectángulo de color plano. Perfecto para prototipos, fondos, barras de vida y paneles.
+Draws text. Its text is translated automatically if you use language files. Supports TTF fonts.|Dibuja texto. Se traduce solo si usas archivos de idioma. Admite fuentes TTF.
+A grid of tiles painted with the Paint tool. Can mark tiles as solid for collisions.|Una cuadrícula de baldosas pintadas con la herramienta Pintar. Puede marcar baldosas como sólidas para colisiones.
+Decides which part of the 2D world is visible. Follows its parent and can zoom.|Decide qué parte del mundo 2D se ve. Sigue a su padre y puede hacer zoom.
+The collision box of a body or area. Add it as a child of a StaticBody2D, CharacterBody2D or Area2D.|La caja de colisión de un cuerpo o zona. Añádela como hija de un StaticBody2D, CharacterBody2D o Area2D.
+A solid object that does not move: floors, walls, platforms. Needs a CollisionShape2D child.|Un objeto sólido que no se mueve: suelos, paredes, plataformas. Necesita un hijo CollisionShape2D.
+A body you move from a script with move_and_slide(). Walks on slopes, stops at walls.|Un cuerpo que mueves desde un script con move_and_slide(). Sube rampas y se detiene en las paredes.
+A zone that detects bodies entering or leaving (signals body_entered / body_exited). Coins, triggers, hazards.|Una zona que detecta cuerpos al entrar o salir (señales body_entered / body_exited). Monedas, disparadores, peligros.
+Connects two bodies (hinge, spring, rope...) using Box2D joints.|Une dos cuerpos (bisagra, muelle, cuerda...) con juntas de Box2D.
+A node with a 3D position, rotation and scale. Parent of everything in the 3D world.|Un nodo con posición, rotación y escala en 3D. Padre de todo lo del mundo 3D.
+A 3D shape (box, sphere, cylinder, cone...) with a colour. Can be solid for physics.|Una forma 3D (caja, esfera, cilindro, cono...) con color. Puede ser sólida para la física.
+A 3D character controller: walks, jumps and slides along floors and walls using Jolt physics.|Un controlador de personaje 3D: camina, salta y se desliza por suelos y paredes con la física Jolt.
+A 3D zone that detects when something enters it (signal 'touched').|Una zona 3D que detecta cuando algo entra en ella (señal 'touched').
+The point of view of the 3D world: position, direction and field of view.|El punto de vista del mundo 3D: posición, dirección y campo de visión.
+The main light of the scene: direction, colour and strength.|La luz principal de la escena: dirección, color e intensidad.
+A gradient sky with ambient light and optional fog.|Un cielo con degradado, luz ambiental y niebla opcional.
+An on-screen button for phones. It triggers an input action like a keyboard key.|Un botón en pantalla para móviles. Activa una acción de entrada como una tecla del teclado.
+A virtual joystick for phones. It drives four input actions (left/right/up/down).|Un joystick virtual para móviles. Maneja cuatro acciones de entrada (izquierda/derecha/arriba/abajo).
 '''
 LANGS = ["es", "pt", "fr", "de"]
 NAMES = {"en": "English", "es": "Español", "pt": "Português", "fr": "Français", "de": "Deutsch"}

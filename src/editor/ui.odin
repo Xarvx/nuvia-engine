@@ -18,7 +18,7 @@ import tt "vendor:stb/truetype"
 
 FONT_SANS_DATA :: #load("fonts/IBMPlexSans-Regular.ttf")
 FONT_BOLD_DATA :: #load("fonts/IBMPlexSans-SemiBold.ttf")
-FONT_MONO_DATA :: #load("fonts/IBMPlexMono-Regular.ttf")
+FONT_MONO_DATA :: #load("fonts/JetBrainsMono-Regular.ttf")
 
 FIRST_CHAR :: 32
 NUM_CHARS  :: 224 // Latin-1
@@ -96,7 +96,7 @@ bake_font :: proc(ui: ^UI, id: Font_Id, data: []byte, px_logical: f32) {
 bake_fonts :: proc(ui: ^UI) {
 	bake_font(ui, .Sans, FONT_SANS_DATA, 15)
 	bake_font(ui, .Bold, FONT_BOLD_DATA, 15)
-	bake_font(ui, .Mono, FONT_MONO_DATA, 16.6667) // advance = 10 px = CELL_W
+	bake_font(ui, .Mono, FONT_MONO_DATA, 18.3333) // advance = 11 px = CELL_W
 	bake_font(ui, .Small, FONT_SANS_DATA, 13)
 	SDL.RenderSetScale(ui.renderer, ui.scale, ui.scale)
 }
@@ -133,6 +133,7 @@ load_prefs :: proc() {
 	data, ok := engine.read_file(prefs_file(), context.temp_allocator)
 	if !ok { return }
 	for line in strings.split_lines(string(data), context.temp_allocator) {
+		if eq := strings.index_byte(line, '='); eq >= 0 { menus_prefs_load(strings.trim_space(line[:eq]), strings.trim_space(line[eq + 1:])) }
 		if strings.has_prefix(line, "ui_scale") {
 			if eq := strings.index_byte(line, '='); eq >= 0 {
 				if v, vok := strconv.parse_f32(strings.trim_space(line[eq + 1:])); vok { ed.ui.want = clamp(v, 1, 2); ed.ui.scale = 1 }
@@ -146,7 +147,7 @@ load_prefs :: proc() {
 save_prefs :: proc() {
 	f := prefs_file()
 	os.make_directory_all(filepath.dir(f))
-	engine.write_file(f, transmute([]byte)fmt.tprintf("ui_scale = %.2f\nlanguage = %s\n", ed.ui.want, lang.want == "" ? "auto" : lang.want))
+	engine.write_file(f, transmute([]byte)fmt.tprintf("ui_scale = %.2f\nlanguage = %s\n%s", ed.ui.want, lang.want == "" ? "auto" : lang.want, menus_prefs_text()))
 }
 
 // Mouse position in UI (logical) units; `nil` outputs are allowed like SDL's.
@@ -191,6 +192,7 @@ ui_init :: proc(ui: ^UI, renderer: ^SDL.Renderer) {
 	if ui.scale < 0.5 { ui.scale = 1 }
 	if ui.want < 0.5 { ui.want = ui.scale }
 	bake_fonts(ui)
+	icons_init(renderer)
 
 	ctx := &ui.ctx
 	ctx.style.font = mu.Font(&ui.fonts[.Sans])
@@ -565,6 +567,7 @@ arc :: proc(r: ^SDL.Renderer, c: [2]f32, rad: f32, a0, a1, w: f32, col: [4]u8) {
 
 // Draws one of the vector icons into `rc`. Designed on a 16x16 grid.
 draw_icon :: proc(r: ^SDL.Renderer, id: mu.Icon, rc: mu.Rect, col: [4]u8) {
+	if draw_svg_icon(r, id, rc, col) { return }
 	s := f32(min(min(rc.w, rc.h), 22)) / 16
 	if s <= 0 { return }
 	ox := f32(rc.x) + (f32(rc.w) - 16 * s) / 2

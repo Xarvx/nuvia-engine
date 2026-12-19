@@ -62,6 +62,7 @@ Editor :: struct {
 	newscene_buf: [128]u8, newscene_len: int,
 
 	files:      [dynamic]string,
+	empty_dirs: [dynamic]string, // folders with nothing inside, stored as "path/" so the Files panel can show them
 	pending_open: string, // scene waiting for the "unsaved changes" answer
 
 	// play
@@ -125,6 +126,8 @@ Editor :: struct {
 	ac:         Complete,
 	close_popups: bool,
 	lmb_latch: bool,
+	alt_down: bool,   // Alt as seen in event order (a fast Alt+click would otherwise look like a plain click)
+	click_alt: bool,  // Alt state at the last mouse press
 	open_node_menu: bool, // the scene panel's + button asks the toolbar to open the Add Node popup
 	test_click: string, // self-test: pretend this file was clicked in the Files panel
 }
@@ -173,6 +176,7 @@ run :: proc(exe_path, project_dir: string) {
 			if len(parts) == 2 { ed.test_mouse = {i32(strconv.parse_int(parts[0]) or_else 0), i32(strconv.parse_int(parts[1]) or_else 0)} }
 		}
 		if keys != nil && n_frames >= 12 && n_frames - 12 < len(keys) { inject_token(keys[n_frames - 12]) }
+		if n_frames == 3 && os.get_env("NUVIA_EDITOR_MULTITEST", context.temp_allocator) != "" { multi_selftest(); ed.quit = true }
 		if n_frames == 10 && os.get_env("NUVIA_EDITOR_G3TEST", context.temp_allocator) != "" { ed.tab = .Scene; ed.view3d = true; g3_selftest() }
 		if n_frames == 5 && os.get_env("NUVIA_EDITOR_SETTINGS", context.temp_allocator) != "" { settings_open() }
 		if n_frames == 5 && os.get_env("NUVIA_EDITOR_NODEMENU", context.temp_allocator) != "" { ed.open_node_menu = true }
@@ -214,12 +218,14 @@ frame :: proc() {
 	e: SDL.Event
 	for SDL.PollEvent(&e) {
 		#partial switch e.type {
+		case .MOUSEBUTTONDOWN: ed.click_alt = ed.alt_down
 		case .QUIT: request_quit()
 		case .MOUSEWHEEL:
 			if over_vp {
 				if script_tab { code_scroll(ed.doc, e.wheel.y) } else if ed.tab == .Scene && ed.is3d { ed.cam3_dist = clamp(ed.cam3_dist * (e.wheel.y > 0 ? 0.88 : 1.14), 0.5, 200) } else if ed.tab == .Scene { zoom_at(Vec2{f32(mx), f32(my)}, e.wheel.y > 0 ? 1.15 : 1 / 1.15) }
 			}
 		case .KEYDOWN, .KEYUP, .TEXTINPUT:
+			if e.type != .TEXTINPUT && (e.key.keysym.sym == .LALT || e.key.keysym.sym == .RALT) { ed.alt_down = e.type == .KEYDOWN }
 			if e.type == .KEYDOWN && (.LCTRL in e.key.keysym.mod || .RCTRL in e.key.keysym.mod) { // UI zoom works everywhere
 				#partial switch e.key.keysym.sym {
 				case .EQUALS, .PLUS, .KP_PLUS: ui_zoom_step(1); continue
@@ -244,6 +250,7 @@ frame :: proc() {
 	if ed.tab != .Script { ed.code_focus = false }
 	SDL.SetWindowTitle(engine.g.window, fmt.ctprintf("Nuvia Editor - %s - %s%s", engine.g.project.name, ed.scene_path, ed.dirty ? "*" : ""))
 
+	mn.claimed = false
 	poll_play()
 	ui_tip_begin(&ed.ui)
 	ed.card_on = false
@@ -289,12 +296,15 @@ shortcut :: proc(e: ^SDL.Event) {
 	mod := e.key.keysym.mod
 	ctrl := .LCTRL in mod || .RCTRL in mod
 	shift := .LSHIFT in mod || .RSHIFT in mod
+	if picker_key(e.key.keysym.sym) { return }
 	typing := ctx.focus_id != 0 || ed.tab == .Text // the Languages tab has no node shortcuts
 	#partial switch e.key.keysym.sym {
 	case .S: if ctrl { save_current() }
 	case .Z: if ctrl && !typing { if shift { do_redo() } else { do_undo() } }
 	case .Y: if ctrl && !typing { do_redo() }
 	case .D: if ctrl && !typing { duplicate_selected() }
+	case .A: if ctrl && !typing && ed.tab == .Scene { pick_open() }
+	case .F2: if !typing && ed.selected != nil && ed.tab == .Scene { open_name_dialog(.Rename_Node, n = ed.selected, initial = ed.selected.name) }
 	case .DELETE: if !typing { delete_selected() }
 	case .F5: play()
 	case .F: if !typing { fit_view() }
@@ -563,13 +573,20 @@ outdent_selected :: proc() { // become a sibling of the parent, right after it
 
 scan_files :: proc() {
 	clear(&ed.files)
+	clear(&ed.empty_dirs)
 	walk :: proc(dir, root: string) {
 		infos, err := os.read_all_directory_by_path(dir, context.temp_allocator)
 		if err != nil { return }
 		for info in infos {
 			if strings.has_prefix(info.name, ".") || info.name == "export" || info.name == "build" { continue }
 			full, _ := filepath.join({dir, info.name}, context.temp_allocator)
-			if info.type == .Directory { walk(full, root); continue }
+			if info.type == .Directory {
+				walk(full, root)
+				if sub, serr := os.read_all_directory_by_path(full, context.temp_allocator); serr == nil && len(sub) == 0 {
+					append(&ed.empty_dirs, strings.concatenate({strings.trim_prefix(engine.normalize_path(full[len(root):]), "/"), "/"}))
+				}
+				continue
+			}
 			rel := strings.trim_prefix(engine.normalize_path(full[len(root):]), "/")
 			append(&ed.files, strings.clone(rel))
 		}
