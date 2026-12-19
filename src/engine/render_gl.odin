@@ -3,6 +3,7 @@ package engine
 import "core:fmt"
 import "core:math"
 import "core:os"
+import "core:strings"
 import gl "vendor:OpenGL"
 import SDL "vendor:sdl2"
 
@@ -36,11 +37,18 @@ GLR :: struct {
 	samples: i32,
 	fbo_ms, rb_color, rb_depth: u32,
 	fbo_res, tex_res, rb_depth_res: u32,
+	tex: ^SDL.Texture, // SDL texture the result is drawn into (shown with RenderCopyEx; no CPU readback)
 }
 @(private) glr: GLR
 
-VERT_SRC :: `#version 120
-attribute vec3 a_pos; attribute vec3 a_nrm;
+// Desktop GL 2.1+ (compatibility context) uses GLSL 1.20; Android uses OpenGL ES 2/3 with GLSL ES 1.00 (same code, + precision).
+when ODIN_PLATFORM_SUBTARGET == .Android {
+	GLSL_HEADER :: "#version 100\nprecision highp float;\n"
+} else {
+	GLSL_HEADER :: "#version 120\n"
+}
+
+VERT_SRC :: `attribute vec3 a_pos; attribute vec3 a_nrm;
 uniform mat4 u_model; uniform mat3 u_nrm; uniform mat4 u_vp;
 uniform vec3 u_campos; uniform vec3 u_back;
 uniform vec3 u_color, u_sun_dir, u_sun_col, u_sky_top, u_sky_bot;
@@ -65,17 +73,14 @@ void main() {
 	gl_Position = u_vp * wp;
 }
 `
-FRAG_SRC :: `#version 120
-varying vec3 v_col;
+FRAG_SRC :: `varying vec3 v_col;
 void main() { gl_FragColor = vec4(v_col, 1.0); }
 `
-SKY_VERT :: `#version 120
-attribute vec2 a_p;
+SKY_VERT :: `attribute vec2 a_p;
 varying float v_t;
 void main() { v_t = (1.0 - a_p.y) * 0.5; gl_Position = vec4(a_p, 0.0, 1.0); }
 `
-SKY_FRAG :: `#version 120
-uniform vec3 u_sky_top, u_sky_bot;
+SKY_FRAG :: `uniform vec3 u_sky_top, u_sky_bot;
 varying float v_t;
 void main() {
 	float s = v_t * v_t * (3.0 - 2.0 * v_t);
@@ -87,8 +92,9 @@ void main() {
 gl_compile :: proc(vs, fs: string) -> (prog: u32, ok: bool) {
 	build :: proc(kind: u32, src: string) -> (u32, bool) {
 		sh := gl.CreateShader(kind)
-		csrc := cstring(raw_data(src))
-		n := i32(len(src))
+		full := fmt.tprintf("%s%s", GLSL_HEADER, src)
+		csrc := strings.clone_to_cstring(full, context.temp_allocator)
+		n := i32(len(full))
 		gl.ShaderSource(sh, 1, &csrc, &n)
 		gl.CompileShader(sh)
 		okv: i32
@@ -121,12 +127,12 @@ gl_backend_ready :: proc() -> bool {
 	if glr.tried { return glr.ok }
 	glr.tried = true
 	info: SDL.RendererInfo
-	if g.renderer == nil || SDL.GetRendererInfo(g.renderer, &info) != 0 || string(info.name) != "opengl" || SDL.GL_GetCurrentContext() == nil {
+	if g.renderer == nil || SDL.GetRendererInfo(g.renderer, &info) != 0 || (string(info.name) != "opengl" && string(info.name) != "opengles2") || SDL.GL_GetCurrentContext() == nil {
 		fmt.eprintln("note: renderer = \"gl\" needs SDL's OpenGL render driver, which is not active; using the software renderer")
 		return false
 	}
 	gl.load_up_to(3, 3, SDL.gl_set_proc_address)
-	if gl.CreateShader == nil || gl.GenFramebuffers == nil || gl.BlitFramebuffer == nil {
+	if gl.CreateShader == nil || gl.GenFramebuffers == nil {
 		fmt.eprintln("note: OpenGL 3.0 functions are missing; using the software renderer")
 		return false
 	}
@@ -175,14 +181,19 @@ gl_target :: proc(w, h: int, msaa: bool) {
 	if glr.fbo_res != 0 {
 		gl.DeleteFramebuffers(1, &glr.fbo_ms); gl.DeleteFramebuffers(1, &glr.fbo_res)
 		gl.DeleteRenderbuffers(1, &glr.rb_color); gl.DeleteRenderbuffers(1, &glr.rb_depth); gl.DeleteRenderbuffers(1, &glr.rb_depth_res)
-		gl.DeleteTextures(1, &glr.tex_res)
 	}
 	glr.w, glr.h = w, h
 	glr.samples = msaa ? 4 : 0
 	// resolve target (single sample) = what we read back
-	gl.GenTextures(1, &glr.tex_res)
-	gl.BindTexture(gl.TEXTURE_2D, glr.tex_res)
-	gl.TexImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, i32(w), i32(h), 0, gl.RGBA, gl.UNSIGNED_BYTE, nil)
+	if glr.tex != nil { SDL.DestroyTexture(glr.tex) }
+	glr.tex = SDL.CreateTexture(g.renderer, .ARGB8888, .TARGET, i32(w), i32(h))
+	SDL.SetTextureScaleMode(glr.tex, .Linear)
+	tw, th: f32
+	SDL.GL_BindTexture(glr.tex, &tw, &th) // makes SDL's own GL texture current: take its id and attach it to our FBO
+	prev_t: i32
+	gl.GetIntegerv(gl.TEXTURE_BINDING_2D, &prev_t)
+	glr.tex_res = u32(prev_t)
+	SDL.GL_UnbindTexture(glr.tex)
 	gl.GenRenderbuffers(1, &glr.rb_depth_res)
 	gl.BindRenderbuffer(gl.RENDERBUFFER, glr.rb_depth_res)
 	gl.RenderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, i32(w), i32(h))
@@ -213,7 +224,6 @@ gl_target :: proc(w, h: int, msaa: bool) {
 render_gl :: proc(scene: ^Render_Scene, dst: ^SDL.Rect, dst_w, dst_h: int, scale: f32) -> bool {
 	if !gl_backend_ready() { return false }
 	w, h := max(int(f32(dst_w) * scale), 16), max(int(f32(dst_h) * scale), 16)
-	r3d_ensure(w, h)
 	SDL.RenderFlush(g.renderer)
 
 	// ---- save the state we touch
@@ -228,7 +238,7 @@ render_gl :: proc(scene: ^Render_Scene, dst: ^SDL.Rect, dst_w, dst_h: int, scale
 	cc: [4]f32
 	gl.GetFloatv(gl.COLOR_CLEAR_VALUE, &cc[0])
 
-	gl_target(w, h, scene.antialias)
+	gl_target(w, h, scene.antialias && gl.BlitFramebuffer != nil && gl.RenderbufferStorageMultisample != nil) // MSAA needs GL 3.0 / ES 3.0
 	gl.BindFramebuffer(gl.FRAMEBUFFER, glr.fbo_ms)
 	gl.Viewport(0, 0, i32(w), i32(h))
 	gl.Disable(gl.BLEND); gl.Disable(gl.SCISSOR_TEST)
@@ -315,19 +325,11 @@ render_gl :: proc(scene: ^Render_Scene, dst: ^SDL.Rect, dst_w, dst_h: int, scale
 	}
 	gl.DisableVertexAttribArray(0); gl.DisableVertexAttribArray(1)
 
-	// resolve + read back (GL rows are bottom-up: flip while copying)
+	// resolve the multisampled image into the SDL texture
 	if glr.fbo_ms != glr.fbo_res {
 		gl.BindFramebuffer(gl.READ_FRAMEBUFFER, glr.fbo_ms)
 		gl.BindFramebuffer(gl.DRAW_FRAMEBUFFER, glr.fbo_res)
 		gl.BlitFramebuffer(0, 0, i32(w), i32(h), 0, 0, i32(w), i32(h), gl.COLOR_BUFFER_BIT, gl.NEAREST)
-	}
-	gl.BindFramebuffer(gl.FRAMEBUFFER, glr.fbo_res)
-	rgba := make([]u32, w * h, context.temp_allocator)
-	gl.PixelStorei(gl.PACK_ALIGNMENT, 4)
-	gl.ReadPixels(0, 0, i32(w), i32(h), gl.BGRA, gl.UNSIGNED_BYTE, raw_data(rgba))
-	for y in 0 ..< h {
-		src := rgba[(h - 1 - y) * w:(h - y) * w]
-		copy(r3d.color[y * w:(y + 1) * w], src)
 	}
 
 	// ---- restore
@@ -343,8 +345,7 @@ render_gl :: proc(scene: ^Render_Scene, dst: ^SDL.Rect, dst_w, dst_h: int, scale
 	gl.DepthMask(prev_mask)
 	gl.ClearColor(cc[0], cc[1], cc[2], cc[3])
 
-	SDL.UpdateTexture(r3d.tex, nil, raw_data(r3d.color), i32(w * 4))
-	SDL.RenderCopy(g.renderer, r3d.tex, nil, dst)
+	SDL.RenderCopyEx(g.renderer, glr.tex, nil, dst, 0, nil, .VERTICAL) // GL rows are bottom-up
 	_ = os.args
 	return true
 }

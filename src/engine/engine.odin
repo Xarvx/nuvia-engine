@@ -173,7 +173,9 @@ init :: proc(headless := false, editor := false, no_project := false) -> bool {
 		g.window = SDL.CreateWindow(title, SDL.WINDOWPOS_CENTERED, SDL.WINDOWPOS_CENTERED, win_w, win_h, flags)
 		if g.window == nil { fmt.eprintln("CreateWindow failed:", SDL.GetError()); return false }
 		// the GPU 3D backend draws with OpenGL on the window's own context: SDL_Renderer must use its GL driver (not in the editor)
-		if g.backend == .GL && !editor { SDL.SetHint(SDL.HINT_RENDER_DRIVER, "opengl") }
+		if g.backend == .GL && !editor {
+			when ODIN_PLATFORM_SUBTARGET == .Android { SDL.SetHint(SDL.HINT_RENDER_DRIVER, "opengles2") } else { SDL.SetHint(SDL.HINT_RENDER_DRIVER, "opengl") }
+		}
 		g.renderer = SDL.CreateRenderer(g.window, -1, {.ACCELERATED, .PRESENTVSYNC})
 		if g.renderer == nil { g.renderer = SDL.CreateRenderer(g.window, -1, {.SOFTWARE}) }
 		if g.renderer == nil { fmt.eprintln("CreateRenderer failed:", SDL.GetError()); return false }
