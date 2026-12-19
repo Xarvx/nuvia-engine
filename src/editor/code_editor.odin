@@ -410,7 +410,7 @@ doc_redo :: proc(d: ^Doc) {
 // ---------------- input ----------------
 
 // Returns true when the event was consumed.
-doc_key :: proc(d: ^Doc, e: ^SDL.Event) -> bool {
+doc_key_base :: proc(d: ^Doc, e: ^SDL.Event) -> bool {
 	mod := e.key.keysym.mod
 	ctrl := .LCTRL in mod || .RCTRL in mod
 	shift := .LSHIFT in mod || .RSHIFT in mod
@@ -472,8 +472,42 @@ doc_key :: proc(d: ^Doc, e: ^SDL.Event) -> bool {
 	return ctrl // swallow other ctrl combos so they do not type characters
 }
 
+doc_key :: proc(d: ^Doc, e: ^SDL.Event) -> bool {
+	mod := e.key.keysym.mod
+	ctrl := .LCTRL in mod || .RCTRL in mod
+	shift := .LSHIFT in mod || .RSHIFT in mod
+	alt := .LALT in mod || .RALT in mod
+	sym := e.key.keysym.sym
+	if ed.find.open && ed.find.focus != 0 && find_key(d, e) { return true }
+	if ac_key(d, e) { return true }
+	#partial switch sym {
+	case .F: if ctrl { find_open_bar(d, false); return true }
+	case .H: if ctrl { find_open_bar(d, true); return true }
+	case .F3: find_next(d, !shift); return true
+	case .ESCAPE: if ed.find.open { find_close(); return true }
+	case .SLASH, .KP_DIVIDE: if ctrl { toggle_comment(d); return true }
+	case .D: if ctrl { duplicate_lines(d); return true }
+	case .W: if ctrl { close_doc(doc_index(d)); return true }
+	case .SPACE: if ctrl { ac_update(d, true); return true }
+	case .UP: if alt { move_lines(d, -1); return true }
+	case .DOWN: if alt { move_lines(d, 1); return true }
+	case .TAB:
+		if ctrl && len(ed.docs) > 1 {
+			i := doc_index(d)
+			switch_doc(ed.docs[(i + (shift ? len(ed.docs) - 1 : 1)) % len(ed.docs)])
+			return true
+		}
+	case .S: if ctrl { save_all_docs(); return true }
+	}
+	r := doc_key_base(d, e)
+	if sym == .BACKSPACE || sym == .DELETE { if ed.ac.open { ac_update(d) } }
+	return r
+}
+
 doc_text_input :: proc(d: ^Doc, text: string) {
+	if ed.find.open && ed.find.focus != 0 { find_text_input(d, text); return }
 	doc_insert(d, text)
+	if len(text) == 1 && (is_ident_char(text[0]) || text[0] == '.') { ac_update(d) } else { ac_close() }
 }
 
 // ---------------- parse check ----------------
@@ -586,7 +620,11 @@ card_at :: proc(d: ^Doc, y, bx: int) -> (c: Card, ok: bool) {
 
 // ---------------- mouse + draw ----------------
 
-code_rect :: proc() -> mu.Rect { return ed.viewport }
+code_rect :: proc() -> mu.Rect {
+	if len(ed.docs) == 0 { return ed.viewport }
+	v := ed.viewport
+	return {v.x, v.y + DOC_TAB_H, v.w, v.h - DOC_TAB_H}
+}
 
 text_area :: proc(r: mu.Rect) -> mu.Rect { return {r.x + GUTTER_W, r.y, r.w - GUTTER_W, r.h - LINE_H - 4} }
 
@@ -604,9 +642,13 @@ code_mouse :: proc(d: ^Doc, over: bool, mx, my: i32) {
 	left := buttons & u32(SDL.BUTTON_LMASK) != 0
 	r := code_rect()
 	ta := text_area(r)
-	if left && !prev_left {
+	if left && !prev_left && over && code_overlay_click(d, ta, mx, my) {
+		ed.code_focus = true // clicked a tab, the find bar or the completion list
+	} else if left && !prev_left {
 		if over && point_in(ta, mx, my) {
 			ed.code_focus = true
+			ed.find.focus = 0
+			ac_close()
 			d.dragging = true
 			x, y := doc_pos_from_mouse(d, r, mx, my)
 			place_cursor(d, x, y, SDL.GetModState() & {.LSHIFT, .RSHIFT} != {})
@@ -624,6 +666,20 @@ code_mouse :: proc(d: ^Doc, over: bool, mx, my: i32) {
 	prev_left = left
 }
 
+code_overlay_click :: proc(d: ^Doc, ta_mu: mu.Rect, mx, my: i32) -> bool {
+	ta := SDL.Rect{ta_mu.x, ta_mu.y, ta_mu.w, ta_mu.h}
+	if len(ed.docs) > 0 && my >= ed.viewport.y && my < ed.viewport.y + DOC_TAB_H {
+		for c in doc_tab_cells() {
+			if point_in_sdl(c.close, mx, my) { close_doc(doc_index(c.doc)); return true }
+			if point_in_sdl(c.r, mx, my) { switch_doc(c.doc); return true }
+		}
+		return true
+	}
+	if ac_mouse(d, ta, mx, my) { return true }
+	if find_mouse(d, ta, mx, my) { return true }
+	return false
+}
+
 code_scroll :: proc(d: ^Doc, dy: i32) {
 	d.top = clamp(d.top - int(dy) * 3, 0, max(0, len(d.lines) - 1))
 }
@@ -633,7 +689,12 @@ draw_code :: proc() {
 	r := code_rect()
 	rend := engine.g.renderer
 	ui := &ed.ui
-	fill_rect(rend, r.x, r.y, r.w, r.h, C_BG_DEEP)
+	fill_rect(rend, ed.viewport.x, ed.viewport.y, ed.viewport.w, ed.viewport.h, C_BG_DEEP)
+	if len(ed.docs) > 0 {
+		tmx, tmy: i32
+		SDL.GetMouseState(&tmx, &tmy)
+		draw_doc_tabs(tmx, tmy)
+	}
 	if d == nil {
 		draw_text(ui, .Sans, r.x + 24, r.y + 24, "Open a script from Files or the Inspector (Script > Edit).", C_TEXT_DIM)
 		return
@@ -671,6 +732,7 @@ draw_code :: proc() {
 			b := y == ey ? visual_col(line, ex) : visual_col(line, len(line)) + 1
 			fill_rect(rend, ta.x + i32((a - d.left) * CELL_W), py, i32((b - a) * CELL_W), LINE_H, {50, 76, 128, 255})
 		}
+		draw_find_marks(d, line, py, SDL.Rect{ta.x, ta.y, ta.w, ta.h})
 		// text
 		if len(line) <= len(toks) {
 			for k in 0 ..< len(line) { toks[k] = .Normal }
@@ -700,6 +762,7 @@ draw_code :: proc() {
 			}
 		}
 	}
+	draw_bracket_marks(d, SDL.Rect{ta.x, ta.y, ta.w, ta.h}, visible_lines)
 	// cursor (blinks while idle)
 	if ed.code_focus && (SDL.GetTicks64() / 500) % 2 == 0 && d.cy >= d.top && d.cy < d.top + visible_lines + 1 {
 		col := visual_col(d.lines[d.cy][:], d.cx) - d.left
@@ -725,6 +788,9 @@ draw_code :: proc() {
 		ui_text_mono(ui, r.x + 18, ta.y + i32(i * LINE_H), num, c)
 	}
 	SDL.RenderSetClipRect(rend, nil)
+
+	draw_autocomplete(d, SDL.Rect{ta.x, ta.y, ta.w, ta.h})
+	draw_find_bar(d, SDL.Rect{ta.x, ta.y, ta.w, ta.h})
 
 	// status bar
 	bar := SDL.Rect{r.x, r.y + r.h - LINE_H - 4, r.w, LINE_H + 4}

@@ -115,6 +115,9 @@ Editor :: struct {
 	drag_prev:  Drag_Mode,
 	collapsed:  map[string]bool, // folders collapsed in the Files tree
 	settings:   Settings,
+	docs:       [dynamic]^Doc, // open scripts (ed.doc is the visible one)
+	find:       Find_State,
+	ac:         Complete,
 	open_node_menu: bool, // the scene panel's + button asks the toolbar to open the Add Node popup
 	test_click: string, // self-test: pretend this file was clicked in the Files panel
 }
@@ -148,6 +151,8 @@ run :: proc(exe_path, project_dir: string) {
 	mouse_at := os.get_env("NUVIA_EDITOR_MOUSE", context.allocator)
 	n_frames := 0
 	switch_list: []string
+	keys: []string
+	if k := os.get_env("NUVIA_EDITOR_KEYS", context.allocator); k != "" { keys = split_tokens(k) }
 	if sw := os.get_env("NUVIA_EDITOR_SWITCH", context.allocator); sw != "" { switch_list = strings.split(sw, ",") }
 	for !ed.quit {
 		free_all(context.temp_allocator)
@@ -155,6 +160,7 @@ run :: proc(exe_path, project_dir: string) {
 			parts := strings.split(mouse_at, ",", context.temp_allocator)
 			if len(parts) == 2 { ed.test_mouse = {i32(strconv.parse_int(parts[0]) or_else 0), i32(strconv.parse_int(parts[1]) or_else 0)} }
 		}
+		if keys != nil && n_frames >= 12 && n_frames - 12 < len(keys) { inject_token(keys[n_frames - 12]) }
 		if n_frames == 10 && os.get_env("NUVIA_EDITOR_G3TEST", context.temp_allocator) != "" { ed.tab = .Scene; ed.view3d = true; g3_selftest() }
 		if n_frames == 5 && os.get_env("NUVIA_EDITOR_SETTINGS", context.temp_allocator) != "" { settings_open() }
 		if n_frames == 5 && os.get_env("NUVIA_EDITOR_NODEMENU", context.temp_allocator) != "" { ed.open_node_menu = true }
@@ -333,13 +339,13 @@ request_open :: proc(path: string) {
 }
 
 request_quit :: proc() {
-	if ed.doc != nil && ed.doc.dirty { doc_save(ed.doc) }
+	save_all_docs()
 	if ed.dirty { ed.pending_open = "<quit>"; return }
 	ed.quit = true
 }
 
 save_current :: proc() {
-	if ed.doc != nil && ed.doc.dirty { doc_save(ed.doc) }
+	save_all_docs()
 	root := scene_root()
 	if root == nil || ed.scene_path == "" { return }
 	if engine.save_scene(root, ed.scene_path) {
@@ -656,13 +662,11 @@ read_log :: proc() {
 
 open_script :: proc(path: string) {
 	if path == "" { return }
-	if ed.doc != nil && ed.doc.path == path { ed.tab = .Script; ed.code_focus = true; return }
-	if ed.doc != nil && ed.doc.dirty { doc_save(ed.doc) } // switching files never loses edits
+	if d := find_doc(path); d != nil { switch_doc(d); return }
 	d := doc_open(path)
 	if d == nil { return }
-	ed.doc = d
-	ed.tab = .Script
-	ed.code_focus = true
+	append(&ed.docs, d)
+	switch_doc(d)
 }
 
 swap_tree_rects :: proc() {
@@ -753,6 +757,6 @@ tree_dnd :: proc(ctx: ^mu.Context) {
 
 // File > Projects: opens the welcome screen in a new editor process and closes this one (asks about unsaved changes).
 close_to_welcome :: proc() {
-	if ed.doc != nil && ed.doc.dirty { doc_save(ed.doc) }
+	save_all_docs()
 	if spawn_editor(ed.exe_path, "") { request_quit() }
 }

@@ -75,6 +75,17 @@ Tres zonas: **2D**, **3D** y **Script** (pestañas grandes arriba; al abrir una 
 - **Cursores**: I-beam sobre campos de texto y el editor de código, flechas ↔ sobre números, mano con la herramienta Mano, cruz al mover.
 - **Archivos** en árbol (carpetas plegables); cada nodo con script muestra un botón de script para abrirlo.
 
+## Editor de código
+
+- **Pestañas de documentos**: varios scripts abiertos a la vez (barra sobre el código, punto naranja = sin guardar, `x` o `Ctrl+W` cierran, `Ctrl+Tab` cambia). Guardar (`Ctrl+S`) guarda todos; cerrar un script sucio lo guarda.
+- **Buscar / reemplazar**: `Ctrl+F` (con el texto seleccionado lo usa de búsqueda), `Ctrl+H` añade el campo de reemplazo; `Enter` / `F3` siguiente, `Shift+Enter` / `Shift+F3` anterior, `Tab` cambia de campo, `Esc` cierra. Marca todas las coincidencias y cuenta "3 of 12". No distingue mayúsculas.
+- **Autocompletado**: aparece al escribir 2 letras, tras un `.` o con `Ctrl+Space`. Ofrece keywords, tipos, funciones del motor, miembros del receptor (`Input.` → `get_axis`, ...) y los nombres de tu propio script, con la firma al lado. `Up/Down` eligen, `Tab`/`Enter`/clic aceptan, `Esc` cierra.
+- **Líneas**: `Ctrl+/` comenta/descomenta, `Ctrl+D` duplica, `Alt+Up/Down` mueve las líneas seleccionadas. Se resaltan los paréntesis/corchetes/llaves que se corresponden.
+
+## Gizmos 3D
+
+Con un nodo 3D seleccionado: **Mover** (W, ejes del mundo), **Rotar** (E, anillos alrededor de los ejes del mundo; `Shift` = saltos de 15 deg) y **Escalar** (R, ejes locales). Tamaño constante en pantalla, el eje bajo el ratón se ilumina, `Ctrl` ajusta a una rejilla (0.5 / 0.1). **Mano** (Q): arrastrar con el izquierdo orbita, `Shift` desplaza; no edita nada. Cada gesto queda en el visor de eventos.
+
 ## Ajustes del proyecto
 
 *Project > Project settings...*: nombre, escena principal, tamaño, orientación, FPS máximo, renderer 3D, resolución y suavizado 3D, icono, paquete Android, versión. **Apply** escribe `project.nuvia` (todas las claves se conservan).
@@ -91,4 +102,4 @@ El editor no ejecuta scripts: **Play** lanza el juego en otro proceso (`nuvia ru
 
 ## Limitaciones actuales
 
-UI en inglés; sin tests automáticos de UI (se probó con ratón simulado y capturas: variables `NUVIA_EDITOR_SHOT[_FRAMES]`, `NUVIA_EDITOR_SCRIPT`, `NUVIA_EDITOR_MOUSE`, `NUVIA_EDITOR_SWITCH=a.ks,b.ks` (clics simulados en Archivos), `NUVIA_EDITOR_SETTINGS`, `NUVIA_EDITOR_NODEMENU` guardan una captura de la ventana del editor y salen); el editor de código no tiene búsqueda ni autocompletado. El diagnóstico es heurístico: puede avisar de cosas que en runtime funcionan (propiedades dinámicas) o no detectar errores de tipo.
+UI en inglés; sin tests automáticos de UI (se probó con ratón simulado y capturas: variables `NUVIA_EDITOR_SHOT[_FRAMES]`, `NUVIA_EDITOR_SCRIPT`, `NUVIA_EDITOR_MOUSE`, `NUVIA_EDITOR_SWITCH=a.ks,b.ks` (clics simulados en Archivos), `NUVIA_EDITOR_KEYS="texto{ctrl+f}"` (teclas simuladas), `NUVIA_EDITOR_G3TEST`, `NUVIA_EDITOR_SETTINGS`, `NUVIA_EDITOR_NODEMENU` guardan una captura de la ventana del editor y salen); el editor de código no tiene plegado de bloques, ni multi-cursor. El diagnóstico es heurístico: puede avisar de cosas que en runtime funcionan (propiedades dinámicas) o no detectar errores de tipo.
