@@ -17,7 +17,7 @@ Event_Entry :: struct {
 MAX_EVENTS :: 500
 
 log_event :: proc(kind: Event_Kind, format: string, args: ..any) {
-	append(&ed.events, Event_Entry{ms = sdl_ticks(), kind = kind, text = fmt.aprintf(format, ..args)})
+	append(&ed.events, Event_Entry{ms = sdl_ticks(), kind = kind, text = fmt.aprintf(T(format), ..args)})
 	if len(ed.events) > MAX_EVENTS {
 		delete(ed.events[0].text)
 		ordered_remove(&ed.events, 0)
@@ -46,7 +46,7 @@ node_label :: proc(n: ^Node) -> string {
 events_panel :: proc(ctx: ^mu.Context) {
 	if len(ed.events) == 0 {
 		mu.layout_row(ctx, {-1}, 0)
-		mu.label(ctx, "Nothing yet. Adding, deleting, moving, rotating or renaming nodes shows up here.")
+		mu.label(ctx, T("Nothing yet. Adding, deleting, moving, rotating or renaming nodes shows up here."))
 		return
 	}
 	mu.layout_row(ctx, {-1}, 22)

@@ -136,6 +136,9 @@ Game.screen_size|Game.screen_size -> Vec2|Size of the game view in game units.|p
 Game.root|Game.root -> Node|The root of the scene tree.|print(Game.root.get_child_count())
 Game.touch_available|Game.touch_available -> bool|True on devices with a touch screen.|joystick.visible = Game.touch_available
 Game.gc_collect|Game.gc_collect()|Requests a garbage collection at the end of the frame.|Game.gc_collect()
+tr|tr(key, args...)|Looks a text up in the .nlf files in the current language.|var s = tr("shop.coins", {"n": 3})
+tr_n|tr_n(key, count, args...)|Same, choosing the plural form for count.|tr_n("shop.coins", 5)
+Locale.language|Locale.language = "es"|Reads or changes the game language.|Locale.language = "es"
 Audio.play|Audio.play(path, volume = 1.0)|Plays a sound effect (.wav / .ogg).|Audio.play("jump.wav")
 Audio.play_music|Audio.play_music(path, volume = 1.0, loop = true)|Plays background music.|Audio.play_music("theme.ogg")
 Audio.stop_music|Audio.stop_music()|Stops the music.|Audio.stop_music()

@@ -137,6 +137,8 @@ load_prefs :: proc() {
 			if eq := strings.index_byte(line, '='); eq >= 0 {
 				if v, vok := strconv.parse_f32(strings.trim_space(line[eq + 1:])); vok { ed.ui.want = clamp(v, 1, 2); ed.ui.scale = 1 }
 			}
+		} else if strings.has_prefix(line, "language") {
+			if eq := strings.index_byte(line, '='); eq >= 0 { lang.want = strings.clone(strings.trim_space(line[eq + 1:])) }
 		}
 	}
 }
@@ -144,7 +146,7 @@ load_prefs :: proc() {
 save_prefs :: proc() {
 	f := prefs_file()
 	os.make_directory_all(filepath.dir(f))
-	engine.write_file(f, transmute([]byte)fmt.tprintf("ui_scale = %.2f\n", ed.ui.want))
+	engine.write_file(f, transmute([]byte)fmt.tprintf("ui_scale = %.2f\nlanguage = %s\n", ed.ui.want, lang.want == "" ? "auto" : lang.want))
 }
 
 // Mouse position in UI (logical) units; `nil` outputs are allowed like SDL's.
@@ -512,6 +514,7 @@ IC_EXPORT    :: mu.Icon(136)
 IC_FIT       :: mu.Icon(137)
 IC_HAND      :: mu.Icon(143)
 IC_STAR      :: mu.Icon(145)
+IC_GLOBE     :: mu.Icon(149)
 IC_EYE       :: mu.Icon(147)
 IC_EYE_OFF   :: mu.Icon(148)
 IC_GEAR      :: mu.Icon(146)
@@ -633,6 +636,13 @@ draw_icon :: proc(r: ^SDL.Renderer, id: mu.Icon, rc: mu.Rect, col: [4]u8) {
 			a := f32(k) * math.PI / 4
 			L(r, ox, oy, s, 8 + math.cos(a) * 5.2, 8 + math.sin(a) * 5.2, 8 + math.cos(a) * 7.4, 8 + math.sin(a) * 7.4, 2.2, col)
 		}
+	case IC_GLOBE:
+		c := p(ox, oy, s, 8, 8)
+		arc(r, c, 6.4 * s, 0, 2 * math.PI, 1.4 * s, col)
+		L(r, ox, oy, s, 1.8, 8, 14.2, 8, 1.2, col)
+		L(r, ox, oy, s, 8, 1.6, 8, 14.4, 1.2, col)
+		arc(r, c - {5.2 * s, 0}, 5.6 * s, -0.9, 0.9, 1.2 * s, col)
+		arc(r, c + {5.2 * s, 0}, 5.6 * s, math.PI - 0.9, math.PI + 0.9, 1.2 * s, col)
 	case IC_EYE, IC_EYE_OFF:
 		c := p(ox, oy, s, 8, 8)
 		arc(r, c + {0, 3 * s}, 6.2 * s, -math.PI * 0.82, -math.PI * 0.18, 1.5 * s, col)

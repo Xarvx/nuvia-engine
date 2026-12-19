@@ -1,0 +1,57 @@
+# Nuvia Language File - edit with any text editor (docs/I18N.md)
+nlf = 1
+languages = en, es, pt, fr, de
+name.en = English
+name.es = Español
+name.pt = Português
+name.fr = Français
+name.de = Deutsch
+
+[menu.title]
+note = Big title of the demo
+en = Languages demo
+es = Demostración de idiomas
+pt = Demonstração de idiomas
+fr = Démonstration des langues
+de = Sprachen-Demo
+
+[menu.hint]
+note = Tells the player how to switch language
+en = Press LEFT / RIGHT to change the language
+es = Pulsa IZQUIERDA / DERECHA para cambiar de idioma
+pt = Pressione ESQUERDA / DIREITA para mudar o idioma
+fr = Appuyez sur GAUCHE / DROITE pour changer de langue
+de = Drücke LINKS / RECHTS, um die Sprache zu wechseln
+
+[menu.language]
+en = Language: {name}
+es = Idioma: {name}
+pt = Idioma: {name}
+fr = Langue : {name}
+de = Sprache: {name}
+
+[shop.coins]
+note = {n} is the amount; plural forms depend on the language
+en.one = {n} coin
+en.other = {n} coins
+es.one = {n} moneda
+es.other = {n} monedas
+pt.one = {n} moeda
+pt.other = {n} moedas
+fr.one = {n} pièce
+fr.other = {n} pièces
+de.one = {n} Münze
+de.other = {n} Münzen
+
+[story.welcome]
+note = Multi-line text
+en = """Welcome, {0}!
+Your adventure starts here."""
+es = """¡Bienvenido, {0}!
+Tu aventura empieza aquí."""
+pt = """Bem-vindo, {0}!
+Sua aventura começa aqui."""
+fr = """Bienvenue, {0} !
+Votre aventure commence ici."""
+de = """Willkommen, {0}!
+Dein Abenteuer beginnt hier."""

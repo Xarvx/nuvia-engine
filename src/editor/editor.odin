@@ -21,7 +21,7 @@ Drag_Mode :: enum { None, Move, MoveX, MoveY, Pan, Rotate, Scale }
 Tool :: enum { Hand, Move, Rotate, Scale, Paint } // Hand only navigates: it never touches the scene
 Gizmo_Part :: enum { None, AxisX, AxisY, Center, Ring, Corner }
 Cursor_Kind :: enum { Arrow, IBeam, Hand, SizeAll, SizeWE }
-Tab :: enum { Scene, Script }
+Tab :: enum { Scene, Script, Text }
 Tree_Rect :: struct { node: ^Node, r: mu.Rect }
 Drop_Where :: enum { Before, After, Inside }
 
@@ -141,6 +141,7 @@ run :: proc(exe_path, project_dir: string) {
 
 	ed = Editor{exe_path = exe_path, project_dir = project_dir, cam_zoom = 1, tool = .Move}
 	load_prefs()
+	lang_init()
 	if v := os.get_env("NUVIA_EDITOR_UISCALE", context.temp_allocator); v != "" { ed.ui.want = strconv.parse_f32(v) or_else 1 }
 	cam3_reset()
 	SDL.SetWindowMinimumSize(engine.g.window, 900, 560)
@@ -158,6 +159,7 @@ run :: proc(exe_path, project_dir: string) {
 	shot := os.get_env("NUVIA_EDITOR_SHOT", context.allocator)
 	shot_frames := strconv.parse_int(os.get_env("NUVIA_EDITOR_SHOT_FRAMES", context.temp_allocator)) or_else 40
 	if sc := os.get_env("NUVIA_EDITOR_SCRIPT", context.temp_allocator); sc != "" { open_script(sc) }
+	if os.get_env("NUVIA_EDITOR_TAB", context.temp_allocator) == "text" { ed.tab = .Text }
 	mouse_at := os.get_env("NUVIA_EDITOR_MOUSE", context.allocator)
 	n_frames := 0
 	switch_list: []string
@@ -192,7 +194,7 @@ save_shot :: proc(path: string) {
 }
 
 set_status :: proc(format: string, args: ..any) {
-	ed.status = fmt.aprintf(format, ..args)
+	ed.status = fmt.aprintf(T(format), ..args)
 	log_event(strings.has_prefix(ed.status, "ERROR") || strings.has_prefix(ed.status, "cannot") ? .Error : .Info, "%s", ed.status)
 	ed.status_until = SDL.GetTicks64() + 4000
 }
@@ -256,7 +258,7 @@ frame :: proc() {
 
 	SDL.SetRenderDrawColor(engine.g.renderer, 30, 30, 36, 255)
 	SDL.RenderClear(engine.g.renderer)
-	if ed.tab == .Scene && ed.is3d { draw_viewport3d() } else if ed.tab == .Scene { draw_viewport() } else { draw_code() }
+	if ed.tab == .Scene && ed.is3d { draw_viewport3d() } else if ed.tab == .Scene { draw_viewport() } else if ed.tab == .Script { draw_code() } else { fill_rect(engine.g.renderer, ed.viewport.x, ed.viewport.y, ed.viewport.w, ed.viewport.h, C_BG_DEEP) }
 	ui_render(&ed.ui)
 	ui_tip_end(&ed.ui, w, h)
 	if ed.card_on { draw_card(&ed.ui, ed.card_pos.x, ed.card_pos.y, ed.card, w, h) }
@@ -287,7 +289,7 @@ shortcut :: proc(e: ^SDL.Event) {
 	mod := e.key.keysym.mod
 	ctrl := .LCTRL in mod || .RCTRL in mod
 	shift := .LSHIFT in mod || .RSHIFT in mod
-	typing := ctx.focus_id != 0
+	typing := ctx.focus_id != 0 || ed.tab == .Text // the Languages tab has no node shortcuts
 	#partial switch e.key.keysym.sym {
 	case .S: if ctrl { save_current() }
 	case .Z: if ctrl && !typing { if shift { do_redo() } else { do_undo() } }
@@ -358,6 +360,7 @@ request_open :: proc(path: string) {
 
 request_quit :: proc() {
 	save_all_docs()
+	tr_save()
 	if ed.dirty { ed.pending_open = "<quit>"; return }
 	ed.quit = true
 }
@@ -714,7 +717,7 @@ drop_target :: proc(mx, my: i32) -> (target: ^Node, where_: Drop_Where, r: mu.Re
 }
 
 perform_drop :: proc(n, target: ^Node, where_: Drop_Where) {
-	log_event(.Move, "Dragged %s %s %s", node_label(n), where_ == .Inside ? "into" : (where_ == .Before ? "before" : "after"), node_label(target))
+	log_event(.Move, "Dragged %s %s %s", node_label(n), where_ == .Inside ? T("into") : (where_ == .Before ? T("before") : T("after")), node_label(target))
 	engine.node_remove_child(n.parent, n)
 	switch where_ {
 	case .Inside:

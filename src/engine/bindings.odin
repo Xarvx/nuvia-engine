@@ -140,12 +140,13 @@ node_get_prop :: proc(self: ^ks.Native, name: string) -> (ks.Value, bool) {
 			return name == "pressed" ? n.sig_entered : n.sig_exited, true
 		}
 	case "text": return n.text, true
+	case "translate": return !n.no_translate, true
 	case "font": return n.font_path, true
 	case "font_size": return i64(n.font_size), true
 	case "align": return ALIGN_NAMES[n.align], true
 	case "text_size":
 		if n.kind == .Label {
-			l := layout_text(get_font(n.font_path, n.font_size), n.text, n.align, n.size.x)
+			l := layout_text(get_font(n.font_path, n.font_size), display_text(n), n.align, n.size.x)
 			return ks.Vec2(l.size), true
 		}
 	}
@@ -222,6 +223,7 @@ node_set_prop :: proc(self: ^ks.Native, name: string, v: ks.Value) -> bool {
 	case "radius": if f, ok := ks.to_f64(v); ok && f > 0 { n.radius = f32(f); return true }
 	case "deadzone": if f, ok := ks.to_f64(v); ok { n.deadzone = f32(clamp(f, 0, 0.95)); return true }
 	case "text": if s, ok := v.(string); ok { delete(n.text); n.text = strings.clone(s); return true }
+	case "translate": if b, ok := v.(bool); ok { n.no_translate = !b; return true }
 	case "font": if s, ok := v.(string); ok { n.font_path = strings.clone(s); return true }
 	case "font_size": if i, ok := v.(i64); ok && i > 0 && i <= 512 { n.font_size = int(i); return true }
 	case "align":
@@ -538,6 +540,84 @@ audio_call :: proc(it: ^ks.Interp, self: ^ks.Native, name: string, args: []ks.Va
 	return nil, false
 }
 
+// ---------------- Locale (languages, docs/I18N.md) ----------------
+
+locale_native := ks.Native{class_name = "Locale", vt = &locale_vtable}
+locale_vtable := ks.Native_VTable{get = locale_get, set = locale_set, call = locale_call}
+
+locale_get :: proc(self: ^ks.Native, name: string) -> (ks.Value, bool) {
+	switch name {
+	case "language": return ks.gc_string(strings.clone(i18n.locale)), true
+	case "fallback": return ks.gc_string(strings.clone(i18n.fallback)), true
+	case "available":
+		a := ks.new_array()
+		for c in i18n.codes { append(&a.items, ks.gc_string(strings.clone(c))) }
+		return a, true
+	}
+	return nil, false
+}
+
+locale_set :: proc(self: ^ks.Native, name: string, v: ks.Value) -> bool {
+	s, ok := v.(string)
+	if !ok { return false }
+	switch name {
+	case "language": i18n_set_locale(s); return true
+	case "fallback": i18n.fallback = strings.clone(s); i18n.version += 1; return true
+	}
+	return false
+}
+
+// Collects `{name}` values: a Dict (names) or an Array (positional) or loose extra arguments.
+locale_fmt_args :: proc(args: []ks.Value, names: ^[dynamic]string, values: ^[dynamic]string) {
+	for a in args {
+		#partial switch x in a {
+		case ^ks.Dict:
+			for k in x.order { append(names, k); append(values, ks.to_string(x.items[k], context.temp_allocator)) }
+		case ^ks.Array:
+			for v in x.items { append(values, ks.to_string(v, context.temp_allocator)) }
+		case:
+			append(values, ks.to_string(a, context.temp_allocator))
+		}
+	}
+}
+
+// tr("key") / tr("key", {"name": "Ana"}) / tr("key", a, b) ; tr_n("key", count, ...) picks the plural form.
+script_tr :: proc(args: []ks.Value, plural: bool) -> ks.Value {
+	if len(args) < 1 { return nil }
+	key, ok := args[0].(string)
+	if !ok { return nil }
+	names, values: [dynamic]string
+	names.allocator, values.allocator = context.temp_allocator, context.temp_allocator
+	rest := args[1:]
+	count := f64(-1)
+	if plural {
+		if len(rest) < 1 { return ks.gc_string(strings.clone(key)) }
+		count, _ = ks.to_f64(rest[0])
+		append(&names, "n")
+		append(&values, ks.to_string(rest[0], context.temp_allocator))
+		rest = rest[1:]
+	}
+	locale_fmt_args(rest, &names, &values)
+	text := i18n_tr(key, count, plural)
+	return ks.gc_string(strings.clone(i18n_format(text, names[:], values[:])))
+}
+
+locale_call :: proc(it: ^ks.Interp, self: ^ks.Native, name: string, args: []ks.Value) -> (ks.Value, bool) {
+	switch name {
+	case "tr": return script_tr(args, false), true
+	case "tr_n": return script_tr(args, true), true
+	case "has": if len(args) == 1 { if k, ok := args[0].(string); ok { return i18n_has_key(k), true } }
+	case "name": if len(args) == 1 { if c, ok := args[0].(string); ok { return ks.gc_string(strings.clone(language_name(c))), true } }
+	case "reload":
+		files: [dynamic]string
+		for f in i18n.files { append(&files, f.path) }
+		clear(&i18n.files)
+		for f in files { i18n_load_file(f) }
+		return nil, true
+	}
+	return nil, false
+}
+
 // ---------------- Game (engine singleton) ----------------
 
 game_native := ks.Native{class_name = "Game", vt = &game_vtable}
@@ -594,6 +674,10 @@ register_bindings :: proc() {
 	ks.set_global(it, "Flux", &flux_global)
 	audio_native.vt = &audio_vtable
 	ks.set_global(it, "Audio", &audio_native)
+	locale_native.vt = &locale_vtable
+	ks.set_global(it, "Locale", &locale_native)
+	ks.register_builtin(it, "tr", proc(it: ^ks.Interp, a: []ks.Value) -> ks.Value { return script_tr(a, false) })
+	ks.register_builtin(it, "tr_n", proc(it: ^ks.Interp, a: []ks.Value) -> ks.Value { return script_tr(a, true) })
 	ks.set_global(it, "Physics3D", &physics3d_native)
 	ks.set_global(it, "Physics2D", &physics2d_native)
 	for k in Node_Kind {

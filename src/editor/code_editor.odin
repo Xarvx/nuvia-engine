@@ -595,8 +595,8 @@ card_at :: proc(d: ^Doc, y, bx: int) -> (c: Card, ok: bool) {
 		if c1 <= c0 { c0, c1 = indent_of(d.lines[y][:]), line_len }
 		if bx >= c0 && bx < max(c1, c0 + 1) {
 			badge := C_ERR
-			label := "Error"
-			if dg.sev == .Warning { badge, label = C_WARN, "Warning" } else if dg.sev == .Info { badge, label = C_ACCENT, "Note" }
+			label := T("Error")
+			if dg.sev == .Warning { badge, label = C_WARN, T("Warning") } else if dg.sev == .Info { badge, label = C_ACCENT, T("Note") }
 			return Card{icon = label, badge = badge, desc = dg.msg, hint = dg.hint}, true
 		}
 	}
@@ -696,7 +696,7 @@ draw_code :: proc() {
 		draw_doc_tabs(tmx, tmy)
 	}
 	if d == nil {
-		draw_text(ui, .Sans, r.x + 24, r.y + 24, "Open a script from Files or the Inspector (Script > Edit).", C_TEXT_DIM)
+		draw_text(ui, .Sans, r.x + 24, r.y + 24, T("Open a script from Files or the Inspector (Script > Edit)."), C_TEXT_DIM)
 		return
 	}
 	ta := text_area(r)
@@ -809,7 +809,7 @@ draw_code :: proc() {
 	} else {
 		draw_icon(rend, IC_CHECK_OK, {x, bar.y + 4, 14, 14}, pending ? C_TEXT_DIM : C_OK)
 		x += 20
-		x += draw_text(ui, .Small, x, bar.y + 5, pending ? "checking soon..." : "No problems", pending ? C_TEXT_DIM : C_OK) + 14
+		x += draw_text(ui, .Small, x, bar.y + 5, pending ? T("checking soon...") : T("No problems"), pending ? C_TEXT_DIM : C_OK) + 14
 	}
 	info := fmt.tprintf("%s%s    Ln %d, Col %d", d.path, d.dirty ? " *" : "", d.cy + 1, visual_col(d.lines[d.cy][:], d.cx) + 1)
 	if errs + warns > 0 && d.err_msg != "" { info = d.err_msg }

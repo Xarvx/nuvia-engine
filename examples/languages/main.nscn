@@ -1,0 +1,27 @@
+[Node2D] Main
+    script = "main.ks"
+    [Camera2D] Camera
+    [Label] Title
+        text = "menu.title"
+        font_size = 32
+        position = Vec2(-440, -240)
+        color = "#f4f1de"
+    [Label] Hint
+        text = "menu.hint"
+        position = Vec2(-440, -190)
+        color = "#81b29a"
+    [Label] Lang
+        position = Vec2(-440, -130)
+        color = "#ef8354"
+    [Label] Coins
+        position = Vec2(-440, -80)
+        color = "#f2cc8f"
+    [Label] Story
+        position = Vec2(-440, -20)
+        color = "#f4f1de"
+    [Label] Raw
+        text = "menu.title"
+        translate = false
+        font_size = 14
+        position = Vec2(-440, 180)
+        color = "#8d99ae"

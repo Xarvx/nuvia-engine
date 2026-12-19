@@ -15,6 +15,9 @@ Settings :: struct {
 	icon:      [128]u8, icon_len: int,
 	pkg:       [128]u8, pkg_len: int,
 	ver:       [32]u8, ver_len: int,
+	trans:     [256]u8, trans_len: int,
+	loc:       [16]u8, loc_len: int,
+	fbk:       [16]u8, fbk_len: int,
 	orient:    int, // 0 auto, 1 landscape, 2 portrait
 	renderer:  int, // 0 auto, 1 software
 	width, height, version_code, max_fps: f32,
@@ -38,6 +41,9 @@ settings_open :: proc() {
 	set_buf(s.icon[:], &s.icon_len, p.icon)
 	set_buf(s.pkg[:], &s.pkg_len, p.package_name)
 	set_buf(s.ver[:], &s.ver_len, p.version)
+	set_buf(s.trans[:], &s.trans_len, p.translations)
+	set_buf(s.loc[:], &s.loc_len, p.locale == "" ? "auto" : p.locale)
+	set_buf(s.fbk[:], &s.fbk_len, p.fallback_locale)
 	o := ORIENTATIONS
 	r := RENDERERS
 	s.orient = index_of(o[:], p.orientation)
@@ -59,6 +65,10 @@ settings_apply :: proc() {
 	g.project.icon = strings.clone(string(s.icon[:s.icon_len]))
 	g.project.package_name = strings.clone(string(s.pkg[:s.pkg_len]))
 	g.project.version = strings.clone(string(s.ver[:s.ver_len]))
+	g.project.translations = strings.clone(strings.trim_space(string(s.trans[:s.trans_len])))
+	g.project.locale = strings.clone(strings.trim_space(string(s.loc[:s.loc_len])))
+	g.project.fallback_locale = strings.clone(strings.trim_space(string(s.fbk[:s.fbk_len])))
+	if g.project.locale == "auto" { g.project.locale = "" }
 	g.project.orientation = s.orient == 0 ? "" : strings.clone(o[s.orient])
 	g.project.renderer = s.renderer == 0 ? "" : strings.clone(r[s.renderer])
 	g.project.width, g.project.height = max(int(s.width), 16), max(int(s.height), 16)
@@ -93,7 +103,7 @@ choice_row :: proc(ctx: ^mu.Context, label: string, names: []string, cur: ^int) 
 }
 
 text_row :: proc(ctx: ^mu.Context, label: string, buf: []u8, n: ^int) {
-	mu.layout_row(ctx, {110, -1}, 26)
+	mu.layout_row(ctx, {150, -1}, 26)
 	mu.label(ctx, label)
 	mu.textbox(ctx, buf, n)
 }
@@ -101,48 +111,53 @@ text_row :: proc(ctx: ^mu.Context, label: string, buf: []u8, n: ^int) {
 settings_window :: proc(ctx: ^mu.Context, w, h: i32) {
 	s := &ed.settings
 	if !s.open { return }
-	cnt := mu.get_container(ctx, "Project settings")
+	cnt := mu.get_container(ctx, T("Project settings"))
 	if cnt.rect.w == 0 { cnt.rect = {(w - 560) / 2, 70, 560, min(h - 110, 640)}; cnt.open = true }
-	if mu.begin_window(ctx, "Project settings", cnt.rect, {.NO_RESIZE}) {
+	if mu.begin_window(ctx, T("Project settings"), cnt.rect, {.NO_RESIZE}) {
 		mu.layout_row(ctx, {-1}, 24)
-		mu.label(ctx, "Saved in project.nuvia. Drag the number fields, or double-click to type.")
+		mu.label(ctx, T("Saved in project.nuvia. Drag the number fields, or double-click to type."))
 		o := ORIENTATIONS
 		r := RENDERERS
-		text_row(ctx, "Name", s.name[:], &s.name_len)
-		text_row(ctx, "Main scene", s.main[:], &s.main_len)
+		text_row(ctx, T("Name"), s.name[:], &s.name_len)
+		text_row(ctx, T("Main scene"), s.main[:], &s.main_len)
 		mu.layout_row(ctx, {-1}, 26)
-		mu.label(ctx, "WINDOW / GAME SIZE")
-		mu.layout_row(ctx, {110, 120, 120}, 26)
-		mu.label(ctx, "Width x Height")
+		mu.label(ctx, T("WINDOW / GAME SIZE"))
+		mu.layout_row(ctx, {150, 120, 120}, 26)
+		mu.label(ctx, T("Width x Height"))
 		num(ctx, &s.width, 1, "%.0f")
 		num(ctx, &s.height, 1, "%.0f")
-		choice_row(ctx, "Orientation", o[:], &s.orient)
+		choice_row(ctx, T("Orientation"), o[:], &s.orient)
 		mu.layout_row(ctx, {-1}, 26)
-		mu.label(ctx, "PERFORMANCE / RENDER")
-		mu.layout_row(ctx, {110, 120}, 26)
-		mu.label(ctx, "Max FPS (0=off)")
+		mu.label(ctx, T("PERFORMANCE / RENDER"))
+		mu.layout_row(ctx, {150, 120}, 26)
+		mu.label(ctx, T("Max FPS (0=off)"))
 		num(ctx, &s.max_fps, 1, "%.0f")
-		choice_row(ctx, "3D renderer", r[:], &s.renderer)
-		mu.layout_row(ctx, {110, 120}, 26)
-		mu.label(ctx, "3D resolution")
+		choice_row(ctx, T("3D renderer"), r[:], &s.renderer)
+		mu.layout_row(ctx, {150, 120}, 26)
+		mu.label(ctx, T("3D resolution"))
 		num(ctx, &s.render_scale, 0.005, "%.2f")
-		mu.layout_row(ctx, {110, -1}, 26)
-		mu.label(ctx, "3D smooth edges")
+		mu.layout_row(ctx, {150, -1}, 26)
+		mu.label(ctx, T("3D smooth edges"))
 		mu.checkbox(ctx, "", &s.aa)
 		mu.layout_row(ctx, {-1}, 26)
-		mu.label(ctx, "EXPORT")
-		text_row(ctx, "Icon (png)", s.icon[:], &s.icon_len)
-		text_row(ctx, "Android package", s.pkg[:], &s.pkg_len)
-		text_row(ctx, "Version", s.ver[:], &s.ver_len)
-		mu.layout_row(ctx, {110, 120}, 26)
-		mu.label(ctx, "Version code")
+		mu.label(ctx, T("LANGUAGES"))
+		text_row(ctx, T("Translation files"), s.trans[:], &s.trans_len)
+		text_row(ctx, T("Default language"), s.loc[:], &s.loc_len)
+		text_row(ctx, T("Fallback language"), s.fbk[:], &s.fbk_len)
+		mu.layout_row(ctx, {-1}, 26)
+		mu.label(ctx, T("EXPORT"))
+		text_row(ctx, T("Icon (png)"), s.icon[:], &s.icon_len)
+		text_row(ctx, T("Android package"), s.pkg[:], &s.pkg_len)
+		text_row(ctx, T("Version"), s.ver[:], &s.ver_len)
+		mu.layout_row(ctx, {150, 120}, 26)
+		mu.label(ctx, T("Version code"))
 		num(ctx, &s.version_code, 0.2, "%.0f")
 		mu.layout_row(ctx, {-1}, 12)
 		mu.layout_next(ctx)
 		mu.layout_row(ctx, {120, 120, -1}, 30)
-		if .SUBMIT in mu.button(ctx, "Apply") { settings_apply() }
-		if .SUBMIT in mu.button(ctx, "Apply & close") { settings_apply(); s.open = false }
-		if .SUBMIT in mu.button(ctx, "Cancel") { s.open = false }
+		if .SUBMIT in mu.button(ctx, T("Apply")) { settings_apply() }
+		if .SUBMIT in mu.button(ctx, T("Apply & close")) { settings_apply(); s.open = false }
+		if .SUBMIT in mu.button(ctx, T("Cancel")) { s.open = false }
 		mu.end_window(ctx)
 	}
 	if !cnt.open { s.open = false } else if !s.open { cnt.open = false }

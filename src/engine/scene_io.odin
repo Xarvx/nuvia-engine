@@ -121,6 +121,7 @@ write_node :: proc(sb: ^strings.Builder, n: ^Node, depth: int) {
 	case .TouchButton:
 		if n.size != def.size { prop(sb, pad2, "size", vec(n.size)) }
 		if n.text != "" { prop(sb, pad2, "text", quote(n.text)) }
+		if n.no_translate { prop(sb, pad2, "translate", "false") }
 		if n.action != "" { prop(sb, pad2, "action", quote(n.action)) }
 		if n.font_size != def.font_size { prop(sb, pad2, "font_size", fmt.tprintf("%d", n.font_size)) }
 		if n.color != def.color { prop(sb, pad2, "color", quote(color_to_hex(n.color))) }
@@ -147,6 +148,7 @@ write_node :: proc(sb: ^strings.Builder, n: ^Node, depth: int) {
 		if n.zoom != def.zoom { prop(sb, pad2, "zoom", fmt.tprintf("%v", n.zoom)) }
 	case .Label:
 		if n.text != "" { prop(sb, pad2, "text", quote(n.text)) }
+		if n.no_translate { prop(sb, pad2, "translate", "false") }
 		if n.font_path != "" { prop(sb, pad2, "font", quote(n.font_path)) }
 		if n.font_size != def.font_size { prop(sb, pad2, "font_size", fmt.tprintf("%d", n.font_size)) }
 		if n.align != def.align { prop(sb, pad2, "align", quote(ALIGN_NAMES[n.align])) }
@@ -201,6 +203,9 @@ save_project :: proc(p: Project) -> bool {
 	fmt.sbprintf(&sb, "version = \"%s\"\nversion_code = %d\n", p.version == "" ? "1.0" : p.version, max(p.version_code, 1))
 	fmt.sbprintf(&sb, "render_scale = %.2f\n", p.render_scale)
 	if p.renderer != "" { fmt.sbprintf(&sb, "renderer = \"%s\"\n", p.renderer) }
+	if p.translations != "" { fmt.sbprintf(&sb, "translations = \"%s\"\n", p.translations) }
+	if p.locale != "" { fmt.sbprintf(&sb, "locale = \"%s\"\n", p.locale) }
+	if p.fallback_locale != "" { fmt.sbprintf(&sb, "fallback_locale = \"%s\"\n", p.fallback_locale) }
 	if p.no_antialias { fmt.sbprintf(&sb, "antialias = false\n") }
 	fmt.sbprintf(&sb, "max_fps = %d\n", p.max_fps)
 	return write_file(fmt.tprintf("%s/project.nuvia", vfs.root), transmute([]byte)strings.to_string(sb))

@@ -73,6 +73,7 @@ Node :: struct {
 	color:    Color,          // ColorRect colour / Sprite2D modulate
 	texture:  ^Texture,
 	centered: bool,
+	no_translate: bool, // Label / TouchButton: show `text` as it is instead of looking it up in the language tables
 
 	// Camera2D
 	zoom:     f32,

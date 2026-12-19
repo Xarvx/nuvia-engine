@@ -27,6 +27,9 @@ Project :: struct {
 	version:      string, // user-visible version, default "1.0"
 	version_code: int,    // Android versionCode, default 1
 	render_scale: f32,    // 3D internal resolution (0.25..1, default 0.5: soft and cheap)
+	translations:    string, // project.nuvia: translations = a.nlf, b.nlf (docs/I18N.md)
+	locale:          string, // project.nuvia: locale = auto | es | ...  (default auto: the device language if the game has it)
+	fallback_locale: string, // project.nuvia: fallback_locale = en (default: first language of the tables)
 	renderer:     string, // 3D backend: auto | software (project.nuvia: renderer)
 	no_antialias: bool,   // project.nuvia: antialias = false turns the 3D edge smoothing off
 	max_fps:      int,    // frame cap (0 = unlimited, i.e. vsync only). Default: 60 on Android, 0 elsewhere
@@ -119,6 +122,9 @@ parse_project :: proc(source: string) -> Project {
 		case "version_code": p.version_code = strconv.parse_int(val) or_else 1
 		case "render_scale": p.render_scale = clamp(strconv.parse_f32(val) or_else 0.5, 0.25, 1)
 		case "renderer":     p.renderer = strings.clone(val)
+		case "translations": p.translations = strings.clone(val)
+		case "locale":       p.locale = strings.clone(val)
+		case "fallback_locale": p.fallback_locale = strings.clone(val)
 		case "antialias":    p.no_antialias = val == "false" || val == "0" || val == "off"
 		case "max_fps":      p.max_fps = max(strconv.parse_int(val) or_else 0, 0)
 		}
@@ -148,6 +154,7 @@ init :: proc(headless := false, editor := false, no_project := false) -> bool {
 	g.render_scale = g.project.render_scale
 	g.antialias = !g.project.no_antialias
 	g.backend = parse_backend(g.project.renderer)
+	i18n_init(g.project)
 
 	if !headless {
 		if SDL.Init({.VIDEO, .EVENTS}) != 0 {
@@ -624,7 +631,7 @@ render_world :: proc(view: Transform2D, ui_view: Maybe(Transform2D) = nil) {
 		if n.kind == .Label {
 			if n.text != "" {
 				f := get_font(n.font_path, n.font_size)
-				draw_layout(t, f, layout_text(f, n.text, n.align, n.size.x), n.color)
+				draw_layout(t, f, layout_text(f, display_text(n), n.align, n.size.x), n.color)
 			}
 			continue
 		}

@@ -1,0 +1,6 @@
+name = "Languages"
+main_scene = "main.nscn"
+width = 960
+height = 540
+translations = "lang/game.nlf"
+locale = "auto"

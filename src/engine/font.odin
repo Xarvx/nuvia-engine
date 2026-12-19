@@ -7,7 +7,7 @@ import easy "vendor:stb/easy_font"
 import tt "vendor:stb/truetype"
 
 // Text rendering.
-//  - Built-in font: stb_easy_font (ASCII only, no font file needed; accents are folded: á -> a).
+//  - Built-in font: stb_easy_font (ASCII only, no font file needed; accents are drawn as small marks over the base letter).
 //    It is a rough debug font. Real games should ship a .ttf.
 //  - TTF fonts: baked with stb_truetype into an atlas covering Latin-1 (U+0020..U+00FF, so Spanish works).
 
@@ -96,35 +96,109 @@ bake_ttf :: proc(f: ^Font, path: string, px: f32) -> bool {
 	return true
 }
 
-// Folds accented Latin letters to ASCII for the built-in font.
-fold_ascii :: proc(r: rune) -> u8 {
+// The built-in font only has ASCII. Accented letters are drawn as the base letter plus a small mark (acute, tilde...)
+// built from solid quads, so Spanish, Portuguese, French and German read correctly without shipping a font.
+Mark :: enum u8 { None, Acute, Grave, Circumflex, Diaeresis, Tilde, Cedilla, Ring }
+
+Mark_At :: struct { pos: int, mark: Mark, flip: bool } // `pos`: index of the base character in the ASCII buffer
+
+fold_rune :: proc(r: rune) -> (base: u8, mark: Mark, flip: bool) {
 	switch r {
-	case 32 ..= 126: return u8(r)
-	case 'á', 'à', 'ä', 'â', 'ã': return 'a'
-	case 'Á', 'À', 'Ä', 'Â', 'Ã': return 'A'
-	case 'é', 'è', 'ë', 'ê': return 'e'
-	case 'É', 'È', 'Ë', 'Ê': return 'E'
-	case 'í', 'ì', 'ï', 'î': return 'i'
-	case 'Í', 'Ì', 'Ï', 'Î': return 'I'
-	case 'ó', 'ò', 'ö', 'ô', 'õ': return 'o'
-	case 'Ó', 'Ò', 'Ö', 'Ô', 'Õ': return 'O'
-	case 'ú', 'ù', 'ü', 'û': return 'u'
-	case 'Ú', 'Ù', 'Ü', 'Û': return 'U'
-	case 'ñ': return 'n'
-	case 'Ñ': return 'N'
-	case 'ç': return 'c'
-	case 'Ç': return 'C'
-	case '¿': return '?'
-	case '¡': return '!'
+	case 32 ..= 126: return u8(r), .None, false
+	case 'á': return 'a', .Acute, false
+	case 'à': return 'a', .Grave, false
+	case 'ä': return 'a', .Diaeresis, false
+	case 'â': return 'a', .Circumflex, false
+	case 'ã': return 'a', .Tilde, false
+	case 'å': return 'a', .Ring, false
+	case 'Á': return 'A', .Acute, false
+	case 'À': return 'A', .Grave, false
+	case 'Ä': return 'A', .Diaeresis, false
+	case 'Â': return 'A', .Circumflex, false
+	case 'Ã': return 'A', .Tilde, false
+	case 'Å': return 'A', .Ring, false
+	case 'é': return 'e', .Acute, false
+	case 'è': return 'e', .Grave, false
+	case 'ë': return 'e', .Diaeresis, false
+	case 'ê': return 'e', .Circumflex, false
+	case 'É': return 'E', .Acute, false
+	case 'È': return 'E', .Grave, false
+	case 'Ë': return 'E', .Diaeresis, false
+	case 'Ê': return 'E', .Circumflex, false
+	case 'í': return 'i', .Acute, false
+	case 'ì': return 'i', .Grave, false
+	case 'ï': return 'i', .Diaeresis, false
+	case 'î': return 'i', .Circumflex, false
+	case 'Í': return 'I', .Acute, false
+	case 'Ì': return 'I', .Grave, false
+	case 'Ï': return 'I', .Diaeresis, false
+	case 'Î': return 'I', .Circumflex, false
+	case 'ó': return 'o', .Acute, false
+	case 'ò': return 'o', .Grave, false
+	case 'ö': return 'o', .Diaeresis, false
+	case 'ô': return 'o', .Circumflex, false
+	case 'õ': return 'o', .Tilde, false
+	case 'Ó': return 'O', .Acute, false
+	case 'Ò': return 'O', .Grave, false
+	case 'Ö': return 'O', .Diaeresis, false
+	case 'Ô': return 'O', .Circumflex, false
+	case 'Õ': return 'O', .Tilde, false
+	case 'ú': return 'u', .Acute, false
+	case 'ù': return 'u', .Grave, false
+	case 'ü': return 'u', .Diaeresis, false
+	case 'û': return 'u', .Circumflex, false
+	case 'Ú': return 'U', .Acute, false
+	case 'Ù': return 'U', .Grave, false
+	case 'Ü': return 'U', .Diaeresis, false
+	case 'Û': return 'U', .Circumflex, false
+	case 'ñ': return 'n', .Tilde, false
+	case 'Ñ': return 'N', .Tilde, false
+	case 'ç': return 'c', .Cedilla, false
+	case 'Ç': return 'C', .Cedilla, false
+	case 'ý', 'ÿ': return 'y', .Acute, false
+	case '¿': return '?', .None, true
+	case '¡': return '!', .None, true
+	case '«', '»': return '"', .None, false
+	case '–', '—': return '-', .None, false
+	case '’', '‘': return '\'', .None, false
 	}
-	return '?'
+	return '?', .None, false
+}
+
+// ASCII bytes the built-in font prints for `line`, plus where the extra marks go. ß becomes "ss".
+builtin_text :: proc(line: string) -> (buf: []byte, marks: [dynamic]Mark_At) {
+	b := make([dynamic]byte, context.temp_allocator)
+	marks = make([dynamic]Mark_At, context.temp_allocator)
+	for r in line {
+		if r == 'ß' { append(&b, 's', 's'); continue }
+		base, mark, flip := fold_rune(r)
+		if mark != .None || flip { append(&marks, Mark_At{len(b), mark, flip}) }
+		append(&b, base)
+	}
+	return b[:], marks
+}
+
+// Quads for one mark over/under a character cell [x, x + cw] whose line starts at `top`.
+add_mark_quads :: proc(out: ^[dynamic]Glyph, m: Mark, x, cw, top, s: f32, lift: f32) {
+	cx := x + cw * 0.5 - 0.5 * s
+	rect :: proc(out: ^[dynamic]Glyph, x0, y0, x1, y1: f32) { append(out, Glyph{p0 = {x0, y0}, p1 = {x1, y1}}) }
+	y := top + (0.4 - lift) * s
+	switch m {
+	case .None:
+	case .Acute:      rect(out, cx + 0.8 * s, y, cx + 1.8 * s, y + 1.1 * s); rect(out, cx, y + 1.1 * s, cx + 1.0 * s, y + 2.1 * s)
+	case .Grave:      rect(out, cx - 0.4 * s, y, cx + 0.6 * s, y + 1.1 * s); rect(out, cx + 0.4 * s, y + 1.1 * s, cx + 1.4 * s, y + 2.1 * s)
+	case .Circumflex: rect(out, cx, y, cx + 1.0 * s, y + 1.0 * s); rect(out, cx - 0.9 * s, y + 1.0 * s, cx + 0.1 * s, y + 2.0 * s); rect(out, cx + 0.9 * s, y + 1.0 * s, cx + 1.9 * s, y + 2.0 * s)
+	case .Diaeresis:  rect(out, cx - 0.7 * s, y + 0.5 * s, cx + 0.3 * s, y + 1.5 * s); rect(out, cx + 0.8 * s, y + 0.5 * s, cx + 1.8 * s, y + 1.5 * s)
+	case .Tilde:      rect(out, cx - 1.0 * s, y + 1.1 * s, cx, y + 2.0 * s); rect(out, cx, y + 0.3 * s, cx + 1.0 * s, y + 1.3 * s); rect(out, cx + 1.0 * s, y + 1.1 * s, cx + 2.0 * s, y + 2.0 * s)
+	case .Cedilla:    rect(out, cx, top + 9.6 * s, cx + 1.0 * s, top + 10.6 * s); rect(out, cx - 0.8 * s, top + 10.6 * s, cx + 0.2 * s, top + 11.6 * s)
+	case .Ring:       rect(out, cx - 0.4 * s, y + 0.2 * s, cx + 1.4 * s, y + 1.9 * s)
+	}
 }
 
 line_width :: proc(f: ^Font, line: string) -> f32 {
 	if f.builtin {
-		buf := make([dynamic]byte, context.temp_allocator)
-		for r in line { append(&buf, fold_ascii(r)) }
-		return f32(easy.width(string(buf[:]))) * builtin_scale(f.size)
+		buf, _ := builtin_text(line)
+		return f32(easy.width(string(buf))) * builtin_scale(f.size)
 	}
 	w: f32
 	for r in line {
@@ -155,12 +229,34 @@ layout_text :: proc(f: ^Font, text: string, align: Text_Align, box_w: f32) -> Te
 		}
 		top := f32(i) * f.line_h
 		if f.builtin {
-			buf := make([dynamic]byte, context.temp_allocator)
-			for r in l { append(&buf, fold_ascii(r)) }
+			buf, marks := builtin_text(l)
+			sc := builtin_scale(f.size)
 			quads := make([]easy.Quad, 256 + len(buf) * 40, context.temp_allocator)
-			n := easy.print(off_x, top, string(buf[:]), {255, 255, 255, 255}, quads, builtin_scale(f.size))
+			n := easy.print(off_x, top, string(buf), {255, 255, 255, 255}, quads, sc)
+			first := len(out.glyphs)
 			for q in quads[:n] {
 				append(&out.glyphs, Glyph{p0 = {q.tl.v.x, q.tl.v.y}, p1 = {q.br.v.x, q.br.v.y}})
+			}
+			for m in marks {
+				x0 := off_x + f32(easy.width(string(buf[:m.pos]))) * sc
+				cw := f32(easy.width(string(buf[:m.pos + 1]))) * sc - (x0 - off_x)
+				if m.flip { // ¿ ¡: the same glyph upside down (mirror its quads around the middle of the cell)
+					lo, hi := x0 - 0.01, x0 + cw + 0.01
+					ymin, ymax := f32(1e9), f32(-1e9)
+					for k := first; k < len(out.glyphs); k += 1 {
+						gl := out.glyphs[k]
+						if gl.p0.x >= lo && gl.p1.x <= hi { ymin = min(ymin, gl.p0.y); ymax = max(ymax, gl.p1.y) }
+					}
+					for k := first; k < len(out.glyphs); k += 1 {
+						gl := &out.glyphs[k]
+						if gl.p0.x >= lo && gl.p1.x <= hi {
+							y0, y1 := ymin + ymax - gl.p1.y, ymin + ymax - gl.p0.y
+							gl.p0.y, gl.p1.y = y0, y1
+						}
+					}
+				} else {
+					add_mark_quads(&out.glyphs, m.mark, x0, cw, top, sc, buf[m.pos] == 'i' ? 1.6 : 0) // the dot of an i needs room
+				}
 			}
 		} else {
 			x := off_x

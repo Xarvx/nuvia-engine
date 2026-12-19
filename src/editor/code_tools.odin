@@ -241,7 +241,7 @@ draw_find_bar :: proc(d: ^Doc, ta: SDL.Rect) {
 	}
 	field(ui, rend, l.q, find_q(), ed.find.focus == 1)
 	total, cur := find_counts(d)
-	info := find_q() == "" ? "" : (total == 0 ? "no results" : (cur > 0 ? format_tmp("%d of %d", cur, total) : format_tmp("%d found", total)))
+	info := find_q() == "" ? "" : (total == 0 ? T("no results") : (cur > 0 ? format_tmp(T("%d of %d"), cur, total) : format_tmp(T("%d found"), total)))
 	draw_text(ui, .Small, l.q.x + l.q.w - 78, l.q.y + 6, info, total == 0 && find_q() != "" ? C_ERR : C_TEXT_DIM)
 	btn :: proc(ui: ^UI, rend: ^SDL.Renderer, r: SDL.Rect, label: string, font: Font_Id) {
 		fill_rect(rend, r.x, r.y, r.w, r.h, {44, 49, 62, 255})
@@ -251,7 +251,7 @@ draw_find_bar :: proc(d: ^Doc, ta: SDL.Rect) {
 	btn(ui, rend, l.prev, "<", .Bold); btn(ui, rend, l.next, ">", .Bold); btn(ui, rend, l.close, "x", .Bold)
 	if ed.find.replace {
 		field(ui, rend, l.r, string(ed.find.r[:ed.find.rl]), ed.find.focus == 2)
-		btn(ui, rend, l.rep, "Replace", .Sans); btn(ui, rend, l.all, "Replace all", .Sans)
+		btn(ui, rend, l.rep, T("Replace"), .Sans); btn(ui, rend, l.all, T("Replace all"), .Sans)
 	}
 }
 

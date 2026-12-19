@@ -175,7 +175,7 @@ draw_controls :: proc(view: Transform2D) {
 		draw_quad(t, -half, c.size, with_alpha(c.color, c.ctl_down ? 0.7 : 0.3), nil)
 		if c.text != "" {
 			f := get_font(c.font_path, c.font_size)
-			lay := layout_text(f, c.text, .Left, 0)
+			lay := layout_text(f, display_text(c), .Left, 0)
 			tt := Transform2D{x = {s, 0}, y = {0, s}, o = center - lay.size * 0.5 * s}
 			draw_layout(tt, f, lay, {1, 1, 1, c.ctl_down ? 1 : 0.85})
 		}

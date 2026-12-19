@@ -1,0 +1,336 @@
+# Generates src/editor/lang/editor.nlf from the table below. Run: python tools/gen_editor_lang.py
+# Columns: English (the key), es, pt, fr, de.
+T = r'''
+Error|Error|Erro|Erreur|Fehler
+Warning|Aviso|Aviso|Avertissement|Warnung
+Tip|Consejo|Dica|Astuce|Tipp
+Note|Nota|Nota|Note|Hinweis
+cannot read %s|no se puede leer %s|não foi possível ler %s|impossible de lire %s|%s kann nicht gelesen werden
+Saved %s|Guardado %s|Salvo %s|%s enregistré|%s gespeichert
+ERROR: could not save %s|ERROR: no se pudo guardar %s|ERRO: não foi possível salvar %s|ERREUR : impossible d'enregistrer %s|FEHLER: %s konnte nicht gespeichert werden
+Open a script from Files or the Inspector (Script > Edit).|Abre un script desde Archivos o el Inspector (Script > Edit).|Abra um script em Arquivos ou no Inspetor (Script > Edit).|Ouvrez un script depuis Fichiers ou l'Inspecteur (Script > Edit).|Öffne ein Skript über Dateien oder den Inspektor (Script > Edit).
+checking soon...|comprobando...|verificando...|vérification...|Prüfung gleich...
+No problems|Sin problemas|Sem problemas|Aucun problème|Keine Probleme
+Replaced %d occurrences|Reemplazadas %d coincidencias|%d ocorrências substituídas|%d occurrences remplacées|%d Treffer ersetzt
+no results|sin resultados|sem resultados|aucun résultat|keine Treffer
+%d found|%d encontradas|%d encontradas|%d trouvées|%d gefunden
+Replace|Reemplazar|Substituir|Remplacer|Ersetzen
+Replace all|Reemplazar todo|Substituir tudo|Tout remplacer|Alle ersetzen
+unsaved changes|cambios sin guardar|alterações não salvas|modifications non enregistrées|ungespeicherte Änderungen
+Opened %s|Abierto %s|%s aberto|%s ouvert|%s geöffnet
+%s already exists|%s ya existe|%s já existe|%s existe déjà|%s existiert bereits
+Main scene = %s|Escena principal = %s|Cena principal = %s|Scène principale = %s|Hauptszene = %s
+Edited %s|Editado %s|%s editado|%s modifié|%s bearbeitet
+undo failed: %s|no se pudo deshacer: %s|falha ao desfazer: %s|échec de l'annulation : %s|Rückgängig fehlgeschlagen: %s
+Undo|Deshacer|Desfazer|Annuler|Rückgängig
+Redo|Rehacer|Refazer|Rétablir|Wiederholen
+Added %s under '%s'|Añadido %s dentro de '%s'|%s adicionado dentro de '%s'|%s ajouté sous '%s'|%s unter '%s' hinzugefügt
+Deleted %s|Eliminado %s|%s excluído|%s supprimé|%s gelöscht
+Duplicated %s|Duplicado %s|%s duplicado|%s dupliqué|%s dupliziert
+Reordered %s|Reordenado %s|%s reordenado|%s réordonné|%s neu angeordnet
+%s is now a child of '%s'|%s ahora es hijo de '%s'|%s agora é filho de '%s'|%s est maintenant un enfant de '%s'|%s ist jetzt ein Kind von '%s'
+%s moved out of '%s'|%s salió de '%s'|%s saiu de '%s'|%s sorti de '%s'|%s aus '%s' herausgeholt
+cannot open %s|no se puede abrir %s|não foi possível abrir %s|impossible d'ouvrir %s|%s kann nicht geöffnet werden
+cannot create log file|no se puede crear el archivo de registro|não foi possível criar o arquivo de log|impossible de créer le fichier journal|Logdatei kann nicht erstellt werden
+cannot start the game|no se puede iniciar el juego|não foi possível iniciar o jogo|impossible de lancer le jeu|Spiel kann nicht gestartet werden
+Playing %s|Jugando %s|Jogando %s|Lecture de %s|%s läuft
+Game stopped|Juego detenido|Jogo parado|Jeu arrêté|Spiel gestoppt
+Game paused|Juego en pausa|Jogo pausado|Jeu en pause|Spiel pausiert
+Game resumed|Juego reanudado|Jogo retomado|Jeu repris|Spiel fortgesetzt
+cannot create export log|no se puede crear el registro de exportación|não foi possível criar o log de exportação|impossible de créer le journal d'export|Exportprotokoll kann nicht erstellt werden
+cannot start the exporter|no se puede iniciar el exportador|não foi possível iniciar o exportador|impossible de lancer l'exportateur|Exporter kann nicht gestartet werden
+Exported for %s (see Output)|Exportado para %s (ver Salida)|Exportado para %s (veja Saída)|Exporté pour %s (voir Sortie)|Für %s exportiert (siehe Ausgabe)
+Export for %s FAILED (see Output)|La exportación para %s FALLÓ (ver Salida)|A exportação para %s FALHOU (veja Saída)|L'export pour %s a ÉCHOUÉ (voir Sortie)|Export für %s FEHLGESCHLAGEN (siehe Ausgabe)
+Dragged %s %s %s|Arrastrado %s %s %s|Arrastado %s %s %s|Déplacé %s %s %s|Gezogen %s %s %s
+Nothing yet. Adding, deleting, moving, rotating or renaming nodes shows up here.|Aún nada. Aquí aparecerá cuando añadas, borres, muevas, rotes o renombres nodos.|Ainda nada. Aqui aparecerá quando você adicionar, apagar, mover, girar ou renomear nós.|Rien pour l'instant. L'ajout, la suppression, le déplacement, la rotation ou le renommage de nœuds apparaît ici.|Noch nichts. Hinzufügen, Löschen, Verschieben, Drehen oder Umbenennen von Knoten erscheint hier.
+Moved %s along %s to (%.2f, %.2f, %.2f)|Movido %s a lo largo de %s a (%.2f, %.2f, %.2f)|%s movido ao longo de %s para (%.2f, %.2f, %.2f)|%s déplacé le long de %s vers (%.2f, %.2f, %.2f)|%s entlang %s nach (%.2f, %.2f, %.2f) bewegt
+Rotated %s around %s to (%.1f, %.1f, %.1f) deg|Rotado %s alrededor de %s a (%.1f, %.1f, %.1f) grados|%s girado em torno de %s para (%.1f, %.1f, %.1f) graus|%s pivoté autour de %s à (%.1f, %.1f, %.1f) degrés|%s um %s auf (%.1f, %.1f, %.1f) Grad gedreht
+Scaled %s along %s to (%.2f, %.2f, %.2f)|Escalado %s a lo largo de %s a (%.2f, %.2f, %.2f)|%s escalado ao longo de %s para (%.2f, %.2f, %.2f)|%s mis à l'échelle le long de %s à (%.2f, %.2f, %.2f)|%s entlang %s auf (%.2f, %.2f, %.2f) skaliert
+Core|Núcleo|Núcleo|Base|Kern
+Visual|Visual|Visual|Visuel|Visuell
+Physics|Física|Física|Physique|Physik
+Touch controls|Controles táctiles|Controles de toque|Commandes tactiles|Touch-Steuerung
+File|Archivo|Arquivo|Fichier|Datei
+Edit|Editar|Editar|Édition|Bearbeiten
+Node|Nodo|Nó|Nœud|Knoten
+Run|Ejecutar|Executar|Exécuter|Ausführen
+Project|Proyecto|Projeto|Projet|Projekt
+View|Ver|Exibir|Affichage|Ansicht
+Play scene (F5)|Jugar escena (F5)|Jogar cena (F5)|Lancer la scène (F5)|Szene starten (F5)
+Resume|Reanudar|Retomar|Reprendre|Fortsetzen
+Pause|Pausa|Pausar|Pause|Pause
+Stop|Detener|Parar|Arrêter|Stopp
+Paused|En pausa|Pausado|En pause|Pausiert
+Running|En marcha|Em execução|En cours|Läuft
+New scene...|Nueva escena...|Nova cena...|Nouvelle scène...|Neue Szene...
+Save|Guardar|Salvar|Enregistrer|Speichern
+Projects (welcome screen)...|Proyectos (pantalla de bienvenida)...|Projetos (tela de boas-vindas)...|Projets (écran d'accueil)...|Projekte (Startbildschirm)...
+EXPORT (needs templates: nuvia templates install)|EXPORTAR (necesita plantillas: nuvia templates install)|EXPORTAR (requer modelos: nuvia templates install)|EXPORTER (nécessite des modèles : nuvia templates install)|EXPORT (benötigt Vorlagen: nuvia templates install)
+Export for %s|Exportar para %s|Exportar para %s|Exporter pour %s|Exportieren für %s
+Quit|Salir|Sair|Quitter|Beenden
+Duplicate|Duplicar|Duplicar|Dupliquer|Duplizieren
+Delete node|Eliminar nodo|Excluir nó|Supprimer le nœud|Knoten löschen
+Del|Supr|Del|Suppr|Entf
+Move up|Subir|Mover para cima|Monter|Nach oben
+Move down|Bajar|Mover para baixo|Descendre|Nach unten
+Make child of previous|Hacer hijo del anterior|Tornar filho do anterior|Faire enfant du précédent|Zum Kind des Vorherigen machen
+Move out of parent|Sacar del padre|Tirar do pai|Sortir du parent|Aus dem Elternknoten holen
+Play scene|Jugar escena|Jogar cena|Lancer la scène|Szene starten
+Project settings...|Ajustes del proyecto...|Configurações do projeto...|Paramètres du projet...|Projekteinstellungen...
+Use this scene as main|Usar esta escena como principal|Usar esta cena como principal|Utiliser cette scène comme principale|Diese Szene als Hauptszene verwenden
+Refresh files|Actualizar archivos|Atualizar arquivos|Actualiser les fichiers|Dateien aktualisieren
+UI SIZE|TAMAÑO DE LA INTERFAZ|TAMANHO DA INTERFACE|TAILLE DE L'INTERFACE|GRÖSSE DER OBERFLÄCHE
+   (current)|   (actual)|   (atual)|   (actuel)|   (aktuell)
+Bigger|Más grande|Maior|Plus grand|Größer
+Smaller|Más pequeño|Menor|Plus petit|Kleiner
+Reset to 100%|Restablecer al 100%|Restaurar para 100%|Revenir à 100 %|Auf 100 % zurücksetzen
+LANGUAGE|IDIOMA|IDIOMA|LANGUE|SPRACHE
+Automatic (device language)|Automático (idioma del equipo)|Automático (idioma do dispositivo)|Automatique (langue de l'appareil)|Automatisch (Gerätesprache)
+Scene file name:|Nombre del archivo de escena:|Nome do arquivo da cena:|Nom du fichier de scène :|Name der Szenendatei:
+Create|Crear|Criar|Créer|Erstellen
+Unsaved changes in this scene.|Cambios sin guardar en esta escena.|Alterações não salvas nesta cena.|Modifications non enregistrées dans cette scène.|Ungespeicherte Änderungen in dieser Szene.
+Discard|Descartar|Descartar|Abandonner|Verwerfen
+Cancel|Cancelar|Cancelar|Annuler|Abbrechen
+No scene open|Ninguna escena abierta|Nenhuma cena aberta|Aucune scène ouverte|Keine Szene geöffnet
+Add node|Añadir nodo|Adicionar nó|Ajouter un nœud|Knoten hinzufügen
+Duplicate (Ctrl+D)|Duplicar (Ctrl+D)|Duplicar (Ctrl+D)|Dupliquer (Ctrl+D)|Duplizieren (Strg+D)
+Delete (Del)|Eliminar (Supr)|Excluir (Del)|Supprimer (Suppr)|Löschen (Entf)
+Use as main scene|Usar como escena principal|Usar como cena principal|Utiliser comme scène principale|Als Hauptszene verwenden
+Filter nodes...|Filtrar nodos...|Filtrar nós...|Filtrer les nœuds...|Knoten filtern...
+Hide in the editor and the game|Ocultar en el editor y en el juego|Ocultar no editor e no jogo|Masquer dans l'éditeur et dans le jeu|Im Editor und im Spiel ausblenden
+Show|Mostrar|Mostrar|Afficher|Anzeigen
+Showed|Mostrado|Mostrado|Affiché|Eingeblendet
+Hid|Ocultado|Ocultado|Masqué|Ausgeblendet
+Open %s|Abrir %s|Abrir %s|Ouvrir %s|%s öffnen
+Refresh file list|Actualizar lista de archivos|Atualizar lista de arquivos|Actualiser la liste des fichiers|Dateiliste aktualisieren
+Collapse all folders|Contraer todas las carpetas|Recolher todas as pastas|Réduire tous les dossiers|Alle Ordner einklappen
+%d files|%d archivos|%d arquivos|%d fichiers|%d Dateien
+Select a Sprite2D first to assign %s|Selecciona primero un Sprite2D para asignar %s|Selecione um Sprite2D primeiro para atribuir %s|Sélectionnez d'abord un Sprite2D pour assigner %s|Wähle zuerst einen Sprite2D, um %s zuzuweisen
+Select a Label first to assign %s|Selecciona primero un Label para asignar %s|Selecione um Label primeiro para atribuir %s|Sélectionnez d'abord un Label pour assigner %s|Wähle zuerst ein Label, um %s zuzuweisen
+Output|Salida|Saída|Sortie|Ausgabe
+Problems %d|Problemas %d|Problemas %d|Problèmes %d|Probleme %d
+Events %d|Eventos %d|Eventos %d|Événements %d|Ereignisse %d
+Clear|Limpiar|Limpar|Effacer|Leeren
+Open a script to see its problems.|Abre un script para ver sus problemas.|Abra um script para ver os problemas.|Ouvrez un script pour voir ses problèmes.|Öffne ein Skript, um dessen Probleme zu sehen.
+No problems found in the open script.|No hay problemas en el script abierto.|Nenhum problema no script aberto.|Aucun problème dans le script ouvert.|Keine Probleme im geöffneten Skript.
+Play (F5) runs the current scene; its output appears here.|Jugar (F5) ejecuta la escena actual; su salida aparece aquí.|Jogar (F5) executa a cena atual; a saída aparece aqui.|Lancer (F5) exécute la scène actuelle ; sa sortie apparaît ici.|Starten (F5) führt die aktuelle Szene aus; die Ausgabe erscheint hier.
+Nothing selected|Nada seleccionado|Nada selecionado|Rien de sélectionné|Nichts ausgewählt
+Name|Nombre|Nome|Nom|Name
+Type|Tipo|Tipo|Type|Typ
+Visible|Visible|Visível|Visible|Sichtbar
+Transform|Transformación|Transformação|Transformation|Transformation
+Position|Posición|Posição|Position|Position
+Rotation|Rotación|Rotação|Rotation|Rotation
+%.1f deg|%.1f grados|%.1f graus|%.1f degrés|%.1f Grad
+Scale|Escala|Escala|Échelle|Skalierung
+Z index|Índice Z|Índice Z|Indice Z|Z-Index
+Physics 2D|Física 2D|Física 2D|Physique 2D|Physik 2D
+Body|Cuerpo|Corpo|Corps|Körper
+%s  (click: next)|%s  (clic: siguiente)|%s  (clique: próximo)|%s  (clic : suivant)|%s  (Klick: nächste)
+Shape|Forma|Forma|Forme|Form
+circle  (click: box)|círculo  (clic: caja)|círculo  (clique: caixa)|cercle  (clic : boîte)|Kreis  (Klick: Box)
+box  (click: circle)|caja  (clic: círculo)|caixa  (clique: círculo)|boîte  (clic : cercle)|Box  (Klick: Kreis)
+Mass|Masa|Massa|Masse|Masse
+Friction|Fricción|Atrito|Frottement|Reibung
+Bounce|Rebote|Quique|Rebond|Abprall
+Collision layers|Capas de colisión|Camadas de colisão|Couches de collision|Kollisionsebenen
+Layer (what I am)|Capa (lo que soy)|Camada (o que sou)|Couche (ce que je suis)|Ebene (was ich bin)
+Mask (what I detect)|Máscara (lo que detecto)|Máscara (o que detecto)|Masque (ce que je détecte)|Maske (was ich erkenne)
+Mask (what I hit)|Máscara (lo que golpeo)|Máscara (o que atinjo)|Masque (ce que je touche)|Maske (was ich treffe)
+Transform 3D|Transformación 3D|Transformação 3D|Transformation 3D|Transformation 3D
+Size|Tamaño|Tamanho|Taille|Größe
+Radius|Radio|Raio|Rayon|Radius
+Height|Altura|Altura|Hauteur|Höhe
+Gravity|Gravedad|Gravidade|Gravité|Schwerkraft
+Max slope|Pendiente máx.|Inclinação máx.|Pente max.|Max. Steigung
+%.0f deg|%.0f grados|%.0f graus|%.0f degrés|%.0f Grad
+Near|Cerca|Perto|Proche|Nah
+Far|Lejos|Longe|Loin|Fern
+Energy|Energía|Energia|Énergie|Energie
+Bands|Bandas|Faixas|Bandes|Stufen
+The sun shines along its -Z. Bands 0 = smooth, 3-5 = soft toon.|El sol brilla a lo largo de su -Z. Bandas 0 = suave, 3-5 = toon suave.|O sol brilha ao longo do seu -Z. Faixas 0 = suave, 3-5 = toon suave.|Le soleil brille le long de son -Z. Bandes 0 = lisse, 3-5 = toon doux.|Die Sonne scheint entlang ihres -Z. Stufen 0 = glatt, 3-5 = sanftes Toon.
+Top|Arriba|Topo|Haut|Oben
+Bottom|Abajo|Base|Bas|Unten
+Ambient|Ambiente|Ambiente|Ambiance|Umgebung
+Fog|Niebla|Névoa|Brouillard|Nebel
+Texture|Textura|Textura|Texture|Textur
+texture not found: %s|textura no encontrada: %s|textura não encontrada: %s|texture introuvable : %s|Textur nicht gefunden: %s
+(Enter to apply, or click an image in Files)|(Enter para aplicar, o clic en una imagen en Archivos)|(Enter para aplicar, ou clique numa imagem em Arquivos)|(Entrée pour appliquer, ou cliquez sur une image dans Fichiers)|(Enter zum Anwenden oder Klick auf ein Bild in Dateien)
+Centered|Centrado|Centralizado|Centré|Zentriert
+Modulate|Modular|Modular|Moduler|Modulieren
+Tileset|Conjunto de tiles|Conjunto de tiles|Jeu de tuiles|Tileset
+Tile size|Tamaño del tile|Tamanho do tile|Taille de tuile|Tile-Größe
+Solid ids|IDs sólidos|IDs sólidos|IDs solides|Feste IDs
+Paint tile|Pintar tile|Pintar tile|Peindre une tuile|Tile malen
+Paint tool (B): click = place, Shift+click = erase|Herramienta pintar (B): clic = colocar, Mayús+clic = borrar|Ferramenta pintar (B): clique = colocar, Shift+clique = apagar|Outil peinture (B) : clic = placer, Maj+clic = effacer|Malwerkzeug (B): Klick = setzen, Umschalt+Klick = löschen
+Tiles: %d   Tileset columns: %d|Tiles: %d   Columnas del tileset: %d|Tiles: %d   Colunas do tileset: %d|Tuiles : %d   Colonnes du jeu de tuiles : %d|Tiles: %d   Tileset-Spalten: %d
+H frames|Frames H|Quadros H|Images H|H-Frames
+V frames|Frames V|Quadros V|Images V|V-Frames
+Frame|Frame|Quadro|Image|Frame
+Anims|Animaciones|Animações|Animations|Animationen
+(name:from-to, ... then Enter)|(nombre:desde-hasta, ... y Enter)|(nome:de-até, ... e Enter)|(nom:de-à, ... puis Entrée)|(Name:von-bis, ... dann Enter)
+Body a|Cuerpo a|Corpo a|Corps a|Körper a
+Body b|Cuerpo b|Corpo b|Corps b|Körper b
+a moves, b = what it hangs from (empty = world). Enter applies|a se mueve, b = de lo que cuelga (vacío = mundo). Enter aplica|a se move, b = onde está preso (vazio = mundo). Enter aplica|a bouge, b = ce qui le retient (vide = monde). Entrée applique|a bewegt sich, b = woran es hängt (leer = Welt). Enter wendet an
+Collide|Colisionar|Colidir|Collision|Kollidieren
+Limit|Límite|Limite|Limite|Grenze
+Motor|Motor|Motor|Moteur|Motor
+Motor max|Motor máx.|Motor máx.|Moteur max|Motor max.
+Length|Longitud|Comprimento|Longueur|Länge
+Hertz|Hertz|Hertz|Hertz|Hertz
+Damping|Amortiguación|Amortecimento|Amortissement|Dämpfung
+Text|Texto|Texto|Texte|Text
+Action|Acción|Ação|Action|Aktion
+Screen-space control. Action: Enter to apply|Control en pantalla. Acción: Enter para aplicar|Controle de tela. Ação: Enter para aplicar|Commande à l'écran. Action : Entrée pour appliquer|Bildschirmsteuerung. Aktion: Enter zum Anwenden
+Deadzone|Zona muerta|Zona morta|Zone morte|Totzone
+Actions|Acciones|Ações|Actions|Aktionen
+Actions: left,right,up,down + Enter|Acciones: izquierda,derecha,arriba,abajo + Enter|Ações: esquerda,direita,cima,baixo + Enter|Actions : gauche,droite,haut,bas + Entrée|Aktionen: links,rechts,oben,unten + Enter
+Zoom|Zoom|Zoom|Zoom|Zoom
+Font|Fuente|Fonte|Police|Schrift
+Font size|Tamaño de fuente|Tamanho da fonte|Taille de police|Schriftgröße
+Align|Alinear|Alinhar|Aligner|Ausrichten
+Left|Izquierda|Esquerda|Gauche|Links
+Center|Centro|Centro|Centre|Mitte
+Right|Derecha|Direita|Droite|Rechts
+Box size|Tamaño de caja|Tamanho da caixa|Taille de la boîte|Boxgröße
+Translate|Traducir|Traduzir|Traduire|Übersetzen
+Script|Script|Script|Script|Skript
+Path|Ruta|Caminho|Chemin|Pfad
+Set|Fijar|Definir|Définir|Setzen
+Ext|Ext|Ext|Ext|Ext
+script not found: %s (use Create)|script no encontrado: %s (usa Create)|script não encontrado: %s (use Create)|script introuvable : %s (utilisez Create)|Skript nicht gefunden: %s (Create verwenden)
+script attached: %s|script adjuntado: %s|script anexado: %s|script attaché : %s|Skript angehängt: %s
+cannot create %s|no se puede crear %s|não foi possível criar %s|impossible de créer %s|%s kann nicht erstellt werden
+Hand: navigate only, never edits (Q)|Mano: solo navegar, nunca edita (Q)|Mão: só navega, nunca edita (Q)|Main : navigation seule, ne modifie jamais (Q)|Hand: nur navigieren, bearbeitet nie (Q)
+Move (W)|Mover (W)|Mover (W)|Déplacer (W)|Verschieben (W)
+Rotate (E)|Rotar (E)|Girar (E)|Pivoter (E)|Drehen (E)
+Scale (R)|Escalar (R)|Escalar (R)|Mettre à l'échelle (R)|Skalieren (R)
+Paint tiles (B)|Pintar tiles (B)|Pintar tiles (B)|Peindre des tuiles (B)|Tiles malen (B)
+Fit view (F)|Encuadrar vista (F)|Enquadrar vista (F)|Ajuster la vue (F)|Ansicht einpassen (F)
+Hand: left-drag orbits, Shift+drag pans; never edits (Q)|Mano: arrastrar con el izquierdo orbita, Mayús+arrastrar desplaza; nunca edita (Q)|Mão: arrastar com o esquerdo orbita, Shift+arrastar move; nunca edita (Q)|Main : glisser à gauche = orbite, Maj+glisser = panoramique ; ne modifie jamais (Q)|Hand: Linksziehen kreist, Umschalt+Ziehen verschiebt; bearbeitet nie (Q)
+Move along an axis (W)|Mover a lo largo de un eje (W)|Mover ao longo de um eixo (W)|Déplacer le long d'un axe (W)|Entlang einer Achse verschieben (W)
+Rotate around an axis (E)|Rotar alrededor de un eje (E)|Girar em torno de um eixo (E)|Pivoter autour d'un axe (E)|Um eine Achse drehen (E)
+Scale along an axis (R)|Escalar a lo largo de un eje (R)|Escalar ao longo de um eixo (R)|Mettre à l'échelle le long d'un axe (R)|Entlang einer Achse skalieren (R)
+Reset camera (F)|Restablecer cámara (F)|Restaurar câmera (F)|Réinitialiser la caméra (F)|Kamera zurücksetzen (F)
+Save (Ctrl+S)|Guardar (Ctrl+S)|Salvar (Ctrl+S)|Enregistrer (Ctrl+S)|Speichern (Strg+S)
+Project settings saved (project.nuvia)|Ajustes del proyecto guardados (project.nuvia)|Configurações do projeto salvas (project.nuvia)|Paramètres du projet enregistrés (project.nuvia)|Projekteinstellungen gespeichert (project.nuvia)
+Project settings saved|Ajustes del proyecto guardados|Configurações do projeto salvas|Paramètres du projet enregistrés|Projekteinstellungen gespeichert
+ERROR: could not write project.nuvia|ERROR: no se pudo escribir project.nuvia|ERRO: não foi possível gravar project.nuvia|ERREUR : impossible d'écrire project.nuvia|FEHLER: project.nuvia konnte nicht geschrieben werden
+Project settings|Ajustes del proyecto|Configurações do projeto|Paramètres du projet|Projekteinstellungen
+Saved in project.nuvia. Drag the number fields, or double-click to type.|Se guarda en project.nuvia. Arrastra los campos numéricos, o haz doble clic para escribir.|Salvo em project.nuvia. Arraste os campos numéricos, ou dê dois cliques para digitar.|Enregistré dans project.nuvia. Faites glisser les champs numériques, ou double-cliquez pour saisir.|Gespeichert in project.nuvia. Zahlenfelder ziehen oder doppelklicken zum Tippen.
+Main scene|Escena principal|Cena principal|Scène principale|Hauptszene
+WINDOW / GAME SIZE|VENTANA / TAMAÑO DEL JUEGO|JANELA / TAMANHO DO JOGO|FENÊTRE / TAILLE DU JEU|FENSTER / SPIELGRÖSSE
+Width x Height|Ancho x Alto|Largura x Altura|Largeur x Hauteur|Breite x Höhe
+Orientation|Orientación|Orientação|Orientation|Ausrichtung
+PERFORMANCE / RENDER|RENDIMIENTO / RENDER|DESEMPENHO / RENDER|PERFORMANCE / RENDU|LEISTUNG / RENDERING
+Max FPS (0=off)|FPS máx. (0=sin límite)|FPS máx. (0=sem limite)|FPS max (0=illimité)|Max. FPS (0=aus)
+3D renderer|Render 3D|Renderizador 3D|Rendu 3D|3D-Renderer
+3D resolution|Resolución 3D|Resolução 3D|Résolution 3D|3D-Auflösung
+3D smooth edges|Bordes suaves 3D|Bordas suaves 3D|Bords lissés 3D|3D-Kantenglättung
+Icon (png)|Icono (png)|Ícone (png)|Icône (png)|Symbol (png)
+Android package|Paquete de Android|Pacote Android|Paquet Android|Android-Paket
+Version|Versión|Versão|Version|Version
+Version code|Código de versión|Código da versão|Code de version|Versionscode
+LANGUAGES|IDIOMAS|IDIOMAS|LANGUES|SPRACHEN
+Translation files|Archivos de traducción|Arquivos de tradução|Fichiers de traduction|Übersetzungsdateien
+Default language|Idioma por defecto|Idioma padrão|Langue par défaut|Standardsprache
+Fallback language|Idioma de respaldo|Idioma de reserva|Langue de secours|Ersatzsprache
+Apply|Aplicar|Aplicar|Appliquer|Übernehmen
+Apply & close|Aplicar y cerrar|Aplicar e fechar|Appliquer et fermer|Übernehmen & schließen
+UI scale %d%%|Escala de la interfaz %d%%|Escala da interface %d%%|Échelle de l'interface %d %%|UI-Skalierung %d %%
+Moved %s to (%.0f, %.0f)|Movido %s a (%.0f, %.0f)|%s movido para (%.0f, %.0f)|%s déplacé vers (%.0f, %.0f)|%s nach (%.0f, %.0f) bewegt
+Rotated %s to %.1f deg|Rotado %s a %.1f grados|%s girado para %.1f graus|%s pivoté à %.1f degrés|%s auf %.1f Grad gedreht
+Scaled %s to (%.2f, %.2f)|Escalado %s a (%.2f, %.2f)|%s escalado para (%.2f, %.2f)|%s mis à l'échelle à (%.2f, %.2f)|%s auf (%.2f, %.2f) skaliert
+never opened|nunca abierto|nunca aberto|jamais ouvert|nie geöffnet
+just now|ahora mismo|agora mesmo|à l'instant|gerade eben
+%d min ago|hace %d min|há %d min|il y a %d min|vor %d Min.
+%d h ago|hace %d h|há %d h|il y a %d h|vor %d Std.
+%d days ago|hace %d días|há %d dias|il y a %d jours|vor %d Tagen
+%d months ago|hace %d meses|há %d meses|il y a %d mois|vor %d Monaten
+Welcome|Bienvenido|Bem-vindo|Bienvenue|Willkommen
+version %s  -  pick a project or create one|versión %s  -  elige un proyecto o crea uno|versão %s  -  escolha um projeto ou crie um|version %s  -  choisissez un projet ou créez-en un|Version %s  -  Projekt wählen oder erstellen
+Open path|Abrir ruta|Abrir caminho|Ouvrir un chemin|Pfad öffnen
+Open|Abrir|Abrir|Ouvrir|Öffnen
+That folder has no project.nuvia|Esa carpeta no tiene project.nuvia|Essa pasta não tem project.nuvia|Ce dossier n'a pas de project.nuvia|Dieser Ordner hat keine project.nuvia
+New|Nuevo|Novo|Nouveau|Neu
+Give the project a name|Ponle un nombre al proyecto|Dê um nome ao projeto|Donnez un nom au projet|Gib dem Projekt einen Namen
+Could not run the project creator|No se pudo ejecutar el creador de proyectos|Não foi possível executar o criador de projetos|Impossible d'exécuter le créateur de projet|Projekt-Ersteller konnte nicht gestartet werden
+Could not create the project (does the folder already exist?)|No se pudo crear el proyecto (¿ya existe la carpeta?)|Não foi possível criar o projeto (a pasta já existe?)|Impossible de créer le projet (le dossier existe-t-il déjà ?)|Projekt konnte nicht erstellt werden (existiert der Ordner schon?)
+in|en|em|dans|in
+Search|Buscar|Buscar|Rechercher|Suchen
+No projects yet. Create one above, or open a folder that has a project.nuvia.|Aún no hay proyectos. Crea uno arriba, o abre una carpeta con un project.nuvia.|Ainda não há projetos. Crie um acima, ou abra uma pasta com project.nuvia.|Pas encore de projet. Créez-en un ci-dessus, ou ouvrez un dossier contenant un project.nuvia.|Noch keine Projekte. Erstelle oben eines oder öffne einen Ordner mit project.nuvia.
+No project matches the search.|Ningún proyecto coincide con la búsqueda.|Nenhum projeto corresponde à busca.|Aucun projet ne correspond à la recherche.|Kein Projekt entspricht der Suche.
+folder missing|carpeta no encontrada|pasta não encontrada|dossier introuvable|Ordner fehlt
+Unpin|Desfijar|Desafixar|Détacher|Lösen
+Pin|Fijar|Fixar|Épingler|Anheften
+Remove|Quitar|Remover|Retirer|Entfernen
+Removed '%s' from the list (its files were not touched)|'%s' quitado de la lista (sus archivos no se tocaron)|'%s' removido da lista (os arquivos não foram tocados)|'%s' retiré de la liste (ses fichiers n'ont pas été touchés)|'%s' aus der Liste entfernt (Dateien unberührt)
+Delete|Eliminar|Excluir|Supprimer|Löschen
+Deleted '%s' from disk|'%s' eliminado del disco|'%s' excluído do disco|'%s' supprimé du disque|'%s' von der Festplatte gelöscht
+Click Delete again to erase the whole project folder from disk. This cannot be undone.|Pulsa Eliminar otra vez para borrar toda la carpeta del proyecto del disco. No se puede deshacer.|Clique em Excluir de novo para apagar toda a pasta do projeto do disco. Não pode ser desfeito.|Cliquez de nouveau sur Supprimer pour effacer tout le dossier du projet du disque. Irréversible.|Klicke erneut auf Löschen, um den ganzen Projektordner von der Festplatte zu entfernen. Das kann nicht rückgängig gemacht werden.
+Could not start the editor|No se pudo iniciar el editor|Não foi possível iniciar o editor|Impossible de lancer l'éditeur|Editor konnte nicht gestartet werden
+SCENE|ESCENA|CENA|SCÈNE|SZENE
+FILES|ARCHIVOS|ARQUIVOS|FICHIERS|DATEIEN
+INSPECTOR|INSPECTOR|INSPETOR|INSPECTEUR|INSPEKTOR
+CONSOLE|CONSOLA|CONSOLE|CONSOLE|KONSOLE
+EXPORT|EXPORTAR|EXPORTAR|EXPORT|EXPORT
+into|dentro de|dentro de|dans|in
+before|antes de|antes de|avant|vor
+after|después de|depois de|après|nach
+%d of %d|%d de %d|%d de %d|%d sur %d|%d von %d
+A .nlf file is a table of texts: one block per text, one line per language. It is plain text.|Un archivo .nlf es una tabla de textos: un bloque por texto, una línea por idioma. Es texto plano.|Um arquivo .nlf é uma tabela de textos: um bloco por texto, uma linha por idioma. É texto simples.|Un fichier .nlf est un tableau de textes : un bloc par texte, une ligne par langue. C'est du texte brut.|Eine .nlf-Datei ist eine Tabelle von Texten: ein Block pro Text, eine Zeile pro Sprache. Sie ist reiner Text.
+Add key|Añadir clave|Adicionar chave|Ajouter clé|Schlüssel +
+Add language|Añadir idioma|Adicionar idioma|Ajouter langue|Sprache +
+Added language '%s'|Idioma '%s' añadido|Idioma '%s' adicionado|Langue '%s' ajoutée|Sprache '%s' hinzugefügt
+Added text '%s'|Texto '%s' añadido|Texto '%s' adicionado|Texte '%s' ajouté|Text '%s' hinzugefügt
+Click a cell to edit it. Empty cells are tinted red.|Haz clic en una celda para editarla. Las celdas vacías se ven en rojo.|Clique numa célula para editá-la. As células vazias ficam em vermelho.|Cliquez sur une cellule pour la modifier. Les cellules vides sont en rouge.|Klicke auf eine Zelle, um sie zu bearbeiten. Leere Zellen sind rot.
+Create lang/game.nlf|Crear lang/game.nlf|Criar lang/game.nlf|Créer lang/game.nlf|lang/game.nlf erstellen
+Created %s|Creado %s|Criado %s|%s créé|%s erstellt
+Delete text|Borrar texto|Apagar texto|Supprimer le texte|Text löschen
+Key|Clave|Chave|Clé|Schlüssel
+Languages|Idiomas|Idiomas|Langues|Sprachen
+No text matches.|Ningún texto coincide.|Nenhum texto corresponde.|Aucun texte ne correspond.|Kein Text passt.
+No texts yet. Type a key above and press Add key.|Aún no hay textos. Escribe una clave arriba y pulsa Añadir clave.|Ainda não há textos. Digite uma chave acima e clique em Adicionar chave.|Aucun texte. Saisissez une clé ci-dessus et cliquez sur Ajouter clé.|Noch keine Texte. Gib oben einen Schlüssel ein und drücke Schlüssel +.
+Plural forms|Formas plurales|Formas plurais|Formes plurielles|Pluralformen
+Preview language|Idioma de vista previa|Idioma de pré-visualização|Langue d'aperçu|Vorschausprache
+Reload|Recargar|Recarregar|Recharger|Neu laden
+Renamed text '%s'|Texto '%s' renombrado|Texto '%s' renomeado|Texte '%s' renommé|Text '%s' umbenannt
+Search keys and texts...|Buscar claves y textos...|Buscar chaves e textos...|Rechercher clés et textes...|Schlüssel und Texte suchen...
+Show only missing|Solo los que faltan|Só os que faltam|Seulement les manquants|Nur fehlende
+This project has no translation file yet.|Este proyecto aún no tiene archivo de traducciones.|Este projeto ainda não tem arquivo de traduções.|Ce projet n'a pas encore de fichier de traductions.|Dieses Projekt hat noch keine Übersetzungsdatei.
+Sure?|¿Seguro?|Certeza?|Sûr ?|Sicher?
+'''
+LANGS = ["es", "pt", "fr", "de"]
+NAMES = {"en": "English", "es": "Español", "pt": "Português", "fr": "Français", "de": "Deutsch"}
+
+import os, sys
+sys.path.insert(0, os.path.dirname(__file__))
+try:
+    from gen_editor_lang_extra import EXTRA  # diagnostics / hover cards (es only, see the file)
+except ImportError:
+    EXTRA = ""
+
+rows = []
+for line in (T + EXTRA).strip().splitlines():
+    if not line.strip(): continue
+    parts = line.split("|")
+    assert len(parts) in (2, 5), line
+    rows.append(parts)
+
+out = ["# Editor translations (English text = key). Generated by tools/gen_editor_lang.py - edit that table, or this file by hand.",
+       "# Same format as the games' own .nlf files: see docs/I18N.md.",
+       "nlf = 1", "languages = en, es, pt, fr, de"]
+for c, n in NAMES.items(): out.append("name.%s = %s" % (c, n))
+seen = set()
+for r in rows:
+    key = r[0]
+    if key in seen: continue
+    seen.add(key)
+    out.append("")
+    out.append("[%s]" % key)
+    cols = LANGS if len(r) == 5 else ["es"]
+    for c, v in zip(cols, r[1:]):
+        out.append("%s = %s" % (c, v.replace("\\", "\\\\").replace("\n", "\\n")))
+os.makedirs("src/editor/lang", exist_ok=True)
+open("src/editor/lang/editor.nlf", "w", encoding="utf-8", newline="\n").write("\n".join(out) + "\n")
+print(len(seen), "entries")

@@ -104,15 +104,15 @@ spawn_editor :: proc(exe, dir: string) -> bool {
 }
 
 ago :: proc(secs: i64) -> string {
-	if secs <= 0 { return "never opened" }
+	if secs <= 0 { return T("never opened") }
 	d := now_secs() - secs
 	switch {
-	case d < 90:         return "just now"
-	case d < 3600:       return fmt.tprintf("%d min ago", d / 60)
-	case d < 86400:      return fmt.tprintf("%d h ago", d / 3600)
-	case d < 86400 * 60: return fmt.tprintf("%d days ago", d / 86400)
+	case d < 90:         return T("just now")
+	case d < 3600:       return fmt.tprintf(T("%d min ago"), d / 60)
+	case d < 86400:      return fmt.tprintf(T("%d h ago"), d / 3600)
+	case d < 86400 * 60: return fmt.tprintf(T("%d days ago"), d / 86400)
 	}
-	return fmt.tprintf("%d months ago", d / (86400 * 30))
+	return fmt.tprintf(T("%d months ago"), d / (86400 * 30))
 }
 
 recent_less :: proc(a, b: Recent) -> bool {
@@ -125,6 +125,7 @@ welcome_run :: proc(exe_path: string) {
 	defer engine.shutdown()
 	ed = Editor{exe_path = exe_path, cam_zoom = 1, tool = .Move}
 	load_prefs()
+	lang_init()
 	ui_init(&ed.ui, engine.g.renderer)
 	SDL.StartTextInput()
 	SDL.SetWindowTitle(engine.g.window, "Nuvia Editor")
@@ -156,7 +157,7 @@ welcome_frame :: proc() {
 	// centred column
 	cw := min(w - 40, 820)
 	x0 := (w - cw) / 2
-	if panel_window(ctx, "Welcome", {x0, 0, cw, h}, {.NO_TITLE, .NO_SCROLL}) {
+	if panel_window(ctx, T("Welcome"), {x0, 0, cw, h}, {.NO_TITLE, .NO_SCROLL}) {
 		welcome_ui(ctx, cw)
 		mu.end_window(ctx)
 	}
@@ -177,30 +178,30 @@ welcome_ui :: proc(ctx: ^mu.Context, cw: i32) {
 	r := mu.layout_next(ctx)
 	mu.draw_icon(ctx, IC_NODE, {r.x + 4, r.y + 10, 24, 24}, mu_col(C_ACCENT))
 	mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Bold]), "Nuvia Engine", {r.x + 38, r.y + 8}, mu_col(C_TEXT))
-	mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Small]), fmt.tprintf("version %s  -  pick a project or create one", engine.ENGINE_VERSION), {r.x + 38, r.y + 28}, mu_col(C_TEXT_DIM))
+	mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Small]), fmt.tprintf(T("version %s  -  pick a project or create one"), engine.ENGINE_VERSION), {r.x + 38, r.y + 28}, mu_col(C_TEXT_DIM))
 
 	// open by path / create
 	mu.layout_row(ctx, {70, -90, 80}, 28)
-	mu.label(ctx, "Open path")
+	mu.label(ctx, T("Open path"))
 	mu.textbox(ctx, wl.open_path[:], &wl.open_len)
-	if .SUBMIT in mu.button(ctx, "Open") {
+	if .SUBMIT in mu.button(ctx, T("Open")) {
 		dir := strings.trim_space(string(wl.open_path[:wl.open_len]))
-		if os.exists(fmt.tprintf("%s/project.nuvia", dir)) { open_project(dir) } else { wl.message = "That folder has no project.nuvia" }
+		if os.exists(fmt.tprintf("%s/project.nuvia", dir)) { open_project(dir) } else { wl.message = T("That folder has no project.nuvia") }
 	}
 	mu.layout_row(ctx, {70, 160, 60, -90, 80}, 28)
-	mu.label(ctx, "New")
+	mu.label(ctx, T("New"))
 	mu.textbox(ctx, wl.new_name[:], &wl.new_len)
-	mu.label(ctx, "in")
+	mu.label(ctx, T("in"))
 	mu.textbox(ctx, wl.new_parent[:], &wl.new_parent_len)
-	if .SUBMIT in mu.button(ctx, "Create") {
+	if .SUBMIT in mu.button(ctx, T("Create")) {
 		name := strings.trim_space(string(wl.new_name[:wl.new_len]))
 		parent := strings.trim_space(string(wl.new_parent[:wl.new_parent_len]))
-		if name == "" { wl.message = "Give the project a name" } else {
+		if name == "" { wl.message = T("Give the project a name") } else {
 			dir := fmt.tprintf("%s/%s", parent, name)
 			p, err := os.process_start(os.Process_Desc{command = []string{ed.exe_path, "new", dir, name}})
-			if err != nil { wl.message = "Could not run the project creator" } else {
+			if err != nil { wl.message = T("Could not run the project creator") } else {
 				_, _ = os.process_wait(p)
-				if os.exists(fmt.tprintf("%s/project.nuvia", dir)) { open_project(dir) } else { wl.message = "Could not create the project (does the folder already exist?)" }
+				if os.exists(fmt.tprintf("%s/project.nuvia", dir)) { open_project(dir) } else { wl.message = T("Could not create the project (does the folder already exist?)") }
 			}
 		}
 	}
@@ -213,7 +214,7 @@ welcome_ui :: proc(ctx: ^mu.Context, cw: i32) {
 	mu.layout_row(ctx, {-1}, 10)
 	mu.layout_next(ctx)
 	mu.layout_row(ctx, {70, -1}, 28)
-	mu.label(ctx, "Search")
+	mu.label(ctx, T("Search"))
 	mu.textbox(ctx, wl.search[:], &wl.search_len)
 	mu.layout_row(ctx, {-1}, 8)
 	mu.layout_next(ctx)
@@ -230,7 +231,7 @@ welcome_ui :: proc(ctx: ^mu.Context, cw: i32) {
 	mu.begin_panel(ctx, "recents")
 	if len(list) == 0 {
 		mu.layout_row(ctx, {-1}, 40)
-		mu.label(ctx, len(wl.recents) == 0 ? "No projects yet. Create one above, or open a folder that has a project.nuvia." : "No project matches the search.")
+		mu.label(ctx, len(wl.recents) == 0 ? T("No projects yet. Create one above, or open a folder that has a project.nuvia.") : T("No project matches the search."))
 	}
 	changed := false
 	for r in list {
@@ -244,30 +245,30 @@ welcome_ui :: proc(ctx: ^mu.Context, cw: i32) {
 		if hov { ed.cursor = .Hand }
 		if r.pinned { mu.draw_icon(ctx, IC_STAR, {cell.x + 8, cell.y + 8, 16, 16}, mu_col(C_WARN)) }
 		mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Bold]), r.name, {cell.x + 30, cell.y + 5}, mu_col(r.exists ? C_TEXT : C_TEXT_DIM))
-		sub := fmt.tprintf("%s   -   %s", r.exists ? ago(r.last) : "folder missing", r.path)
+		sub := fmt.tprintf("%s   -   %s", r.exists ? ago(r.last) : T("folder missing"), r.path)
 		mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Small]), sub, {cell.x + 30, cell.y + 29}, mu_col(C_TEXT_DIM))
 		if r.exists && ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == cid { open_project(r.path) }
-		if .SUBMIT in mu.button(ctx, "Open") && r.exists { open_project(r.path) }
-		if .SUBMIT in mu.button(ctx, r.pinned ? "Unpin" : "Pin") {
+		if .SUBMIT in mu.button(ctx, T("Open")) && r.exists { open_project(r.path) }
+		if .SUBMIT in mu.button(ctx, r.pinned ? T("Unpin") : T("Pin")) {
 			for &x in wl.recents { if x.path == r.path { x.pinned = !x.pinned } }
 			changed = true
 		}
-		if .SUBMIT in mu.button(ctx, "Remove") {
+		if .SUBMIT in mu.button(ctx, T("Remove")) {
 			for x, i in wl.recents { if x.path == r.path { ordered_remove(&wl.recents, i); break } }
 			changed = true
-			wl.message = fmt.aprintf("Removed '%s' from the list (its files were not touched)", r.name)
+			wl.message = fmt.aprintf(T("Removed '%s' from the list (its files were not touched)"), r.name)
 		}
 		armed := wl.confirm_delete == r.path
-		if .SUBMIT in mu.button(ctx, armed ? "Sure?" : "Delete") && r.exists {
+		if .SUBMIT in mu.button(ctx, armed ? T("Sure?") : T("Delete")) && r.exists {
 			if armed {
 				os.remove_all(r.path)
 				for x, i in wl.recents { if x.path == r.path { ordered_remove(&wl.recents, i); break } }
 				wl.confirm_delete = ""
 				changed = true
-				wl.message = fmt.aprintf("Deleted '%s' from disk", r.name)
+				wl.message = fmt.aprintf(T("Deleted '%s' from disk"), r.name)
 			} else {
 				wl.confirm_delete = r.path
-				wl.message = "Click Delete again to erase the whole project folder from disk. This cannot be undone."
+				wl.message = T("Click Delete again to erase the whole project folder from disk. This cannot be undone.")
 			}
 		}
 		mu.pop_id(ctx)
@@ -282,5 +283,5 @@ welcome_ui :: proc(ctx: ^mu.Context, cw: i32) {
 open_project :: proc(dir: string) {
 	abs, aerr := filepath.abs(dir, context.temp_allocator)
 	full := engine.normalize_path(aerr == nil ? abs : dir)
-	if spawn_editor(ed.exe_path, full) { wl.done = true } else { wl.message = "Could not start the editor" }
+	if spawn_editor(ed.exe_path, full) { wl.done = true } else { wl.message = T("Could not start the editor") }
 }

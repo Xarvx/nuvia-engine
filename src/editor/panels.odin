@@ -14,6 +14,7 @@ left_w:    i32 = 280
 right_w:   i32 = 340
 console_h: i32 = 190
 TAB_H     :: 38
+LABEL_W   :: 104 // inspector label column (translations are longer than English)
 
 POPUPS :: [?]string{"menu_file", "menu_edit", "menu_node", "menu_run", "menu_project", "menu_view", "new_scene", "unsaved"}
 
@@ -50,15 +51,17 @@ build_ui :: proc(w, h: i32) {
 		mu.end_window(ctx)
 	}
 	ed.viewport = {left_w, MENU_H + TAB_H, vw, h - MENU_H - TAB_H - console_h}
+	if ed.tab == .Text { translations_panel(ctx, ed.viewport) }
 	settings_window(ctx, w, h)
 }
 
 // Fixed-position window (the editor layout is not draggable). `bold_title` draws the title in the bold face.
 panel_window :: proc(ctx: ^mu.Context, title: string, r: mu.Rect, extra: mu.Options = {}, bold_title := false) -> bool {
-	cnt := mu.get_container(ctx, title)
+	name := T(title)
+	cnt := mu.get_container(ctx, name)
 	cnt.rect = r
 	if bold_title { ctx.style.font = mu.Font(&ed.ui.fonts[.Bold]) }
-	ok := mu.begin_window(ctx, title, r, {.NO_RESIZE, .NO_CLOSE} + extra)
+	ok := mu.begin_window(ctx, name, r, {.NO_RESIZE, .NO_CLOSE} + extra)
 	ctx.style.font = mu.Font(&ed.ui.fonts[.Sans])
 	return ok
 }
@@ -158,26 +161,29 @@ toolbar :: proc(ctx: ^mu.Context, w: i32) {
 		for name in POPUPS { if strings.has_prefix(name, "menu_") { mu.get_container(ctx, name).open = false } }
 	}
 
-	left: i32 = 100 + 46 + 46 + 48 + 44 + 70 + 48 + 7 * 5 + 8
+	menus := [?]string{T("File"), T("Edit"), T("Node"), T("Run"), T("Project"), T("View")}
+	mw: [6]i32
+	left: i32 = 100 + 7 * 5 + 8
+	for m, i in menus { mw[i] = max(text_width(&ed.ui, &ed.ui.fonts[.Sans], m) + 22, 42); left += mw[i] }
 	spacer := max(w / 2 - 58 - left, 8)
-	mu.layout_row(ctx, {100, 46, 46, 48, 44, 70, 48, spacer, 34, 34, 34, 14, -1}, 28)
+	mu.layout_row(ctx, {100, mw[0], mw[1], mw[2], mw[3], mw[4], mw[5], spacer, 34, 34, 34, 14, -1}, 28)
 	brand := mu.layout_next(ctx)
 	ctx.style.font = mu.Font(&ed.ui.fonts[.Bold])
 	mu.draw_icon(ctx, IC_NODE, {brand.x + 4, brand.y + 6, 16, 16}, mu_col(C_ACCENT))
 	mu.draw_text(ctx, ctx.style.font, "Nuvia", {brand.x + 26, brand.y + 5}, mu_col(C_TEXT))
 	ctx.style.font = mu.Font(&ed.ui.fonts[.Sans])
-	menu_button(ctx, "File", "menu_file")
-	menu_button(ctx, "Edit", "menu_edit")
-	menu_button(ctx, "Node", "menu_node")
-	menu_button(ctx, "Run", "menu_run")
-	menu_button(ctx, "Project", "menu_project")
-	menu_button(ctx, "View", "menu_view")
+	menu_button(ctx, menus[0], "menu_file")
+	menu_button(ctx, menus[1], "menu_edit")
+	menu_button(ctx, menus[2], "menu_node")
+	menu_button(ctx, menus[3], "menu_run")
+	menu_button(ctx, menus[4], "menu_project")
+	menu_button(ctx, menus[5], "menu_view")
 	mu.layout_next(ctx)
 
 	// transport: play / pause / stop
-	if icon_button(ctx, IC_PLAY, "Play scene (F5)", ed.playing && !ed.paused, C_OK, !ed.playing) { play() }
-	if icon_button(ctx, IC_PAUSE, ed.paused ? "Resume" : "Pause", ed.paused, C_WARN, ed.playing) { toggle_pause() }
-	if icon_button(ctx, IC_STOP, "Stop", false, C_ERR, ed.playing) { stop_play() }
+	if icon_button(ctx, IC_PLAY, T("Play scene (F5)"), ed.playing && !ed.paused, C_OK, !ed.playing) { play() }
+	if icon_button(ctx, IC_PAUSE, ed.paused ? T("Resume") : T("Pause"), ed.paused, C_WARN, ed.playing) { toggle_pause() }
+	if icon_button(ctx, IC_STOP, T("Stop"), false, C_ERR, ed.playing) { stop_play() }
 	mu.layout_next(ctx)
 
 	r := mu.layout_next(ctx)
@@ -185,8 +191,8 @@ toolbar :: proc(ctx: ^mu.Context, w: i32) {
 	col := C_TEXT_DIM
 	switch {
 	case ed.status != "" && engine_ticks() < ed.status_until: status = ed.status; col = C_TEXT
-	case ed.playing && ed.paused: status = "Paused"; col = C_WARN
-	case ed.playing: status = "Running"; col = C_OK
+	case ed.playing && ed.paused: status = T("Paused"); col = C_WARN
+	case ed.playing: status = T("Running"); col = C_OK
 	case: status = fmt.tprintf("%s%s", ed.scene_path, ed.dirty ? " *" : "")
 	}
 	ctx.style.font = mu.Font(&ed.ui.fonts[.Small])
@@ -199,31 +205,31 @@ toolbar :: proc(ctx: ^mu.Context, w: i32) {
 	_ = file_cnt
 	if mu.begin_popup(ctx, "menu_file") {
 		mu.layout_row(ctx, {230}, 26)
-		if menu_item(ctx, IC_SCENE, "New scene...", "", true, "menu_file") { mu.open_popup(ctx, "new_scene") }
-		if menu_item(ctx, IC_SAVE, "Save", "Ctrl+S", true, "menu_file") { save_current() }
-		if menu_item(ctx, IC_FOLDER, "Projects (welcome screen)...", "", true, "menu_file") { close_to_welcome() }
+		if menu_item(ctx, IC_SCENE, T("New scene..."), "", true, "menu_file") { mu.open_popup(ctx, "new_scene") }
+		if menu_item(ctx, IC_SAVE, T("Save"), "Ctrl+S", true, "menu_file") { save_current() }
+		if menu_item(ctx, IC_FOLDER, T("Projects (welcome screen)..."), "", true, "menu_file") { close_to_welcome() }
 		menu_sep(ctx)
-		menu_header(ctx, "EXPORT (needs templates: nuvia templates install)")
+		menu_header(ctx, T("EXPORT (needs templates: nuvia templates install)"))
 		for plat in ([]string{"windows", "linux", "macos", "android"}) {
-			label := fmt.tprintf("Export for %s", plat)
+			label := fmt.tprintf(T("Export for %s"), plat)
 			if menu_item(ctx, IC_EXPORT, label, "", true, "menu_file") { export_platform(plat) }
 		}
 		menu_sep(ctx)
-		if menu_item(ctx, IC_CLOSE_X, "Quit", "", true, "menu_file") { request_quit() }
+		if menu_item(ctx, IC_CLOSE_X, T("Quit"), "", true, "menu_file") { request_quit() }
 		mu.end_popup(ctx)
 	}
 	if mu.begin_popup(ctx, "menu_edit") {
 		mu.layout_row(ctx, {230}, 26)
-		if menu_item(ctx, IC_UNDO, "Undo", "Ctrl+Z", true, "menu_edit") { do_undo() }
-		if menu_item(ctx, IC_REDO, "Redo", "Ctrl+Y", true, "menu_edit") { do_redo() }
+		if menu_item(ctx, IC_UNDO, T("Undo"), "Ctrl+Z", true, "menu_edit") { do_undo() }
+		if menu_item(ctx, IC_REDO, T("Redo"), "Ctrl+Y", true, "menu_edit") { do_redo() }
 		menu_sep(ctx)
-		if menu_item(ctx, IC_COPY, "Duplicate", "Ctrl+D", true, "menu_edit") { duplicate_selected() }
-		if menu_item(ctx, IC_TRASH, "Delete node", "Del", true, "menu_edit") { delete_selected() }
+		if menu_item(ctx, IC_COPY, T("Duplicate"), "Ctrl+D", true, "menu_edit") { duplicate_selected() }
+		if menu_item(ctx, IC_TRASH, T("Delete node"), T("Del"), true, "menu_edit") { delete_selected() }
 		menu_sep(ctx)
-		if menu_item(ctx, IC_UP, "Move up", "", true, "menu_edit") { reorder_selected(-1) }
-		if menu_item(ctx, IC_DOWN, "Move down", "", true, "menu_edit") { reorder_selected(1) }
-		if menu_item(ctx, IC_INDENT, "Make child of previous", "", true, "menu_edit") { indent_selected() }
-		if menu_item(ctx, IC_OUTDENT, "Move out of parent", "", true, "menu_edit") { outdent_selected() }
+		if menu_item(ctx, IC_UP, T("Move up"), "", true, "menu_edit") { reorder_selected(-1) }
+		if menu_item(ctx, IC_DOWN, T("Move down"), "", true, "menu_edit") { reorder_selected(1) }
+		if menu_item(ctx, IC_INDENT, T("Make child of previous"), "", true, "menu_edit") { indent_selected() }
+		if menu_item(ctx, IC_OUTDENT, T("Move out of parent"), "", true, "menu_edit") { outdent_selected() }
 		mu.end_popup(ctx)
 	}
 	if ed.open_node_menu {
@@ -234,7 +240,7 @@ toolbar :: proc(ctx: ^mu.Context, w: i32) {
 	if mu.begin_popup(ctx, "menu_node") {
 		mu.layout_row(ctx, {230}, 26)
 		for cat in NODE_MENU {
-			menu_header(ctx, cat.title)
+			menu_header(ctx, T(cat.title))
 			for kind in cat.kinds {
 				ic, icol := kind_icon(kind)
 				id := mu.get_id(ctx, engine.NODE_KIND_NAMES[kind])
@@ -250,39 +256,47 @@ toolbar :: proc(ctx: ^mu.Context, w: i32) {
 	}
 	if mu.begin_popup(ctx, "menu_run") {
 		mu.layout_row(ctx, {230}, 26)
-		if menu_item(ctx, IC_PLAY, "Play scene", "F5", !ed.playing, "menu_run") { play() }
-		if menu_item(ctx, IC_PAUSE, ed.paused ? "Resume" : "Pause", "", ed.playing, "menu_run") { toggle_pause() }
-		if menu_item(ctx, IC_STOP, "Stop", "", ed.playing, "menu_run") { stop_play() }
+		if menu_item(ctx, IC_PLAY, T("Play scene"), "F5", !ed.playing, "menu_run") { play() }
+		if menu_item(ctx, IC_PAUSE, ed.paused ? T("Resume") : T("Pause"), "", ed.playing, "menu_run") { toggle_pause() }
+		if menu_item(ctx, IC_STOP, T("Stop"), "", ed.playing, "menu_run") { stop_play() }
 		mu.end_popup(ctx)
 	}
 	if mu.begin_popup(ctx, "menu_project") {
 		mu.layout_row(ctx, {230}, 26)
-		if menu_item(ctx, IC_GEAR, "Project settings...", "", true, "menu_project") { settings_open() }
-		if menu_item(ctx, IC_SCENE, "Use this scene as main", "", true, "menu_project") { set_main_scene() }
-		if menu_item(ctx, IC_REFRESH, "Refresh files", "", true, "menu_project") { scan_files() }
+		if menu_item(ctx, IC_GEAR, T("Project settings..."), "", true, "menu_project") { settings_open() }
+		if menu_item(ctx, IC_SCENE, T("Use this scene as main"), "", true, "menu_project") { set_main_scene() }
+		if menu_item(ctx, IC_REFRESH, T("Refresh files"), "", true, "menu_project") { scan_files() }
 		mu.end_popup(ctx)
 	}
 
 	if mu.begin_popup(ctx, "menu_view") {
 		mu.layout_row(ctx, {230}, 26)
-		menu_header(ctx, "UI SIZE")
+		menu_header(ctx, T("UI SIZE"))
 		for v in UI_SCALES {
-			label := fmt.tprintf("%d%%%s", int(v * 100 + 0.5), abs(v - ed.ui.want) < 0.01 ? "   (current)" : "")
+			label := fmt.tprintf("%d%%%s", int(v * 100 + 0.5), abs(v - ed.ui.want) < 0.01 ? T("   (current)") : "")
 			if menu_item(ctx, abs(v - ed.ui.want) < 0.01 ? IC_CHECK_OK : mu.Icon.NONE, label, "", true, "menu_view") { ui_set_want(v) }
 		}
 		menu_sep(ctx)
-		if menu_item(ctx, IC_UP, "Bigger", "Ctrl +", true, "menu_view") { ui_zoom_step(1) }
-		if menu_item(ctx, IC_DOWN, "Smaller", "Ctrl -", true, "menu_view") { ui_zoom_step(-1) }
-		if menu_item(ctx, IC_REFRESH, "Reset to 100%", "Ctrl 0", true, "menu_view") { ui_set_want(1) }
+		if menu_item(ctx, IC_UP, T("Bigger"), "Ctrl +", true, "menu_view") { ui_zoom_step(1) }
+		if menu_item(ctx, IC_DOWN, T("Smaller"), "Ctrl -", true, "menu_view") { ui_zoom_step(-1) }
+		if menu_item(ctx, IC_REFRESH, T("Reset to 100%"), "Ctrl 0", true, "menu_view") { ui_set_want(1) }
+		menu_sep(ctx)
+		menu_header(ctx, T("LANGUAGE"))
+		cur := lang.want == "auto"
+		if menu_item(ctx, cur ? IC_CHECK_OK : mu.Icon.NONE, T("Automatic (device language)"), "", true, "menu_view") { lang_set("auto") }
+		for code in lang_available() {
+			sel := lang.want == code
+			if menu_item(ctx, sel ? IC_CHECK_OK : mu.Icon.NONE, lang_name(code), code, true, "menu_view") { lang_set(code) }
+		}
 		mu.end_popup(ctx)
 	}
 
 	// new scene popup
 	if mu.begin_popup(ctx, "new_scene") {
 		mu.layout_row(ctx, {220}, 0)
-		mu.label(ctx, "Scene file name:")
+		mu.label(ctx, T("Scene file name:"))
 		mu.textbox(ctx, ed.newscene_buf[:], &ed.newscene_len)
-		if .SUBMIT in mu.button(ctx, "Create") {
+		if .SUBMIT in mu.button(ctx, T("Create")) {
 			create_scene(string(ed.newscene_buf[:ed.newscene_len]))
 			ed.newscene_len = 0
 			mu.get_container(ctx, "new_scene").open = false
@@ -300,12 +314,12 @@ toolbar :: proc(ctx: ^mu.Context, w: i32) {
 	if shown {
 		if mu.begin_popup(ctx, "unsaved") {
 			mu.layout_row(ctx, {260}, 0)
-			mu.label(ctx, "Unsaved changes in this scene.")
+			mu.label(ctx, T("Unsaved changes in this scene."))
 			choice := 0
 			mu.layout_row(ctx, {80, 80, 80}, 0)
-			if .SUBMIT in mu.button(ctx, "Save") { choice = 1 }
-			if .SUBMIT in mu.button(ctx, "Discard") { choice = 2 }
-			if .SUBMIT in mu.button(ctx, "Cancel") { choice = 3 }
+			if .SUBMIT in mu.button(ctx, T("Save")) { choice = 1 }
+			if .SUBMIT in mu.button(ctx, T("Discard")) { choice = 2 }
+			if .SUBMIT in mu.button(ctx, T("Cancel")) { choice = 3 }
 			if choice != 0 {
 				if choice == 1 { save_current() }
 				if choice != 3 {
@@ -331,19 +345,19 @@ engine_ticks :: proc() -> u64 { return sdl_ticks() }
 
 scene_panel :: proc(ctx: ^mu.Context) {
 	root := scene_root()
-	if root == nil { mu.label(ctx, "No scene open"); return }
+	if root == nil { mu.label(ctx, T("No scene open")); return }
 	mu.layout_row(ctx, {28, 28, 28, 28, 28, 28}, 26)
-	if icon_button(ctx, IC_PLUS, "Add node") { ed.open_node_menu = true }
-	if icon_button(ctx, IC_COPY, "Duplicate (Ctrl+D)") { duplicate_selected() }
-	if icon_button(ctx, IC_TRASH, "Delete (Del)", false, C_ERR) { delete_selected() }
-	if icon_button(ctx, IC_UP, "Move up") { reorder_selected(-1) }
-	if icon_button(ctx, IC_DOWN, "Move down") { reorder_selected(1) }
-	if icon_button(ctx, IC_SCENE, "Use as main scene") { set_main_scene() }
+	if icon_button(ctx, IC_PLUS, T("Add node")) { ed.open_node_menu = true }
+	if icon_button(ctx, IC_COPY, T("Duplicate (Ctrl+D)")) { duplicate_selected() }
+	if icon_button(ctx, IC_TRASH, T("Delete (Del)"), false, C_ERR) { delete_selected() }
+	if icon_button(ctx, IC_UP, T("Move up")) { reorder_selected(-1) }
+	if icon_button(ctx, IC_DOWN, T("Move down")) { reorder_selected(1) }
+	if icon_button(ctx, IC_SCENE, T("Use as main scene")) { set_main_scene() }
 	mu.layout_row(ctx, {-1}, 26)
 	mu.textbox(ctx, ed.tree_filter[:], &ed.tree_filter_len)
 	if ed.tree_filter_len == 0 && ctx.focus_id == 0 {
 		r := ctx.last_rect
-		mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Small]), "Filter nodes...", {r.x + 8, r.y + 6}, mu_col(C_TEXT_DIM))
+		mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Small]), T("Filter nodes..."), {r.x + 8, r.y + 6}, mu_col(C_TEXT_DIM))
 	}
 	if ed.tree_sel_seen != ed.selected { // selected from the viewport: reveal it in the tree
 		ed.tree_sel_seen = ed.selected
@@ -403,7 +417,7 @@ tree_row :: proc(ctx: ^mu.Context, n: ^Node, depth: int) {
 		eh := ctx.hover_id == eid
 		if eh { mu_fill_round(ctx, eb, 4, mu_col(C_ACCENT_BG)); ed.cursor = .Hand }
 		mu.draw_icon(ctx, n.visible ? IC_EYE : IC_EYE_OFF, {eb.x + 3, eb.y + 3, 16, 16}, mu_col(eh ? C_TEXT : C_TEXT_DIM))
-		if eh { ui_tip(&ed.ui, eid, eb, true, n.visible ? "Hide in the editor and the game" : "Show") }
+		if eh { ui_tip(&ed.ui, eid, eb, true, n.visible ? T("Hide in the editor and the game") : T("Show")) }
 		if ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == eid {
 			n.visible = !n.visible
 			log_event(.Change, "%s %s", n.visible ? "Showed" : "Hid", node_label(n))
@@ -418,7 +432,7 @@ tree_row :: proc(ctx: ^mu.Context, n: ^Node, depth: int) {
 		sh := ctx.hover_id == sid
 		if sh { mu_fill_round(ctx, sb, 4, mu_col(C_ACCENT_BG)); ed.cursor = .Hand }
 		mu.draw_icon(ctx, IC_SCRIPT, {sb.x + 3, sb.y + 3, 16, 16}, mu_col(sh ? [4]u8{255, 220, 130, 255} : [4]u8{240, 200, 110, 255}))
-		if sh { ui_tip(&ed.ui, sid, sb, true, fmt.tprintf("Open %s", n.script_path)) }
+		if sh { ui_tip(&ed.ui, sid, sb, true, fmt.tprintf(T("Open %s"), n.script_path)) }
 		if ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == sid { ed.selected = n; open_script(n.script_path) }
 	}
 	if hovered { ui_tip(&ed.ui, id, r, true, engine.NODE_KIND_NAMES[n.kind]) }
@@ -455,14 +469,14 @@ path_less :: proc(a, b: string) -> bool {
 
 files_panel :: proc(ctx: ^mu.Context) {
 	mu.layout_row(ctx, {28, 28, -1}, 26)
-	if icon_button(ctx, IC_REFRESH, "Refresh file list") { scan_files() }
-	if icon_button(ctx, IC_UP, "Collapse all folders") {
+	if icon_button(ctx, IC_REFRESH, T("Refresh file list")) { scan_files() }
+	if icon_button(ctx, IC_UP, T("Collapse all folders")) {
 		for f in ed.files {
 			parts := strings.split(f, "/", context.temp_allocator)
 			for i in 0 ..< len(parts) - 1 { ed.collapsed[strings.clone(strings.join(parts[:i + 1], "/", context.temp_allocator))] = true }
 		}
 	}
-	mu.label(ctx, fmt.tprintf("%d files", len(ed.files)))
+	mu.label(ctx, fmt.tprintf(T("%d files"), len(ed.files)))
 	if ed.test_click != "" { file_clicked(ed.test_click); ed.test_click = "" }
 	sorted := make([]string, len(ed.files), context.temp_allocator)
 	copy(sorted, ed.files[:])
@@ -537,18 +551,18 @@ console_panel :: proc(ctx: ^mu.Context) {
 	nprob := 0
 	if ed.doc != nil { nprob = len(ed.doc.diags) }
 	mu.layout_row(ctx, {90, 130, 110, -34, 28}, 26)
-	if console_tab(ctx, "Output", ed.console_tab == 0) { ed.console_tab = 0 }
-	if console_tab(ctx, fmt.tprintf("Problems %d", nprob), ed.console_tab == 1) { ed.console_tab = 1 }
-	if console_tab(ctx, fmt.tprintf("Events %d", len(ed.events)), ed.console_tab == 2) { ed.console_tab = 2 }
+	if console_tab(ctx, T("Output"), ed.console_tab == 0) { ed.console_tab = 0 }
+	if console_tab(ctx, fmt.tprintf(T("Problems %d"), nprob), ed.console_tab == 1) { ed.console_tab = 1 }
+	if console_tab(ctx, fmt.tprintf(T("Events %d"), len(ed.events)), ed.console_tab == 2) { ed.console_tab = 2 }
 	mu.layout_next(ctx)
-	if icon_button(ctx, IC_TRASH, "Clear") { if ed.console_tab == 2 { clear_events() } else { delete(ed.log_text); ed.log_text = "" } }
+	if icon_button(ctx, IC_TRASH, T("Clear")) { if ed.console_tab == 2 { clear_events() } else { delete(ed.log_text); ed.log_text = "" } }
 
 	if ed.console_tab == 2 { events_panel(ctx); return }
 
 	if ed.console_tab == 1 {
 		mu.layout_row(ctx, {-1}, 22)
 		if ed.doc == nil || len(ed.doc.diags) == 0 {
-			mu.label(ctx, ed.doc == nil ? "Open a script to see its problems." : "No problems found in the open script.")
+			mu.label(ctx, ed.doc == nil ? T("Open a script to see its problems.") : T("No problems found in the open script."))
 			return
 		}
 		for dg, i in ed.doc.diags {
@@ -564,8 +578,8 @@ console_panel :: proc(ctx: ^mu.Context) {
 			th := ctx.text_height(ctx.style.font)
 			mu.draw_text(ctx, ctx.style.font, fmt.tprintf("%s:%d   %s", ed.doc.path, dg.line + 1, dg.msg), {r.x + 28, r.y + (r.h - th) / 2}, mu_col(C_TEXT))
 			if hovered {
-				badge, label := C_ERR, "Error"
-				if dg.sev == .Warning { badge, label = C_WARN, "Warning" } else if dg.sev == .Info { badge, label = C_ACCENT, "Note" }
+				badge, label := C_ERR, T("Error")
+				if dg.sev == .Warning { badge, label = C_WARN, T("Warning") } else if dg.sev == .Info { badge, label = C_ACCENT, T("Note") }
 				ed.card, ed.card_on = Card{icon = label, badge = badge, desc = dg.msg, hint = dg.hint}, true
 				mx, my: i32
 				mouse_state(&mx, &my)
@@ -578,7 +592,7 @@ console_panel :: proc(ctx: ^mu.Context) {
 	}
 
 	mu.layout_row(ctx, {-1}, 0)
-	if ed.log_text == "" && !ed.playing { mu.label(ctx, "Play (F5) runs the current scene; its output appears here.") }
+	if ed.log_text == "" && !ed.playing { mu.label(ctx, T("Play (F5) runs the current scene; its output appears here.")) }
 	for line in strings.split_lines(ed.log_text, context.temp_allocator) {
 		if line != "" { mu.label(ctx, line) }
 	}
@@ -628,7 +642,7 @@ sync_buffers :: proc(n: ^Node) {
 }
 
 edit_text :: proc(ctx: ^mu.Context, label: string, buf: []u8, len_: ^int) -> mu.Result_Set {
-	mu.layout_row(ctx, {80, -1}, 0)
+	mu.layout_row(ctx, {LABEL_W, -1}, 0)
 	mu.label(ctx, label)
 	return mu.textbox(ctx, buf, len_)
 }
@@ -653,9 +667,9 @@ num :: proc(ctx: ^mu.Context, v: ^f32, step: f32, fmt_s: string) -> mu.Result_Se
 // Widths for a label + n equal fields (microui needs explicit widths: a bare -1 would swallow the whole row).
 field_widths :: proc(ctx: ^mu.Context, n: int, out: []i32) {
 	body := mu.get_current_container(ctx).body.w
-	avail := body - 80 - i32(n + 1) * ctx.style.spacing - 2 * ctx.style.padding
+	avail := body - LABEL_W - i32(n + 1) * ctx.style.spacing - 2 * ctx.style.padding
 	w := max(avail / i32(n), 24)
-	out[0] = 80
+	out[0] = LABEL_W
 	for i in 1 ..= n { out[i] = w }
 }
 
@@ -681,7 +695,7 @@ edit_vec3 :: proc(ctx: ^mu.Context, label: string, v: ^[3]f32, step: f32, fmt_s 
 }
 
 edit_float :: proc(ctx: ^mu.Context, label: string, v: ^f32, step: f32, fmt_s := "%.2f") -> bool {
-	mu.layout_row(ctx, {80, -1}, 0)
+	mu.layout_row(ctx, {LABEL_W, -1}, 0)
 	mu.label(ctx, label)
 	return .CHANGE in num(ctx, v, step, fmt_s)
 }
@@ -717,13 +731,13 @@ edit_color :: proc(ctx: ^mu.Context, label: string, c: ^engine.Color) -> bool {
 	mu.push_id(ctx, label)
 	for i in 0 ..< 4 {
 		v := c[i] * 255
-		mu.layout_row(ctx, {80, -1}, 0)
+		mu.layout_row(ctx, {LABEL_W, -1}, 0)
 		mu.label(ctx, i == 0 ? label : "")
 		mu.push_id(ctx, names[i])
 		if .CHANGE in mu.slider(ctx, &v, 0, 255, 1, "%.0f") { c[i] = v / 255; changed = true }
 		mu.pop_id(ctx)
 	}
-	mu.layout_row(ctx, {80, -1}, 12)
+	mu.layout_row(ctx, {LABEL_W, -1}, 12)
 	mu.label(ctx, "")
 	r := mu.layout_next(ctx)
 	mu.draw_rect(ctx, r, mu.Color{u8(c.r * 255), u8(c.g * 255), u8(c.b * 255), 255})
@@ -733,72 +747,72 @@ edit_color :: proc(ctx: ^mu.Context, label: string, c: ^engine.Color) -> bool {
 
 inspector_panel :: proc(ctx: ^mu.Context) {
 	n := ed.selected
-	if n == nil { mu.label(ctx, "Nothing selected"); return }
+	if n == nil { mu.label(ctx, T("Nothing selected")); return }
 	if ed.synced_for != n { sync_buffers(n) }
 
-	if .ACTIVE in mu.header(ctx, "Node", {.EXPANDED}) {
-		if .CHANGE in edit_text(ctx, "Name", ed.name_buf[:], &ed.name_len) {
+	if .ACTIVE in mu.header(ctx, T("Node"), {.EXPANDED}) {
+		if .CHANGE in edit_text(ctx, T("Name"), ed.name_buf[:], &ed.name_len) {
 			new_name := string(ed.name_buf[:ed.name_len])
 			if valid_name(n, new_name) {
 				n.name = strings.clone(new_name)
 				mark_changed()
 			}
 		}
-		mu.layout_row(ctx, {80, -1}, 0)
-		mu.label(ctx, "Type")
+		mu.layout_row(ctx, {LABEL_W, -1}, 0)
+		mu.label(ctx, T("Type"))
 		mu.label(ctx, engine.NODE_KIND_NAMES[n.kind])
 		visible := n.visible
-		mu.layout_row(ctx, {80, -1}, 0)
-		mu.label(ctx, "Visible")
+		mu.layout_row(ctx, {LABEL_W, -1}, 0)
+		mu.label(ctx, T("Visible"))
 		if .CHANGE in mu.checkbox(ctx, "", &visible) { n.visible = visible; mark_changed(true) }
 	}
 
-	if engine.is_2d(n) && .ACTIVE in mu.header(ctx, "Transform", {.EXPANDED}) {
+	if engine.is_2d(n) && .ACTIVE in mu.header(ctx, T("Transform"), {.EXPANDED}) {
 		changed := false
-		changed |= edit_vec2(ctx, "Position", &n.position, 1)
+		changed |= edit_vec2(ctx, T("Position"), &n.position, 1)
 		deg := n.rotation * 180 / math.PI
-		if edit_float(ctx, "Rotation", &deg, 0.5, "%.1f deg") { n.rotation = deg * math.PI / 180; changed = true }
-		changed |= edit_vec2(ctx, "Scale", &n.scale, 0.01)
+		if edit_float(ctx, T("Rotation"), &deg, 0.5, T("%.1f deg")) { n.rotation = deg * math.PI / 180; changed = true }
+		changed |= edit_vec2(ctx, T("Scale"), &n.scale, 0.01)
 		z := f32(n.z_index)
-		if edit_float(ctx, "Z index", &z, 0.1, "%.0f") { n.z_index = int(z); changed = true }
+		if edit_float(ctx, T("Z index"), &z, 0.1, "%.0f") { n.z_index = int(z); changed = true }
 		if changed { mark_changed() }
 	}
 
-	if engine.body2d_capable(n) && .ACTIVE in mu.header(ctx, "Physics 2D", {.EXPANDED}) {
+	if engine.body2d_capable(n) && .ACTIVE in mu.header(ctx, T("Physics 2D"), {.EXPANDED}) {
 		changed := false
-		mu.layout_row(ctx, {80, -1}, 0)
-		mu.label(ctx, "Body")
-		if .SUBMIT in mu.button(ctx, fmt.tprintf("%s  (click: next)", engine.BODY_NAMES[n.body])) {
+		mu.layout_row(ctx, {LABEL_W, -1}, 0)
+		mu.label(ctx, T("Body"))
+		if .SUBMIT in mu.button(ctx, fmt.tprintf(T("%s  (click: next)"), engine.BODY_NAMES[n.body])) {
 			n.body = engine.Body_Mode((int(n.body) + 1) % len(engine.Body_Mode))
 			changed = true
 		}
 		if n.body != .None {
-			mu.layout_row(ctx, {80, -1}, 0)
-			mu.label(ctx, "Shape")
-			if .SUBMIT in mu.button(ctx, n.shape == .Sphere ? "circle  (click: box)" : "box  (click: circle)") {
+			mu.layout_row(ctx, {LABEL_W, -1}, 0)
+			mu.label(ctx, T("Shape"))
+			if .SUBMIT in mu.button(ctx, n.shape == .Sphere ? T("circle  (click: box)") : T("box  (click: circle)")) {
 				n.shape = n.shape == .Sphere ? .Box : .Sphere
 				changed = true
 			}
-			changed |= edit_float(ctx, "Mass", &n.mass, 0.05)
-			changed |= edit_float(ctx, "Friction", &n.friction, 0.01)
-			changed |= edit_float(ctx, "Bounce", &n.bounce, 0.01)
+			changed |= edit_float(ctx, T("Mass"), &n.mass, 0.05)
+			changed |= edit_float(ctx, T("Friction"), &n.friction, 0.01)
+			changed |= edit_float(ctx, T("Bounce"), &n.bounce, 0.01)
 			n.mass = max(n.mass, 0.001); n.friction = max(n.friction, 0); n.bounce = clamp(n.bounce, 0, 1)
 		}
 		if changed { mark_changed() }
 	}
 	if (engine.body2d_capable(n) && n.body != .None) || n.kind == .StaticBody2D || n.kind == .CharacterBody2D || n.kind == .TileMap || n.kind == .Area2D {
-		if .ACTIVE in mu.header(ctx, "Collision layers", {}) {
-			changed := edit_layers(ctx, "Layer (what I am)", &n.layer)
-			changed |= edit_layers(ctx, n.kind == .Area2D ? "Mask (what I detect)" : "Mask (what I hit)", &n.mask)
+		if .ACTIVE in mu.header(ctx, T("Collision layers"), {}) {
+			changed := edit_layers(ctx, T("Layer (what I am)"), &n.layer)
+			changed |= edit_layers(ctx, n.kind == .Area2D ? T("Mask (what I detect)") : T("Mask (what I hit)"), &n.mask)
 			if changed { mark_changed() }
 		}
 	}
 
-	if engine.is_3d(n) && .ACTIVE in mu.header(ctx, "Transform 3D", {.EXPANDED}) {
+	if engine.is_3d(n) && .ACTIVE in mu.header(ctx, T("Transform 3D"), {.EXPANDED}) {
 		changed := false
-		changed |= edit_vec3(ctx, "Position", &n.pos3, 0.05)
-		changed |= edit_vec3(ctx, "Rotation", &n.rot3, 0.5, "%.1f")
-		changed |= edit_vec3(ctx, "Scale", &n.scale3, 0.01)
+		changed |= edit_vec3(ctx, T("Position"), &n.pos3, 0.05)
+		changed |= edit_vec3(ctx, T("Rotation"), &n.rot3, 0.5, "%.1f")
+		changed |= edit_vec3(ctx, T("Scale"), &n.scale3, 0.01)
 		if changed { mark_changed() }
 	}
 
@@ -806,24 +820,24 @@ inspector_panel :: proc(ctx: ^mu.Context) {
 	case .Mesh3D:
 		if .ACTIVE in mu.header(ctx, "Mesh3D", {.EXPANDED}) {
 			changed := false
-			mu.layout_row(ctx, {80, -1}, 0)
-			mu.label(ctx, "Shape")
-			if .SUBMIT in mu.button(ctx, fmt.tprintf("%s  (click: next)", engine.SHAPE_NAMES[n.shape])) {
+			mu.layout_row(ctx, {LABEL_W, -1}, 0)
+			mu.label(ctx, T("Shape"))
+			if .SUBMIT in mu.button(ctx, fmt.tprintf(T("%s  (click: next)"), engine.SHAPE_NAMES[n.shape])) {
 				n.shape = engine.Mesh_Shape((int(n.shape) + 1) % len(engine.Mesh_Shape))
 				changed = true
 			}
-			changed |= edit_vec3(ctx, "Size", &n.size3, 0.05)
+			changed |= edit_vec3(ctx, T("Size"), &n.size3, 0.05)
 			changed |= edit_color(ctx, "Color", &n.color)
-			mu.layout_row(ctx, {80, -1}, 0)
-			mu.label(ctx, "Body")
-			if .SUBMIT in mu.button(ctx, fmt.tprintf("%s  (click: next)", engine.BODY_NAMES[n.body])) {
+			mu.layout_row(ctx, {LABEL_W, -1}, 0)
+			mu.label(ctx, T("Body"))
+			if .SUBMIT in mu.button(ctx, fmt.tprintf(T("%s  (click: next)"), engine.BODY_NAMES[n.body])) {
 				n.body = engine.Body_Mode((int(n.body) + 1) % len(engine.Body_Mode))
 				changed = true
 			}
 			if n.body != .None {
-				changed |= edit_float(ctx, "Mass", &n.mass, 0.05)
-				changed |= edit_float(ctx, "Friction", &n.friction, 0.01)
-				changed |= edit_float(ctx, "Bounce", &n.bounce, 0.01)
+				changed |= edit_float(ctx, T("Mass"), &n.mass, 0.05)
+				changed |= edit_float(ctx, T("Friction"), &n.friction, 0.01)
+				changed |= edit_float(ctx, T("Bounce"), &n.bounce, 0.01)
 				n.mass = max(n.mass, 0.001); n.friction = max(n.friction, 0); n.bounce = clamp(n.bounce, 0, 1)
 			}
 			if changed { mark_changed() }
@@ -831,214 +845,218 @@ inspector_panel :: proc(ctx: ^mu.Context) {
 	case .Zone3D:
 		if .ACTIVE in mu.header(ctx, "Zone3D", {.EXPANDED}) {
 			changed := false
-			mu.layout_row(ctx, {80, -1}, 0)
-			mu.label(ctx, "Shape")
-			if .SUBMIT in mu.button(ctx, fmt.tprintf("%s  (click: next)", engine.SHAPE_NAMES[n.shape])) {
+			mu.layout_row(ctx, {LABEL_W, -1}, 0)
+			mu.label(ctx, T("Shape"))
+			if .SUBMIT in mu.button(ctx, fmt.tprintf(T("%s  (click: next)"), engine.SHAPE_NAMES[n.shape])) {
 				n.shape = engine.Mesh_Shape((int(n.shape) + 1) % len(engine.Mesh_Shape))
 				changed = true
 			}
-			changed |= edit_vec3(ctx, "Size", &n.size3, 0.05)
+			changed |= edit_vec3(ctx, T("Size"), &n.size3, 0.05)
 			if changed { mark_changed() }
 		}
 	case .Walker3D:
 		if .ACTIVE in mu.header(ctx, "Walker3D", {.EXPANDED}) {
-			c := edit_float(ctx, "Radius", &n.radius, 0.01)
-			c |= edit_float(ctx, "Height", &n.height, 0.02)
-			c |= edit_float(ctx, "Gravity", &n.gravity, 0.1)
-			c |= edit_float(ctx, "Max slope", &n.max_slope, 0.5, "%.0f deg")
+			c := edit_float(ctx, T("Radius"), &n.radius, 0.01)
+			c |= edit_float(ctx, T("Height"), &n.height, 0.02)
+			c |= edit_float(ctx, T("Gravity"), &n.gravity, 0.1)
+			c |= edit_float(ctx, T("Max slope"), &n.max_slope, 0.5, T("%.0f deg"))
 			n.radius = max(n.radius, 0.05); n.height = max(n.height, n.radius * 2 + 0.05)
 			if c { mark_changed() }
 		}
 	case .Camera3D:
 		if .ACTIVE in mu.header(ctx, "Camera3D", {.EXPANDED}) {
-			c := edit_float(ctx, "FOV", &n.fov, 0.5, "%.0f deg")
-			c |= edit_float(ctx, "Near", &n.near_clip, 0.01)
-			c |= edit_float(ctx, "Far", &n.far_clip, 1, "%.0f")
+			c := edit_float(ctx, "FOV", &n.fov, 0.5, T("%.0f deg"))
+			c |= edit_float(ctx, T("Near"), &n.near_clip, 0.01)
+			c |= edit_float(ctx, T("Far"), &n.far_clip, 1, "%.0f")
 			n.fov = clamp(n.fov, 5, 170); n.near_clip = max(n.near_clip, 0.001)
 			if c { mark_changed() }
 		}
 	case .Sun3D:
 		if .ACTIVE in mu.header(ctx, "Sun3D", {.EXPANDED}) {
-			c := edit_float(ctx, "Energy", &n.energy, 0.02)
+			c := edit_float(ctx, T("Energy"), &n.energy, 0.02)
 			b := f32(n.bands)
-			if edit_float(ctx, "Bands", &b, 0.1, "%.0f") { n.bands = clamp(int(b), 0, 16); c = true }
+			if edit_float(ctx, T("Bands"), &b, 0.1, "%.0f") { n.bands = clamp(int(b), 0, 16); c = true }
 			c |= edit_color(ctx, "Color", &n.color)
 			mu.layout_row(ctx, {-1}, 0)
-			mu.label(ctx, "The sun shines along its -Z. Bands 0 = smooth, 3-5 = soft toon.")
+			mu.label(ctx, T("The sun shines along its -Z. Bands 0 = smooth, 3-5 = soft toon."))
 			if c { mark_changed() }
 		}
 	case .Sky3D:
 		if .ACTIVE in mu.header(ctx, "Sky3D", {.EXPANDED}) {
-			c := edit_color(ctx, "Top", &n.color)
-			c |= edit_color(ctx, "Bottom", &n.color2)
-			c |= edit_float(ctx, "Ambient", &n.energy, 0.02)
-			c |= edit_float(ctx, "Fog", &n.fog, 0.001, "%.3f")
+			c := edit_color(ctx, T("Top"), &n.color)
+			c |= edit_color(ctx, T("Bottom"), &n.color2)
+			c |= edit_float(ctx, T("Ambient"), &n.energy, 0.02)
+			c |= edit_float(ctx, T("Fog"), &n.fog, 0.001, "%.3f")
 			if c { mark_changed() }
 		}
 	case .ColorRect:
 		if .ACTIVE in mu.header(ctx, "ColorRect", {.EXPANDED}) {
-			c1 := edit_vec2(ctx, "Size", &n.size, 1)
+			c1 := edit_vec2(ctx, T("Size"), &n.size, 1)
 			c2 := edit_color(ctx, "Color", &n.color)
 			if c1 || c2 { mark_changed() }
 		}
 	case .Sprite2D:
 		if .ACTIVE in mu.header(ctx, "Sprite2D", {.EXPANDED}) {
-			if .SUBMIT in edit_text(ctx, "Texture", ed.tex_buf[:], &ed.tex_len) {
+			if .SUBMIT in edit_text(ctx, T("Texture"), ed.tex_buf[:], &ed.tex_len) {
 				path := string(ed.tex_buf[:ed.tex_len])
 				if tex := engine.load_texture(path); tex != nil { n.texture = tex; mark_changed(true) } else { set_status("texture not found: %s", path) }
 			}
-			mu.layout_row(ctx, {80, -1}, 0)
-			mu.label(ctx, "(Enter to apply, or click an image in Files)")
-			c0 := edit_vec2(ctx, "Size", &n.size, 1)
+			mu.layout_row(ctx, {LABEL_W, -1}, 0)
+			mu.label(ctx, T("(Enter to apply, or click an image in Files)"))
+			c0 := edit_vec2(ctx, T("Size"), &n.size, 1)
 			centered := n.centered
-			mu.layout_row(ctx, {80, -1}, 0)
-			mu.label(ctx, "Centered")
+			mu.layout_row(ctx, {LABEL_W, -1}, 0)
+			mu.label(ctx, T("Centered"))
 			c1 := .CHANGE in mu.checkbox(ctx, "", &centered)
 			n.centered = centered
-			c2 := edit_color(ctx, "Modulate", &n.color)
+			c2 := edit_color(ctx, T("Modulate"), &n.color)
 			if c0 || c1 || c2 { mark_changed() }
 		}
 	case .TileMap:
 		if .ACTIVE in mu.header(ctx, "TileMap", {.EXPANDED}) {
-			if .SUBMIT in edit_text(ctx, "Tileset", ed.tex_buf[:], &ed.tex_len) {
+			if .SUBMIT in edit_text(ctx, T("Tileset"), ed.tex_buf[:], &ed.tex_len) {
 				path := string(ed.tex_buf[:ed.tex_len])
 				if tex := engine.load_texture(path); tex != nil { n.texture = tex; mark_changed(true) } else { set_status("texture not found: %s", path) }
 			}
-			if edit_vec2(ctx, "Tile size", &n.tile_size, 1) { n.tile_size = {max(n.tile_size.x, 1), max(n.tile_size.y, 1)}; mark_changed() }
-			if .SUBMIT in edit_text(ctx, "Solid ids", ed.text_buf[:], &ed.text_len) {
+			if edit_vec2(ctx, T("Tile size"), &n.tile_size, 1) { n.tile_size = {max(n.tile_size.x, 1), max(n.tile_size.y, 1)}; mark_changed() }
+			if .SUBMIT in edit_text(ctx, T("Solid ids"), ed.text_buf[:], &ed.text_len) {
 				engine.tm_set_solid(n, string(ed.text_buf[:ed.text_len]))
 				mark_changed(true)
 			}
 			pt := f32(ed.paint_tile)
-			if edit_float(ctx, "Paint tile", &pt, 0.1, "%.0f") { ed.paint_tile = max(int(pt), 0) }
+			if edit_float(ctx, T("Paint tile"), &pt, 0.1, "%.0f") { ed.paint_tile = max(int(pt), 0) }
 			mu.layout_row(ctx, {-1}, 0)
-			mu.label(ctx, "Paint tool (B): click = place, Shift+click = erase")
-			mu.label(ctx, fmt.tprintf("Tiles: %d   Tileset columns: %d", len(n.tiles), engine.tm_columns(n)))
+			mu.label(ctx, T("Paint tool (B): click = place, Shift+click = erase"))
+			mu.label(ctx, fmt.tprintf(T("Tiles: %d   Tileset columns: %d"), len(n.tiles), engine.tm_columns(n)))
 		}
 	case .AnimatedSprite2D:
 		if .ACTIVE in mu.header(ctx, "AnimatedSprite2D", {.EXPANDED}) {
-			if .SUBMIT in edit_text(ctx, "Texture", ed.tex_buf[:], &ed.tex_len) {
+			if .SUBMIT in edit_text(ctx, T("Texture"), ed.tex_buf[:], &ed.tex_len) {
 				path := string(ed.tex_buf[:ed.tex_len])
 				if tex := engine.load_texture(path); tex != nil { n.texture = tex; mark_changed(true) } else { set_status("texture not found: %s", path) }
 			}
 			hf, vf, fr, fps := f32(n.hframes), f32(n.vframes), f32(n.frame), n.fps
 			c := false
-			if edit_float(ctx, "H frames", &hf, 0.1, "%.0f") { n.hframes = clamp(int(hf), 1, 1024); c = true }
-			if edit_float(ctx, "V frames", &vf, 0.1, "%.0f") { n.vframes = clamp(int(vf), 1, 1024); c = true }
-			if edit_float(ctx, "Frame", &fr, 0.1, "%.0f") { n.frame = clamp(int(fr), 0, engine.frame_count(n) - 1); n.animation = ""; c = true }
+			if edit_float(ctx, T("H frames"), &hf, 0.1, "%.0f") { n.hframes = clamp(int(hf), 1, 1024); c = true }
+			if edit_float(ctx, T("V frames"), &vf, 0.1, "%.0f") { n.vframes = clamp(int(vf), 1, 1024); c = true }
+			if edit_float(ctx, T("Frame"), &fr, 0.1, "%.0f") { n.frame = clamp(int(fr), 0, engine.frame_count(n) - 1); n.animation = ""; c = true }
 			if edit_float(ctx, "FPS", &fps, 0.1, "%.1f") { n.fps = max(fps, 0); c = true }
-			if .SUBMIT in edit_text(ctx, "Anims", ed.text_buf[:], &ed.text_len) {
+			if .SUBMIT in edit_text(ctx, T("Anims"), ed.text_buf[:], &ed.text_len) {
 				n.animations = strings.clone(string(ed.text_buf[:ed.text_len]))
 				mark_changed(true)
 			}
-			mu.layout_row(ctx, {80, -1}, 0)
-			mu.label(ctx, "(name:from-to, ... then Enter)")
+			mu.layout_row(ctx, {LABEL_W, -1}, 0)
+			mu.label(ctx, T("(name:from-to, ... then Enter)"))
 			if c { mark_changed() }
 		}
 	case .Joint2D:
 		if .ACTIVE in mu.header(ctx, "Joint2D", {.EXPANDED}) {
 			j := &n.joint
 			c := false
-			mu.layout_row(ctx, {80, -1}, 0)
-			mu.label(ctx, "Type")
-			if .SUBMIT in mu.button(ctx, fmt.tprintf("%s  (click: next)", engine.JOINT_NAMES[j.type])) {
+			mu.layout_row(ctx, {LABEL_W, -1}, 0)
+			mu.label(ctx, T("Type"))
+			if .SUBMIT in mu.button(ctx, fmt.tprintf(T("%s  (click: next)"), engine.JOINT_NAMES[j.type])) {
 				j.type = engine.Joint_Kind((int(j.type) + 1) % len(engine.Joint_Kind))
 				c = true
 			}
-			if .SUBMIT in edit_text(ctx, "Body a", ed.text_buf[:], &ed.text_len) {
+			if .SUBMIT in edit_text(ctx, T("Body a"), ed.text_buf[:], &ed.text_len) {
 				engine.joint2d_set_prop(n, "a", string(ed.text_buf[:ed.text_len]))
 				mark_changed(true)
 			}
-			if .SUBMIT in edit_text(ctx, "Body b", ed.font_buf[:], &ed.font_len) {
+			if .SUBMIT in edit_text(ctx, T("Body b"), ed.font_buf[:], &ed.font_len) {
 				engine.joint2d_set_prop(n, "b", string(ed.font_buf[:ed.font_len]))
 				mark_changed(true)
 			}
 			mu.layout_row(ctx, {-1}, 0)
-			mu.label(ctx, "a moves, b = what it hangs from (empty = world). Enter applies")
+			mu.label(ctx, T("a moves, b = what it hangs from (empty = world). Enter applies"))
 			collide := j.collide
-			mu.layout_row(ctx, {80, -1}, 0)
-			mu.label(ctx, "Collide")
+			mu.layout_row(ctx, {LABEL_W, -1}, 0)
+			mu.label(ctx, T("Collide"))
 			if .CHANGE in mu.checkbox(ctx, "", &collide) { j.collide = collide; c = true }
-			c |= edit_vec2(ctx, "Limit", &j.limit, 0.01)
-			c |= edit_float(ctx, "Motor", &j.motor_speed, 0.05)
-			c |= edit_float(ctx, "Motor max", &j.motor_force, 10, "%.0f")
-			c |= edit_float(ctx, "Length", &j.length, 1, "%.0f")
-			c |= edit_float(ctx, "Hertz", &j.hertz, 0.05)
-			c |= edit_float(ctx, "Damping", &j.damping, 0.01)
+			c |= edit_vec2(ctx, T("Limit"), &j.limit, 0.01)
+			c |= edit_float(ctx, T("Motor"), &j.motor_speed, 0.05)
+			c |= edit_float(ctx, T("Motor max"), &j.motor_force, 10, "%.0f")
+			c |= edit_float(ctx, T("Length"), &j.length, 1, "%.0f")
+			c |= edit_float(ctx, T("Hertz"), &j.hertz, 0.05)
+			c |= edit_float(ctx, T("Damping"), &j.damping, 0.01)
 			j.motor_force, j.length, j.hertz, j.damping = max(j.motor_force, 0), max(j.length, 0), max(j.hertz, 0), max(j.damping, 0)
 			if c { mark_changed() }
 		}
 	case .CollisionShape2D:
 		if .ACTIVE in mu.header(ctx, "CollisionShape2D", {.EXPANDED}) {
-			if edit_vec2(ctx, "Size", &n.size, 1) { n.size = {max(n.size.x, 0), max(n.size.y, 0)}; mark_changed() }
+			if edit_vec2(ctx, T("Size"), &n.size, 1) { n.size = {max(n.size.x, 0), max(n.size.y, 0)}; mark_changed() }
 		}
 	case .TouchButton:
 		if .ACTIVE in mu.header(ctx, "TouchButton", {.EXPANDED}) {
-			c := edit_vec2(ctx, "Size", &n.size, 1)
-			if .CHANGE in edit_text(ctx, "Text", ed.text_buf[:], &ed.text_len) {
+			c := edit_vec2(ctx, T("Size"), &n.size, 1)
+			if .CHANGE in edit_text(ctx, T("Text"), ed.text_buf[:], &ed.text_len) {
 				n.text = strings.clone(string(ed.text_buf[:ed.text_len]))
 				c = true
 			}
-			if .SUBMIT in edit_text(ctx, "Action", ed.font_buf[:], &ed.font_len) {
+			if .SUBMIT in edit_text(ctx, T("Action"), ed.font_buf[:], &ed.font_len) {
 				n.action = strings.clone(string(ed.font_buf[:ed.font_len]))
 				mark_changed(true)
 			}
 			if edit_color(ctx, "Color", &n.color) { c = true }
 			mu.layout_row(ctx, {-1}, 0)
-			mu.label(ctx, "Screen-space control. Action: Enter to apply")
+			mu.label(ctx, T("Screen-space control. Action: Enter to apply"))
 			if c { mark_changed() }
 		}
 	case .Joystick:
 		if .ACTIVE in mu.header(ctx, "Joystick", {.EXPANDED}) {
 			c := false
-			if edit_float(ctx, "Radius", &n.radius, 0.5, "%.0f") { n.radius = max(n.radius, 8); c = true }
-			if edit_float(ctx, "Deadzone", &n.deadzone, 0.01) { n.deadzone = clamp(n.deadzone, 0, 0.95); c = true }
-			if .SUBMIT in edit_text(ctx, "Actions", ed.font_buf[:], &ed.font_len) {
+			if edit_float(ctx, T("Radius"), &n.radius, 0.5, "%.0f") { n.radius = max(n.radius, 8); c = true }
+			if edit_float(ctx, T("Deadzone"), &n.deadzone, 0.01) { n.deadzone = clamp(n.deadzone, 0, 0.95); c = true }
+			if .SUBMIT in edit_text(ctx, T("Actions"), ed.font_buf[:], &ed.font_len) {
 				n.action = strings.clone(string(ed.font_buf[:ed.font_len]))
 				mark_changed(true)
 			}
 			if edit_color(ctx, "Color", &n.color) { c = true }
 			mu.layout_row(ctx, {-1}, 0)
-			mu.label(ctx, "Actions: left,right,up,down + Enter")
+			mu.label(ctx, T("Actions: left,right,up,down + Enter"))
 			if c { mark_changed() }
 		}
 	case .Camera2D:
 		if .ACTIVE in mu.header(ctx, "Camera2D", {.EXPANDED}) {
-			if edit_float(ctx, "Zoom", &n.zoom, 0.01) { n.zoom = max(n.zoom, 0.05); mark_changed() }
+			if edit_float(ctx, T("Zoom"), &n.zoom, 0.01) { n.zoom = max(n.zoom, 0.05); mark_changed() }
 		}
 	case .Label:
 		if .ACTIVE in mu.header(ctx, "Label", {.EXPANDED}) {
-			if .CHANGE in edit_text(ctx, "Text", ed.text_buf[:], &ed.text_len) {
+			if .CHANGE in edit_text(ctx, T("Text"), ed.text_buf[:], &ed.text_len) {
 				s, _ := strings.replace_all(string(ed.text_buf[:ed.text_len]), "\\n", "\n", context.temp_allocator)
 				n.text = strings.clone(s)
 				mark_changed()
 			}
-			if .SUBMIT in edit_text(ctx, "Font", ed.font_buf[:], &ed.font_len) {
+			if .SUBMIT in edit_text(ctx, T("Font"), ed.font_buf[:], &ed.font_len) {
 				n.font_path = strings.clone(string(ed.font_buf[:ed.font_len]))
 				mark_changed(true)
 			}
 			fs := f32(n.font_size)
 			c1 := false
-			if edit_float(ctx, "Font size", &fs, 0.2, "%.0f") { n.font_size = clamp(int(fs), 4, 512); c1 = true }
+			if edit_float(ctx, T("Font size"), &fs, 0.2, "%.0f") { n.font_size = clamp(int(fs), 4, 512); c1 = true }
 			mu.layout_row(ctx, {80, 70, 70, 70}, 0)
-			mu.label(ctx, "Align")
-			if .SUBMIT in mu.button(ctx, "Left") { n.align = .Left; c1 = true }
-			if .SUBMIT in mu.button(ctx, "Center") { n.align = .Center; c1 = true }
-			if .SUBMIT in mu.button(ctx, "Right") { n.align = .Right; c1 = true }
-			c2 := edit_vec2(ctx, "Box size", &n.size, 1)
+			mu.label(ctx, T("Align"))
+			if .SUBMIT in mu.button(ctx, T("Left")) { n.align = .Left; c1 = true }
+			if .SUBMIT in mu.button(ctx, T("Center")) { n.align = .Center; c1 = true }
+			if .SUBMIT in mu.button(ctx, T("Right")) { n.align = .Right; c1 = true }
+			mu.layout_row(ctx, {LABEL_W, -1}, 0)
+			mu.label(ctx, T("Translate"))
+			tl := !n.no_translate
+			if .CHANGE in mu.checkbox(ctx, "", &tl) { n.no_translate = !tl; c1 = true }
+			c2 := edit_vec2(ctx, T("Box size"), &n.size, 1)
 			c3 := edit_color(ctx, "Color", &n.color)
 			if c1 || c2 || c3 { mark_changed() }
 		}
 	}
 
-	if .ACTIVE in mu.header(ctx, "Script", {.EXPANDED}) {
-		submit := .SUBMIT in edit_text(ctx, "Path", ed.script_buf[:], &ed.script_len)
+	if .ACTIVE in mu.header(ctx, T("Script"), {.EXPANDED}) {
+		submit := .SUBMIT in edit_text(ctx, T("Path"), ed.script_buf[:], &ed.script_len)
 		mu.layout_row(ctx, {52, 62, 52, 52, -1}, 0)
-		set := .SUBMIT in mu.button(ctx, "Set")
-		create := .SUBMIT in mu.button(ctx, "Create")
-		open := .SUBMIT in mu.button(ctx, "Edit")
-		ext := .SUBMIT in mu.button(ctx, "Ext")
-		clear_ := .SUBMIT in mu.button(ctx, "Clear")
+		set := .SUBMIT in mu.button(ctx, T("Set"))
+		create := .SUBMIT in mu.button(ctx, T("Create"))
+		open := .SUBMIT in mu.button(ctx, T("Edit"))
+		ext := .SUBMIT in mu.button(ctx, T("Ext"))
+		clear_ := .SUBMIT in mu.button(ctx, T("Clear"))
 		path := string(ed.script_buf[:ed.script_len])
 		if set || submit { attach(n, path) }
 		if create { create_script(n, path) }
@@ -1094,32 +1112,36 @@ tab_item :: proc(ctx: ^mu.Context, icon: mu.Icon, label: string, active: bool, t
 }
 
 tabs_bar :: proc(ctx: ^mu.Context, vw: i32) {
-	script_w := clamp(vw - 76 - 76 - 6 * 30 - 9 * 5 - 16 - 24, 90, 250)
-	spacer := max(vw - 76 - 76 - script_w - 6 * 30 - 9 * 5 - 16, 4)
-	mu.layout_row(ctx, {76, 76, script_w, spacer, 30, 30, 30, 30, 30, 30}, 28)
+	lang_w := clamp(text_width(&ed.ui, &ed.ui.fonts[.Sans], T("Languages")) + 46, 96, 150)
+	script_w := clamp(vw - 76 - 76 - lang_w - 6 * 30 - 10 * 5 - 16 - 24, 90, 250)
+	spacer := max(vw - 76 - 76 - lang_w - script_w - 6 * 30 - 10 * 5 - 16, 4)
+	mu.layout_row(ctx, {76, 76, script_w, lang_w, spacer, 30, 30, 30, 30, 30, 30}, 28)
 	if tab_item(ctx, IC_SCENE, "2D", ed.tab == .Scene && !ed.view3d, {120, 170, 255, 255}) { ed.tab = .Scene; ed.view3d = false }
 	if tab_item(ctx, IC_NODE, "3D", ed.tab == .Scene && ed.view3d, {190, 160, 255, 255}) { ed.tab = .Scene; ed.view3d = true }
-	label := "Script"
+	label := T("Script")
 	if ed.doc != nil { label = fmt.tprintf("%s%s", ed.doc.path, ed.doc.dirty ? " *" : "") }
 	if tab_item(ctx, IC_SCRIPT, label, ed.tab == .Script, {240, 200, 110, 255}) { ed.tab = .Script; ed.code_focus = ed.doc != nil }
+	if tab_item(ctx, IC_GLOBE, T("Languages"), ed.tab == .Text, {120, 220, 170, 255}) { ed.tab = .Text }
 	mu.layout_next(ctx)
 	if ed.tab == .Scene && !ed.view3d {
-		tool_button(ctx, IC_HAND, "Hand: navigate only, never edits (Q)", .Hand)
-		tool_button(ctx, IC_MOVE, "Move (W)", .Move)
-		tool_button(ctx, IC_ROTATE, "Rotate (E)", .Rotate)
-		tool_button(ctx, IC_SCALE, "Scale (R)", .Scale)
-		tool_button(ctx, IC_PAINT, "Paint tiles (B)", .Paint)
-		if icon_button(ctx, IC_FIT, "Fit view (F)") { fit_view() }
+		tool_button(ctx, IC_HAND, T("Hand: navigate only, never edits (Q)"), .Hand)
+		tool_button(ctx, IC_MOVE, T("Move (W)"), .Move)
+		tool_button(ctx, IC_ROTATE, T("Rotate (E)"), .Rotate)
+		tool_button(ctx, IC_SCALE, T("Scale (R)"), .Scale)
+		tool_button(ctx, IC_PAINT, T("Paint tiles (B)"), .Paint)
+		if icon_button(ctx, IC_FIT, T("Fit view (F)")) { fit_view() }
 	} else if ed.tab == .Scene {
-		tool_button(ctx, IC_HAND, "Hand: left-drag orbits, Shift+drag pans; never edits (Q)", .Hand)
-		tool_button(ctx, IC_MOVE, "Move along an axis (W)", .Move)
-		tool_button(ctx, IC_ROTATE, "Rotate around an axis (E)", .Rotate)
-		tool_button(ctx, IC_SCALE, "Scale along an axis (R)", .Scale)
+		tool_button(ctx, IC_HAND, T("Hand: left-drag orbits, Shift+drag pans; never edits (Q)"), .Hand)
+		tool_button(ctx, IC_MOVE, T("Move along an axis (W)"), .Move)
+		tool_button(ctx, IC_ROTATE, T("Rotate around an axis (E)"), .Rotate)
+		tool_button(ctx, IC_SCALE, T("Scale along an axis (R)"), .Scale)
 		mu.layout_next(ctx)
-		if icon_button(ctx, IC_FIT, "Reset camera (F)") { cam3_reset() }
+		if icon_button(ctx, IC_FIT, T("Reset camera (F)")) { cam3_reset() }
 	} else {
 		for _ in 0 ..< 5 { mu.layout_next(ctx) }
-		if icon_button(ctx, IC_SAVE, "Save (Ctrl+S)", false, C_TEXT, ed.doc != nil && ed.doc.dirty) { doc_save(ed.doc) }
+		if ed.tab == .Text {
+			if icon_button(ctx, IC_SAVE, T("Save (Ctrl+S)"), false, C_TEXT, tr.dirty) { tr_save() }
+		} else if icon_button(ctx, IC_SAVE, T("Save (Ctrl+S)"), false, C_TEXT, ed.doc != nil && ed.doc.dirty) { doc_save(ed.doc) }
 	}
 }
 

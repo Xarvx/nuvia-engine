@@ -58,7 +58,7 @@ node_bounds :: proc(n: ^Node) -> (off, size: Vec2, area: bool) {
 		return {-n.radius, -n.radius}, {n.radius * 2, n.radius * 2}, true
 	case .Label:
 		f := engine.get_font(n.font_path, n.font_size)
-		l := engine.layout_text(f, n.text, n.align, n.size.x)
+		l := engine.layout_text(f, engine.display_text(n), n.align, n.size.x)
 		s := l.size
 		if s.x <= 0 || s.y <= 0 { s = {40, f32(n.font_size)} }
 		return {}, s, true
