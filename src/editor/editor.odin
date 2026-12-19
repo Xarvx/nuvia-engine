@@ -169,8 +169,24 @@ run :: proc(exe_path, project_dir: string) {
 	keys: []string
 	if k := os.get_env("NUVIA_EDITOR_KEYS", context.allocator); k != "" { keys = split_tokens(k) }
 	if sw := os.get_env("NUVIA_EDITOR_SWITCH", context.allocator); sw != "" { switch_list = strings.split(sw, ",") }
+	idle_ok := shot == "" && keys == nil && switch_list == nil && mouse_at == "" && os.get_env("NUVIA_EDITOR_NOIDLE", context.temp_allocator) == "" // self-tests count frames
+	settle := 8 // frames still to draw after the last input (hover, popups and layouts need a couple to settle)
 	for !ed.quit {
 		free_all(context.temp_allocator)
+		if idle_ok { // event-driven: sleep until input arrives or a timer is due, instead of redrawing 60 times a second
+			now := SDL.GetTicks64()
+			if settle > 0 || mouse_state(nil, nil) & u32(SDL.BUTTON_LMASK | SDL.BUTTON_RMASK | SDL.BUTTON_MMASK) != 0 || ed.lmb_latch {
+				settle -= 1
+			} else {
+				wait: u32 = 500
+				if ed.tab == .Script { wait = 100 } // caret blink + hover documentation timer
+				if ed.playing { wait = min(wait, 50) } // poll the child's log
+				if ed.ui.tip_seen && now - ed.ui.tip_since < 800 { wait = min(wait, 30) } // tooltip delay
+				if ed.status_until > now { wait = min(wait, 200) }
+				if SDL.WaitEventTimeout(nil, i32(wait)) { settle = 8 }
+			}
+			if settle < 0 { settle = 0 }
+		}
 		if mouse_at != "" {
 			parts := strings.split(mouse_at, ",", context.temp_allocator)
 			if len(parts) == 2 { ed.test_mouse = {i32(strconv.parse_int(parts[0]) or_else 0), i32(strconv.parse_int(parts[1]) or_else 0)} }

@@ -84,6 +84,7 @@ Tres zonas: **2D**, **3D** y **Script** (pestañas grandes arriba; al abrir una 
 - **Varios cursores**: `Alt+clic` añade un cursor (otra vez en el mismo sitio lo quita), `Ctrl+Alt+Up/Down` añade uno encima/debajo. Escribir, `Backspace`, `Supr`, `Enter`, `Tab`, pegar y las flechas actúan en todos a la vez; un clic normal, una selección o `Esc` los quitan. Todo es un único paso de deshacer.
 - **Cierre automático**: al escribir `(` `[` `{` `"` `'` se pone el cierre; escribir el cierre lo "salta"; `Backspace` entre un par vacío borra los dos; `Enter` entre `[` y `]` abre una línea con sangría; con texto seleccionado, el símbolo lo envuelve. Las comillas no se cierran pegadas a una palabra (apóstrofos).
 - **Más atajos**: `Ctrl+Shift+K` borra la línea, `Ctrl+Enter` / `Ctrl+Shift+Enter` abre una línea debajo / encima, `Ctrl+L` selecciona la línea, `Ctrl+]` / `Ctrl+[` sangra / quita sangría, `Shift+Alt+Up/Down` duplica las líneas. Se dibujan guías de sangría.
+- **Ratón**: doble clic selecciona la palabra, triple clic la línea, `Shift+rueda` desplaza en horizontal. Barra de desplazamiento arrastrable con marcas de errores/avisos en el carril.
 - La fuente es JetBrains Mono (OFL, `src/editor/fonts/`) a 18 px con celda de 11 px.
 
 ## Gizmos 3D
@@ -110,6 +111,10 @@ Pestaña **Events** de la consola: nodo añadido/borrado/duplicado/reordenado/mo
 - **Clic derecho en Archivos**: sobre un archivo (abrir, mostrar en el sistema, renombrar, borrar, crear aquí), sobre una carpeta (nueva carpeta/script/escena, renombrar, borrar con confirmación) o en el hueco vacío. Las carpetas vacías se ven en el árbol. Renombrar no actualiza las rutas que otros archivos escriben del antiguo nombre.
 - **Añadir nodo** (`+`, `Ctrl+A` o menú Nodo): ventana con buscador (nombre, etiquetas y descripción), secciones **Favoritos** (estrella), **Recientes** y categorías, y a la derecha la descripción del nodo. `↑/↓` mueven, `Enter` o doble clic crean, `Esc` cierra. Favoritos y recientes se guardan en `~/.nuvia/editor.txt`.
 - Los iconos del editor son SVG (`tools/icons/`, ver `docs/ICONS.md`).
+
+## Rendimiento
+
+El editor dibuja por eventos: sin entrada del usuario duerme (`SDL_WaitEventTimeout`) y despierta para el parpadeo del cursor, los tooltips, la salida del juego en ejecución y los mensajes de estado. En reposo gasta ~0 % de CPU (antes ~26 % de un núcleo). `NUVIA_EDITOR_NOIDLE=1` lo desactiva.
 
 ## Atajos
 

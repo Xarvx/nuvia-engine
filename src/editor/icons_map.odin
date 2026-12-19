@@ -17,6 +17,50 @@ IC_JOINT :: mu.Icon(159)
 IC_ANIMATED_SPRITE :: mu.Icon(160)
 IC_WALKER :: mu.Icon(161)
 IC_ZONE :: mu.Icon(162)
+IC_CLOSE :: mu.Icon(163)
+IC_MINUS :: mu.Icon(164)
+IC_CHEVRON_LEFT :: mu.Icon(165)
+IC_FOLDER_OPEN :: mu.Icon(166)
+IC_FILTER :: mu.Icon(167)
+IC_PIN :: mu.Icon(168)
+IC_LOCK :: mu.Icon(169)
+IC_UNLOCK :: mu.Icon(170)
+IC_LINK :: mu.Icon(171)
+IC_SIGNAL :: mu.Icon(172)
+IC_TERMINAL :: mu.Icon(173)
+IC_BUG :: mu.Icon(174)
+IC_HISTORY :: mu.Icon(175)
+IC_BELL :: mu.Icon(176)
+IC_SLIDERS :: mu.Icon(177)
+IC_PALETTE :: mu.Icon(178)
+IC_KEYBOARD :: mu.Icon(179)
+IC_ZOOM_IN :: mu.Icon(180)
+IC_ZOOM_OUT :: mu.Icon(181)
+IC_GRID :: mu.Icon(182)
+IC_MAGNET :: mu.Icon(183)
+IC_ERASER :: mu.Icon(184)
+IC_CURSOR :: mu.Icon(185)
+IC_SPHERE :: mu.Icon(186)
+IC_CYLINDER :: mu.Icon(187)
+IC_CONE :: mu.Icon(188)
+IC_PLANE :: mu.Icon(189)
+IC_LAYERS :: mu.Icon(190)
+IC_BOOKMARK :: mu.Icon(191)
+IC_CODE :: mu.Icon(192)
+IC_SAVE_ALL :: mu.Icon(193)
+IC_DOWNLOAD :: mu.Icon(194)
+IC_UPLOAD :: mu.Icon(195)
+IC_BOLT :: mu.Icon(196)
+IC_CPU :: mu.Icon(197)
+IC_WAND :: mu.Icon(198)
+IC_HELP :: mu.Icon(199)
+IC_EXTERNAL_LINK :: mu.Icon(200)
+IC_HOME :: mu.Icon(201)
+IC_COPY_PATH :: mu.Icon(202)
+IC_INSTANCE :: mu.Icon(203)
+IC_GROUP :: mu.Icon(204)
+IC_TOUCH_APP :: mu.Icon(205)
+IC_TILEMAP_PAINT :: mu.Icon(206)
 
 svg_icon_name :: proc(id: mu.Icon) -> string {
 	#partial switch id {
@@ -81,6 +125,50 @@ svg_icon_name :: proc(id: mu.Icon) -> string {
 	case IC_ANIMATED_SPRITE: return "animated-sprite"
 	case IC_WALKER: return "walker"
 	case IC_ZONE: return "zone"
+	case IC_CLOSE: return "close"
+	case IC_MINUS: return "minus"
+	case IC_CHEVRON_LEFT: return "chevron-left"
+	case IC_FOLDER_OPEN: return "folder-open"
+	case IC_FILTER: return "filter"
+	case IC_PIN: return "pin"
+	case IC_LOCK: return "lock"
+	case IC_UNLOCK: return "unlock"
+	case IC_LINK: return "link"
+	case IC_SIGNAL: return "signal"
+	case IC_TERMINAL: return "terminal"
+	case IC_BUG: return "bug"
+	case IC_HISTORY: return "history"
+	case IC_BELL: return "bell"
+	case IC_SLIDERS: return "sliders"
+	case IC_PALETTE: return "palette"
+	case IC_KEYBOARD: return "keyboard"
+	case IC_ZOOM_IN: return "zoom-in"
+	case IC_ZOOM_OUT: return "zoom-out"
+	case IC_GRID: return "grid"
+	case IC_MAGNET: return "magnet"
+	case IC_ERASER: return "eraser"
+	case IC_CURSOR: return "cursor"
+	case IC_SPHERE: return "sphere"
+	case IC_CYLINDER: return "cylinder"
+	case IC_CONE: return "cone"
+	case IC_PLANE: return "plane"
+	case IC_LAYERS: return "layers"
+	case IC_BOOKMARK: return "bookmark"
+	case IC_CODE: return "code"
+	case IC_SAVE_ALL: return "save-all"
+	case IC_DOWNLOAD: return "download"
+	case IC_UPLOAD: return "upload"
+	case IC_BOLT: return "bolt"
+	case IC_CPU: return "cpu"
+	case IC_WAND: return "wand"
+	case IC_HELP: return "help"
+	case IC_EXTERNAL_LINK: return "external-link"
+	case IC_HOME: return "home"
+	case IC_COPY_PATH: return "copy-path"
+	case IC_INSTANCE: return "instance"
+	case IC_GROUP: return "group"
+	case IC_TOUCH_APP: return "touch-app"
+	case IC_TILEMAP_PAINT: return "tilemap-paint"
 	case IC_DOWN: return "chevron-down"
 	}
 	return ""

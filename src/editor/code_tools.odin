@@ -75,7 +75,7 @@ draw_doc_tabs :: proc(mx, my: i32) {
 		} else if active || hov {
 			ch := point_in_sdl(c.close, mx, my)
 			if ch { fill_rect(rend, c.close.x, c.close.y, c.close.w, c.close.h, {64, 40, 44, 255}) }
-			draw_text(ui, .Bold, c.close.x + 4, c.close.y, "x", ch ? C_ERR : C_TEXT_DIM)
+			draw_icon(rend, IC_CLOSE, {c.close.x + 3, c.close.y + 5, 13, 13}, ch ? C_ERR : C_TEXT_DIM)
 		}
 	}
 }

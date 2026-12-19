@@ -47,6 +47,8 @@ Doc :: struct {
 	snap_ms:  u64,
 	reveal:   bool, // scroll to the cursor on next draw
 	dragging: bool,
+	sb_drag:  bool, // dragging the scrollbar thumb
+	sb_off:   int,  // grab offset inside the thumb (px)
 	carets:   [dynamic]Caret, // extra carets (Alt+click)
 	batch:    bool,           // one undo step for a multi-caret edit
 }
@@ -656,13 +658,55 @@ doc_pos_from_mouse :: proc(d: ^Doc, r: mu.Rect, mx, my: i32) -> (x, y: int) {
 	return
 }
 
+SB_W :: 12
+
+// Vertical scrollbar geometry: track rect and thumb (y, h) for the current scroll position.
+code_sb :: proc(d: ^Doc, ta: mu.Rect) -> (track: SDL.Rect, ty, th: i32) {
+	track = SDL.Rect{ta.x + ta.w - SB_W, ta.y, SB_W, ta.h}
+	vis := max(1, int(ta.h) / LINE_H)
+	total := len(d.lines) + vis - 1
+	th = max(28, i32(int(ta.h) * vis / max(total, 1)))
+	th = min(th, ta.h)
+	span := int(ta.h - th)
+	ty = ta.y + i32(span * d.top / max(1, len(d.lines) - 1))
+	return
+}
+
+// Selects the word under (x, y) (double click) or the whole line (triple click).
+select_word_at :: proc(d: ^Doc, x, y: int) {
+	line := d.lines[y][:]
+	a, b := x, x
+	if x < len(line) && is_word_byte(line[x]) || x > 0 && x <= len(line) && is_word_byte(line[x - 1]) {
+		if a > 0 && (a >= len(line) || !is_word_byte(line[a])) { a -= 1; b = a }
+		for a > 0 && is_word_byte(line[a - 1]) { a -= 1 }
+		for b < len(line) && is_word_byte(line[b]) { b += 1 }
+	} else if x < len(line) { b = x + 1 }
+	d.ay, d.ax, d.cy, d.cx = y, a, y, b
+	d.reveal = true
+}
+
+select_line_at :: proc(d: ^Doc, y: int) {
+	d.ay, d.ax = y, 0
+	if y + 1 < len(d.lines) { d.cy, d.cx = y + 1, 0 } else { d.cy, d.cx = y, len(d.lines[y]) }
+}
+
 code_mouse :: proc(d: ^Doc, over: bool, mx, my: i32) {
 	@(static) prev_left: bool
+	@(static) last_ms: u64
+	@(static) last_pos: [2]i32
+	@(static) clicks: int
 	buttons := mouse_state(nil, nil)
 	left := buttons & u32(SDL.BUTTON_LMASK) != 0
 	r := code_rect()
 	ta := text_area(r)
-	if left && !prev_left && over && code_overlay_click(d, ta, mx, my) {
+	track, ty, th := code_sb(d, ta)
+	if left && !prev_left && over && len(d.lines) > 1 && point_in_sdl(track, mx, my) && !code_overlay_click(d, ta, mx, my) {
+		if my >= ty && my < ty + th { d.sb_off = int(my - ty) } else { // click on the track: centre the thumb there
+			d.sb_off = int(th / 2)
+			d.top = clamp(int(my - ta.y) - d.sb_off, 0, int(ta.h - th)) * max(1, len(d.lines) - 1) / max(1, int(ta.h - th))
+		}
+		d.sb_drag = true
+	} else if left && !prev_left && over && code_overlay_click(d, ta, mx, my) {
 		ed.code_focus = true // clicked a tab, the find bar or the completion list
 	} else if left && !prev_left {
 		if over && point_in(ta, mx, my) {
@@ -671,8 +715,19 @@ code_mouse :: proc(d: ^Doc, over: bool, mx, my: i32) {
 			ac_close()
 			d.dragging = true
 			x, y := doc_pos_from_mouse(d, r, mx, my)
+			now := SDL.GetTicks64()
+			if now - last_ms < 400 && abs(mx - last_pos.x) < 5 && abs(my - last_pos.y) < 5 { clicks += 1 } else { clicks = 1 }
+			last_ms, last_pos = now, {mx, my}
 			if ed.click_alt || SDL.GetModState() & {.LALT, .RALT} != {} { // Alt+click: one more caret
 				add_caret(d, x, y)
+				d.dragging = false
+				clicks = 1
+			} else if clicks == 2 {
+				clear(&d.carets)
+				select_word_at(d, x, y)
+			} else if clicks >= 3 {
+				clear(&d.carets)
+				select_line_at(d, y)
 				d.dragging = false
 			} else {
 				clear(&d.carets)
@@ -683,7 +738,12 @@ code_mouse :: proc(d: ^Doc, over: bool, mx, my: i32) {
 			ed.code_focus = false
 		}
 	}
-	if d.dragging {
+	if d.sb_drag {
+		if left && th < ta.h {
+			d.top = clamp(int(my - ta.y) - d.sb_off, 0, int(ta.h - th)) * max(1, len(d.lines) - 1) / max(1, int(ta.h - th))
+		} else { d.sb_drag = false }
+	}
+	if d.dragging && !d.sb_drag {
 		if left {
 			x, y := doc_pos_from_mouse(d, r, mx, my)
 			place_cursor(d, x, y, true)
@@ -707,6 +767,7 @@ code_overlay_click :: proc(d: ^Doc, ta_mu: mu.Rect, mx, my: i32) -> bool {
 }
 
 code_scroll :: proc(d: ^Doc, dy: i32) {
+	if SDL.GetModState() & {.LSHIFT, .RSHIFT} != {} { d.left = max(0, d.left - int(dy) * 6); return }
 	d.top = clamp(d.top - int(dy) * 3, 0, max(0, len(d.lines) - 1))
 }
 
@@ -793,6 +854,21 @@ draw_code :: proc() {
 		}
 	}
 	draw_bracket_marks(d, SDL.Rect{ta.x, ta.y, ta.w, ta.h}, visible_lines)
+	SDL.RenderSetClipRect(rend, nil)
+	if len(d.lines) > visible_lines {
+		track, ty, th := code_sb(d, ta)
+		smx, smy: i32
+		mouse_state(&smx, &smy)
+		hot := d.sb_drag || point_in_sdl(track, smx, smy)
+		fill_rect(rend, track.x, track.y, track.w, track.h, hot ? C_BG : C_BG_DEEP)
+		for dg in d.diags { // error / warning ticks on the track
+			if dg.sev == .Info { continue }
+			my := track.y + i32(int(track.h) * dg.line / max(1, len(d.lines)))
+			fill_rect(rend, track.x, my, track.w, 3, dg.sev == .Error ? C_ERR : C_WARN)
+		}
+		fill_rect(rend, track.x + 2, ty, track.w - 4, th, hot ? {104, 112, 140, 255} : {64, 70, 92, 255})
+	}
+	SDL.RenderSetClipRect(rend, &SDL.Rect{ta.x, ta.y, ta.w, ta.h})
 	// cursor (blinks while idle)
 	if ed.code_focus && (SDL.GetTicks64() / 500) % 2 == 0 && d.cy >= d.top && d.cy < d.top + visible_lines + 1 {
 		col := visual_col(d.lines[d.cy][:], d.cx) - d.left

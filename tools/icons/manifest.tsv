@@ -60,3 +60,47 @@ joint	accepted		Dos eslabones unidos (Joint2D)
 animated-sprite	accepted		Marco de imagen con tres cuadros de animación
 walker	accepted		Figura que camina (Walker3D)
 zone	accepted		Volumen/zona 3D: cubo discontinuo (Zone3D)
+close	accepted		X simple para cerrar pestañas, diálogos y chips
+minus	accepted		Raya horizontal (menos, contraer)
+chevron-left	accepted		Chevron hacia la izquierda
+folder-open	accepted		Carpeta abierta
+filter	accepted		Embudo de filtro
+pin	accepted		Chincheta (fijar pestaña/panel)
+lock	accepted		Candado cerrado (nodo bloqueado)
+unlock	accepted		Candado abierto
+link	accepted		Dos eslabones de cadena en diagonal (enlace/referencia)
+signal	accepted		Nodo emisor con tres arcos de onda (señales de KScript)
+terminal	accepted		Ventana de terminal con prompt >_ (salida/consola)
+bug	accepted		Bichito (problemas / depurar)
+history	accepted		Reloj con flecha antihoraria (historial de eventos)
+bell	accepted		Campana (notificaciones)
+sliders	accepted		Tres controles deslizantes (ajustes)
+palette	accepted		Paleta de pintor (colores/tema)
+keyboard	accepted		Teclado (atajos)
+zoom-in	accepted		Lupa con más
+zoom-out	accepted		Lupa con menos
+grid	accepted		Cuadrícula 3x3 de líneas (rejilla)
+magnet	accepted		Imán en U (ajuste/snap)
+eraser	accepted		Goma de borrar (borrar baldosas)
+cursor	accepted		Flecha de selección de puntero
+sphere	accepted		Esfera con meridiano y paralelo (forma 3D)
+cylinder	accepted		Cilindro (forma 3D)
+cone	accepted		Cono (forma 3D)
+plane	accepted		Plano/suelo en perspectiva (forma 3D)
+layers	accepted		Tres capas apiladas (capas/máscaras de colisión)
+bookmark	accepted		Marcador de página
+code	accepted		Ángulos < / > (código)
+save-all	accepted		Dos disquetes superpuestos
+download	accepted		Flecha hacia abajo sobre una bandeja
+upload	accepted		Flecha hacia arriba sobre una bandeja
+bolt	accepted		Rayo (rendimiento / FPS)
+cpu	accepted		Chip con patillas
+wand	accepted		Varita mágica con destellos (asistente/auto)
+help	accepted		Círculo con interrogación
+external-link	accepted		Cuadrado con flecha saliendo (abrir fuera)
+home	accepted		Casa (pantalla de bienvenida)
+copy-path	accepted		Hoja con barra / (copiar ruta)
+instance	accepted		Escena instanciada: marco con claqueta pequeña y flecha
+group	accepted		Cuatro cuadrados unidos con corchete (grupo de nodos)
+touch-app	accepted		Dedo pulsando una pantalla de móvil
+tilemap-paint	accepted		Cuadrícula con pincel (pintar baldosas)
