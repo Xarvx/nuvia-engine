@@ -1,0 +1,38 @@
+[Node] Main
+    [Sky3D] Sky
+        fog = 0.02
+    [Sun3D] Sun
+        rotation = Vec3(-40, 25, 0)
+        bands = 4
+    [Camera3D] Camera
+        position = Vec3(2, 3, 9)
+        rotation = Vec3(-15, 8, 0)
+    [Mesh3D] Floor
+        shape = "plane"
+        size = Vec3(40, 1, 40)
+        color = "#6a994e"
+    [Node3D] Group
+        position = Vec3(-2, 1, 0)
+        rotation = Vec3(0, 30, 0)
+        scale = Vec3(1.5, 1, 1)
+        [Mesh3D] Box
+            size = Vec3(1, 2, 1)
+            color = "#ef476f"
+        [Mesh3D] Ball
+            shape = "sphere"
+            position = Vec3(2, 0, 0)
+            color = "#ffd166"
+        [Mesh3D] Hidden
+            visible = false
+            position = Vec3(0, 3, 0)
+    [Mesh3D] Cyl
+        shape = "cylinder"
+        position = Vec3(3, 1, -2)
+        rotation = Vec3(10, 20, 30)
+        size = Vec3(1, 2, 1)
+        color = "#118ab2"
+    [Mesh3D] Cone
+        shape = "cone"
+        position = Vec3(0, 1, -5)
+        size = Vec3(2, 3, 2)
+        color = "#8338ec"

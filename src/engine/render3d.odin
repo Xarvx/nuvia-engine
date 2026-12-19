@@ -181,15 +181,6 @@ R3D :: struct {
 }
 @(private) r3d: R3D
 
-Lighting :: struct {
-	sun_dir:   Vec3,  // direction TOWARDS the sun
-	sun_col:   Vec3,
-	sky_top, sky_bottom: Vec3,
-	ambient:   f32,
-	fog:       f32,
-	bands:     int,
-}
-
 find_node_kind :: proc(n: ^Node, kind: Node_Kind) -> ^Node {
 	if n.freed { return nil }
 	if n.kind == kind { return n }
@@ -200,31 +191,18 @@ find_node_kind :: proc(n: ^Node, kind: Node_Kind) -> ^Node {
 find_camera3d :: proc() -> ^Node { return find_node_kind(g.root, .Camera3D) }
 scene_has_3d :: proc() -> bool { return find_camera3d() != nil }
 
-scene_lighting :: proc() -> Lighting {
-	l := Lighting{
-		sun_dir = vnorm(mat_col(rot_matrix({-50, -30, 0}), 2)), sun_col = {1, 0.96, 0.88},
-		sky_top = {0.36, 0.52, 0.86}, sky_bottom = {0.86, 0.92, 1.0}, ambient = 0.45, fog = 0.012,
-	}
-	if sun := find_node_kind(g.root, .Sun3D); sun != nil {
-		gm := node_global_matrix3(sun)
-		l.sun_dir = vnorm(mat_col(gm, 2)) // local +Z points TOWARDS the sun (the light travels along -Z)
-		l.sun_col = Vec3{sun.color.r, sun.color.g, sun.color.b} * sun.energy
-		l.bands = sun.bands
-	} else {
-		l.sun_col = {1, 0.96, 0.88}
-	}
-	if sky := find_node_kind(g.root, .Sky3D); sky != nil {
-		l.sky_top = {sky.color.r, sky.color.g, sky.color.b}
-		l.sky_bottom = {sky.color2.r, sky.color2.g, sky.color2.b}
-		l.ambient = sky.energy
-		l.fog = sky.fog
-	}
-	return l
-}
-
 // Draws the 3D layer of the scene seen by `cam` into `dst` (nil = the whole render target).
 // `scale` = internal resolution relative to dst (0.5 = half size, softer and cheaper).
+// The tree is first reduced to a Render_Scene (render_scene.odin); the backend only sees that.
 render_3d :: proc(cam: ^Node, dst: ^SDL.Rect, dst_w, dst_h: int, scale: f32) {
+	scene := extract_render_scene(cam)
+	switch active_backend() {
+	case .Software, .Auto: render_software(&scene, dst, dst_w, dst_h, scale)
+	}
+}
+
+@(private)
+render_software :: proc(scene: ^Render_Scene, dst: ^SDL.Rect, dst_w, dst_h: int, scale: f32) {
 	w, h := max(int(f32(dst_w) * scale), 16), max(int(f32(dst_h) * scale), 16)
 	if r3d.w != w || r3d.h != h || r3d.tex == nil {
 		if r3d.tex != nil { SDL.DestroyTexture(r3d.tex) }
@@ -233,7 +211,7 @@ render_3d :: proc(cam: ^Node, dst: ^SDL.Rect, dst_w, dst_h: int, scale: f32) {
 		r3d.tex = SDL.CreateTexture(g.renderer, .ARGB8888, .STREAMING, i32(w), i32(h))
 		SDL.SetTextureScaleMode(r3d.tex, .Linear)
 	}
-	light := scene_lighting()
+	light := &scene.light
 
 	// sky gradient + clear depth
 	for y in 0 ..< h {
@@ -245,15 +223,15 @@ render_3d :: proc(cam: ^Node, dst: ^SDL.Rect, dst_w, dst_h: int, scale: f32) {
 	}
 	for i in 0 ..< len(r3d.depth) { r3d.depth[i] = 0 }
 
-	cg := node_global_matrix3(cam)
+	cg := scene.camera.world
 	view := View{
 		pos = mat_col(cg, 3), right = vnorm(mat_col(cg, 0)), up = vnorm(mat_col(cg, 1)), back = vnorm(mat_col(cg, 2)),
-		f = 1 / math.tan(clamp(cam.fov, 5, 170) * DEG * 0.5), aspect = f32(w) / f32(h),
-		near = max(cam.near_clip, 0.001), w = f32(w), h = f32(h),
+		f = 1 / math.tan(clamp(scene.camera.fov, 5, 170) * DEG * 0.5), aspect = f32(w) / f32(h),
+		near = max(scene.camera.near, 0.001), w = f32(w), h = f32(h),
 	}
-	draw_meshes(g.root, &view, &light, true)
+	for i in 0 ..< len(scene.meshes) { draw_mesh(&scene.meshes[i], &view, light) }
 
-	if g.antialias { smooth_edges() }
+	if scene.antialias { smooth_edges() }
 	SDL.UpdateTexture(r3d.tex, nil, raw_data(r3d.color), i32(w * 4))
 	SDL.RenderCopy(g.renderer, r3d.tex, nil, dst)
 }
@@ -267,21 +245,13 @@ pack :: proc(c: Vec3) -> u32 {
 }
 
 @(private)
-draw_meshes :: proc(n: ^Node, view: ^View, light: ^Lighting, parent_visible: bool) {
-	vis := parent_visible && n.visible && !n.freed
-	if !vis { return }
-	if n.kind == .Mesh3D { draw_mesh(n, view, light) }
-	for c in n.children { draw_meshes(c, view, light, vis) }
-}
-
-@(private)
 Vtx :: struct { x, y, iz: f32, c: Vec3 }
 
 @(private)
-draw_mesh :: proc(n: ^Node, view: ^View, light: ^Lighting) {
-	mesh := get_mesh(n.shape)
-	gm := node_global_matrix3(n)
-	sz := n.size3
+draw_mesh :: proc(m: ^Render_Mesh, view: ^View, light: ^Lighting) {
+	mesh := get_mesh(m.shape)
+	gm := m.world
+	sz := m.size
 	// world-space basis (with node scale) for positions; inverse-scale for normals
 	cx, cy, cz := mat_col(gm, 0) * sz.x, mat_col(gm, 1) * sz.y, mat_col(gm, 2) * sz.z
 	org := mat_col(gm, 3)
@@ -289,7 +259,7 @@ draw_mesh :: proc(n: ^Node, view: ^View, light: ^Lighting) {
 	nx, ny, nz := mat_col(gm, 0) / lx, mat_col(gm, 1) / ly, mat_col(gm, 2) / lz
 	// total scale along each local axis = |col| * size
 	inv := Vec3{1 / max(lx * sz.x, 1e-6), 1 / max(ly * sz.y, 1e-6), 1 / max(lz * sz.z, 1e-6)}
-	base := Vec3{n.color.r, n.color.g, n.color.b}
+	base := m.color
 	fog_col := light.sky_bottom
 
 	count := len(mesh.pos)

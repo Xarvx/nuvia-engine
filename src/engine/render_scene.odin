@@ -1,0 +1,99 @@
+package engine
+
+import "core:fmt"
+
+// The seam between the scene tree and the 3D renderers.
+//
+// A renderer never walks the node tree: each frame `extract_render_scene` reduces the tree to a plain description
+// (camera, light, sky, list of mesh instances) and a backend draws that. Today the only backend is the software
+// rasterizer (render3d.odin); a GPU backend will consume the very same description (docs/RENDER.md).
+
+Lighting :: struct {
+	sun_dir:   Vec3,  // direction TOWARDS the sun
+	sun_col:   Vec3,
+	sky_top, sky_bottom: Vec3,
+	ambient:   f32,
+	fog:       f32,
+	bands:     int,
+}
+
+Render_Camera :: struct {
+	world: Mat4, // camera-to-world (column 3 = position, columns 0..2 = right, up, back)
+	fov:   f32,  // vertical, degrees
+	near, far: f32,
+}
+
+Render_Mesh :: struct {
+	shape: Mesh_Shape,
+	world: Mat4,   // node-to-world (scale included)
+	size:  Vec3,   // multiplies the unit primitive on top of `world`
+	color: Vec3,
+}
+
+Render_Scene :: struct {
+	camera:    Render_Camera,
+	light:     Lighting,
+	meshes:    [dynamic]Render_Mesh, // visible Mesh3Ds, in tree order
+	antialias: bool,
+}
+
+Renderer_Backend :: enum { Auto, Software }
+
+BACKEND_NAMES := [Renderer_Backend]string{.Auto = "auto", .Software = "software"}
+
+// project.nuvia `renderer = "auto" | "software"` (| "gl" later). Unknown / unavailable names fall back to software.
+parse_backend :: proc(name: string) -> Renderer_Backend {
+	for n, b in BACKEND_NAMES { if n == name { return b } }
+	if name == "gl" || name == "opengl" { fmt.eprintln("note: renderer = \"gl\" is not available yet, using the software renderer") }
+	else if name != "" { fmt.eprintfln("warning: unknown renderer \"%s\", using auto", name) }
+	return .Auto
+}
+
+active_backend :: proc() -> Renderer_Backend {
+	if g == nil { return .Software }
+	return g.backend == .Auto ? .Software : g.backend
+}
+
+scene_lighting :: proc() -> Lighting {
+	l := Lighting{
+		sun_dir = vnorm(mat_col(rot_matrix({-50, -30, 0}), 2)), sun_col = {1, 0.96, 0.88},
+		sky_top = {0.36, 0.52, 0.86}, sky_bottom = {0.86, 0.92, 1.0}, ambient = 0.45, fog = 0.012,
+	}
+	if sun := find_node_kind(g.root, .Sun3D); sun != nil {
+		gm := node_global_matrix3(sun)
+		l.sun_dir = vnorm(mat_col(gm, 2)) // local +Z points TOWARDS the sun (the light travels along -Z)
+		l.sun_col = Vec3{sun.color.r, sun.color.g, sun.color.b} * sun.energy
+		l.bands = sun.bands
+	} else {
+		l.sun_col = {1, 0.96, 0.88}
+	}
+	if sky := find_node_kind(g.root, .Sky3D); sky != nil {
+		l.sky_top = {sky.color.r, sky.color.g, sky.color.b}
+		l.sky_bottom = {sky.color2.r, sky.color2.g, sky.color2.b}
+		l.ambient = sky.energy
+		l.fog = sky.fog
+	}
+	return l
+}
+
+// Reduces the tree to what a renderer needs, as seen by `cam`. Allocated on the temp allocator (one frame).
+extract_render_scene :: proc(cam: ^Node) -> Render_Scene {
+	s := Render_Scene{
+		camera = {world = node_global_matrix3(cam), fov = cam.fov, near = cam.near_clip, far = cam.far_clip},
+		light = scene_lighting(),
+		meshes = make([dynamic]Render_Mesh, context.temp_allocator),
+		antialias = g.antialias,
+	}
+	extract_meshes(g.root, &s, true)
+	return s
+}
+
+@(private)
+extract_meshes :: proc(n: ^Node, s: ^Render_Scene, parent_visible: bool) {
+	vis := parent_visible && n.visible && !n.freed
+	if !vis { return }
+	if n.kind == .Mesh3D {
+		append(&s.meshes, Render_Mesh{shape = n.shape, world = node_global_matrix3(n), size = n.size3, color = {n.color.r, n.color.g, n.color.b}})
+	}
+	for c in n.children { extract_meshes(c, s, vis) }
+}

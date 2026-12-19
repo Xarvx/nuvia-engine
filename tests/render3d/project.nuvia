@@ -1,0 +1,4 @@
+name = "Render3D reference"
+main_scene = "main.nscn"
+width = 640
+height = 360

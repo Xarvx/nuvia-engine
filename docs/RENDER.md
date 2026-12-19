@@ -1,6 +1,6 @@
 # Render por GPU: cómo lo vamos a plantear
 
-Estado: **diseño, sin implementar**. Lo escribimos antes para no pintarnos en una esquina.
+Estado: **fase 0 hecha** (la costura); el backend GL todavía no existe. Lo escribimos antes para no pintarnos en una esquina.
 
 ## Dónde estamos
 
@@ -49,7 +49,12 @@ Hoy `render3d.odin` recorre el árbol y rasteriza. Antes de escribir nada de GPU
 
 ## Fases
 
-0. **Costura** (arriba) + opción `renderer` en el proyecto. Sin cambios visibles.
+0. **Costura** (arriba) + opción `renderer` en el proyecto. Sin cambios visibles. **HECHO**: `engine/render_scene.odin` define
+   `Render_Scene` (cámara, `Lighting`, lista de `Render_Mesh`) y `extract_render_scene`; `render3d.odin` sólo consume eso
+   (`render_software`). `renderer = "auto" | "software"` en `project.nuvia` (`"gl"` avisa y cae a software). Comprobado: una
+   escena fija (`tests/render3d`) da una captura idéntica byte a byte antes y después (`NUVIA_SHOT`, 30 frames).
+   Para comparar tras tocar el render: `$env:NUVIA_QUIT_AFTER_FRAMES=30; $env:NUVIA_SHOT="a.png"; build\nuvia.exe run tests\render3d`
+   y `Get-FileHash` (la escena no tiene scripts ni tiempo: es determinista).
 1. **Backend GL 3D**: un pase hacia delante, sol + ambiente + niebla + cielo, `bands` (toon) en el shader, suavizado de bordes
    (MSAA en un FBO, o el filtro actual como pasada). Objetivo: mismo aspecto que el software. Comparar capturas.
 2. **2D sobre el mismo contexto**: hoy `SDL_Renderer` y un contexto GL propio no se llevan bien. Dos caminos:
