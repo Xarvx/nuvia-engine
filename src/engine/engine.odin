@@ -45,6 +45,11 @@ Texture :: struct {
 Input_State :: struct {
 	keys_prev:  [SDL.NUM_SCANCODES]bool,
 	keys_now:   [SDL.NUM_SCANCODES]bool,
+	// Edge detection for _physics_process: updated after each physics step, not each frame. Frames that run no
+	// physics step (monitor faster than 60 Hz) would otherwise swallow a key press ("I can't jump").
+	phys_keys_prev:  [SDL.NUM_SCANCODES]bool,
+	phys_mouse_prev: bool,
+	in_physics: bool,
 	mouse_pos:  Vec2,       // logical (viewport) coordinates
 	mouse_down: bool,
 	mouse_prev: bool,
@@ -342,15 +347,21 @@ action_state_keys :: proc(name: string, table: ^[SDL.NUM_SCANCODES]bool) -> bool
 			for k in a.keys { if table[k] { return true } }
 		}
 	}
-	if name == "click" { return table == &g.input.keys_now ? g.input.mouse_down : g.input.mouse_prev }
+	if name == "click" {
+		if table == &g.input.keys_now { return g.input.mouse_down }
+		return g.input.in_physics ? g.input.phys_mouse_prev : g.input.mouse_prev
+	}
 	return false
 }
 action_down :: proc(name: string) -> bool { return action_state(name, &g.input.keys_now) }
+prev_keys :: proc() -> ^[SDL.NUM_SCANCODES]bool {
+	return g.input.in_physics ? &g.input.phys_keys_prev : &g.input.keys_prev
+}
 action_just_pressed :: proc(name: string) -> bool {
-	return action_state(name, &g.input.keys_now) && !action_state(name, &g.input.keys_prev)
+	return action_state(name, &g.input.keys_now) && !action_state(name, prev_keys())
 }
 action_just_released :: proc(name: string) -> bool {
-	return !action_state(name, &g.input.keys_now) && action_state(name, &g.input.keys_prev)
+	return !action_state(name, &g.input.keys_now) && action_state(name, prev_keys())
 }
 
 // IMPORTANT: once SDL_RenderSetLogicalSize is active, SDL's renderer event watcher rewrites every mouse event
@@ -478,7 +489,11 @@ step :: proc(dt: f64, accum: ^f64) {
 	for accum^ >= phys_dt && steps < 5 { // cap avoids spiral of death
 		ctx := Delta_Ctx{phys_dt}
 		physics2d_prepare()
+		g.input.in_physics = true
 		walk_tree(g.root, call_physics, &ctx)
+		g.input.in_physics = false
+		g.input.phys_keys_prev = g.input.keys_now
+		g.input.phys_mouse_prev = g.input.mouse_down
 		physics2d_step(f32(phys_dt))
 		physics3d_step(f32(phys_dt))
 		update_zones()

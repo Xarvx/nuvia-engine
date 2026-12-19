@@ -1,6 +1,7 @@
 package editor
 
 import "core:fmt"
+import "base:runtime"
 import "core:mem/virtual"
 import "core:strings"
 import "../engine"
@@ -156,6 +157,9 @@ Checker :: struct {
 }
 
 node_has_prop :: proc(c: ^Checker, name: string) -> bool {
+	// Reading a property can create script objects (arrays, signals) that the GC links into its global list, so they
+	// must NOT live in the checker's arena (it is destroyed right after; the dangling GC entries crashed the editor).
+	context.allocator = runtime.heap_allocator()
 	_, ok := engine.node_get_prop(&c.probe.native, name)
 	if ok { return true }
 	// methods / signals of the node classes live in the doc table

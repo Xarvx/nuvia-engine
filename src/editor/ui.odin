@@ -46,8 +46,8 @@ C_BG        :: [4]u8{24, 26, 33, 255}   // panels
 C_BG_DEEP   :: [4]u8{18, 20, 26, 255}   // inputs, code area
 C_BG_RAISED :: [4]u8{32, 35, 44, 255}   // headers, bars
 C_BORDER    :: [4]u8{46, 50, 62, 255}
-C_TEXT      :: [4]u8{208, 213, 225, 255}
-C_TEXT_DIM  :: [4]u8{128, 135, 152, 255}
+C_TEXT      :: [4]u8{228, 232, 242, 255}
+C_TEXT_DIM  :: [4]u8{160, 168, 186, 255}
 C_ACCENT    :: [4]u8{88, 145, 255, 255}
 C_ACCENT_BG :: [4]u8{44, 66, 112, 255}
 C_OK        :: [4]u8{98, 200, 130, 255}
@@ -72,7 +72,9 @@ bake_font :: proc(ui: ^UI, id: Font_Id, data: []byte, px: f32) {
 		dim *= 2
 	}
 	rgba := make([]byte, int(dim * dim) * 4, context.temp_allocator)
-	for i in 0 ..< int(dim * dim) { rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2], rgba[i * 4 + 3] = 255, 255, 255, pixels[i] }
+	for i in 0 ..< int(dim * dim) { // plain 1:1 coverage looks thin on a dark background: a gamma curve (<1) thickens the strokes
+		a := math.pow(f32(pixels[i]) / 255, 0.62)
+		rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2], rgba[i * 4 + 3] = 255, 255, 255, u8(clamp(a * 255 + 0.5, 0, 255)) }
 	surf := SDL.CreateRGBSurfaceWithFormatFrom(raw_data(rgba), dim, dim, 32, dim * 4, u32(SDL.PixelFormatEnum.RGBA32))
 	SDL.SetHint(SDL.HINT_RENDER_SCALE_QUALITY, "1")
 	f.tex = SDL.CreateTextureFromSurface(ui.renderer, surf)
@@ -100,10 +102,10 @@ ui_init :: proc(ui: ^UI, renderer: ^SDL.Renderer) {
 	// the text-edit state needs allocators for its undo history (nil allocators crash on the 2nd keystroke)
 	edit.init(&ui.ctx.textbox_state, context.allocator, context.allocator)
 
-	bake_font(ui, .Sans, FONT_SANS_DATA, 14)
-	bake_font(ui, .Bold, FONT_BOLD_DATA, 14)
-	bake_font(ui, .Mono, FONT_MONO_DATA, 15)
-	bake_font(ui, .Small, FONT_SANS_DATA, 12)
+	bake_font(ui, .Sans, FONT_SANS_DATA, 15)
+	bake_font(ui, .Bold, FONT_BOLD_DATA, 15)
+	bake_font(ui, .Mono, FONT_MONO_DATA, 16.6667) // advance = 10 px = CELL_W
+	bake_font(ui, .Small, FONT_SANS_DATA, 13)
 
 	ctx := &ui.ctx
 	ctx.style.font = mu.Font(&ui.fonts[.Sans])

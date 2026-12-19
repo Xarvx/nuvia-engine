@@ -102,6 +102,8 @@ Editor :: struct {
 	card_on:    bool,
 	card_pos:   [2]i32,
 	test_mouse: [2]i32, // self-test: pretend the pointer is here
+	open_node_menu: bool, // the scene panel's + button asks the toolbar to open the Add Node popup
+	test_click: string, // self-test: pretend this file was clicked in the Files panel
 }
 
 ed: Editor
@@ -131,12 +133,15 @@ run :: proc(exe_path, project_dir: string) {
 	if sc := os.get_env("NUVIA_EDITOR_SCRIPT", context.temp_allocator); sc != "" { open_script(sc) }
 	mouse_at := os.get_env("NUVIA_EDITOR_MOUSE", context.allocator)
 	n_frames := 0
+	switch_list: []string
+	if sw := os.get_env("NUVIA_EDITOR_SWITCH", context.allocator); sw != "" { switch_list = strings.split(sw, ",") }
 	for !ed.quit {
 		free_all(context.temp_allocator)
 		if mouse_at != "" {
 			parts := strings.split(mouse_at, ",", context.temp_allocator)
 			if len(parts) == 2 { ed.test_mouse = {i32(strconv.parse_int(parts[0]) or_else 0), i32(strconv.parse_int(parts[1]) or_else 0)} }
 		}
+		if switch_list != nil && n_frames > 5 { ed.test_click = switch_list[n_frames % len(switch_list)] }
 		frame()
 		n_frames += 1
 		if shot != "" && n_frames == shot_frames { save_shot(shot); ed.quit = true }

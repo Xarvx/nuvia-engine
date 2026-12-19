@@ -215,6 +215,11 @@ toolbar :: proc(ctx: ^mu.Context, w: i32) {
 		if menu_item(ctx, IC_OUTDENT, "Move out of parent", "", true, "menu_edit") { outdent_selected() }
 		mu.end_popup(ctx)
 	}
+	if ed.open_node_menu {
+		ed.open_node_menu = false
+		for name in POPUPS { mu.get_container(ctx, name).open = false }
+		mu.open_popup(ctx, "menu_node")
+	}
 	if mu.begin_popup(ctx, "menu_node") {
 		mu.layout_row(ctx, {230}, 26)
 		for cat in NODE_MENU {
@@ -301,7 +306,7 @@ scene_panel :: proc(ctx: ^mu.Context) {
 	root := scene_root()
 	if root == nil { mu.label(ctx, "No scene open"); return }
 	mu.layout_row(ctx, {28, 28, 28, 28, 28, 28}, 26)
-	if icon_button(ctx, IC_PLUS, "Add node") { mu.open_popup(ctx, "menu_node") }
+	if icon_button(ctx, IC_PLUS, "Add node") { ed.open_node_menu = true }
 	if icon_button(ctx, IC_COPY, "Duplicate (Ctrl+D)") { duplicate_selected() }
 	if icon_button(ctx, IC_TRASH, "Delete (Del)", false, C_ERR) { delete_selected() }
 	if icon_button(ctx, IC_UP, "Move up") { reorder_selected(-1) }
@@ -352,6 +357,7 @@ files_panel :: proc(ctx: ^mu.Context) {
 	mu.layout_row(ctx, {28, -1}, 26)
 	if icon_button(ctx, IC_REFRESH, "Refresh file list") { scan_files() }
 	mu.label(ctx, fmt.tprintf("%d files", len(ed.files)))
+	if ed.test_click != "" { file_clicked(ed.test_click); ed.test_click = "" }
 	for f in ed.files {
 		mu.push_id(ctx, f)
 		mu.layout_row(ctx, {-1}, 22)
@@ -489,27 +495,55 @@ edit_text :: proc(ctx: ^mu.Context, label: string, buf: []u8, len_: ^int) -> mu.
 	return mu.textbox(ctx, buf, len_)
 }
 
+// Number field: drag sideways to change, double-click to type a value.
+num :: proc(ctx: ^mu.Context, v: ^f32, step: f32, fmt_s: string) -> mu.Result_Set {
+	@(static) last_id: mu.Id
+	@(static) last_ms: u64
+	id := mu.get_id(ctx, uintptr(v))
+	forced := false
+	if ctx.mouse_pressed_bits == {.LEFT} && ctx.hover_id == id {
+		now := sdl_ticks()
+		if last_id == id && now - last_ms < 450 { ctx.key_down_bits += {.SHIFT}; forced = true; last_id = 0 } else { last_id, last_ms = id, now }
+	}
+	res := mu.number(ctx, v, step, fmt_s)
+	if forced { ctx.key_down_bits -= {.SHIFT} }
+	return res
+}
+
+// Widths for a label + n equal fields (microui needs explicit widths: a bare -1 would swallow the whole row).
+field_widths :: proc(ctx: ^mu.Context, n: int, out: []i32) {
+	body := mu.get_current_container(ctx).body.w
+	avail := body - 80 - i32(n + 1) * ctx.style.spacing - 2 * ctx.style.padding
+	w := max(avail / i32(n), 24)
+	out[0] = 80
+	for i in 1 ..= n { out[i] = w }
+}
+
 edit_vec2 :: proc(ctx: ^mu.Context, label: string, v: ^Vec2, step: f32) -> bool {
-	mu.layout_row(ctx, {80, -1, -1}, 0)
+	w: [3]i32
+	field_widths(ctx, 2, w[:])
+	mu.layout_row(ctx, w[:], 0)
 	mu.label(ctx, label)
-	a := .CHANGE in mu.number(ctx, &v.x, step, "%.1f")
-	b := .CHANGE in mu.number(ctx, &v.y, step, "%.1f")
+	a := .CHANGE in num(ctx, &v.x, step, "%.1f")
+	b := .CHANGE in num(ctx, &v.y, step, "%.1f")
 	return a || b
 }
 
 edit_vec3 :: proc(ctx: ^mu.Context, label: string, v: ^[3]f32, step: f32, fmt_s := "%.2f") -> bool {
-	mu.layout_row(ctx, {80, -1, -1, -1}, 0)
+	w: [4]i32
+	field_widths(ctx, 3, w[:])
+	mu.layout_row(ctx, w[:], 0)
 	mu.label(ctx, label)
-	a := .CHANGE in mu.number(ctx, &v.x, step, fmt_s)
-	b := .CHANGE in mu.number(ctx, &v.y, step, fmt_s)
-	c := .CHANGE in mu.number(ctx, &v.z, step, fmt_s)
+	a := .CHANGE in num(ctx, &v.x, step, fmt_s)
+	b := .CHANGE in num(ctx, &v.y, step, fmt_s)
+	c := .CHANGE in num(ctx, &v.z, step, fmt_s)
 	return a || b || c
 }
 
 edit_float :: proc(ctx: ^mu.Context, label: string, v: ^f32, step: f32, fmt_s := "%.2f") -> bool {
 	mu.layout_row(ctx, {80, -1}, 0)
 	mu.label(ctx, label)
-	return .CHANGE in mu.number(ctx, v, step, fmt_s)
+	return .CHANGE in num(ctx, v, step, fmt_s)
 }
 
 // 32 layer checkboxes (two rows of 16; the first is layer 1).

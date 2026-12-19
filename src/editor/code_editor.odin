@@ -9,8 +9,8 @@ import "../engine"
 // Integrated KScript editor: syntax highlighting, error markers (live parse), undo/redo,
 // selection, clipboard, auto-indent. Text is stored as lines of bytes (UTF-8).
 
-CELL_W   :: 9
-LINE_H   :: 20
+CELL_W   :: 10
+LINE_H   :: 22
 GUTTER_W :: 62
 TAB_W    :: 4
 
@@ -21,7 +21,7 @@ tok_colors := [Tok][3]u8{
 	.Keyword = {198, 120, 221},
 	.String  = {152, 195, 121},
 	.Number  = {209, 154, 102},
-	.Comment = {92, 99, 112},
+	.Comment = {118, 128, 146},
 	.Builtin = {97, 175, 239},
 	.Func    = {229, 192, 123},
 	.Type    = {86, 182, 194},
