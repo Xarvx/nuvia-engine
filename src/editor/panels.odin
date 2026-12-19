@@ -1020,20 +1020,24 @@ tab_item :: proc(ctx: ^mu.Context, icon: mu.Icon, label: string, active: bool, t
 }
 
 tabs_bar :: proc(ctx: ^mu.Context, vw: i32) {
-	spacer := max(vw - 120 - 250 - 6 * 30 - 8 * 5 - 16, 4)
-	mu.layout_row(ctx, {120, 250, spacer, 30, 30, 30, 30, 30, 30}, 28)
-	if tab_item(ctx, IC_SCENE, "Scene", ed.tab == .Scene, {120, 170, 255, 255}) { ed.tab = .Scene }
+	spacer := max(vw - 76 - 76 - 250 - 6 * 30 - 9 * 5 - 16, 4)
+	mu.layout_row(ctx, {76, 76, 250, spacer, 30, 30, 30, 30, 30, 30}, 28)
+	if tab_item(ctx, IC_SCENE, "2D", ed.tab == .Scene && !ed.view3d, {120, 170, 255, 255}) { ed.tab = .Scene; ed.view3d = false }
+	if tab_item(ctx, IC_NODE, "3D", ed.tab == .Scene && ed.view3d, {190, 160, 255, 255}) { ed.tab = .Scene; ed.view3d = true }
 	label := "Script"
 	if ed.doc != nil { label = fmt.tprintf("%s%s", ed.doc.path, ed.doc.dirty ? " *" : "") }
-	if tab_item(ctx, IC_SCRIPT, label, ed.tab == .Script, {240, 200, 110, 255}) { if ed.doc != nil { ed.tab = .Script; ed.code_focus = true } }
+	if tab_item(ctx, IC_SCRIPT, label, ed.tab == .Script, {240, 200, 110, 255}) { ed.tab = .Script; ed.code_focus = ed.doc != nil }
 	mu.layout_next(ctx)
-	if ed.tab == .Scene {
+	if ed.tab == .Scene && !ed.view3d {
 		tool_button(ctx, IC_HAND, "Hand: navigate only, never edits (Q)", .Hand)
 		tool_button(ctx, IC_MOVE, "Move (W)", .Move)
 		tool_button(ctx, IC_ROTATE, "Rotate (E)", .Rotate)
 		tool_button(ctx, IC_SCALE, "Scale (R)", .Scale)
 		tool_button(ctx, IC_PAINT, "Paint tiles (B)", .Paint)
 		if icon_button(ctx, IC_FIT, "Fit view (F)") { fit_view() }
+	} else if ed.tab == .Scene {
+		for _ in 0 ..< 5 { mu.layout_next(ctx) }
+		if icon_button(ctx, IC_FIT, "Reset camera (F)") { cam3_reset() }
 	} else {
 		for _ in 0 ..< 5 { mu.layout_next(ctx) }
 		if icon_button(ctx, IC_SAVE, "Save (Ctrl+S)", false, C_TEXT, ed.doc != nil && ed.doc.dirty) { doc_save(ed.doc) }

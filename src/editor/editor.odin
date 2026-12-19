@@ -39,6 +39,7 @@ Editor :: struct {
 	cam_zoom:   f32,
 	cam3_yaw, cam3_pitch, cam3_dist: f32, // 3D view (viewport3d.odin)
 	cam3_target: [3]f32,
+	view3d:     bool,   // workspace: 3D editor (chosen when a scene opens, switchable)
 	is3d:       bool,   // the open scene has 3D nodes -> the Scene tab shows the 3D view
 	viewport:   mu.Rect,
 	drag:       Drag_Mode,
@@ -224,7 +225,7 @@ frame :: proc() {
 	mu.begin(ctx)
 	build_ui(w, h)
 	if ed.fit_pending && ed.viewport.w > 0 { fit_view(); ed.fit_pending = false }
-	ed.is3d = scene_is_3d(scene_root())
+	ed.is3d = ed.view3d
 		if script_tab { code_mouse(ed.doc, over_vp, mx, my) } else if ed.tab == .Scene && ed.is3d { viewport3d_input(over_vp, mx, my) } else if ed.tab == .Scene { viewport_input(over_vp, mx, my) }
 	mu.end(ctx)
 	commit_if_idle()
@@ -307,6 +308,7 @@ open_scene :: proc(path: string) -> bool {
 	for len(g.root.children) > 0 { engine.node_destroy(g.root.children[0]) }
 	engine.node_add_child(g.root, scene)
 	ed.scene_path = strings.clone(path)
+	ed.view3d = scene_is_3d(scene)
 	ed.selected = scene
 	ed.dirty = false
 	ed.synced_for = nil

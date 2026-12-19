@@ -62,12 +62,33 @@ func mover(dir, cantidad = 1.0):
 
 Las líneas que empiezan por `Uso:`, `Usage:`, `Ejemplo:` o `Example:` forman el ejemplo (las llaves `{}` son opcionales); el resto es la descripción. Vale también para `var`, `const` y `signal`.
 
+## Pantalla de bienvenida y proyectos
+
+`nuvia edit` **sin carpeta** abre la pantalla de bienvenida: lista de proyectos conocidos (`~/.nuvia/projects.txt`), con buscador, **Open**, **Pin/Unpin** (los fijados salen arriba), **Remove** (solo quita de la lista) y **Delete** (borra la carpeta del disco; pide pulsar dos veces). Abajo/arriba: abrir por ruta y crear proyecto nuevo. `nuvia edit <carpeta>` sigue abriendo ese proyecto directo, y *File > Projects...* vuelve a la bienvenida. El editor nunca abre un proyecto por su cuenta.
+
+## Espacios de trabajo
+
+Tres zonas: **2D**, **3D** y **Script** (pestañas grandes arriba; al abrir una escena se elige 2D o 3D según su contenido). Cada una tiene su propia barra de herramientas. En 2D: **Mano** (Q, solo navega, no toca la escena), Mover (W), Rotar (E), Escalar (R), Pintar (B), Encuadrar (F).
+
+- **Gizmos**: ejes rojo/verde de 3 px con zona de agarre de 10 px, cuadrado central para mover libre, anillo de rotación y esquinas de escala; se iluminan al pasar el ratón y el cursor cambia.
+- **Campos numéricos**: arrastra para cambiar el valor, **doble clic para escribir**.
+- **Cursores**: I-beam sobre campos de texto y el editor de código, flechas ↔ sobre números, mano con la herramienta Mano, cruz al mover.
+- **Archivos** en árbol (carpetas plegables); cada nodo con script muestra un botón de script para abrirlo.
+
+## Ajustes del proyecto
+
+*Project > Project settings...*: nombre, escena principal, tamaño, orientación, FPS máximo, renderer 3D, resolución y suavizado 3D, icono, paquete Android, versión. **Apply** escribe `project.nuvia` (todas las claves se conservan).
+
+## Visor de eventos
+
+Pestaña **Events** de la consola: nodo añadido/borrado/duplicado/reordenado/movido, arrastres de mover/rotar/escalar, ediciones del inspector, deshacer/rehacer, guardados, play/stop.
+
 ## Atajos
 
-`Ctrl+S` guardar, `Ctrl+Z` / `Ctrl+Y` deshacer/rehacer, `Ctrl+D` duplicar, `Supr` borrar, `F5` jugar, `F` encuadrar, `W/E/R` herramientas.
+`Ctrl+S` guardar, `Ctrl+Z` / `Ctrl+Y` deshacer/rehacer, `Ctrl+D` duplicar, `Supr` borrar, `F5` jugar, `F` encuadrar, `Q/W/E/R` herramientas.
 
 El editor no ejecuta scripts: **Play** lanza el juego en otro proceso (`nuvia run <proyecto> --scene <escena>`), con la salida en `<proyecto>/.nuvia/play.log`.
 
 ## Limitaciones actuales
 
-UI en inglés; sin tests automáticos de UI (se probó con ratón simulado y capturas: variables `NUVIA_EDITOR_SHOT[_FRAMES]`, `NUVIA_EDITOR_SCRIPT`, `NUVIA_EDITOR_MOUSE` guardan una captura de la ventana del editor y salen); el editor de código no tiene búsqueda ni autocompletado. El diagnóstico es heurístico: puede avisar de cosas que en runtime funcionan (propiedades dinámicas) o no detectar errores de tipo.
+UI en inglés; sin tests automáticos de UI (se probó con ratón simulado y capturas: variables `NUVIA_EDITOR_SHOT[_FRAMES]`, `NUVIA_EDITOR_SCRIPT`, `NUVIA_EDITOR_MOUSE`, `NUVIA_EDITOR_SWITCH=a.ks,b.ks` (clics simulados en Archivos), `NUVIA_EDITOR_SETTINGS`, `NUVIA_EDITOR_NODEMENU` guardan una captura de la ventana del editor y salen); el editor de código no tiene búsqueda ni autocompletado. El diagnóstico es heurístico: puede avisar de cosas que en runtime funcionan (propiedades dinámicas) o no detectar errores de tipo.
