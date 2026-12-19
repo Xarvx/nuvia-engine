@@ -155,6 +155,7 @@ run :: proc(exe_path, project_dir: string) {
 			parts := strings.split(mouse_at, ",", context.temp_allocator)
 			if len(parts) == 2 { ed.test_mouse = {i32(strconv.parse_int(parts[0]) or_else 0), i32(strconv.parse_int(parts[1]) or_else 0)} }
 		}
+		if n_frames == 10 && os.get_env("NUVIA_EDITOR_G3TEST", context.temp_allocator) != "" { ed.tab = .Scene; ed.view3d = true; g3_selftest() }
 		if n_frames == 5 && os.get_env("NUVIA_EDITOR_SETTINGS", context.temp_allocator) != "" { settings_open() }
 		if n_frames == 5 && os.get_env("NUVIA_EDITOR_NODEMENU", context.temp_allocator) != "" { ed.open_node_menu = true }
 		if switch_list != nil && n_frames > 5 { ed.test_click = switch_list[n_frames % len(switch_list)] }

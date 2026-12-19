@@ -34,6 +34,10 @@ viewport3d_input :: proc(over_vp: bool, mx, my: i32) {
 	left := buttons & u32(SDL.BUTTON_LMASK) != 0
 	orbit := buttons & u32(SDL.BUTTON_RMASK) != 0
 	pan := buttons & u32(SDL.BUTTON_MMASK) != 0
+	shift := .LSHIFT in SDL.GetModState()
+	if ed.tool == .Hand && left { if shift { pan = true } else { orbit = true } } // Hand: left-drag navigates only
+	if ed.tool == .Hand && over_vp { ed.cursor = .Hand }
+	if g3_input(over_vp, mx, my, left, left && !prev_left) { prev = {mx, my}; prev_left = left; return }
 	dx, dy := f32(mx - prev.x), f32(my - prev.y)
 	if over_vp && ed.drag == .None {
 		if orbit {
@@ -44,7 +48,7 @@ viewport3d_input :: proc(over_vp: bool, mx, my: i32) {
 			m := engine.node_global_matrix3(&c)
 			k := ed.cam3_dist * 0.0016
 			ed.cam3_target += (-engine.mat_col(m, 0) * dx + engine.mat_col(m, 1) * dy) * k
-		} else if left && !prev_left {
+		} else if left && !prev_left && ed.tool != .Hand {
 			c: Node; cam3_fill(&c)
 			vp := ed.viewport
 			o, d := engine.camera_ray(&c, f32(vp.w), f32(vp.h), f32(mx - vp.x), f32(my - vp.y))
@@ -117,11 +121,13 @@ draw_viewport3d :: proc() {
 				}
 			}
 		}
-		// local axes
 		ax := engine.vnorm(engine.mat_col(gm, 0)); ay := engine.vnorm(engine.mat_col(gm, 1)); az := engine.vnorm(engine.mat_col(gm, 2))
+		if g3_active_tool() { draw_gizmo3d(&cam, vp, w, h, sel) } else {
+		// local axes
 		seg(&cam, vp, w, h, o, o + ax, {255, 90, 90, 255})
 		seg(&cam, vp, w, h, o, o + ay, {110, 230, 110, 255})
 		seg(&cam, vp, w, h, o, o + az, {100, 150, 255, 255})
+		}
 		if sel.kind == .Camera3D || sel.kind == .Sun3D { // where it looks
 			seg(&cam, vp, w, h, o, o - az * 2.5, {255, 230, 120, 255})
 		}

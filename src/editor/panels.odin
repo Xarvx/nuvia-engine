@@ -1036,7 +1036,11 @@ tabs_bar :: proc(ctx: ^mu.Context, vw: i32) {
 		tool_button(ctx, IC_PAINT, "Paint tiles (B)", .Paint)
 		if icon_button(ctx, IC_FIT, "Fit view (F)") { fit_view() }
 	} else if ed.tab == .Scene {
-		for _ in 0 ..< 5 { mu.layout_next(ctx) }
+		tool_button(ctx, IC_HAND, "Hand: left-drag orbits, Shift+drag pans; never edits (Q)", .Hand)
+		tool_button(ctx, IC_MOVE, "Move along an axis (W)", .Move)
+		tool_button(ctx, IC_ROTATE, "Rotate around an axis (E)", .Rotate)
+		tool_button(ctx, IC_SCALE, "Scale along an axis (R)", .Scale)
+		mu.layout_next(ctx)
 		if icon_button(ctx, IC_FIT, "Reset camera (F)") { cam3_reset() }
 	} else {
 		for _ in 0 ..< 5 { mu.layout_next(ctx) }
