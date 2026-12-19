@@ -220,6 +220,7 @@ draw_overlays :: proc(n: ^Node) {
 			for i in 0 ..< 4 { s[i] = world_to_screen(engine.transform_xform(t, c[i])) }
 			for i in 0 ..< 4 { line(s[i], s[(i + 1) % 4]) }
 		}
+		if n.kind == .Joint2D { draw_joint_links(n, t, selected) }
 		if selected && n.kind == .TileMap && ed.tool == .Paint { draw_tile_grid(n) }
 		if selected { draw_gizmo(t.o) }
 		if !area || selected {
@@ -230,6 +231,21 @@ draw_overlays :: proc(n: ^Node) {
 		}
 	}
 	for c in n.children { draw_overlays(c) }
+}
+
+// Joint2D: lines to the bodies it ties, and its axis (slider / wheel).
+draw_joint_links :: proc(n: ^Node, t: engine.Transform2D, selected: bool) {
+	r := engine.g.renderer
+	SDL.SetRenderDrawColor(r, 255, 200, 90, selected ? 255 : 150)
+	p := world_to_screen(t.o)
+	for path in ([2]string{n.joint.a, n.joint.b}) {
+		if path == "" { continue }
+		if o := engine.node_get(n, path); o != nil && o != n { line(p, world_to_screen(engine.node_global_transform(o).o)) }
+	}
+	if n.joint.type == .Slider || n.joint.type == .Wheel {
+		SDL.SetRenderDrawColor(r, 120, 230, 255, selected ? 255 : 150)
+		line(world_to_screen(engine.transform_xform(t, {-30, 0})), world_to_screen(engine.transform_xform(t, {30, 0})))
+	}
 }
 
 // Cell grid of the selected TileMap while painting (skipped when cells would be too small to see).

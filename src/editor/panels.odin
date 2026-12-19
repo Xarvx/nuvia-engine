@@ -123,6 +123,7 @@ kind_icon :: proc(k: engine.Node_Kind) -> (mu.Icon, [4]u8) {
 	case .Mesh3D:           return IC_RECT, {190, 160, 255, 255}
 	case .Walker3D:         return IC_CAMERA, {120, 220, 160, 255}
 	case .Zone3D:           return IC_RECT, {120, 200, 255, 255}
+	case .Joint2D:          return IC_SHAPE, {255, 200, 90, 255}
 	case .Camera3D:         return IC_CAMERA, {190, 160, 255, 255}
 	case .Sun3D:            return IC_INFO, {255, 220, 120, 255}
 	case .Sky3D:            return IC_AREA, {130, 190, 255, 255}
@@ -133,7 +134,7 @@ kind_icon :: proc(k: engine.Node_Kind) -> (mu.Icon, [4]u8) {
 NODE_MENU :: [?]struct{ title: string, kinds: []engine.Node_Kind }{
 	{"Core", {.Node, .Node2D}},
 	{"Visual", {.Sprite2D, .AnimatedSprite2D, .ColorRect, .Label, .TileMap, .Camera2D}},
-	{"Physics", {.CollisionShape2D, .StaticBody2D, .CharacterBody2D, .Area2D}},
+	{"Physics", {.CollisionShape2D, .StaticBody2D, .CharacterBody2D, .Area2D, .Joint2D}},
 	{"3D", {.Node3D, .Mesh3D, .Walker3D, .Zone3D, .Camera3D, .Sun3D, .Sky3D}},
 	{"Touch controls", {.TouchButton, .Joystick}},
 }
@@ -476,8 +477,8 @@ sync_buffers :: proc(n: ^Node) {
 	set_buf(ed.name_buf[:], &ed.name_len, n.name)
 	set_buf(ed.script_buf[:], &ed.script_len, n.script_path)
 	text, _ := strings.replace_all(n.text, "\n", "\\n", context.temp_allocator)
-	set_buf(ed.text_buf[:], &ed.text_len, n.kind == .AnimatedSprite2D ? n.animations : (n.kind == .TileMap ? n.solid_tiles : text))
-	set_buf(ed.font_buf[:], &ed.font_len, is_ctl_kind(n) ? n.action : n.font_path)
+	set_buf(ed.text_buf[:], &ed.text_len, n.kind == .AnimatedSprite2D ? n.animations : (n.kind == .TileMap ? n.solid_tiles : (n.kind == .Joint2D ? n.joint.a : text)))
+	set_buf(ed.font_buf[:], &ed.font_len, is_ctl_kind(n) ? n.action : (n.kind == .Joint2D ? n.joint.b : n.font_path))
 	set_buf(ed.tex_buf[:], &ed.tex_len, n.texture != nil ? n.texture.path : "")
 	ed.synced_for = n
 }
@@ -726,6 +727,39 @@ inspector_panel :: proc(ctx: ^mu.Context) {
 			}
 			mu.layout_row(ctx, {80, -1}, 0)
 			mu.label(ctx, "(name:from-to, ... then Enter)")
+			if c { mark_changed() }
+		}
+	case .Joint2D:
+		if .ACTIVE in mu.header(ctx, "Joint2D", {.EXPANDED}) {
+			j := &n.joint
+			c := false
+			mu.layout_row(ctx, {80, -1}, 0)
+			mu.label(ctx, "Type")
+			if .SUBMIT in mu.button(ctx, fmt.tprintf("%s  (click: next)", engine.JOINT_NAMES[j.type])) {
+				j.type = engine.Joint_Kind((int(j.type) + 1) % len(engine.Joint_Kind))
+				c = true
+			}
+			if .SUBMIT in edit_text(ctx, "Body a", ed.text_buf[:], &ed.text_len) {
+				engine.joint2d_set_prop(n, "a", string(ed.text_buf[:ed.text_len]))
+				mark_changed(true)
+			}
+			if .SUBMIT in edit_text(ctx, "Body b", ed.font_buf[:], &ed.font_len) {
+				engine.joint2d_set_prop(n, "b", string(ed.font_buf[:ed.font_len]))
+				mark_changed(true)
+			}
+			mu.layout_row(ctx, {-1}, 0)
+			mu.label(ctx, "a moves, b = what it hangs from (empty = world). Enter applies")
+			collide := j.collide
+			mu.layout_row(ctx, {80, -1}, 0)
+			mu.label(ctx, "Collide")
+			if .CHANGE in mu.checkbox(ctx, "", &collide) { j.collide = collide; c = true }
+			c |= edit_vec2(ctx, "Limit", &j.limit, 0.01)
+			c |= edit_float(ctx, "Motor", &j.motor_speed, 0.05)
+			c |= edit_float(ctx, "Motor max", &j.motor_force, 10, "%.0f")
+			c |= edit_float(ctx, "Length", &j.length, 1, "%.0f")
+			c |= edit_float(ctx, "Hertz", &j.hertz, 0.05)
+			c |= edit_float(ctx, "Damping", &j.damping, 0.01)
+			j.motor_force, j.length, j.hertz, j.damping = max(j.motor_force, 0), max(j.length, 0), max(j.hertz, 0), max(j.damping, 0)
 			if c { mark_changed() }
 		}
 	case .CollisionShape2D:

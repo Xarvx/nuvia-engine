@@ -1,0 +1,126 @@
+[Node2D] Main
+    script = "main.ks"
+    [Camera2D] Camera
+        position = Vec2(480, 270)
+    [ColorRect] Backdrop
+        size = Vec2(960, 540)
+        color = "#1f2235"
+        z_index = -10
+    [StaticBody2D] Ground
+        position = Vec2(480, 520)
+        [CollisionShape2D] Shape
+            size = Vec2(960, 40)
+        [ColorRect] Look
+            position = Vec2(-480, -20)
+            size = Vec2(960, 40)
+            color = "#8d99ae"
+    [ColorRect] Beam
+        position = Vec2(0, 30)
+        size = Vec2(960, 14)
+        color = "#8d99ae"
+        body = "static"
+    [ColorRect] Arm
+        position = Vec2(120, 74)
+        rotation = -1.2
+        size = Vec2(14, 130)
+        color = "#ffd166"
+        body = "dynamic"
+        mass = 2
+    [Joint2D] ArmPin
+        position = Vec2(120, 74)
+        a = "../Arm"
+    [ColorRect] Ball
+        position = Vec2(330, 170)
+        size = Vec2(34, 34)
+        color = "#06d6a0"
+        body = "dynamic"
+        shape = "circle"
+        bounce = 0.4
+    [Joint2D] BallRope
+        position = Vec2(260, 44)
+        type = "rope"
+        a = "../Ball"
+    [ColorRect] Bouncer
+        position = Vec2(480, 180)
+        size = Vec2(40, 40)
+        color = "#ef476f"
+        body = "dynamic"
+    [Joint2D] BouncerSpring
+        position = Vec2(500, 44)
+        type = "spring"
+        a = "../Bouncer"
+        length = 120
+        hertz = 1.5
+        damping = 0.15
+    [ColorRect] Lift
+        position = Vec2(60, 420)
+        size = Vec2(110, 14)
+        color = "#118ab2"
+        body = "dynamic"
+        mass = 4
+        friction = 0.9
+    [Joint2D] LiftRail
+        position = Vec2(115, 427)
+        type = "slider"
+        rotation = 1.5707964
+        a = "../Lift"
+        limit = Vec2(-200, 0)
+        motor_speed = -80
+    [ColorRect] Load
+        position = Vec2(90, 380)
+        size = Vec2(30, 30)
+        color = "#edf2f4"
+        body = "dynamic"
+        friction = 0.9
+    [ColorRect] Ramp
+        position = Vec2(560, 500)
+        rotation = -0.3
+        size = Vec2(120, 20)
+        color = "#edf2f4"
+        body = "static"
+    [ColorRect] Chassis
+        position = Vec2(400, 440)
+        size = Vec2(90, 18)
+        color = "#f78c6b"
+        body = "dynamic"
+        mass = 3
+    [ColorRect] WheelA
+        position = Vec2(396, 462)
+        size = Vec2(30, 30)
+        color = "#073b4c"
+        body = "dynamic"
+        shape = "circle"
+        friction = 1.2
+    [ColorRect] WheelB
+        position = Vec2(454, 462)
+        size = Vec2(30, 30)
+        color = "#073b4c"
+        body = "dynamic"
+        shape = "circle"
+        friction = 1.2
+    [Joint2D] AxleA
+        position = Vec2(411, 477)
+        type = "wheel"
+        rotation = 1.5707964
+        a = "../WheelA"
+        b = "../Chassis"
+        hertz = 5
+        damping = 0.7
+    [Joint2D] AxleB
+        position = Vec2(469, 477)
+        type = "wheel"
+        rotation = 1.5707964
+        a = "../WheelB"
+        b = "../Chassis"
+        hertz = 5
+        damping = 0.7
+    [Label] Hint
+        position = Vec2(16, 56)
+        text = "Joints (Box2D)  -  left / right: drive the car"
+        font_size = 18
+    [Label] Status
+        position = Vec2(16, 82)
+        font_size = 16
+    [Joystick] Stick
+        position = Vec2(110, 440)
+        radius = 70

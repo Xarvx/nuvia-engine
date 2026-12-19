@@ -26,6 +26,7 @@ Node_Kind :: enum {
 	Sky3D,
 	Walker3D,
 	Zone3D,
+	Joint2D,
 }
 
 NODE_KIND_NAMES := [Node_Kind]string{
@@ -35,6 +36,7 @@ NODE_KIND_NAMES := [Node_Kind]string{
 	.CharacterBody2D = "CharacterBody2D", .Area2D = "Area2D", .AnimatedSprite2D = "AnimatedSprite2D",
 	.TileMap = "TileMap", .TouchButton = "TouchButton", .Joystick = "Joystick",
 	.Node3D = "Node3D", .Mesh3D = "Mesh3D", .Camera3D = "Camera3D", .Sun3D = "Sun3D", .Sky3D = "Sky3D", .Walker3D = "Walker3D", .Zone3D = "Zone3D",
+	.Joint2D = "Joint2D",
 }
 
 JOYSTICK_DEFAULT_ACTIONS :: "ui_left,ui_right,ui_up,ui_down"
@@ -136,6 +138,10 @@ Node :: struct {
 	lock_rotation: bool,       // 2D bodies: never rotate
 	tm_rev:    int,            // TileMap: bumped when tiles change (Physics2D rebuilds its shapes)
 	vel3:      Vec3,           // Walker3D velocity (y is managed while airborne)
+
+	// Joint2D (joint2d.odin)
+	joint:     Joint_Cfg,
+	joint_err: bool,           // runtime: already warned that a / b is not a body
 }
 
 is_2d :: proc(n: ^Node) -> bool { return n.kind != .Node && !is_3d(n) }
@@ -176,6 +182,8 @@ node_init_defaults :: proc(n: ^Node, kind: Node_Kind) {
 	case .Sky3D:
 		n.color, n.color2 = {0.36, 0.52, 0.86, 1}, {0.86, 0.92, 1, 1}
 		n.energy, n.fog = 0.45, 0.012
+	case .Joint2D:
+		n.joint.damping = 0.5
 	}
 	n.native = ks.Native{class_name = NODE_KIND_NAMES[kind], data = n, vt = &node_vtable}
 }
@@ -190,6 +198,8 @@ node_finalize :: proc(self: ^ks.Native) {
 	delete(n.prev_overlaps)
 	delete(n.tiles)
 	delete(n.solid_ids)
+	if len(n.joint.a) > 0 { delete(n.joint.a) }
+	if len(n.joint.b) > 0 { delete(n.joint.b) }
 	free(n)
 }
 

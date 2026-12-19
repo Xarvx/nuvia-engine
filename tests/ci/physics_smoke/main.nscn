@@ -17,3 +17,13 @@
         position = Vec2(0, 100)
         [CollisionShape2D] Shape
             size = Vec2(400, 20)
+    [ColorRect] Ball
+        position = Vec2(190, 5)
+        size = Vec2(20, 20)
+        shape = "circle"
+        body = "dynamic"
+    [Joint2D] Rope
+        type = "rope"
+        position = Vec2(200, 0)
+        a = "../Ball"
+        length = 60

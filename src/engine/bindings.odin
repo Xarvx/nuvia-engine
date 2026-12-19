@@ -85,6 +85,7 @@ node_get_prop :: proc(self: ^ks.Native, name: string) -> (ks.Value, bool) {
 	if is_3d(n) { return node3d_get_prop(n, name) }
 	if !is_2d(n) { return nil, false }
 	if body2d_capable(n) { if v, ok := body2d_get_prop(n, name); ok { return v, true } }
+	if n.kind == .Joint2D { if v, ok := joint2d_get_prop(n, name); ok { return v, true } }
 	switch name {
 	case "position": return ks.Vec2(n.position), true
 	case "global_position": return ks.Vec2(node_global_transform(n).o), true
@@ -158,6 +159,7 @@ node_set_prop :: proc(self: ^ks.Native, name: string, v: ks.Value) -> bool {
 	if is_3d(n) { return node3d_set_prop(n, name, v) }
 	if !is_2d(n) { return false }
 	if body2d_capable(n) && body2d_set_prop(n, name, v) { return true }
+	if n.kind == .Joint2D && joint2d_set_prop(n, name, v) { return true }
 	switch name {
 	case "position": if p, ok := vec2_of(v); ok { n.position = p; return true }
 	case "global_position":

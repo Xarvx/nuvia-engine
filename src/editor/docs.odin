@@ -39,6 +39,7 @@ randf|randf() -> float|Random float in [0, 1).|if randf() < 0.25: spawn()
 randi|randi() -> int|Random non-negative integer.|var pick = randi() % 4
 randf_range|randf_range(lo, hi) -> float|Random float between lo and hi.|var wait = randf_range(0.5, 2.0)
 randi_range|randi_range(lo, hi) -> int|Random integer between lo and hi (inclusive).|var dice = randi_range(1, 6)
+Joint2D|Joint2D|Ties two Physics2D bodies: type pin (hinge), spring, rope, slider, weld or wheel. Its position is the anchor; a = body that moves, b = what it hangs from (empty = world), both paths relative to the joint. Props: limit, motor_speed, motor_force, length, hertz, damping, collide; read angle, offset, stretch, active.|var j = Joint2D.new()\nj.type = "rope"\nj.position = Vec2(260, 40)\nj.a = "../Ball"\nadd_child(j)
 Zone3D|Zone3D|Invisible 3D volume (shape + size). Signals body_entered / body_exited and overlapping() list the dynamic or kinematic bodies and Walker3Ds inside (approximate: bounding sphere).|get_node("Goal").body_entered.connect(self.reached)
 touched|touched(other)|Signal of a Mesh3D body: it started touching another body. Its pair is untouched(other).|crate.touched.connect(self.on_touch)
 overlapping|overlapping() -> Array|Zone3D: the bodies inside the zone right now.|for b in get_node("Pad").overlapping():\n    print(b.name)

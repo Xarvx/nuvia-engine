@@ -103,7 +103,7 @@ P2 :: struct {
 }
 p2 := P2{gravity = {0, 980}}
 
-physics2d_trace :: proc() { for n in p2.recs { ks.gc_mark_value(&n.native) } }
+physics2d_trace :: proc() { for n in p2.recs { ks.gc_mark_value(&n.native) }; joint2d_trace() }
 
 p2_init :: proc() -> bool {
 	if p2.ready { return true }
@@ -142,6 +142,7 @@ p2_sync :: proc() {
 	stale := make([dynamic]^Node, context.temp_allocator)
 	for n, r in p2.recs { if r.seen != p2.epoch { append(&stale, n) } }
 	for n in stale { rec_free2d(p2.recs[n]); delete_key(&p2.recs, n) }
+	joint2d_sync(g.root)
 }
 
 Mover_Ctx :: struct {
@@ -358,6 +359,13 @@ build_tile_shapes :: proc(body: b2.BodyId, tm: ^Node) -> (sig: [8]f32) {
 	return {f32(count), f32(len(tm.tiles)), cw, ch, t.o.x, t.o.y, f32(tm.tm_rev), f32(len(tm.solid_ids))}
 }
 
+// Shape signatures come from float math (a rotated node's scale is a square root): compare with a tolerance,
+// or a spinning body would be rebuilt (and its velocity lost) every few frames.
+sig_differs :: proc(a, b: [8]f32) -> bool {
+	for i in 0 ..< 8 { if abs(a[i] - b[i]) > 1e-3 * max(1, abs(a[i])) { return true } }
+	return false
+}
+
 rec_sig_now :: proc(n: ^Node) -> [8]f32 {
 	#partial switch n.kind {
 	case .StaticBody2D, .CharacterBody2D:
@@ -387,7 +395,7 @@ sync_node2d :: proc(n: ^Node) {
 			stale := r.mode != n.body && body2d_kind(n)
 			now := rec_sig_now(n)
 			if n.kind == .TileMap { now[0] = r.sig[0] } // run count is only known when built
-			if stale || (r.sig != now && !(n.kind == .TileMap && false)) {
+			if stale || sig_differs(r.sig, now) {
 				rec_free2d(r); delete_key(&p2.recs, n); found = false
 			}
 		}

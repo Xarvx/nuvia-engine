@@ -82,8 +82,46 @@ Global `Physics2D`: `gravity` (Vec2), `available`, `raycast(desde, hasta)` -> `n
 Box2D sólo se pone en marcha si la escena tiene algún cuerpo (`body`): los juegos que no los usan no pagan nada. Las librerías:
 Windows y macOS vienen con Odin; Linux y Android se compilan una vez (`tools/box2d/README.md`).
 **Verificado en Windows** (rebote, apilado, rampas giradas, tiles, personaje empujando una caja, rayos, señales, Area2D).
-Android: la plantilla compila y enlaza con Box2D; sin ejecutar en dispositivo. Pendiente: juntas, círculos/polígonos en
-`StaticBody2D`, capas y máscaras, y migrar `move_and_slide` a Box2D.
+Android: la plantilla compila y enlaza con Box2D; sin ejecutar en dispositivo. Pendiente: círculos/polígonos en
+`StaticBody2D` y capas/máscaras.
+
+## Juntas (Joint2D)
+
+`Joint2D` ata dos cuerpos con una junta de Box2D (`engine/joint2d.odin`). Su **posición** (y rotación) es el ancla. Ejemplo
+completo: `examples/joints` (péndulo, cuerda, muelle, ascensor con motor, puente de tablones, coche con suspensión).
+
+| `type` | Qué hace |
+|---|---|
+| `"pin"` | Bisagra alrededor del ancla (puertas, ruedas, péndulos). `limit` = ángulos (rad); `motor_speed` = rad/s. |
+| `"spring"` | Muelle entre los **centros** de ambos cuerpos. `length` (reposo), `hertz` (rigidez, 0 = 4), `damping`. |
+| `"rope"` | Cuerda: los centros pueden acercarse pero no alejarse más de `length`. |
+| `"slider"` | `a` desliza por el eje x de la junta (gírala para cambiar el eje). `limit` en píxeles; `motor_speed` px/s. |
+| `"weld"` | Pega ambos cuerpos (`hertz` > 0 = algo elástico). |
+| `"wheel"` | Como slider con una rueda que gira libre y muelle de suspensión (`hertz`, `damping`); `motor_speed` = rad/s de la rueda. |
+
+`a` es el cuerpo que se mueve y `b` aquello de lo que cuelga; **`b` vacío = el mundo**. Ambos son rutas relativas a la junta
+(`"../Puerta"`) hacia nodos con `body` (o `StaticBody2D`/`CharacterBody2D`). Otras propiedades: `collide` (los dos cuerpos
+pueden chocar entre sí; por defecto no), `limit` (Vec2 min/max; `min >= max` = sin límite), `motor_speed` y `motor_force`
+(0 = todo lo fuerte que haga falta). `length` 0 = la distancia que haya al crearse la junta.
+
+Lectura: `active` (la junta existe), `angle` (pin/wheel, radianes respecto a la pose inicial), `offset` (slider/wheel, píxeles) y
+`stretch` (longitud actual de spring/rope). `motor_speed` se puede cambiar cada frame; cambiar cualquier otra propiedad
+**recrea** la junta. El ancla se lee al crearla: mover el `Joint2D` después no la mueve. Si `a`/`b` no son cuerpos, el motor
+avisa una vez por la consola y la junta queda inactiva. Si un cuerpo se reconstruye (cambias su `mass`, `shape`...), la junta
+se recrea sola con el ancla original.
+
+```
+var puerta = get_node("Puerta")        # ColorRect con body = "dynamic"
+var j = Joint2D.new()
+j.type = "pin"
+j.position = Vec2(120, 74)             # el gozne
+j.a = "../Puerta"
+j.limit = Vec2(-0.5, 1.2)
+add_child(j)
+```
+
+**Verificado en Windows** (bisagra con límites, cuerda tensa, muelle, deslizador con límites y motor, weld, puente de 8 tablones
+con cajas, coche con ruedas motrices) y en el smoke test del CI (cuerda) de Windows/Linux/macOS; sin probar en dispositivos.
 
 ## move_and_slide sobre Box2D
 

@@ -125,6 +125,18 @@ write_node :: proc(sb: ^strings.Builder, n: ^Node, depth: int) {
 		if n.deadzone != def.deadzone { prop(sb, pad2, "deadzone", fmt.tprintf("%v", n.deadzone)) }
 		if n.action != def.action { prop(sb, pad2, "action", quote(n.action)) }
 		if n.color != def.color { prop(sb, pad2, "color", quote(color_to_hex(n.color))) }
+	case .Joint2D:
+		j, dj := &n.joint, &def.joint
+		if j.type != dj.type { prop(sb, pad2, "type", quote(JOINT_NAMES[j.type])) }
+		if j.a != "" { prop(sb, pad2, "a", quote(j.a)) }
+		if j.b != "" { prop(sb, pad2, "b", quote(j.b)) }
+		if j.collide { prop(sb, pad2, "collide", "true") }
+		if j.limit != dj.limit { prop(sb, pad2, "limit", vec(j.limit)) }
+		if j.motor_speed != dj.motor_speed { prop(sb, pad2, "motor_speed", fmt.tprintf("%v", j.motor_speed)) }
+		if j.motor_force != dj.motor_force { prop(sb, pad2, "motor_force", fmt.tprintf("%v", j.motor_force)) }
+		if j.length != dj.length { prop(sb, pad2, "length", fmt.tprintf("%v", j.length)) }
+		if j.hertz != dj.hertz { prop(sb, pad2, "hertz", fmt.tprintf("%v", j.hertz)) }
+		if j.damping != dj.damping { prop(sb, pad2, "damping", fmt.tprintf("%v", j.damping)) }
 	case .CollisionShape2D:
 		if n.size != def.size { prop(sb, pad2, "size", vec(n.size)) }
 	case .Camera2D:
