@@ -95,7 +95,7 @@ menu_item :: proc(ctx: ^mu.Context, icon: mu.Icon, label: string, shortcut := ""
 		mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Small]), shortcut, {r.x + r.w - tw - 8, r.y + (r.h - th) / 2 + 1}, mu_col(C_TEXT_DIM))
 	}
 	clicked := enabled && ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id
-	if clicked && popup != "" { mu.get_container(ctx, popup).open = false }
+	if clicked && popup != "" { ed.close_popups = true } // inside the popup the id stack differs: close from the toolbar
 	return clicked
 }
 
@@ -152,6 +152,10 @@ toolbar :: proc(ctx: ^mu.Context, w: i32) {
 	if !popups_inited {
 		for name in POPUPS { mu.get_container(ctx, name).open = false }
 		popups_inited = true
+	}
+	if ed.close_popups {
+		ed.close_popups = false
+		for name in POPUPS { if strings.has_prefix(name, "menu_") { mu.get_container(ctx, name).open = false } }
 	}
 
 	left: i32 = 100 + 46 + 46 + 48 + 44 + 70 + 48 + 7 * 5 + 8
@@ -290,6 +294,7 @@ toolbar :: proc(ctx: ^mu.Context, w: i32) {
 	@(static) shown: bool
 	if ed.pending_open != "" && !shown {
 		mu.open_popup(ctx, "unsaved")
+		mu.get_container(ctx, "unsaved").rect = {left_w + 60, 200, 1, 1} // the pointer may be outside the window (title-bar close button)
 		shown = true
 	}
 	if shown {

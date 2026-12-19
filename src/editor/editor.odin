@@ -123,6 +123,7 @@ Editor :: struct {
 	docs:       [dynamic]^Doc, // open scripts (ed.doc is the visible one)
 	find:       Find_State,
 	ac:         Complete,
+	close_popups: bool,
 	open_node_menu: bool, // the scene panel's + button asks the toolbar to open the Add Node popup
 	test_click: string, // self-test: pretend this file was clicked in the Files panel
 }
