@@ -755,6 +755,7 @@ draw_code :: proc() {
 	SDL.GetMouseState(&mx, &my)
 	if ed.test_mouse != {} { mx, my = ed.test_mouse.x, ed.test_mouse.y } // NUVIA_EDITOR_MOUSE (self-test)
 	if point_in(ta, mx, my) && (ed.ui.ctx.hover_root == nil || ed.test_mouse != {}) {
+		ed.cursor = .IBeam
 		if abs(mx - d.hover_px.x) > 2 || abs(my - d.hover_px.y) > 2 { d.hover_px, d.hover_since = {mx, my}, SDL.GetTicks64() }
 		if SDL.GetTicks64() - d.hover_since > 550 {
 			y := clamp(d.top + int(my - ta.y) / LINE_H, 0, len(d.lines) - 1)

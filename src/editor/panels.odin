@@ -3,6 +3,7 @@ package editor
 import "core:fmt"
 import "core:math"
 import "core:os"
+import "core:slice"
 import "core:strings"
 import mu "vendor:microui"
 import SDL "vendor:sdl2"
@@ -332,8 +333,17 @@ tree_row :: proc(ctx: ^mu.Context, n: ^Node, depth: int) {
 	mu.draw_icon(ctx, ic, {r.x + 6 + ind, r.y + 4, 16, 16}, mu_col(col))
 	th := ctx.text_height(ctx.style.font)
 	mu.draw_text(ctx, ctx.style.font, n.name, {r.x + 28 + ind, r.y + (r.h - th) / 2}, mu_col(selected ? [4]u8{235, 240, 255, 255} : C_TEXT))
-	if n.script_path != "" { mu.draw_icon(ctx, IC_SCRIPT, {r.x + r.w - 22, r.y + 4, 16, 16}, mu_col(C_ACCENT)) }
 	if ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id { ed.selected = n }
+	if n.script_path != "" {
+		sb := mu.Rect{r.x + r.w - 26, r.y + 1, 22, r.h - 2}
+		sid := mu.get_id(ctx, "script")
+		mu.update_control(ctx, sid, sb, {})
+		sh := ctx.hover_id == sid
+		if sh { mu_fill_round(ctx, sb, 4, mu_col(C_ACCENT_BG)); ed.cursor = .Hand }
+		mu.draw_icon(ctx, IC_SCRIPT, {sb.x + 3, sb.y + 3, 16, 16}, mu_col(sh ? [4]u8{255, 220, 130, 255} : [4]u8{240, 200, 110, 255}))
+		if sh { ui_tip(&ed.ui, sid, sb, true, fmt.tprintf("Open %s", n.script_path)) }
+		if ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == sid { ed.selected = n; open_script(n.script_path) }
+	}
 	if hovered { ui_tip(&ed.ui, id, r, true, engine.NODE_KIND_NAMES[n.kind]) }
 	append(&ed.tree_rects, Tree_Rect{n, r})
 	mu.pop_id(ctx)
@@ -353,27 +363,75 @@ file_icon :: proc(f: string) -> (mu.Icon, [4]u8) {
 	return IC_FILE, {150, 160, 185, 255}
 }
 
+// Orders paths so that folders come before the files next to them, depth first.
+path_less :: proc(a, b: string) -> bool {
+	pa := strings.split(a, "/", context.temp_allocator)
+	pb := strings.split(b, "/", context.temp_allocator)
+	for i in 0 ..< min(len(pa), len(pb)) {
+		if pa[i] == pb[i] { continue }
+		a_dir, b_dir := i < len(pa) - 1, i < len(pb) - 1
+		if a_dir != b_dir { return a_dir }
+		return strings.compare(strings.to_lower(pa[i], context.temp_allocator), strings.to_lower(pb[i], context.temp_allocator)) < 0
+	}
+	return len(pa) < len(pb)
+}
+
 files_panel :: proc(ctx: ^mu.Context) {
-	mu.layout_row(ctx, {28, -1}, 26)
+	mu.layout_row(ctx, {28, 28, -1}, 26)
 	if icon_button(ctx, IC_REFRESH, "Refresh file list") { scan_files() }
+	if icon_button(ctx, IC_UP, "Collapse all folders") {
+		for f in ed.files {
+			parts := strings.split(f, "/", context.temp_allocator)
+			for i in 0 ..< len(parts) - 1 { ed.collapsed[strings.clone(strings.join(parts[:i + 1], "/", context.temp_allocator))] = true }
+		}
+	}
 	mu.label(ctx, fmt.tprintf("%d files", len(ed.files)))
 	if ed.test_click != "" { file_clicked(ed.test_click); ed.test_click = "" }
-	for f in ed.files {
-		mu.push_id(ctx, f)
-		mu.layout_row(ctx, {-1}, 22)
-		r := mu.layout_next(ctx)
-		id := mu.get_id(ctx, "file")
-		mu.update_control(ctx, id, r, {})
-		hovered := ctx.hover_id == id
-		current := f == ed.scene_path || (ed.doc != nil && ed.doc.path == f && ed.tab == .Script)
-		if current { mu_fill_round(ctx, r, 5, mu_col(C_ACCENT_BG)) } else if hovered { mu_fill_round(ctx, r, 5, mu_col({36, 40, 51, 255})) }
-		ic, col := file_icon(f)
-		mu.draw_icon(ctx, ic, {r.x + 6, r.y + 3, 16, 16}, mu_col(col))
-		th := ctx.text_height(ctx.style.font)
-		mu.draw_text(ctx, ctx.style.font, f, {r.x + 28, r.y + (r.h - th) / 2}, mu_col(C_TEXT))
-		if ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id { file_clicked(f) }
-		mu.pop_id(ctx)
+	sorted := make([]string, len(ed.files), context.temp_allocator)
+	copy(sorted, ed.files[:])
+	slice.sort_by(sorted, path_less)
+	seen := make(map[string]bool, context.temp_allocator)
+	for f in sorted {
+		parts := strings.split(f, "/", context.temp_allocator)
+		hidden := false
+		for i in 0 ..< len(parts) - 1 {
+			dir := strings.join(parts[:i + 1], "/", context.temp_allocator)
+			if !seen[dir] {
+				seen[dir] = true
+				if !hidden { file_row(ctx, dir, parts[i], i, true) }
+			}
+			if ed.collapsed[dir] { hidden = true }
+		}
+		if !hidden { file_row(ctx, f, parts[len(parts) - 1], len(parts) - 1, false) }
 	}
+}
+
+// One row of the file tree. `path` is the full relative path, `name` its last segment.
+file_row :: proc(ctx: ^mu.Context, path, name: string, depth: int, is_dir: bool) {
+	mu.push_id(ctx, path)
+	mu.layout_row(ctx, {-1}, 24)
+	r := mu.layout_next(ctx)
+	id := mu.get_id(ctx, "file")
+	mu.update_control(ctx, id, r, {})
+	hovered := ctx.hover_id == id
+	current := !is_dir && (path == ed.scene_path || (ed.doc != nil && ed.doc.path == path && ed.tab == .Script))
+	if current { mu_fill_round(ctx, r, 5, mu_col(C_ACCENT_BG)) } else if hovered { mu_fill_round(ctx, r, 5, mu_col({36, 40, 51, 255})) }
+	ind := i32(depth) * 16
+	for k in 1 ..= depth { mu.draw_rect(ctx, {r.x + 14 + i32(k - 1) * 16, r.y, 1, r.h}, mu_col(C_BORDER)) }
+	th := ctx.text_height(ctx.style.font)
+	x := r.x + 6 + ind
+	if is_dir {
+		mu.draw_icon(ctx, ed.collapsed[path] ? IC_CHEVRON_R : IC_CHEVRON_D, {x, r.y + 4, 16, 16}, mu_col(C_TEXT_DIM))
+		mu.draw_icon(ctx, IC_FOLDER, {x + 18, r.y + 4, 16, 16}, mu_col({230, 190, 110, 255}))
+		mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Bold]), name, {x + 40, r.y + (r.h - th) / 2}, mu_col(C_TEXT))
+		if ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id { ed.collapsed[path] = !ed.collapsed[path] }
+	} else {
+		ic, col := file_icon(path)
+		mu.draw_icon(ctx, ic, {x + 18, r.y + 4, 16, 16}, mu_col(col))
+		mu.draw_text(ctx, ctx.style.font, name, {x + 40, r.y + (r.h - th) / 2}, mu_col(C_TEXT))
+		if ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id { file_clicked(path) }
+	}
+	mu.pop_id(ctx)
 }
 
 file_clicked :: proc(f: string) {
@@ -507,6 +565,8 @@ num :: proc(ctx: ^mu.Context, v: ^f32, step: f32, fmt_s: string) -> mu.Result_Se
 	}
 	res := mu.number(ctx, v, step, fmt_s)
 	if forced { ctx.key_down_bits -= {.SHIFT} }
+	if ctx.hover_id == id && ctx.number_edit_id != id { ed.cursor = .SizeWE }
+	if ctx.number_edit_id == id { ed.cursor = .IBeam }
 	return res
 }
 
@@ -954,21 +1014,22 @@ tab_item :: proc(ctx: ^mu.Context, icon: mu.Icon, label: string, active: bool, t
 }
 
 tabs_bar :: proc(ctx: ^mu.Context, vw: i32) {
-	spacer := max(vw - 120 - 250 - 5 * 30 - 7 * 5 - 16, 4)
-	mu.layout_row(ctx, {120, 250, spacer, 30, 30, 30, 30, 30}, 28)
+	spacer := max(vw - 120 - 250 - 6 * 30 - 8 * 5 - 16, 4)
+	mu.layout_row(ctx, {120, 250, spacer, 30, 30, 30, 30, 30, 30}, 28)
 	if tab_item(ctx, IC_SCENE, "Scene", ed.tab == .Scene, {120, 170, 255, 255}) { ed.tab = .Scene }
 	label := "Script"
 	if ed.doc != nil { label = fmt.tprintf("%s%s", ed.doc.path, ed.doc.dirty ? " *" : "") }
 	if tab_item(ctx, IC_SCRIPT, label, ed.tab == .Script, {240, 200, 110, 255}) { if ed.doc != nil { ed.tab = .Script; ed.code_focus = true } }
 	mu.layout_next(ctx)
 	if ed.tab == .Scene {
+		tool_button(ctx, IC_HAND, "Hand: navigate only, never edits (Q)", .Hand)
 		tool_button(ctx, IC_MOVE, "Move (W)", .Move)
 		tool_button(ctx, IC_ROTATE, "Rotate (E)", .Rotate)
 		tool_button(ctx, IC_SCALE, "Scale (R)", .Scale)
 		tool_button(ctx, IC_PAINT, "Paint tiles (B)", .Paint)
 		if icon_button(ctx, IC_FIT, "Fit view (F)") { fit_view() }
 	} else {
-		for _ in 0 ..< 4 { mu.layout_next(ctx) }
+		for _ in 0 ..< 5 { mu.layout_next(ctx) }
 		if icon_button(ctx, IC_SAVE, "Save (Ctrl+S)", false, C_TEXT, ed.doc != nil && ed.doc.dirty) { doc_save(ed.doc) }
 	}
 }

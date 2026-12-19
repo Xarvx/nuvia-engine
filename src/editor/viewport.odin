@@ -88,9 +88,19 @@ viewport_input :: proc(over_vp: bool, mx, my: i32) {
 	buttons := SDL.GetMouseState(nil, nil)
 	left := buttons & u32(SDL.BUTTON_LMASK) != 0
 	pan := buttons & (u32(SDL.BUTTON_MMASK) | u32(SDL.BUTTON_RMASK)) != 0
+	if ed.tool == .Hand && left { pan = true }
 	mouse := Vec2{f32(mx), f32(my)}
 	world := screen_to_world(mouse)
 
+	if ed.drag == .None && over_vp && !pan { ed.gizmo_hover = gizmo_hit(mouse) } else if ed.drag == .None { ed.gizmo_hover = .None }
+	if ed.tool == .Hand { ed.gizmo_hover = .None }
+	if over_vp {
+		switch {
+		case ed.drag == .Pan: ed.cursor = .SizeAll
+		case ed.tool == .Hand: ed.cursor = .Hand
+		case ed.gizmo_hover != .None || ed.drag != .None: ed.cursor = .SizeAll
+		}
+	}
 	if ed.tool == .Paint && over_vp && left && !pan && ed.drag == .None {
 		if tm := ed.selected; tm != nil && tm.kind == .TileMap {
 			local := engine.transform_xform(transform_inverse(engine.node_global_transform(tm)), world)
@@ -102,6 +112,24 @@ viewport_input :: proc(over_vp: bool, mx, my: i32) {
 	if ed.drag == .None && over_vp {
 		if pan {
 			ed.drag = .Pan
+		} else if left && !prev_left && ed.tool != .Paint && ed.gizmo_hover != .None && ed.selected != nil && engine.is_2d(ed.selected) {
+			sel := ed.selected
+			origin := engine.node_global_transform(sel).o
+			switch ed.gizmo_hover {
+			case .AxisX:  ed.drag = .MoveX; ed.grab_off = origin - world
+			case .AxisY:  ed.drag = .MoveY; ed.grab_off = origin - world
+			case .Center: ed.drag = .Move;  ed.grab_off = origin - world
+			case .Ring:
+				ed.drag = .Rotate
+				d := world - origin
+				ed.tool_a = math.atan2(d.y, d.x)
+				ed.tool_b = sel.rotation
+			case .Corner:
+				ed.drag = .Scale
+				ed.tool_a = max(linalg_length(world - origin), 1)
+				ed.tool_scale = sel.scale
+			case .None:
+			}
 		} else if left && !prev_left && ed.tool != .Paint {
 			hit: ^Node
 			z := min(int)
@@ -122,7 +150,7 @@ viewport_input :: proc(over_vp: bool, mx, my: i32) {
 					ed.drag = .Scale
 					ed.tool_a = max(linalg_length(world - origin), 1)
 					ed.tool_scale = hit.scale
-				case .Paint:
+				case .Paint, .Hand:
 				}
 			}
 		}
@@ -130,9 +158,11 @@ viewport_input :: proc(over_vp: bool, mx, my: i32) {
 	switch ed.drag {
 	case .Pan:
 		if pan { ed.cam_pos -= (mouse - prev_mouse) / ed.cam_zoom } else { ed.drag = .None }
-	case .Move:
+	case .Move, .MoveX, .MoveY:
 		if left && ed.selected != nil {
 			target := world + ed.grab_off
+			cur0 := engine.node_global_transform(ed.selected).o
+			if ed.drag == .MoveX { target.y = cur0.y } else if ed.drag == .MoveY { target.x = cur0.x }
 			if .LCTRL in SDL.GetModState() { target = {math.round(target.x / 8) * 8, math.round(target.y / 8) * 8} }
 			cur := engine.node_global_transform(ed.selected).o
 			if cur != target && ed.selected.kind != .Node {
@@ -276,40 +306,98 @@ fit_view :: proc() {
 
 linalg_length :: proc(v: Vec2) -> f32 { return math.sqrt(v.x * v.x + v.y * v.y) }
 
-// Tool hint drawn around the selected node's origin.
+// ---- gizmo: generous hit areas (screen pixels around the selected node's origin) ----
+GIZMO_AXIS   :: 76
+GIZMO_RING   :: 60
+GIZMO_CORNER :: 48
+
+dist_to_segment :: proc(p, a, b: Vec2) -> f32 {
+	ab := b - a
+	l2 := ab.x * ab.x + ab.y * ab.y
+	t := l2 > 0 ? clamp(((p.x - a.x) * ab.x + (p.y - a.y) * ab.y) / l2, 0, 1) : 0
+	return linalg_length(p - (a + ab * t))
+}
+
+gizmo_hit :: proc(mouse: Vec2) -> Gizmo_Part {
+	n := ed.selected
+	if n == nil || !engine.is_2d(n) || n.freed { return .None }
+	c := world_to_screen(engine.node_global_transform(n).o)
+	switch ed.tool {
+	case .Move:
+		if abs(mouse.x - c.x) <= 11 && abs(mouse.y - c.y) <= 11 { return .Center }
+		dx := dist_to_segment(mouse, c, c + {GIZMO_AXIS, 0})
+		dy := dist_to_segment(mouse, c, c + {0, GIZMO_AXIS})
+		if min(dx, dy) <= 10 { return dx <= dy ? .AxisX : .AxisY }
+	case .Rotate:
+		if abs(linalg_length(mouse - c) - GIZMO_RING) <= 10 { return .Ring }
+	case .Scale:
+		for k in 0 ..< 4 {
+			sx: f32 = k % 2 == 0 ? -1 : 1
+			sy: f32 = k < 2 ? -1 : 1
+			if linalg_length(mouse - (c + {sx * GIZMO_CORNER, sy * GIZMO_CORNER})) <= 12 { return .Corner }
+		}
+	case .Paint, .Hand:
+	}
+	return .None
+}
+
+gline :: proc(a, b: Vec2) {
+	line(a, b)
+	d := b - a
+	l := linalg_length(d)
+	if l < 0.01 { return }
+	nrm := Vec2{-d.y, d.x} / l
+	line(a + nrm, b + nrm); line(a - nrm, b - nrm)
+}
+
+gizmo_color :: proc(on: bool, r, g, b: u8) {
+	SDL.SetRenderDrawColor(engine.g.renderer, on ? 255 : r, on ? 245 : g, on ? 120 : b, 255)
+}
+
+// Tool hint drawn around the selected node's origin; the part under the pointer lights up.
 draw_gizmo :: proc(origin: Vec2) {
 	r := engine.g.renderer
 	c := world_to_screen(origin)
+	hov := ed.gizmo_hover
+	#partial switch ed.drag {
+	case .MoveX: hov = .AxisX
+	case .MoveY: hov = .AxisY
+	case .Move:  hov = .Center
+	case .Rotate: hov = .Ring
+	case .Scale: hov = .Corner
+	}
 	switch ed.tool {
 	case .Move:
-		SDL.SetRenderDrawColor(r, 235, 90, 90, 255)
-		line(c, c + {44, 0})
-		line(c + {44, 0}, c + {38, -4}); line(c + {44, 0}, c + {38, 4})
-		SDL.SetRenderDrawColor(r, 90, 220, 120, 255)
-		line(c, c + {0, 44})
-		line(c + {0, 44}, c + {-4, 38}); line(c + {0, 44}, c + {4, 38})
+		gizmo_color(hov == .AxisX, 235, 90, 90)
+		gline(c, c + {GIZMO_AXIS, 0})
+		gline(c + {GIZMO_AXIS, 0}, c + {GIZMO_AXIS - 10, -6}); gline(c + {GIZMO_AXIS, 0}, c + {GIZMO_AXIS - 10, 6})
+		gizmo_color(hov == .AxisY, 90, 220, 120)
+		gline(c, c + {0, GIZMO_AXIS})
+		gline(c + {0, GIZMO_AXIS}, c + {-6, GIZMO_AXIS - 10}); gline(c + {0, GIZMO_AXIS}, c + {6, GIZMO_AXIS - 10})
+		gizmo_color(hov == .Center, 240, 240, 250)
+		SDL.RenderFillRectF(r, &SDL.FRect{c.x - 6, c.y - 6, 12, 12})
 	case .Rotate:
-		SDL.SetRenderDrawColor(r, 255, 210, 90, 255)
-		prev := c + {48, 0}
-		for i in 1 ..= 32 {
-			a := f32(i) / 32 * 2 * math.PI
-			p := c + {math.cos(a) * 48, math.sin(a) * 48}
-			line(prev, p)
+		gizmo_color(hov == .Ring, 255, 210, 90)
+		prev := c + {GIZMO_RING, 0}
+		for i in 1 ..= 48 {
+			a := f32(i) / 48 * 2 * math.PI
+			p := c + {math.cos(a) * GIZMO_RING, math.sin(a) * GIZMO_RING}
+			gline(prev, p)
 			prev = p
 		}
 		if ed.selected != nil {
 			a := ed.selected.rotation
-			line(c, c + {math.cos(a) * 48, math.sin(a) * 48})
+			line(c, c + {math.cos(a) * GIZMO_RING, math.sin(a) * GIZMO_RING})
 		}
-	case .Paint:
+	case .Paint, .Hand:
 	case .Scale:
-		SDL.SetRenderDrawColor(r, 120, 200, 255, 255)
+		gizmo_color(hov == .Corner, 120, 200, 255)
 		for k in 0 ..< 4 {
 			sx: f32 = k % 2 == 0 ? -1 : 1
 			sy: f32 = k < 2 ? -1 : 1
-			p := c + {sx * 40, sy * 40}
-			SDL.RenderFillRectF(r, &SDL.FRect{p.x - 4, p.y - 4, 8, 8})
+			p := c + {sx * GIZMO_CORNER, sy * GIZMO_CORNER}
+			SDL.RenderFillRectF(r, &SDL.FRect{p.x - 6, p.y - 6, 12, 12})
 		}
-		line(c - {40, 40}, c + {40, 40}); line(c - {40, -40}, c + {40, -40})
+		line(c - {GIZMO_CORNER, GIZMO_CORNER}, c + {GIZMO_CORNER, GIZMO_CORNER}); line(c - {GIZMO_CORNER, -GIZMO_CORNER}, c + {GIZMO_CORNER, -GIZMO_CORNER})
 	}
 }

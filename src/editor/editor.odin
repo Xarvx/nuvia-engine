@@ -17,8 +17,10 @@ import "../engine"
 Node :: engine.Node
 Vec2 :: engine.Vec2
 
-Drag_Mode :: enum { None, Move, Pan, Rotate, Scale }
-Tool :: enum { Move, Rotate, Scale, Paint }
+Drag_Mode :: enum { None, Move, MoveX, MoveY, Pan, Rotate, Scale }
+Tool :: enum { Hand, Move, Rotate, Scale, Paint } // Hand only navigates: it never touches the scene
+Gizmo_Part :: enum { None, AxisX, AxisY, Center, Ring, Corner }
+Cursor_Kind :: enum { Arrow, IBeam, Hand, SizeAll, SizeWE }
 Tab :: enum { Scene, Script }
 Tree_Rect :: struct { node: ^Node, r: mu.Rect }
 Drop_Where :: enum { Before, After, Inside }
@@ -84,6 +86,10 @@ Editor :: struct {
 
 	// transform tools
 	tool:       Tool,
+	gizmo_hover: Gizmo_Part,
+	cursor:     Cursor_Kind, // wanted this frame (reset every frame, applied at the end)
+	cursors:    [Cursor_Kind]^SDL.Cursor,
+	cursor_now: Cursor_Kind,
 	tool_a:     f32,   // start angle / distance
 	tool_b:     f32,   // start rotation
 	tool_scale: Vec2,  // start scale
@@ -102,6 +108,7 @@ Editor :: struct {
 	card_on:    bool,
 	card_pos:   [2]i32,
 	test_mouse: [2]i32, // self-test: pretend the pointer is here
+	collapsed:  map[string]bool, // folders collapsed in the Files tree
 	open_node_menu: bool, // the scene panel's + button asks the toolbar to open the Add Node popup
 	test_click: string, // self-test: pretend this file was clicked in the Files panel
 }
@@ -115,7 +122,7 @@ run :: proc(exe_path, project_dir: string) {
 	if !engine.init(editor = true) { return }
 	defer engine.shutdown()
 
-	ed = Editor{exe_path = exe_path, project_dir = project_dir, cam_zoom = 1}
+	ed = Editor{exe_path = exe_path, project_dir = project_dir, cam_zoom = 1, tool = .Move}
 	cam3_reset()
 	ed.log_path = fmt.aprintf("%s/.nuvia/play.log", project_dir)
 	ed.control_path = fmt.aprintf("%s/.nuvia/control", project_dir)
@@ -204,6 +211,7 @@ frame :: proc() {
 	poll_play()
 	ui_tip_begin(&ed.ui)
 	ed.card_on = false
+	ed.cursor = .Arrow
 	mu.begin(ctx)
 	build_ui(w, h)
 	if ed.fit_pending && ed.viewport.w > 0 { fit_view(); ed.fit_pending = false }
@@ -218,7 +226,23 @@ frame :: proc() {
 	ui_render(&ed.ui)
 	ui_tip_end(&ed.ui, w, h)
 	if ed.card_on { draw_card(&ed.ui, ed.card_pos.x, ed.card_pos.y, ed.card, w, h) }
+	apply_cursor()
 	SDL.RenderPresent(engine.g.renderer)
+}
+
+apply_cursor :: proc() {
+	if ed.cursors[ed.cursor] == nil {
+		id: SDL.SystemCursor
+		switch ed.cursor {
+		case .Arrow:   id = .ARROW
+		case .IBeam:   id = .IBEAM
+		case .Hand:    id = .HAND
+		case .SizeAll: id = .SIZEALL
+		case .SizeWE:  id = .SIZEWE
+		}
+		ed.cursors[ed.cursor] = SDL.CreateSystemCursor(id)
+	}
+	if ed.cursors[ed.cursor] != nil { SDL.SetCursor(ed.cursors[ed.cursor]) }
 }
 
 point_in :: proc(r: mu.Rect, x, y: i32) -> bool { return x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h }
@@ -237,6 +261,7 @@ shortcut :: proc(e: ^SDL.Event) {
 	case .DELETE: if !typing { delete_selected() }
 	case .F5: play()
 	case .F: if !typing { fit_view() }
+	case .Q: if !typing { ed.tool = .Hand }
 	case .W: if !typing { ed.tool = .Move }
 	case .E: if !typing { ed.tool = .Rotate }
 	case .R: if !typing { ed.tool = .Scale }

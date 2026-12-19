@@ -260,6 +260,7 @@ draw_frame :: proc(ctx: ^mu.Context, rect: mu.Rect, colorid: mu.Color_Type) {
 		return
 	}
 	// buttons, inputs: 1px border + 4px rounding
+	if colorid == .BASE && rect.w > 48 && rect.h >= 20 && point_in(rect, ctx.mouse_pos.x, ctx.mouse_pos.y) && ctx.hover_root != nil && ctx.hover_root == ctx.container_stack.items[ctx.container_stack.idx - 1] { ed.cursor = .IBeam }
 	mu_fill_round(ctx, rect, 4, ctx.style.colors[.BORDER])
 	mu_fill_round(ctx, {rect.x + 1, rect.y + 1, rect.w - 2, rect.h - 2}, 3, c)
 }
@@ -422,6 +423,8 @@ IC_TOUCH     :: mu.Icon(134)
 IC_STICK     :: mu.Icon(135)
 IC_EXPORT    :: mu.Icon(136)
 IC_FIT       :: mu.Icon(137)
+IC_HAND      :: mu.Icon(143)
+IC_CHEVRON_R :: mu.Icon(144)
 IC_CHEVRON_D :: mu.Icon(138)
 IC_FONT      :: mu.Icon(139)
 IC_AUDIO     :: mu.Icon(140)
@@ -523,6 +526,8 @@ draw_icon :: proc(r: ^SDL.Renderer, id: mu.Icon, rc: mu.Rect, col: [4]u8) {
 		L(r, ox, oy, s, 4, 10, 8, 5.5, 2, col); L(r, ox, oy, s, 12, 10, 8, 5.5, 2, col)
 	case IC_DOWN, IC_CHEVRON_D:
 		L(r, ox, oy, s, 4, 6, 8, 10.5, 2, col); L(r, ox, oy, s, 12, 6, 8, 10.5, 2, col)
+	case IC_CHEVRON_R:
+		L(r, ox, oy, s, 6, 4, 10.5, 8, 2, col); L(r, ox, oy, s, 6, 12, 10.5, 8, 2, col)
 	case IC_INDENT:
 		R(r, ox, oy, s, 7, 3, 7, 1.6, col); R(r, ox, oy, s, 7, 7.2, 7, 1.6, col); R(r, ox, oy, s, 2, 11.4, 12, 1.6, col)
 		fill_tri(r, p(ox, oy, s, 2, 4), p(ox, oy, s, 2, 9), p(ox, oy, s, 5.5, 6.5), col)
@@ -610,6 +615,10 @@ draw_icon :: proc(r: ^SDL.Renderer, id: mu.Icon, rc: mu.Rect, col: [4]u8) {
 		R(r, ox, oy, s, 2, 9, 1.6, 5, col); R(r, ox, oy, s, 12.4, 9, 1.6, 5, col); R(r, ox, oy, s, 2, 12.6, 12, 1.6, col)
 		L(r, ox, oy, s, 8, 10, 8, 2.5, 1.6, col)
 		fill_tri(r, p(ox, oy, s, 8, 0.8), p(ox, oy, s, 4.5, 4.6), p(ox, oy, s, 11.5, 4.6), col)
+	case IC_HAND:
+		R(r, ox, oy, s, 4, 7, 9, 7, col)
+		for k in 0 ..< 4 { R(r, ox, oy, s, 4 + f32(k) * 2.4, 2 + f32(k % 2 == 0 ? 0 : 1) * 0.8, 1.6, 6, col) }
+		L(r, ox, oy, s, 4, 10, 2, 7, 1.8, col)
 	case IC_FIT:
 		for q in 0 ..< 4 {
 			x := q % 2 == 0 ? f32(2) : 14
