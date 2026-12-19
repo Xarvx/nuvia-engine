@@ -108,7 +108,12 @@ Editor :: struct {
 	card_on:    bool,
 	card_pos:   [2]i32,
 	test_mouse: [2]i32, // self-test: pretend the pointer is here
+	events:     [dynamic]Event_Entry,
+	events_scroll: bool,
+	ev_specific: bool, // a specific event was logged for the pending edit (skip the generic "edited")
+	drag_prev:  Drag_Mode,
 	collapsed:  map[string]bool, // folders collapsed in the Files tree
+	settings:   Settings,
 	open_node_menu: bool, // the scene panel's + button asks the toolbar to open the Add Node popup
 	test_click: string, // self-test: pretend this file was clicked in the Files panel
 }
@@ -121,6 +126,7 @@ run :: proc(exe_path, project_dir: string) {
 	engine.vfs_mount_dir(project_dir)
 	if !engine.init(editor = true) { return }
 	defer engine.shutdown()
+	if os.get_env("NUVIA_EDITOR_SHOT", context.temp_allocator) == "" { recent_touch(project_dir) } // self-tests do not pollute the list
 
 	ed = Editor{exe_path = exe_path, project_dir = project_dir, cam_zoom = 1, tool = .Move}
 	cam3_reset()
@@ -148,6 +154,8 @@ run :: proc(exe_path, project_dir: string) {
 			parts := strings.split(mouse_at, ",", context.temp_allocator)
 			if len(parts) == 2 { ed.test_mouse = {i32(strconv.parse_int(parts[0]) or_else 0), i32(strconv.parse_int(parts[1]) or_else 0)} }
 		}
+		if n_frames == 5 && os.get_env("NUVIA_EDITOR_SETTINGS", context.temp_allocator) != "" { settings_open() }
+		if n_frames == 5 && os.get_env("NUVIA_EDITOR_NODEMENU", context.temp_allocator) != "" { ed.open_node_menu = true }
 		if switch_list != nil && n_frames > 5 { ed.test_click = switch_list[n_frames % len(switch_list)] }
 		frame()
 		n_frames += 1
@@ -167,6 +175,7 @@ save_shot :: proc(path: string) {
 
 set_status :: proc(format: string, args: ..any) {
 	ed.status = fmt.aprintf(format, ..args)
+	log_event(strings.has_prefix(ed.status, "ERROR") || strings.has_prefix(ed.status, "cannot") ? .Error : .Info, "%s", ed.status)
 	ed.status_until = SDL.GetTicks64() + 4000
 }
 
@@ -374,6 +383,8 @@ commit_if_idle :: proc() {
 	if root == nil { ed.changed = false; return }
 	cur := engine.scene_to_string(root)
 	if cur != ed.snap_base {
+		if !ed.ev_specific { log_event(.Change, "Edited %s", node_label(ed.selected)) }
+		ed.ev_specific = false
 		append(&ed.undo, ed.snap_base)
 		if len(ed.undo) > 100 { ordered_remove(&ed.undo, 0) }
 		clear(&ed.redo)
@@ -415,6 +426,7 @@ do_undo :: proc() {
 	if len(ed.undo) == 0 { return }
 	append(&ed.redo, ed.snap_base)
 	restore_scene(pop(&ed.undo))
+	log_event(.Info, "Undo")
 }
 
 do_redo :: proc() {
@@ -422,6 +434,7 @@ do_redo :: proc() {
 	if len(ed.redo) == 0 { return }
 	append(&ed.undo, ed.snap_base)
 	restore_scene(pop(&ed.redo))
+	log_event(.Info, "Redo")
 }
 
 commit_if_idle_now :: proc() {
@@ -445,6 +458,7 @@ add_node :: proc(kind: engine.Node_Kind) {
 	n := engine.node_new(kind)
 	engine.node_add_child(parent, n)
 	ed.selected = n
+	log_event(.Add, "Added %s under '%s'", node_label(n), parent.name)
 	mark_changed(true)
 }
 
@@ -452,6 +466,7 @@ delete_selected :: proc() {
 	n := ed.selected
 	if n == nil || n.parent == engine.g.root || n.parent == nil { return } // the scene root cannot be deleted
 	parent := n.parent
+	log_event(.Remove, "Deleted %s", node_label(n))
 	engine.node_destroy(n)
 	ed.selected = parent
 	mark_changed(true)
@@ -464,6 +479,7 @@ duplicate_selected :: proc() {
 	if err != "" { set_status("%s", err); return }
 	engine.node_add_child(n.parent, copy_node)
 	ed.selected = copy_node
+	log_event(.Add, "Duplicated %s", node_label(n))
 	mark_changed(true)
 }
 
@@ -481,6 +497,7 @@ reorder_selected :: proc(delta: int) {
 	for c, i in n.parent.children {
 		if c == n { move_child_to(n.parent, n, i + delta); break }
 	}
+	log_event(.Move, "Reordered %s", node_label(n))
 	mark_changed(true)
 }
 
@@ -491,6 +508,7 @@ indent_selected :: proc() { // become a child of the previous sibling
 		if c == n && i > 0 {
 			prev := n.parent.children[i - 1]
 			engine.node_add_child(prev, n)
+			log_event(.Move, "%s is now a child of '%s'", node_label(n), prev.name)
 			mark_changed(true)
 			break
 		}
@@ -507,6 +525,7 @@ outdent_selected :: proc() { // become a sibling of the parent, right after it
 	for c, i in grand.children { if c == parent { idx = i } }
 	engine.node_add_child(grand, n)
 	move_child_to(grand, n, idx + 1)
+	log_event(.Move, "%s moved out of '%s'", node_label(n), parent.name)
 	mark_changed(true)
 }
 
@@ -568,6 +587,7 @@ play :: proc() {
 
 stop_play :: proc() {
 	if !ed.playing { return }
+	log_event(.Info, "Game stopped")
 	_ = os.process_kill(ed.proc_)
 	_, _ = os.process_wait(ed.proc_)
 	finish_play()
@@ -669,6 +689,7 @@ drop_target :: proc(mx, my: i32) -> (target: ^Node, where_: Drop_Where, r: mu.Re
 }
 
 perform_drop :: proc(n, target: ^Node, where_: Drop_Where) {
+	log_event(.Move, "Dragged %s %s %s", node_label(n), where_ == .Inside ? "into" : (where_ == .Before ? "before" : "after"), node_label(target))
 	engine.node_remove_child(n.parent, n)
 	switch where_ {
 	case .Inside:
@@ -725,4 +746,10 @@ tree_dnd :: proc(ctx: ^mu.Context) {
 		}
 	}
 	prev_left = left
+}
+
+// File > Projects: opens the welcome screen in a new editor process and closes this one (asks about unsaved changes).
+close_to_welcome :: proc() {
+	if ed.doc != nil && ed.doc.dirty { doc_save(ed.doc) }
+	if spawn_editor(ed.exe_path, "") { request_quit() }
 }

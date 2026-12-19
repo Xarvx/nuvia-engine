@@ -193,10 +193,15 @@ node_to_string :: proc(n: ^Node) -> string {
 }
 
 save_project :: proc(p: Project) -> bool {
-	text := fmt.tprintf(`name = "%s"
-main_scene = "%s"
-width = %d
-height = %d
-`, p.name, p.main_scene, p.width, p.height)
-	return write_file(fmt.tprintf("%s/project.nuvia", vfs.root), transmute([]byte)text)
+	sb := strings.builder_make(context.temp_allocator)
+	fmt.sbprintf(&sb, "name = \"%s\"\nmain_scene = \"%s\"\nwidth = %d\nheight = %d\n", p.name, p.main_scene, p.width, p.height)
+	if p.icon != "" { fmt.sbprintf(&sb, "icon = \"%s\"\n", p.icon) }
+	if p.package_name != "" { fmt.sbprintf(&sb, "package = \"%s\"\n", p.package_name) }
+	if p.orientation != "" { fmt.sbprintf(&sb, "orientation = \"%s\"\n", p.orientation) }
+	fmt.sbprintf(&sb, "version = \"%s\"\nversion_code = %d\n", p.version == "" ? "1.0" : p.version, max(p.version_code, 1))
+	fmt.sbprintf(&sb, "render_scale = %.2f\n", p.render_scale)
+	if p.renderer != "" { fmt.sbprintf(&sb, "renderer = \"%s\"\n", p.renderer) }
+	if p.no_antialias { fmt.sbprintf(&sb, "antialias = false\n") }
+	fmt.sbprintf(&sb, "max_fps = %d\n", p.max_fps)
+	return write_file(fmt.tprintf("%s/project.nuvia", vfs.root), transmute([]byte)strings.to_string(sb))
 }

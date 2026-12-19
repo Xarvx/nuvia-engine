@@ -128,7 +128,7 @@ parse_project :: proc(source: string) -> Project {
 
 // ---------------- init / shutdown ----------------
 
-init :: proc(headless := false, editor := false) -> bool {
+init :: proc(headless := false, editor := false, no_project := false) -> bool {
 	g = new(Engine)
 	g.headless = headless
 	g.edit_mode = editor
@@ -138,6 +138,7 @@ init :: proc(headless := false, editor := false) -> bool {
 	register_bindings()
 
 	ptext, ok := vfs_read_string("project.nuvia")
+	if no_project { ptext, ok = "name = \"Nuvia\"\nwidth = 1280\nheight = 720\n", true } // welcome screen: no project yet
 	if !ok {
 		fmt.eprintln("error: project.nuvia not found (run from a project folder or pass its path)")
 		return false

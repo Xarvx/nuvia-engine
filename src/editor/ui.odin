@@ -424,6 +424,8 @@ IC_STICK     :: mu.Icon(135)
 IC_EXPORT    :: mu.Icon(136)
 IC_FIT       :: mu.Icon(137)
 IC_HAND      :: mu.Icon(143)
+IC_STAR      :: mu.Icon(145)
+IC_GEAR      :: mu.Icon(146)
 IC_CHEVRON_R :: mu.Icon(144)
 IC_CHEVRON_D :: mu.Icon(138)
 IC_FONT      :: mu.Icon(139)
@@ -526,6 +528,22 @@ draw_icon :: proc(r: ^SDL.Renderer, id: mu.Icon, rc: mu.Rect, col: [4]u8) {
 		L(r, ox, oy, s, 4, 10, 8, 5.5, 2, col); L(r, ox, oy, s, 12, 10, 8, 5.5, 2, col)
 	case IC_DOWN, IC_CHEVRON_D:
 		L(r, ox, oy, s, 4, 6, 8, 10.5, 2, col); L(r, ox, oy, s, 12, 6, 8, 10.5, 2, col)
+	case IC_STAR:
+		c := p(ox, oy, s, 8, 8.6)
+		for k in 0 ..< 5 {
+			a0 := f32(k) * 2 * math.PI / 5 - math.PI / 2
+			a1 := a0 + 2 * math.PI / 5
+			am := a0 + math.PI / 5
+			fill_tri(r, c, c + {math.cos(a0), math.sin(a0)} * 7.4 * s, c + {math.cos(am), math.sin(am)} * 3.2 * s, col)
+			fill_tri(r, c, c + {math.cos(am), math.sin(am)} * 3.2 * s, c + {math.cos(a1), math.sin(a1)} * 7.4 * s, col)
+		}
+	case IC_GEAR:
+		c := p(ox, oy, s, 8, 8)
+		arc(r, c, 4.6 * s, 0, 2 * math.PI, 2.4 * s, col)
+		for k in 0 ..< 8 {
+			a := f32(k) * math.PI / 4
+			L(r, ox, oy, s, 8 + math.cos(a) * 5.2, 8 + math.sin(a) * 5.2, 8 + math.cos(a) * 7.4, 8 + math.sin(a) * 7.4, 2.2, col)
+		}
 	case IC_CHEVRON_R:
 		L(r, ox, oy, s, 6, 4, 10.5, 8, 2, col); L(r, ox, oy, s, 6, 12, 10.5, 8, 2, col)
 	case IC_INDENT:

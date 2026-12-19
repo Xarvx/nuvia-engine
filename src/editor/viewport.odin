@@ -186,6 +186,15 @@ viewport_input :: proc(over_vp: bool, mx, my: i32) {
 	case .None:
 	}
 	_ = ctx
+	if ed.drag_prev != ed.drag && ed.drag == .None && ed.selected != nil {
+		sel := ed.selected
+		#partial switch ed.drag_prev {
+		case .Move, .MoveX, .MoveY: log_event(.Move, "Moved %s to (%.0f, %.0f)", node_label(sel), sel.position.x, sel.position.y)
+		case .Rotate: log_event(.Change, "Rotated %s to %.1f deg", node_label(sel), sel.rotation * 180 / math.PI)
+		case .Scale: log_event(.Change, "Scaled %s to (%.2f, %.2f)", node_label(sel), sel.scale.x, sel.scale.y)
+		}
+	}
+	ed.drag_prev = ed.drag
 	prev_mouse = mouse
 	prev_left = left
 }

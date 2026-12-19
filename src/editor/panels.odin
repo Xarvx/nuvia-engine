@@ -47,6 +47,7 @@ build_ui :: proc(w, h: i32) {
 		mu.end_window(ctx)
 	}
 	ed.viewport = {LEFT_W, MENU_H + TAB_H, vw, h - MENU_H - TAB_H - CONSOLE_H}
+	settings_window(ctx, w, h)
 }
 
 // Fixed-position window (the editor layout is not draggable). `bold_title` draws the title in the bold face.
@@ -192,6 +193,7 @@ toolbar :: proc(ctx: ^mu.Context, w: i32) {
 		mu.layout_row(ctx, {230}, 26)
 		if menu_item(ctx, IC_SCENE, "New scene...", "", true, "menu_file") { mu.open_popup(ctx, "new_scene") }
 		if menu_item(ctx, IC_SAVE, "Save", "Ctrl+S", true, "menu_file") { save_current() }
+		if menu_item(ctx, IC_FOLDER, "Projects (welcome screen)...", "", true, "menu_file") { close_to_welcome() }
 		menu_sep(ctx)
 		menu_header(ctx, "EXPORT (needs templates: nuvia templates install)")
 		for plat in ([]string{"windows", "linux", "macos", "android"}) {
@@ -247,6 +249,7 @@ toolbar :: proc(ctx: ^mu.Context, w: i32) {
 	}
 	if mu.begin_popup(ctx, "menu_project") {
 		mu.layout_row(ctx, {230}, 26)
+		if menu_item(ctx, IC_GEAR, "Project settings...", "", true, "menu_project") { settings_open() }
 		if menu_item(ctx, IC_SCENE, "Use this scene as main", "", true, "menu_project") { set_main_scene() }
 		if menu_item(ctx, IC_REFRESH, "Refresh files", "", true, "menu_project") { scan_files() }
 		mu.end_popup(ctx)
@@ -459,11 +462,14 @@ file_clicked :: proc(f: string) {
 console_panel :: proc(ctx: ^mu.Context) {
 	nprob := 0
 	if ed.doc != nil { nprob = len(ed.doc.diags) }
-	mu.layout_row(ctx, {90, 130, -34, 28}, 26)
+	mu.layout_row(ctx, {90, 130, 110, -34, 28}, 26)
 	if console_tab(ctx, "Output", ed.console_tab == 0) { ed.console_tab = 0 }
 	if console_tab(ctx, fmt.tprintf("Problems %d", nprob), ed.console_tab == 1) { ed.console_tab = 1 }
+	if console_tab(ctx, fmt.tprintf("Events %d", len(ed.events)), ed.console_tab == 2) { ed.console_tab = 2 }
 	mu.layout_next(ctx)
-	if icon_button(ctx, IC_TRASH, "Clear output") { delete(ed.log_text); ed.log_text = "" }
+	if icon_button(ctx, IC_TRASH, "Clear") { if ed.console_tab == 2 { clear_events() } else { delete(ed.log_text); ed.log_text = "" } }
+
+	if ed.console_tab == 2 { events_panel(ctx); return }
 
 	if ed.console_tab == 1 {
 		mu.layout_row(ctx, {-1}, 22)

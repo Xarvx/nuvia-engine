@@ -40,8 +40,8 @@ main :: proc() {
 	case "version", "--version", "-v":
 		fmt.println(engine.ENGINE_NAME, engine.ENGINE_VERSION)
 	case "edit":
-		dir := len(args) > 1 ? args[1] : "."
-		editor.run(exe, dir)
+		dir := len(args) > 1 ? args[1] : "" // no folder: the welcome screen (the editor never opens a project by itself)
+		if dir == "" { editor.welcome_run(exe) } else { editor.run(exe, dir) }
 	case "run":
 		dir := "."
 		scene := ""
