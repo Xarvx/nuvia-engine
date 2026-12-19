@@ -103,7 +103,7 @@ area_overlapping_bodies :: proc(area: ^Node) -> [dynamic]^Node {
 		for br in body_rects(b) {
 			for ar in mine { if rects_overlap(ar, br) { found = true } }
 		}
-		if found { append(&out, b) }
+		if found && (area.mask & b.layer) != 0 { append(&out, b) }
 	}
 	return out
 }

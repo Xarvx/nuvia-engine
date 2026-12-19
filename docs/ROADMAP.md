@@ -6,7 +6,8 @@ Lista viva de lo que queremos hacer, en orden aproximado.
    Pendiente evaluar en móviles (¿suficiente a media resolución?) y, si no, cobertura analítica de bordes o supermuestreo selectivo.
 2. **Física 2D con Box2D**: hecho el primer paso (`engine/physics2d.odin`: cuerpos `body`, tiles y estáticos, señales `touched`,
    `Physics2D.raycast`; ver docs/PHYSICS.md). `move_and_slide` ya usa el mover de Box2D (cápsula, rampas, empuja cuerpos). Juntas hechas (`Joint2D`: pin, spring, rope, slider,
-   weld, wheel; `examples/joints`). Falta: formas circulares/poligonales en StaticBody2D, capas/máscaras, romper juntas por fuerza.
+   weld, wheel; `examples/joints`). Capas y máscaras hechas (`layer`/`mask`). Falta: formas circulares/poligonales en StaticBody2D, nombres de capa, romper juntas por fuerza.
+   Y 3D: ver docs/RENDER.md (render por GPU: diseño, sin implementar).
 3. Jolt en Linux/macOS: hecho en CI (plantillas con Physics3D y smoke test). Falta verificar la física 3D en Android y en equipos reales.
 4. Física 3D: `touched` en Walker3D, juntas, formas de malla.
 5. 3D: luces puntuales, sombras, texturas y mallas importadas, gizmos de mover/rotar en el editor 3D.

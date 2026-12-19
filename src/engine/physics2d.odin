@@ -92,6 +92,7 @@ Rec2 :: struct {
 	pos:  Vec2, // last local pose we wrote into the node (a difference = a script moved it)
 	rot:  f32,
 	seen: u64,
+	layer, mask: u32, // filter applied to the shapes (re-applied when the node's change)
 }
 
 P2 :: struct {
@@ -124,8 +125,14 @@ scene_has_bodies2d :: proc(n: ^Node) -> bool {
 	return false
 }
 
-CHARACTER_CATEGORY :: u64(2) // shapes of CharacterBody2Ds: the mover ignores them (it is one)
-MOVER_FILTER :: b2.QueryFilter{categoryBits = 0xFFFF_FFFF, maskBits = 0xFFFF_FFFF & ~CHARACTER_CATEGORY}
+// Collision layers: Box2D filters are 64 bits. The low 32 are the user's layers; bit 62 is ours. Every shape except a
+// character's has it in its mask, and the character mover queries with it, so movers ignore other characters (a
+// character is one) while still honouring their own `mask`. Two bodies collide when each one's mask holds the other's layer.
+MOVER_BIT :: u64(1) << 62
+
+mover_filter :: proc(n: ^Node) -> b2.QueryFilter {
+	return {categoryBits = MOVER_BIT | u64(n.layer), maskBits = u64(n.mask)}
+}
 
 // Creates the world (if the scene has anything solid) and brings it up to date; called before scripts run each step.
 physics2d_prepare :: proc() {
@@ -184,13 +191,14 @@ move_and_slide :: proc(body: ^Node) -> bool {
 		cap = {center1 = off + Vec2{-span, 0}, center2 = off + Vec2{span, 0}, radius = rad}
 	}
 
+	filter := mover_filter(body)
 	target := start + body.velocity * dt
 	origin := start
 	for _ in 0 ..< 5 {
 		ctx: Mover_Ctx
-		b2.World_CollideMover(p2.world, origin, cap, MOVER_FILTER, collect_plane, &ctx)
+		b2.World_CollideMover(p2.world, origin, cap, filter, collect_plane, &ctx)
 		res := b2.SolvePlanes(target - origin, ctx.planes[:ctx.count])
-		frac := b2.World_CastMover(p2.world, origin, cap, res.delta, MOVER_FILTER)
+		frac := b2.World_CastMover(p2.world, origin, cap, res.delta, filter)
 		step := res.delta * frac
 		origin += step
 		if abs(step.x) + abs(step.y) < 0.01 { break }
@@ -198,7 +206,7 @@ move_and_slide :: proc(body: ^Node) -> bool {
 
 	// final contacts: flags, velocity clipping and pushing bodies we run into
 	ctx: Mover_Ctx
-	b2.World_CollideMover(p2.world, origin, cap, MOVER_FILTER, collect_plane, &ctx)
+	b2.World_CollideMover(p2.world, origin, cap, filter, collect_plane, &ctx)
 	hit := ctx.count > 0
 	for i in 0 ..< ctx.count {
 		n := ctx.planes[i].plane.normal
@@ -215,7 +223,7 @@ move_and_slide :: proc(body: ^Node) -> bool {
 		}
 	}
 	if !body.on_floor && body.velocity.y >= 0 { // resting exactly on the surface can report no plane: probe a little below
-		if b2.World_CastMover(p2.world, origin, cap, {0, 1.5}, MOVER_FILTER) < 1 { body.on_floor, hit = true, true }
+		if b2.World_CastMover(p2.world, origin, cap, {0, 1.5}, filter) < 1 { body.on_floor, hit = true, true }
 	}
 	if ctx.count > 0 { body.velocity = b2.ClipVector(body.velocity, raw_data(ctx.planes[:]), i32(ctx.count)) }
 	if body.on_floor && body.velocity.y > 0 { body.velocity.y = 0 }
@@ -248,7 +256,9 @@ shape_def :: proc(n: ^Node, density, friction, bounce: f32) -> b2.ShapeDef {
 	d.material.restitution = bounce
 	d.enableContactEvents = true
 	d.userData = rawptr(n)
-	if n.kind == .CharacterBody2D { d.filter.categoryBits = CHARACTER_CATEGORY }
+	d.filter.categoryBits = u64(n.layer)
+	d.filter.maskBits = u64(n.mask)
+	if n.kind != .CharacterBody2D { d.filter.maskBits |= MOVER_BIT }
 	return d
 }
 
@@ -294,6 +304,7 @@ make_rec :: proc(r: ^Rec2, n: ^Node) -> bool {
 	}
 	r.body = b2.CreateBody(p2.world, bd)
 	r.kind, r.mode = n.kind, n.body
+	r.layer, r.mask = n.layer, n.mask
 	r.pos, r.rot = n.position, n.rotation
 	#partial switch n.kind {
 	case .StaticBody2D, .CharacterBody2D:
@@ -417,8 +428,22 @@ rec_free2d :: proc(r: ^Rec2) {
 	free(r)
 }
 
+apply_filter2d :: proc(r: ^Rec2, n: ^Node) {
+	r.layer, r.mask = n.layer, n.mask
+	buf: [64]b2.ShapeId
+	for sh in b2.Body_GetShapes(r.body, buf[:]) {
+		f := b2.Shape_GetFilter(sh)
+		f.categoryBits = u64(n.layer)
+		f.maskBits = u64(n.mask)
+		if n.kind != .CharacterBody2D { f.maskBits |= MOVER_BIT }
+		b2.Shape_SetFilter(sh, f)
+	}
+	b2.Body_SetAwake(r.body, true)
+}
+
 // script -> physics
 sync_in2d :: proc(r: ^Rec2, n: ^Node) {
+	if r.layer != n.layer || r.mask != n.mask { apply_filter2d(r, n) }
 	moved := n.position != r.pos || n.rotation != r.rot
 	pos, rot, _ := gpose(n)
 	#partial switch n.kind {
@@ -492,9 +517,9 @@ physics2d_set_spin :: proc(n: ^Node, v: f32) {
 	if r, ok := p2.recs[n]; ok { b2.Body_SetAngularVelocity(r.body, v); b2.Body_SetAwake(r.body, true) }
 }
 
-physics2d_raycast :: proc(from, to: Vec2) -> (pos, normal: Vec2, node: ^Node, ok: bool) {
+physics2d_raycast :: proc(from, to: Vec2, mask := ALL_LAYERS) -> (pos, normal: Vec2, node: ^Node, ok: bool) {
 	if !p2.ready { return }
-	res := b2.World_CastRayClosest(p2.world, from, to - from, b2.DefaultQueryFilter())
+	res := b2.World_CastRayClosest(p2.world, from, to - from, {categoryBits = 0xFFFF_FFFF_FFFF_FFFF, maskBits = u64(mask)})
 	if !res.hit { return }
 	if b2.Shape_IsValid(res.shapeId) { node = cast(^Node)b2.Shape_GetUserData(res.shapeId); if node != nil && node.freed { node = nil } }
 	return res.point, res.normal, node, true

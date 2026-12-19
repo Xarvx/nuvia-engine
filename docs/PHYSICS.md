@@ -83,7 +83,26 @@ Box2D sólo se pone en marcha si la escena tiene algún cuerpo (`body`): los jue
 Windows y macOS vienen con Odin; Linux y Android se compilan una vez (`tools/box2d/README.md`).
 **Verificado en Windows** (rebote, apilado, rampas giradas, tiles, personaje empujando una caja, rayos, señales, Area2D).
 Android: la plantilla compila y enlaza con Box2D; sin ejecutar en dispositivo. Pendiente: círculos/polígonos en
-`StaticBody2D` y capas/máscaras.
+`StaticBody2D`.
+
+## Capas y máscaras (2D)
+
+Cada cuerpo 2D (`body` ≠ none, `StaticBody2D`, `CharacterBody2D`, `TileMap`) tiene **`layer`** (lo que *es*, por defecto la capa 1) y
+**`mask`** (con qué choca, por defecto todas). Son 32 capas; se asignan con un entero (bit 0 = capa 1, `-1` = todas) o con una lista
+de números de capa, más legible:
+
+```
+enemigo.layer = [3]            # soy de la capa 3
+enemigo.mask = [1, 2]          # sólo choco con las capas 1 y 2
+jugador.mask = -1              # con todo
+```
+
+Regla: dos cuerpos chocan cuando **la máscara de cada uno incluye la capa del otro** (como Box2D; en Godot basta con una). Un
+`CharacterBody2D` sólo mira su propia `mask` para `move_and_slide`. Un `Area2D` detecta los cuerpos cuya capa esté en su `mask`.
+`Physics2D.raycast(desde, hasta, mascara)` acepta una máscara opcional. Cambiar `layer`/`mask` en marcha vale desde el siguiente paso.
+En el editor: sección «Collision layers» del inspector (32 casillas, la primera es la capa 1).
+**Verificado en Windows** (caer a través de otra capa, máscara de un solo lado, personaje que atraviesa una caja, rayos con máscara).
+Pendiente: nombres de capa en `project.nuvia` y capas en 3D.
 
 ## Juntas (Joint2D)
 

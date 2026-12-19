@@ -39,6 +39,8 @@ NODE_KIND_NAMES := [Node_Kind]string{
 	.Joint2D = "Joint2D",
 }
 
+ALL_LAYERS :: u32(0xFFFF_FFFF)
+
 JOYSTICK_DEFAULT_ACTIONS :: "ui_left,ui_right,ui_up,ui_down"
 
 node_kind_from_name :: proc(name: string) -> (Node_Kind, bool) {
@@ -136,6 +138,7 @@ Node :: struct {
 	mass, friction, bounce, gravity_scale: f32, // Mesh3D bodies
 	height, gravity, max_slope: f32, // Walker3D (radius = `radius`; origin at the feet)
 	lock_rotation: bool,       // 2D bodies: never rotate
+	layer, mask: u32,          // 2D collision layers (bit n-1 = layer n): what I am / what I collide with
 	tm_rev:    int,            // TileMap: bumped when tiles change (Physics2D rebuilds its shapes)
 	vel3:      Vec3,           // Walker3D velocity (y is managed while airborne)
 
@@ -173,6 +176,7 @@ node_init_defaults :: proc(n: ^Node, kind: Node_Kind) {
 	n.fov, n.near_clip, n.far_clip = 70, 0.1, 500
 	n.energy = 1
 	n.mass, n.friction, n.gravity_scale = 1, 0.5, 1
+	n.layer, n.mask = 1, ALL_LAYERS
 	#partial switch kind {
 	case .Walker3D:
 		n.radius, n.height, n.gravity, n.max_slope = 0.35, 1.8, 22, 50

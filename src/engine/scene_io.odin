@@ -41,6 +41,10 @@ write_node :: proc(sb: ^strings.Builder, n: ^Node, depth: int) {
 		if n.scale != def.scale { prop(sb, pad2, "scale", vec(n.scale)) }
 		if n.z_index != def.z_index { prop(sb, pad2, "z_index", fmt.tprintf("%d", n.z_index)) }
 	}
+	if (body2d_capable(n) && n.body != def.body) || n.kind == .StaticBody2D || n.kind == .CharacterBody2D || n.kind == .TileMap || n.kind == .Area2D {
+		if n.layer != def.layer { prop(sb, pad2, "layer", fmt.tprintf("%d", n.layer)) }
+		if n.mask != def.mask { prop(sb, pad2, "mask", fmt.tprintf("%d", n.mask)) }
+	}
 	if body2d_capable(n) && n.body != def.body {
 		prop(sb, pad2, "body", quote(BODY_NAMES[n.body]))
 		if n.shape != def.shape { prop(sb, pad2, "shape", quote(n.shape == .Sphere ? "circle" : "box")) }

@@ -87,6 +87,8 @@ node_get_prop :: proc(self: ^ks.Native, name: string) -> (ks.Value, bool) {
 	if body2d_capable(n) { if v, ok := body2d_get_prop(n, name); ok { return v, true } }
 	if n.kind == .Joint2D { if v, ok := joint2d_get_prop(n, name); ok { return v, true } }
 	switch name {
+	case "layer": return i64(n.layer), true
+	case "mask": return i64(n.mask), true
 	case "position": return ks.Vec2(n.position), true
 	case "global_position": return ks.Vec2(node_global_transform(n).o), true
 	case "rotation": return f64(n.rotation), true
@@ -150,6 +152,21 @@ node_get_prop :: proc(self: ^ks.Native, name: string) -> (ks.Value, bool) {
 	return nil, false
 }
 
+// A layer set from KScript: an int bitmask (bit 0 = layer 1; -1 = all) or an array of layer numbers [1, 3].
+layers_of :: proc(v: ks.Value) -> (u32, bool) {
+	if i, ok := v.(i64); ok { return u32(i & 0xFFFF_FFFF), true }
+	if a, ok := v.(^ks.Array); ok {
+		m: u32
+		for item in a.items {
+			i, is_int := item.(i64)
+			if !is_int || i < 1 || i > 32 { return 0, false }
+			m |= u32(1) << u32(i - 1)
+		}
+		return m, true
+	}
+	return 0, false
+}
+
 ALIGN_NAMES := [Text_Align]string{.Left = "left", .Center = "center", .Right = "right"}
 
 node_set_prop :: proc(self: ^ks.Native, name: string, v: ks.Value) -> bool {
@@ -161,6 +178,8 @@ node_set_prop :: proc(self: ^ks.Native, name: string, v: ks.Value) -> bool {
 	if body2d_capable(n) && body2d_set_prop(n, name, v) { return true }
 	if n.kind == .Joint2D && joint2d_set_prop(n, name, v) { return true }
 	switch name {
+	case "layer": if m, ok := layers_of(v); ok { n.layer = m; return true }
+	case "mask": if m, ok := layers_of(v); ok { n.mask = m; return true }
 	case "position": if p, ok := vec2_of(v); ok { n.position = p; return true }
 	case "global_position":
 		if p, ok := vec2_of(v); ok {
@@ -416,13 +435,15 @@ physics2d_set :: proc(self: ^ks.Native, name: string, v: ks.Value) -> bool {
 	return false
 }
 
-// Physics2D.raycast(from, to) -> null, or {position, normal, distance, node}
+// Physics2D.raycast(from, to, mask = all) -> null, or {position, normal, distance, node}
 physics2d_call :: proc(it: ^ks.Interp, self: ^ks.Native, name: string, args: []ks.Value) -> (ks.Value, bool) {
-	if name == "raycast" && len(args) == 2 {
+	if name == "raycast" && (len(args) == 2 || len(args) == 3) {
 		a, ok1 := vec2_of(args[0])
 		b, ok2 := vec2_of(args[1])
 		if !ok1 || !ok2 { return nil, true }
-		pos, normal, node, hit := physics2d_raycast(a, b)
+		mask := ALL_LAYERS
+		if len(args) == 3 { m, ok := layers_of(args[2]); if !ok { return nil, true }; mask = m }
+		pos, normal, node, hit := physics2d_raycast(a, b, mask)
 		if !hit { return nil, true }
 		d := ks.new_dict()
 		ks.dict_set(d, "position", ks.Vec2(pos))

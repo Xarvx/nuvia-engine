@@ -1,0 +1,76 @@
+# Render por GPU: cómo lo vamos a plantear
+
+Estado: **diseño, sin implementar**. Lo escribimos antes para no pintarnos en una esquina.
+
+## Dónde estamos
+
+- **2D**: ya va por GPU. Todo pasa por `SDL_Renderer` (Direct3D / OpenGL / OpenGL ES / Metal según plataforma) con `RenderGeometry`
+  (quads, discos, tiles, texto, mandos táctiles). Sólo cae a software si no hay aceleración.
+- **3D**: rasterizador **por software** (`engine/render3d.odin`) que escribe en un buffer de CPU y lo sube cada frame como textura.
+  Es lo que explica el coste en móviles flojos. Lo bueno: es igual en todas las plataformas, sin drivers, y sirve en el CI sin pantalla.
+
+Así que el trabajo real es el 3D (y que 2D y 3D convivan en la misma GPU).
+
+## Qué ofrece Godot y qué nos llevamos
+
+| Godot | Idea | Para Nuvia |
+|---|---|---|
+| Compatibility (OpenGL 3.3 / GLES 3 / WebGL2) | Un solo pase, pocas luces, funciona en todo | **El primer objetivo.** Cubre Windows, Linux, Android y (más adelante) web |
+| Mobile (Vulkan, un pase) | Pocas luces por objeto, ahorra ancho de banda | Sólo si GL se queda corto en móviles |
+| Forward+ (Vulkan, luces en clusters) | Muchas luces, efectos caros | No lo necesitamos: nuestro aspecto es suave/toon (`docs/IDENTITY.md`) |
+
+No copiamos los tres: **software + GL** y, si algún día hace falta, un tercero (Vulkan). Lo que sí copiamos es la idea de que sea
+una opción del proyecto, no del código del juego: `renderer = "auto" | "gl" | "software"` en `project.nuvia`.
+
+## API gráfica: por qué OpenGL primero
+
+1. Es el único que corre igual en Windows, Linux, Android (GLES 3.0, Android 5+) y macOS (obsoleto pero funcional), y en web luego.
+2. SDL2 ya crea el contexto; Odin trae `vendor:OpenGL`. Sin dependencias nuevas.
+3. Un subconjunto común GL 3.3 core / GLES 3.0 (mismos shaders con una cabecera `#version` distinta) evita escribir dos backends.
+4. Vulkan/wgpu: más potencia pero mucho más código y binarios más grandes; no aporta a nuestro estilo visual. Queda como opción futura.
+
+Riesgo conocido a verificar pronto: que `vendor:OpenGL` cargue bien el subconjunto GLES en Android (si no, un cargador propio de ~40 funciones).
+
+## La pieza clave: una costura entre escena y render
+
+Hoy `render3d.odin` recorre el árbol y rasteriza. Antes de escribir nada de GPU hay que **separar** esas dos cosas:
+
+```
+árbol de nodos --(extraer)--> Escena de render --(consumir)--> backend
+                              cámara, luz solar, cielo/niebla,   software (el de hoy)
+                              lista de mallas (forma, matriz,    gl (nuevo)
+                              color, material)
+```
+
+- Paso sin cambios visibles: el rasterizador actual pasa a leer la «escena de render» en vez del árbol. Es verificable con
+  capturas (`NUVIA_SHOT`) antes/después.
+- Mismas formas básicas (caja, esfera, plano, cilindro, cono): se generan una vez como buffers de vértices en GL.
+- El backend software **se queda**: CI sin GPU, tests deterministas, equipos sin drivers decentes y como referencia visual.
+
+## Fases
+
+0. **Costura** (arriba) + opción `renderer` en el proyecto. Sin cambios visibles.
+1. **Backend GL 3D**: un pase hacia delante, sol + ambiente + niebla + cielo, `bands` (toon) en el shader, suavizado de bordes
+   (MSAA en un FBO, o el filtro actual como pasada). Objetivo: mismo aspecto que el software. Comparar capturas.
+2. **2D sobre el mismo contexto**: hoy `SDL_Renderer` y un contexto GL propio no se llevan bien. Dos caminos:
+   - (a) forzar el driver OpenGL de `SDL_Renderer` y dibujar el 3D entre `SDL_RenderFlush`, restaurando estado (rápido, frágil), o
+   - (b) un *batcher* 2D propio en GL (un shader, un buffer dinámico) que sustituya a `RenderGeometry` (limpio; hay unos 6 sitios que
+     lo usan: sprites, discos, tiles, texto, mandos, editor).
+   Recomendación: **(b)**, dejando `SDL_Renderer` sólo para el backend software.
+3. **Editor**: su viewport pinta el motor dentro del `SDL_Renderer` del editor. Con GL, el viewport 3D se dibuja en un FBO que se
+   muestra como textura; el editor puede seguir en `SDL_Renderer` hasta que haga falta moverlo.
+4. **Lo que sólo tiene sentido en GPU**: luces puntuales, sombras (mapa de sombras del sol), texturas y mallas importadas,
+   más resolución en móvil sin perder FPS.
+
+## Cosas a decidir / medir antes de empezar
+
+- Medir el coste real del 3D por software en un móvil de gama media (`NUVIA_PERF=1`) para saber cuánta urgencia hay.
+- Verificar GLES en Android con un triángulo mínimo (antes de portar nada).
+- GPU en el CI: en Linux se puede con Mesa (`llvmpipe`) bajo Xvfb; Windows/macOS sólo compilan. Android: lo prueba una persona.
+- Pérdida de contexto en Android (al ir a segundo plano hay que recrear buffers y texturas): diseñar los recursos GPU como
+  «recreables» desde el principio.
+- Aspecto: los degradados/toon del software son exactos; en GL hay que igualarlos (mismas fórmulas en el shader).
+
+## Qué NO vamos a hacer (por ahora)
+
+PBR, post-proceso estilo cine, deferred, Vulkan, ray tracing. No encajan con la identidad (suave, legible, ligero) ni con móviles flojos.

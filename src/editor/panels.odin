@@ -512,6 +512,31 @@ edit_float :: proc(ctx: ^mu.Context, label: string, v: ^f32, step: f32, fmt_s :=
 	return .CHANGE in mu.number(ctx, v, step, fmt_s)
 }
 
+// 32 layer checkboxes (two rows of 16; the first is layer 1).
+edit_layers :: proc(ctx: ^mu.Context, label: string, bits: ^u32) -> bool {
+	changed := false
+	mu.push_id(ctx, label)
+	mu.layout_row(ctx, {-1}, 0)
+	mu.label(ctx, fmt.tprintf("%s  (%d ... %d)", label, 1, 32))
+	for row in 0 ..< 2 {
+		w: [16]i32
+		for i in 0 ..< 16 { w[i] = 18 }
+		mu.layout_row(ctx, w[:], 0)
+		for i in 0 ..< 16 {
+			idx := u32(row * 16 + i)
+			on := (bits^ >> idx) & 1 != 0
+			mu.push_id(ctx, uintptr(idx + 1))
+			if .CHANGE in mu.checkbox(ctx, "", &on) {
+				if on { bits^ |= u32(1) << idx } else { bits^ &= ~(u32(1) << idx) }
+				changed = true
+			}
+			mu.pop_id(ctx)
+		}
+	}
+	mu.pop_id(ctx)
+	return changed
+}
+
 edit_color :: proc(ctx: ^mu.Context, label: string, c: ^engine.Color) -> bool {
 	changed := false
 	names := [4]string{"R", "G", "B", "A"}
@@ -586,6 +611,13 @@ inspector_panel :: proc(ctx: ^mu.Context) {
 			n.mass = max(n.mass, 0.001); n.friction = max(n.friction, 0); n.bounce = clamp(n.bounce, 0, 1)
 		}
 		if changed { mark_changed() }
+	}
+	if (engine.body2d_capable(n) && n.body != .None) || n.kind == .StaticBody2D || n.kind == .CharacterBody2D || n.kind == .TileMap || n.kind == .Area2D {
+		if .ACTIVE in mu.header(ctx, "Collision layers", {}) {
+			changed := edit_layers(ctx, "Layer (what I am)", &n.layer)
+			changed |= edit_layers(ctx, n.kind == .Area2D ? "Mask (what I detect)" : "Mask (what I hit)", &n.mask)
+			if changed { mark_changed() }
+		}
 	}
 
 	if engine.is_3d(n) && .ACTIVE in mu.header(ctx, "Transform 3D", {.EXPANDED}) {
