@@ -192,3 +192,21 @@ shaping_runs_split_by_script :: proc(t: ^testing.T) {
 		engine.text_patch_destroy(p); engine.text_patch_destroy(back); delete(got); delete(got2)
 	}
 }
+
+@(test) localized_assets_pick_the_language_version :: proc(t: ^testing.T) {
+	engine.vfs_mount_dir("examples/languages")
+	engine.i18n.fallback = ""
+	check :: proc(t: ^testing.T, locale, want: string) {
+		engine.i18n.locale = locale
+		engine.i18n.version += 1
+		testing.expect_value(t, engine.localized_path("flag.png"), want)
+	}
+	check(t, "es", "flag.es.png")
+	check(t, "es-MX", "flag.es.png") // region falls back to the language
+	check(t, "ja", "flag.ja.png")
+	check(t, "ru", "flag.png")        // no version: the normal file
+	check(t, "xx", "flag.png")        // pseudo-language never swaps files
+	engine.i18n.fallback = "ja"
+	check(t, "ru", "flag.ja.png")     // project fallback language
+	testing.expect_value(t, engine.localized_path("nofile.png"), "nofile.png")
+}

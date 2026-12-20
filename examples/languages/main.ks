@@ -22,6 +22,12 @@ func _ready():
         Locale.language = code
         print(code, " | ", tr("menu.title"), " | ", tr_n("shop.coins", 1), " | ", tr_n("shop.coins", 5), " | ", tr("nope.missing"))
     Locale.language = "es-MX"
+    print("flag file for es-MX: ", Locale.asset("flag.png"))
+    Locale.language = "ja"
+    print("flag file for ja: ", Locale.asset("flag.png"))
+    Locale.language = "ru"
+    print("flag file for ru: ", Locale.asset("flag.png"))
+    Locale.language = "es-MX"
     print("es-MX falls back to es: ", tr("menu.title"))
     refresh()
 

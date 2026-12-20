@@ -56,7 +56,8 @@ when ODIN_PLATFORM_SUBTARGET == .Android { DEFAULT_MAX_FPS :: 60 } else { DEFAUL
 Texture :: struct {
 	handle: ^SDL.Texture,
 	size:   Vec2,
-	path:   string,
+	path:   string, // what the scene asked for (and what is saved)
+	file:   string, // the file really loaded: `path`, or its version for the current language (assets_i18n.odin)
 }
 
 Input_State :: struct {
@@ -250,24 +251,33 @@ load_texture :: proc(path: string) -> ^Texture {
 	p := normalize_path(path)
 	if t, ok := g.textures[p]; ok { return t }
 	// NOTE: `p` lives in the temp allocator; the cache key must be the cloned `tex.path` below
-	data, ok := vfs_read(p)
-	if !ok { fmt.eprintfln("texture not found: %s", p); return nil }
-	w, h, ch: i32
-	pixels := stbi.load_from_memory(raw_data(data), i32(len(data)), &w, &h, &ch, 4)
-	if pixels == nil { fmt.eprintfln("cannot decode image: %s", p); return nil }
-	defer stbi.image_free(pixels)
 	tex := new(Texture)
 	tex.path = strings.clone(p)
+	if !texture_fill(tex) { delete(tex.path); free(tex); return nil }
+	g.textures[tex.path] = tex
+	return tex
+}
+
+// (Re)loads the pixels of `tex` from the file for the current language. On failure the texture keeps what it had.
+texture_fill :: proc(tex: ^Texture) -> bool {
+	file := localized_path(tex.path)
+	data, ok := vfs_read(file)
+	if !ok { fmt.eprintfln("texture not found: %s", file); return false }
+	w, h, ch: i32
+	pixels := stbi.load_from_memory(raw_data(data), i32(len(data)), &w, &h, &ch, 4)
+	if pixels == nil { fmt.eprintfln("cannot decode image: %s", file); return false }
+	defer stbi.image_free(pixels)
 	tex.size = {f32(w), f32(h)}
+	tex.file = file
 	if !g.headless {
 		surf := SDL.CreateRGBSurfaceWithFormatFrom(pixels, w, h, 32, w * 4, u32(SDL.PixelFormatEnum.RGBA32))
 		if surf != nil {
+			if tex.handle != nil { SDL.DestroyTexture(tex.handle) }
 			tex.handle = SDL.CreateTextureFromSurface(g.renderer, surf)
 			SDL.FreeSurface(surf)
 		}
 	}
-	g.textures[tex.path] = tex
-	return tex
+	return true
 }
 
 // ---------------- scenes ----------------

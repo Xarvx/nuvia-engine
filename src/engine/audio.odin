@@ -153,7 +153,7 @@ decode_ogg :: proc(data: []byte) -> []f32 {
 }
 
 load_sound :: proc(path: string) -> ^Sound {
-	p := normalize_path(path)
+	p := localized_path(normalize_path(path)) // a version for the current language, if there is one
 	if s, ok := audio.sounds[p]; ok { return s }
 	data, ok := vfs_read(p)
 	if !ok { return nil }

@@ -360,6 +360,7 @@ i18n_set_locale :: proc(code: string) {
 	if code == i18n.locale { return }
 	i18n.locale = strings.clone(code)
 	i18n.version += 1
+	textures_relocalize()
 }
 
 // Called once after the project is parsed: loads `translations = a.nlf, b.nlf` and picks the language.

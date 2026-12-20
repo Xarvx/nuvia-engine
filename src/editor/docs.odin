@@ -150,6 +150,7 @@ Game.gc_collect|Game.gc_collect()|Requests a garbage collection at the end of th
 tr|tr(key, args...)|Looks a text up in the .nlf files in the current language.|var s = tr("shop.coins", {"n": 3})
 tr_n|tr_n(key, count, args...)|Same, choosing the plural form for count.|tr_n("shop.coins", 5)
 Locale.language|Locale.language = "es"|Reads or changes the game language.|Locale.language = "es"
+Locale.asset|Locale.asset(path) -> String|The file to use in the current language: logo.png becomes logo.es.png if it exists (textures and sounds do it by themselves).|var f = Locale.asset("intro.ogg")
 Audio.play|Audio.play(path, volume = 1.0)|Plays a sound effect (.wav / .ogg).|Audio.play("jump.wav")
 Audio.play_music|Audio.play_music(path, volume = 1.0, loop = true)|Plays background music.|Audio.play_music("theme.ogg")
 Audio.stop_music|Audio.stop_music()|Stops the music.|Audio.stop_music()

@@ -632,6 +632,7 @@ locale_call :: proc(it: ^ks.Interp, self: ^ks.Native, name: string, args: []ks.V
 	case "tr": return script_tr(args, false), true
 	case "tr_n": return script_tr(args, true), true
 	case "has": if len(args) == 1 { if k, ok := args[0].(string); ok { return i18n_has_key(k), true } }
+	case "asset": if len(args) == 1 { if k, ok := args[0].(string); ok { return ks.gc_string(strings.clone(localized_path(normalize_path(k)))), true } }
 	case "name": if len(args) == 1 { if c, ok := args[0].(string); ok { return ks.gc_string(strings.clone(language_name(c))), true } }
 	case "reload":
 		files: [dynamic]string

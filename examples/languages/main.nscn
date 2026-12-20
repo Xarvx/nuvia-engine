@@ -1,6 +1,10 @@
 [Node2D] Main
     script = "main.ks"
     [Camera2D] Camera
+    [Sprite2D] Flag
+        texture = "flag.png"
+        position = Vec2(380, -200)
+        scale = Vec2(1.5, 1.5)
     [Label] Title
         text = "menu.title"
         font_size = 32
