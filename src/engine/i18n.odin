@@ -4,6 +4,7 @@ import "core:fmt"
 import "core:strconv"
 import "core:strings"
 import SDL "vendor:sdl2"
+import "../uni"
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Languages: .nlf (Nuvia Language File), the translation table of a game. Format in docs/I18N.md.
@@ -319,7 +320,10 @@ i18n_system_locale :: proc() -> string {
 	return ""
 }
 
+PSEUDO_LOCALE :: "xx" // virtual language for checking layouts and missing keys; never saved in a table
+
 i18n_has_language :: proc(code: string) -> bool {
+	if code == PSEUDO_LOCALE { return true }
 	for c in i18n.codes { if strings.equal_fold(c, code) { return true } }
 	return false
 }
@@ -407,6 +411,11 @@ i18n_tr :: proc(key: string, count: f64 = -1, plural := false) -> string {
 	e, ok := i18n.merged[key]
 	if !ok { return key }
 	cat := ""
+	if i18n.locale == PSEUDO_LOCALE { // virtual language: the fallback text, accented and longer (see uni.pseudo)
+		if plural { cat = plural_category(i18n.fallback, count) }
+		if v, found := entry_value(e, i18n.fallback, cat); found { return uni.pseudo(v, context.temp_allocator) }
+		return key
+	}
 	if plural { cat = plural_category(i18n.locale, count) }
 	if v, found := entry_value(e, i18n.locale, cat); found { return v }
 	if i18n.fallback != "" {

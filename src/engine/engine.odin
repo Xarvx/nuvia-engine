@@ -455,6 +455,19 @@ poll_events :: proc() {
 		case .APP_DIDENTERBACKGROUND: g.paused = true; audio_pause(true)
 		case .APP_DIDENTERFOREGROUND: g.paused = false; audio_pause(false)
 		case .APP_TERMINATING: g.running = false
+		case .KEYDOWN:
+			// Ctrl+Alt+L: next language (then the pseudo-language xx). Only while developing: a game exported with a pack ignores it.
+			if e.key.keysym.sym == .L && .LCTRL in e.key.keysym.mod && .LALT in e.key.keysym.mod && vfs.pack == nil && !g.edit_mode {
+				codes := i18n.codes
+				if len(codes) > 0 {
+					next := codes[0]
+					if i18n.locale == PSEUDO_LOCALE { next = codes[0] } else {
+						for c, i in codes { if c == i18n.locale { next = i + 1 < len(codes) ? codes[i + 1] : PSEUDO_LOCALE } }
+					}
+					i18n_set_locale(next)
+					fmt.printfln("[language] %s", next)
+				}
+			}
 		case .MOUSEBUTTONDOWN: if e.button.button == SDL.BUTTON_LEFT { g.input.mouse_down = true }
 		case .MOUSEBUTTONUP:   if e.button.button == SDL.BUTTON_LEFT { g.input.mouse_down = false }
 		case .MOUSEMOTION:

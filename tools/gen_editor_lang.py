@@ -504,6 +504,45 @@ Select the whole value when editing|Seleccionar todo el valor al editar|Selecion
 2D gravity (px/s²)|Gravedad 2D (px/s²)|Gravidade 2D (px/s²)|Gravité 2D (px/s²)|2D-Schwerkraft (px/s²)
 Include a small example (script and player)|Incluir un ejemplo pequeño (script y jugador)|Incluir um pequeno exemplo (script e jogador)|Inclure un petit exemple (script et joueur)|Kleines Beispiel einbeziehen (Skript und Spieler)
 Fallback fonts (.ttf, comma separated)|Fuentes de respaldo (.ttf, separadas por comas)|Fontes de reserva (.ttf, separadas por vírgulas)|Polices de secours (.ttf, séparées par des virgules)|Ersatzschriften (.ttf, durch Kommas getrennt)
+Check texts|Revisar textos|Verificar textos|Vérifier les textes|Texte prüfen
+Export CSV|Exportar CSV|Exportar CSV|Exporter en CSV|CSV exportieren
+Export CSV (;)|Exportar CSV (;)|Exportar CSV (;)|Exporter en CSV (;)|CSV exportieren (;)
+Export JSON|Exportar JSON|Exportar JSON|Exporter en JSON|JSON exportieren
+Import...|Importar...|Importar...|Importer...|Importieren...
+Copy table|Copiar tabla|Copiar tabela|Copier le tableau|Tabelle kopieren
+Paste cells|Pegar celdas|Colar células|Coller les cellules|Zellen einfügen
+Undo|Deshacer|Desfazer|Annuler|Rückgängig
+Choose a .csv or .json to import|Elige un .csv o .json para importar|Escolha um .csv ou .json para importar|Choisissez un .csv ou .json à importer|Wähle eine .csv oder .json zum Importieren
+xx (pseudo)|xx (pseudo)|xx (pseudo)|xx (pseudo)|xx (Pseudo)
+xx (pseudo) *|xx (pseudo) *|xx (pseudo) *|xx (pseudo) *|xx (Pseudo) *
+Exported %s|Exportado %s|Exportado %s|Exporté %s|Exportiert %s
+Exported texts to %s|Textos exportados a %s|Textos exportados para %s|Textes exportés vers %s|Texte nach %s exportiert
+Table copied (paste it in Excel or Sheets)|Tabla copiada (pégala en Excel o Sheets)|Tabela copiada (cole no Excel ou Sheets)|Tableau copié (collez-le dans Excel ou Sheets)|Tabelle kopiert (in Excel oder Sheets einfügen)
+Select a cell first|Selecciona antes una celda|Selecione antes uma célula|Sélectionnez d'abord une cellule|Wähle zuerst eine Zelle
+Pasted %d cells|%d celdas pegadas|%d células coladas|%d cellules collées|%d Zellen eingefügt
+Undone|Deshecho|Desfeito|Annulé|Rückgängig gemacht
+%d texts found in scenes and scripts; the table has %d.|%d textos encontrados en escenas y scripts; la tabla tiene %d.|%d textos encontrados em cenas e scripts; a tabela tem %d.|%d textes trouvés dans les scènes et scripts ; le tableau en a %d.|%d Texte in Szenen und Skripten gefunden; die Tabelle hat %d.
+WITHOUT A ROW IN THE TABLE (%d)|SIN FILA EN LA TABLA (%d)|SEM LINHA NA TABELA (%d)|SANS LIGNE DANS LE TABLEAU (%d)|OHNE ZEILE IN DER TABELLE (%d)
+... and %d more|... y %d más|... e mais %d|... et %d de plus|... und %d weitere
+Add %d texts to the table|Añadir %d textos a la tabla|Adicionar %d textos à tabela|Ajouter %d textes au tableau|%d Texte zur Tabelle hinzufügen
+Added %d texts found in the project|Añadidos %d textos encontrados en el proyecto|Adicionados %d textos encontrados no projeto|%d textes trouvés dans le projet ajoutés|%d im Projekt gefundene Texte hinzugefügt
+IN THE TABLE BUT NOT FOUND IN SCENES OR SCRIPTS (%d)|EN LA TABLA PERO NO ENCONTRADOS EN ESCENAS NI SCRIPTS (%d)|NA TABELA, MAS NÃO ENCONTRADOS EM CENAS OU SCRIPTS (%d)|DANS LE TABLEAU MAIS INTROUVABLES DANS LES SCÈNES ET SCRIPTS (%d)|IN DER TABELLE, ABER NICHT IN SZENEN ODER SKRIPTEN GEFUNDEN (%d)
+A script that builds the key at run time (tr(name)) cannot be seen here: check before deleting.|Un script que arma la clave en ejecución (tr(nombre)) no se ve aquí: revisa antes de borrar.|Um script que monta a chave em execução (tr(nome)) não aparece aqui: confira antes de apagar.|Un script qui construit la clé à l'exécution (tr(nom)) n'apparaît pas ici : vérifiez avant de supprimer.|Ein Skript, das den Schlüssel zur Laufzeit bildet (tr(name)), ist hier nicht sichtbar: vor dem Löschen prüfen.
+Click again to delete them|Pulsa otra vez para borrarlos|Clique de novo para apagá-los|Cliquez encore pour les supprimer|Nochmals klicken zum Löschen
+Delete %d unused texts|Borrar %d textos sin usar|Apagar %d textos sem uso|Supprimer %d textes inutilisés|%d ungenutzte Texte löschen
+Deleted %d unused texts|Borrados %d textos sin usar|Apagados %d textos sem uso|%d textes inutilisés supprimés|%d ungenutzte Texte gelöscht
+EMPTY TEXTS BY LANGUAGE|TEXTOS VACÍOS POR IDIOMA|TEXTOS VAZIOS POR IDIOMA|TEXTES VIDES PAR LANGUE|LEERE TEXTE PRO SPRACHE
+Every language is complete.|Todos los idiomas están completos.|Todos os idiomas estão completos.|Toutes les langues sont complètes.|Alle Sprachen sind vollständig.
+Check again|Revisar de nuevo|Verificar de novo|Revérifier|Erneut prüfen
+Close|Cerrar|Fechar|Fermer|Schließen
+Import preview|Vista previa de la importación|Prévia da importação|Aperçu de l'importation|Importvorschau
+Cannot import|No se puede importar|Não é possível importar|Importation impossible|Import nicht möglich
+%d new texts, %d new translations, %d changed. Empty cells never overwrite anything.|%d textos nuevos, %d traducciones nuevas, %d cambiadas. Las celdas vacías nunca sobrescriben nada.|%d textos novos, %d traduções novas, %d alteradas. Células vazias nunca sobrescrevem nada.|%d nouveaux textes, %d nouvelles traductions, %d modifiées. Les cellules vides n'écrasent jamais rien.|%d neue Texte, %d neue Übersetzungen, %d geändert. Leere Zellen überschreiben nie etwas.
+Apply|Aplicar|Aplicar|Appliquer|Anwenden
+Imported %d changes from %s|Importados %d cambios desde %s|Importadas %d alterações de %s|%d modifications importées depuis %s|%d Änderungen aus %s importiert
+the file is empty|el archivo está vacío|o arquivo está vazio|le fichier est vide|die Datei ist leer
+cannot read the file|no se puede leer el archivo|não é possível ler o arquivo|impossible de lire le fichier|die Datei kann nicht gelesen werden
+note|nota|nota|note|Notiz
 '''
 LANGS = ["es", "pt", "fr", "de"]
 NAMES = {"en": "English", "es": "Español", "pt": "Português", "fr": "Français", "de": "Deutsch"}

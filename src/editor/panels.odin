@@ -55,7 +55,7 @@ build_ui :: proc(w, h: i32) {
 		ed.viewport.x += SIDE_W
 		ed.viewport.w -= SIDE_W
 	}
-	if ed.tab == .Text { translations_panel(ctx, ed.viewport) }
+	if ed.tab == .Text { translations_panel(ctx, ed.viewport); text_check_windows(ctx, w, h) }
 	viewport_tools(ctx)
 	settings_window(ctx, w, h)
 	dialogs(ctx, w, h)

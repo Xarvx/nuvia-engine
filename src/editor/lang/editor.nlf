@@ -2953,3 +2953,225 @@ es = Fuentes de respaldo (.ttf, separadas por comas)
 pt = Fontes de reserva (.ttf, separadas por vírgulas)
 fr = Polices de secours (.ttf, séparées par des virgules)
 de = Ersatzschriften (.ttf, durch Kommas getrennt)
+
+[Check texts]
+es = Revisar textos
+pt = Verificar textos
+fr = Vérifier les textes
+de = Texte prüfen
+
+[Export CSV]
+es = Exportar CSV
+pt = Exportar CSV
+fr = Exporter en CSV
+de = CSV exportieren
+
+[Export CSV (;)]
+es = Exportar CSV (;)
+pt = Exportar CSV (;)
+fr = Exporter en CSV (;)
+de = CSV exportieren (;)
+
+[Export JSON]
+es = Exportar JSON
+pt = Exportar JSON
+fr = Exporter en JSON
+de = JSON exportieren
+
+[Import...]
+es = Importar...
+pt = Importar...
+fr = Importer...
+de = Importieren...
+
+[Copy table]
+es = Copiar tabla
+pt = Copiar tabela
+fr = Copier le tableau
+de = Tabelle kopieren
+
+[Paste cells]
+es = Pegar celdas
+pt = Colar células
+fr = Coller les cellules
+de = Zellen einfügen
+
+[Choose a .csv or .json to import]
+es = Elige un .csv o .json para importar
+pt = Escolha um .csv ou .json para importar
+fr = Choisissez un .csv ou .json à importer
+de = Wähle eine .csv oder .json zum Importieren
+
+[xx (pseudo)]
+es = xx (pseudo)
+pt = xx (pseudo)
+fr = xx (pseudo)
+de = xx (Pseudo)
+
+[xx (pseudo) *]
+es = xx (pseudo) *
+pt = xx (pseudo) *
+fr = xx (pseudo) *
+de = xx (Pseudo) *
+
+[Exported %s]
+es = Exportado %s
+pt = Exportado %s
+fr = Exporté %s
+de = Exportiert %s
+
+[Exported texts to %s]
+es = Textos exportados a %s
+pt = Textos exportados para %s
+fr = Textes exportés vers %s
+de = Texte nach %s exportiert
+
+[Table copied (paste it in Excel or Sheets)]
+es = Tabla copiada (pégala en Excel o Sheets)
+pt = Tabela copiada (cole no Excel ou Sheets)
+fr = Tableau copié (collez-le dans Excel ou Sheets)
+de = Tabelle kopiert (in Excel oder Sheets einfügen)
+
+[Select a cell first]
+es = Selecciona antes una celda
+pt = Selecione antes uma célula
+fr = Sélectionnez d'abord une cellule
+de = Wähle zuerst eine Zelle
+
+[Pasted %d cells]
+es = %d celdas pegadas
+pt = %d células coladas
+fr = %d cellules collées
+de = %d Zellen eingefügt
+
+[Undone]
+es = Deshecho
+pt = Desfeito
+fr = Annulé
+de = Rückgängig gemacht
+
+[%d texts found in scenes and scripts; the table has %d.]
+es = %d textos encontrados en escenas y scripts; la tabla tiene %d.
+pt = %d textos encontrados em cenas e scripts; a tabela tem %d.
+fr = %d textes trouvés dans les scènes et scripts ; le tableau en a %d.
+de = %d Texte in Szenen und Skripten gefunden; die Tabelle hat %d.
+
+[WITHOUT A ROW IN THE TABLE (%d)]
+es = SIN FILA EN LA TABLA (%d)
+pt = SEM LINHA NA TABELA (%d)
+fr = SANS LIGNE DANS LE TABLEAU (%d)
+de = OHNE ZEILE IN DER TABELLE (%d)
+
+[... and %d more]
+es = ... y %d más
+pt = ... e mais %d
+fr = ... et %d de plus
+de = ... und %d weitere
+
+[Add %d texts to the table]
+es = Añadir %d textos a la tabla
+pt = Adicionar %d textos à tabela
+fr = Ajouter %d textes au tableau
+de = %d Texte zur Tabelle hinzufügen
+
+[Added %d texts found in the project]
+es = Añadidos %d textos encontrados en el proyecto
+pt = Adicionados %d textos encontrados no projeto
+fr = %d textes trouvés dans le projet ajoutés
+de = %d im Projekt gefundene Texte hinzugefügt
+
+[IN THE TABLE BUT NOT FOUND IN SCENES OR SCRIPTS (%d)]
+es = EN LA TABLA PERO NO ENCONTRADOS EN ESCENAS NI SCRIPTS (%d)
+pt = NA TABELA, MAS NÃO ENCONTRADOS EM CENAS OU SCRIPTS (%d)
+fr = DANS LE TABLEAU MAIS INTROUVABLES DANS LES SCÈNES ET SCRIPTS (%d)
+de = IN DER TABELLE, ABER NICHT IN SZENEN ODER SKRIPTEN GEFUNDEN (%d)
+
+[A script that builds the key at run time (tr(name)) cannot be seen here: check before deleting.]
+es = Un script que arma la clave en ejecución (tr(nombre)) no se ve aquí: revisa antes de borrar.
+pt = Um script que monta a chave em execução (tr(nome)) não aparece aqui: confira antes de apagar.
+fr = Un script qui construit la clé à l'exécution (tr(nom)) n'apparaît pas ici : vérifiez avant de supprimer.
+de = Ein Skript, das den Schlüssel zur Laufzeit bildet (tr(name)), ist hier nicht sichtbar: vor dem Löschen prüfen.
+
+[Click again to delete them]
+es = Pulsa otra vez para borrarlos
+pt = Clique de novo para apagá-los
+fr = Cliquez encore pour les supprimer
+de = Nochmals klicken zum Löschen
+
+[Delete %d unused texts]
+es = Borrar %d textos sin usar
+pt = Apagar %d textos sem uso
+fr = Supprimer %d textes inutilisés
+de = %d ungenutzte Texte löschen
+
+[Deleted %d unused texts]
+es = Borrados %d textos sin usar
+pt = Apagados %d textos sem uso
+fr = %d textes inutilisés supprimés
+de = %d ungenutzte Texte gelöscht
+
+[EMPTY TEXTS BY LANGUAGE]
+es = TEXTOS VACÍOS POR IDIOMA
+pt = TEXTOS VAZIOS POR IDIOMA
+fr = TEXTES VIDES PAR LANGUE
+de = LEERE TEXTE PRO SPRACHE
+
+[Every language is complete.]
+es = Todos los idiomas están completos.
+pt = Todos os idiomas estão completos.
+fr = Toutes les langues sont complètes.
+de = Alle Sprachen sind vollständig.
+
+[Check again]
+es = Revisar de nuevo
+pt = Verificar de novo
+fr = Revérifier
+de = Erneut prüfen
+
+[Close]
+es = Cerrar
+pt = Fechar
+fr = Fermer
+de = Schließen
+
+[Import preview]
+es = Vista previa de la importación
+pt = Prévia da importação
+fr = Aperçu de l'importation
+de = Importvorschau
+
+[Cannot import]
+es = No se puede importar
+pt = Não é possível importar
+fr = Importation impossible
+de = Import nicht möglich
+
+[%d new texts, %d new translations, %d changed. Empty cells never overwrite anything.]
+es = %d textos nuevos, %d traducciones nuevas, %d cambiadas. Las celdas vacías nunca sobrescriben nada.
+pt = %d textos novos, %d traduções novas, %d alteradas. Células vazias nunca sobrescrevem nada.
+fr = %d nouveaux textes, %d nouvelles traductions, %d modifiées. Les cellules vides n'écrasent jamais rien.
+de = %d neue Texte, %d neue Übersetzungen, %d geändert. Leere Zellen überschreiben nie etwas.
+
+[Imported %d changes from %s]
+es = Importados %d cambios desde %s
+pt = Importadas %d alterações de %s
+fr = %d modifications importées depuis %s
+de = %d Änderungen aus %s importiert
+
+[the file is empty]
+es = el archivo está vacío
+pt = o arquivo está vazio
+fr = le fichier est vide
+de = die Datei ist leer
+
+[cannot read the file]
+es = no se puede leer el archivo
+pt = não é possível ler o arquivo
+fr = impossible de lire le fichier
+de = die Datei kann nicht gelesen werden
+
+[note]
+es = nota
+pt = nota
+fr = note
+de = Notiz

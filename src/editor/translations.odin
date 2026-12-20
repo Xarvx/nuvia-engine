@@ -198,13 +198,25 @@ translations_panel :: proc(ctx: ^mu.Context, r: mu.Rect) {
 		log_event(.Add, "Added language '%s'", t.languages[len(t.languages) - 1])
 	}
 
+	// ---- exchange with other tools
+	if v, ok := pick_take("tr_import"); ok { tr_import_open(v) }
+	mu.layout_row(ctx, {110, 100, 100, 100, 100, 100, 110, 70, -1}, 28)
+	if .SUBMIT in mu.button(ctx, T("Check texts")) { report_build() }
+	if .SUBMIT in mu.button(ctx, T("Export CSV")) { tr_export(false, ',') }
+	if .SUBMIT in mu.button(ctx, T("Import...")) { pick_file("tr_import", T("Choose a .csv or .json to import"), []string{".csv", ".tsv", ".json"}) }
+	if .SUBMIT in mu.button(ctx, T("Export JSON")) { tr_export(true, ',') }
+	if .SUBMIT in mu.button(ctx, T("Copy table")) { tr_copy_table() }
+	if .SUBMIT in mu.button(ctx, T("Paste cells")) { tr_paste() }
+	if .SUBMIT in mu.button(ctx, T("Export CSV (;)")) { tr_export(false, ';') }
+	if tr_snapshot != "" && .SUBMIT in mu.button(ctx, T("Undo")) { tr_undo(); return }
+
 	// ---- preview language (what Labels show in the viewport and what Play uses is the game's own setting)
 	mu.layout_row(ctx, {120, -1}, 26)
 	mu.label(ctx, T("Preview language"))
 	{
 		widths := make([dynamic]i32, context.temp_allocator)
 		for l in t.languages { append(&widths, max(text_width(&ed.ui, &ed.ui.fonts[.Sans], l) + 22, 44)) }
-		append(&widths, -1)
+		append(&widths, 150, -1)
 		// second row, one button per language
 		mu.layout_row(ctx, widths[:], 26)
 		for l in t.languages {
@@ -214,6 +226,7 @@ translations_panel :: proc(ctx: ^mu.Context, r: mu.Rect) {
 			if .SUBMIT in mu.button(ctx, l) { engine.i18n_set_locale(l) }
 			ctx.style.font = prev_font
 		}
+		if .SUBMIT in mu.button(ctx, engine.i18n.locale == engine.PSEUDO_LOCALE ? T("xx (pseudo) *") : T("xx (pseudo)")) { engine.i18n_set_locale(engine.PSEUDO_LOCALE) }
 	}
 
 	rows := tr_rows(t)

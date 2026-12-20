@@ -1,0 +1,143 @@
+package uni
+
+// Plain-text helpers for translation tables: CSV / TSV (RFC 4180) and pseudo-localisation. No dependencies.
+
+import "core:strings"
+
+// Rows of fields. Quotes may hold separators, line breaks and doubled quotes. A UTF-8 BOM at the start is skipped.
+csv_parse :: proc(src: string, sep: u8, allocator := context.temp_allocator) -> [][]string {
+	text := src
+	if strings.has_prefix(text, "\xEF\xBB\xBF") { text = text[3:] }
+	rows := make([dynamic][]string, allocator)
+	row := make([dynamic]string, allocator)
+	field := strings.builder_make(allocator)
+	in_q, had_any := false, false
+	flush_field :: proc(row: ^[dynamic]string, field: ^strings.Builder, allocator := context.temp_allocator) {
+		append(row, strings.clone(strings.to_string(field^), allocator))
+		strings.builder_reset(field)
+	}
+	i := 0
+	for i < len(text) {
+		c := text[i]
+		if in_q {
+			if c == '"' {
+				if i + 1 < len(text) && text[i + 1] == '"' { strings.write_byte(&field, '"'); i += 2; continue }
+				in_q = false
+			} else { strings.write_byte(&field, c) }
+			i += 1
+			continue
+		}
+		switch c {
+		case '"':
+			if strings.builder_len(field) == 0 { in_q = true } else { strings.write_byte(&field, c) }
+			had_any = true
+		case sep:
+			flush_field(&row, &field, allocator)
+			had_any = true
+		case '\r':
+		case '\n':
+			if had_any || len(row) > 0 || strings.builder_len(field) > 0 {
+				flush_field(&row, &field, allocator)
+				append(&rows, row[:])
+				row = make([dynamic]string, allocator)
+			}
+			had_any = false
+		case:
+			strings.write_byte(&field, c)
+			had_any = true
+		}
+		i += 1
+	}
+	if had_any || len(row) > 0 || strings.builder_len(field) > 0 {
+		flush_field(&row, &field, allocator)
+		append(&rows, row[:])
+	}
+	return rows[:]
+}
+
+// The separator a file uses (`,` `;` or tab), judged by its first line.
+csv_detect_sep :: proc(src: string) -> u8 {
+	text := src
+	if strings.has_prefix(text, "\xEF\xBB\xBF") { text = text[3:] }
+	counts: [3]int
+	in_q := false
+	for i in 0 ..< len(text) {
+		c := text[i]
+		if c == '"' { in_q = !in_q }
+		if c == '\n' && !in_q { break }
+		if in_q { continue }
+		switch c {
+		case ',': counts[0] += 1
+		case ';': counts[1] += 1
+		case '\t': counts[2] += 1
+		}
+	}
+	best := 0
+	for k in 1 ..< 3 { if counts[k] > counts[best] { best = k } }
+	seps := [3]u8{',', ';', '\t'}
+	return seps[best]
+}
+
+csv_field :: proc(sb: ^strings.Builder, s: string, sep: u8) {
+	needs := false
+	for i in 0 ..< len(s) { c := s[i]; if c == sep || c == '"' || c == '\n' || c == '\r' { needs = true; break } }
+	if !needs && (strings.has_prefix(s, " ") || strings.has_suffix(s, " ")) { needs = true }
+	if !needs { strings.write_string(sb, s); return }
+	strings.write_byte(sb, '"')
+	for i in 0 ..< len(s) { if s[i] == '"' { strings.write_byte(sb, '"') }; strings.write_byte(sb, s[i]) }
+	strings.write_byte(sb, '"')
+}
+
+csv_row :: proc(sb: ^strings.Builder, fields: []string, sep: u8) {
+	for f, i in fields { if i > 0 { strings.write_byte(sb, sep) }; csv_field(sb, f, sep) }
+	strings.write_string(sb, "\r\n")
+}
+
+// ---------------- pseudo-localisation ----------------
+// "Hello {name}" -> "[!Ĥéļļö {name} ~~~!]": accented letters, ~35% longer, markers at both ends. {placeholders}
+// and \n are left alone. Used to spot texts that are cut off, hard-coded or missing a key.
+pseudo :: proc(s: string, allocator := context.temp_allocator) -> string {
+	sb := strings.builder_make(allocator)
+	strings.write_string(&sb, "[!")
+	depth, letters := 0, 0
+	for r in s {
+		if r == '{' { depth += 1 }
+		if depth > 0 { strings.write_rune(&sb, r); if r == '}' { depth -= 1 }; continue }
+		out := r
+		switch r {
+		case 'a': out = 'á'
+		case 'b': out = 'ƀ'
+		case 'c': out = 'ç'
+		case 'd': out = 'đ'
+		case 'e': out = 'é'
+		case 'g': out = 'ĝ'
+		case 'h': out = 'ĥ'
+		case 'i': out = 'í'
+		case 'j': out = 'ĵ'
+		case 'k': out = 'ķ'
+		case 'l': out = 'ļ'
+		case 'n': out = 'ñ'
+		case 'o': out = 'ö'
+		case 'r': out = 'ŕ'
+		case 's': out = 'š'
+		case 't': out = 'ţ'
+		case 'u': out = 'ú'
+		case 'w': out = 'ŵ'
+		case 'y': out = 'ý'
+		case 'z': out = 'ž'
+		case 'A': out = 'Á'
+		case 'E': out = 'É'
+		case 'I': out = 'Í'
+		case 'O': out = 'Ö'
+		case 'U': out = 'Ú'
+		case 'N': out = 'Ñ'
+		case 'C': out = 'Ç'
+		case 'S': out = 'Š'
+		}
+		strings.write_rune(&sb, out)
+		if r != '\n' { letters += 1 }
+	}
+	for _ in 0 ..< (letters * 35 + 99) / 100 { strings.write_byte(&sb, '~') }
+	strings.write_string(&sb, "!]")
+	return strings.to_string(sb)
+}
