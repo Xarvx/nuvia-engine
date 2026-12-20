@@ -32,6 +32,9 @@ Settings :: struct {
 	capture:   int, // action row waiting for a key press (-1: none); capture_on tells if it is active
 	capture_on: bool,
 	keys_prev: [SDL.NUM_SCANCODES]u8,
+	pad_prev:  [30]bool,
+	mouse_prev: u32,
+	cap_rect:  mu.Rect, // the "Press a key..." button (a click on it must not count as Mouse Left)
 	globals:   [dynamic]Global_Row,
 	problem:   string,
 	yaxis:     int, // 0 down, 1 up
@@ -235,18 +238,42 @@ text_row :: proc(ctx: ^mu.Context, label: string, buf: []u8, n: ^int) {
 	tbox(ctx, buf, n)
 }
 
-// One row of the key capture: while `capture_on`, the first key that goes down is appended to the action's keys.
+// Appends a key / button name to the keys of the row being captured.
+capture_add :: proc(s: ^Settings, name: string) {
+	if name == "" || s.capture < 0 || s.capture >= len(s.actions) { return }
+	r := &s.actions[s.capture]
+	cur := string(r.keys[:r.keys_len])
+	set_buf(r.keys[:], &r.keys_len, cur == "" ? name : fmt.tprintf("%s, %s", cur, name))
+	s.capture_on = false
+}
+
+// Keeps the previous mouse / gamepad state fresh while nothing is being captured.
+capture_idle :: proc(s: ^Settings) {
+	mx, my: i32
+	s.mouse_prev = mouse_state(&mx, &my)
+	s.pad_prev = engine.pad_snapshot()
+}
+
+// One row of the key capture: while `capture_on`, the first key, mouse button or gamepad button that goes down is appended.
 capture_key :: proc(s: ^Settings) {
+	mx, my: i32
+	mb := mouse_state(&mx, &my)
+	over_button := point_in(s.cap_rect, mx, my)
+	for b in 0 ..< 5 {
+		bit := u32(1) << u32(b)
+		if mb & bit != 0 && s.mouse_prev & bit == 0 && !over_button && s.capture_on { capture_add(s, engine.input_code_name(SDL.Scancode(engine.PSEUDO_MOUSE + b))) }
+	}
+	s.mouse_prev = mb
+	pads := engine.pad_snapshot()
+	for v, i in pads {
+		if v && !s.pad_prev[i] && s.capture_on { capture_add(s, engine.input_code_name(SDL.Scancode(engine.PSEUDO_PAD + i))) }
+	}
+	s.pad_prev = pads
 	state := SDL.GetKeyboardState(nil)
 	for sc in 4 ..< SDL.NUM_SCANCODES {
 		down := state[sc]
 		if down != 0 && s.keys_prev[sc] == 0 && s.capture >= 0 && s.capture < len(s.actions) {
-			name := string(SDL.GetScancodeName(SDL.Scancode(sc)))
-			if name != "" {
-				r := &s.actions[s.capture]
-				cur := string(r.keys[:r.keys_len])
-				set_buf(r.keys[:], &r.keys_len, cur == "" ? name : fmt.tprintf("%s, %s", cur, name))
-			}
+			capture_add(s, string(SDL.GetScancodeName(SDL.Scancode(sc))))
 			s.capture_on = false
 		}
 		s.keys_prev[sc] = down
@@ -300,7 +327,8 @@ settings_section :: proc(ctx: ^mu.Context, s: ^Settings) {
 		section_header(ctx, T("INPUT ACTIONS"))
 		mu.layout_row(ctx, {-1}, 44)
 		mu.text(ctx, T("Each action lists the keys that trigger it (names like Space, Left, A, Left Shift). Use Input.is_action_pressed(\"name\"). The ui_* actions come with defaults."))
-		if s.capture_on { capture_key(s) } else { // keep the key state fresh so a held key does not count when capture starts
+		if s.capture_on { capture_key(s) } else {
+			capture_idle(s) // keep the key state fresh so a held key does not count when capture starts
 			state := SDL.GetKeyboardState(nil)
 			for sc in 4 ..< SDL.NUM_SCANCODES { s.keys_prev[sc] = state[sc] }
 		}
@@ -311,7 +339,8 @@ settings_section :: proc(ctx: ^mu.Context, s: ^Settings) {
 			if a.builtin { mu.label(ctx, string(a.name[:a.name_len])) } else { tbox(ctx, a.name[:], &a.name_len) }
 			tbox(ctx, a.keys[:], &a.keys_len)
 			waiting := s.capture_on && s.capture == i
-			if .SUBMIT in mu.button(ctx, waiting ? T("Press a key...") : T("Add keyboard key")) { s.capture, s.capture_on = i, !waiting }
+			if .SUBMIT in mu.button(ctx, waiting ? T("Press a button...") : T("Add keyboard key")) { s.capture, s.capture_on = i, !waiting }
+			if waiting { s.cap_rect = ctx.last_rect }
 			if !a.builtin { if .SUBMIT in mu.button(ctx, "x") { del = i } } else { mu.label(ctx, "") }
 			mu.pop_id(ctx)
 		}

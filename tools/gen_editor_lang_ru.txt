@@ -536,7 +536,7 @@ INPUT ACTIONS|ДЕЙСТВИЯ ВВОДА
 GLOBALS (AUTOLOAD)|ГЛОБАЛЬНЫЕ (AUTOLOAD)
 Each action lists the keys that trigger it (names like Space, Left, A, Left Shift). Use Input.is_action_pressed("name"). The ui_* actions come with defaults.|У каждого действия указаны клавиши, которые его вызывают (названия вроде Space, Left, A, Left Shift). Используйте Input.is_action_pressed("имя"). Действия ui_* уже настроены по умолчанию.
 Add keyboard key|Добавить клавишу
-Press a key...|Нажмите клавишу...
+Press a button...|Нажмите кнопку...
 New action|Новое действие
 Scripts or scenes created when the game starts, in this order. They stay alive when the scene changes and any script can use them by name, e.g. Score.points. Pick names of your own.|Скрипты или сцены, создаваемые при старте игры в таком порядке. Они живут при смене сцены, и любой скрипт может обратиться к ним по имени, например Score.points. Выберите свои имена.
 Script or scene|Скрипт или сцена

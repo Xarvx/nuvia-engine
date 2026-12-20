@@ -536,7 +536,7 @@ INPUT ACTIONS|输入动作
 GLOBALS (AUTOLOAD)|全局（AUTOLOAD）
 Each action lists the keys that trigger it (names like Space, Left, A, Left Shift). Use Input.is_action_pressed("name"). The ui_* actions come with defaults.|每个动作列出触发它的按键（名称如 Space、Left、A、Left Shift）。使用 Input.is_action_pressed("name")。ui_* 动作自带默认值。
 Add keyboard key|添加按键
-Press a key...|请按一个键...
+Press a button...|请按下按键...
 New action|新建动作
 Scripts or scenes created when the game starts, in this order. They stay alive when the scene changes and any script can use them by name, e.g. Score.points. Pick names of your own.|游戏启动时按此顺序创建的脚本或场景。切换场景后它们仍然保留，任何脚本都可以按名称使用，例如 Score.points。请使用你自己的名称。
 Script or scene|脚本或场景

@@ -36,6 +36,18 @@ input_code_name :: proc(sc: SDL.Scancode) -> string {
 	return string(SDL.GetScancodeName(sc))
 }
 
+// Which gamepad buttons / stick directions are active right now, indexed by code - PSEUDO_PAD (axes need > 60% so a drifting stick does not count).
+pad_snapshot :: proc() -> (s: [30]bool) {
+	for p in pads {
+		for b in 0 ..< 15 { if SDL.GameControllerGetButton(p, SDL.GameControllerButton(b)) != 0 { s[b] = true } }
+		stick :: proc(p: ^SDL.GameController, axis: SDL.GameControllerAxis) -> f32 { return f32(SDL.GameControllerGetAxis(p, axis)) / 32767 }
+		lx, ly, rx, ry := stick(p, .LEFTX), stick(p, .LEFTY), stick(p, .RIGHTX), stick(p, .RIGHTY)
+		vals := [10]f32{-lx, lx, -ly, ly, -rx, rx, -ry, ry, stick(p, .TRIGGERLEFT), stick(p, .TRIGGERRIGHT)}
+		for v, i in vals { if v > 0.6 { s[PSEUDO_AXIS - PSEUDO_PAD + i] = true } }
+	}
+	return
+}
+
 is_axis_code :: proc(sc: SDL.Scancode) -> bool { return int(sc) >= PSEUDO_AXIS && int(sc) < PSEUDO_AXIS + 10 }
 
 pads: [dynamic]^SDL.GameController

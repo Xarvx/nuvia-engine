@@ -71,3 +71,7 @@ Controllers are opened when they are plugged in (SDL GameController, so the comm
 the same way). Verified: the names parse and show in the editor, the code compiles and the examples run; **no real gamepad
 was tested** (the sticks/buttons polling is unverified on hardware). The editor's "press a key" capture still only takes
 keyboard keys: type mouse/pad names in the field.
+
+### Capturing mouse and gamepad buttons
+
+The action's capture button now waits for a keyboard key, a mouse button or a gamepad button / stick direction (Pad A, Pad LStick Left, Mouse Right...). A click on the capture button itself does not count as Mouse Left. Verified: type-checks, the editor opens the Input section and the tests pass; no real mouse press or gamepad was used to capture.

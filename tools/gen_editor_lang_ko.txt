@@ -536,7 +536,7 @@ INPUT ACTIONS|입력 액션
 GLOBALS (AUTOLOAD)|전역 (AUTOLOAD)
 Each action lists the keys that trigger it (names like Space, Left, A, Left Shift). Use Input.is_action_pressed("name"). The ui_* actions come with defaults.|각 액션에 그것을 발생시키는 키를 나열합니다 (Space, Left, A, Left Shift 같은 이름). Input.is_action_pressed("name")으로 사용하세요. ui_* 액션에는 기본값이 있습니다.
 Add keyboard key|키 추가
-Press a key...|키를 누르세요...
+Press a button...|버튼을 누르세요...
 New action|새 액션
 Scripts or scenes created when the game starts, in this order. They stay alive when the scene changes and any script can use them by name, e.g. Score.points. Pick names of your own.|게임이 시작될 때 이 순서로 만들어지는 스크립트 또는 씬. 씬이 바뀌어도 유지되며 어떤 스크립트에서든 이름으로 쓸 수 있습니다 (예: Score.points). 이름은 직접 정하세요.
 Script or scene|스크립트 또는 씬

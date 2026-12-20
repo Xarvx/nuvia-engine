@@ -536,7 +536,7 @@ INPUT ACTIONS|入力アクション
 GLOBALS (AUTOLOAD)|グローバル (AUTOLOAD)
 Each action lists the keys that trigger it (names like Space, Left, A, Left Shift). Use Input.is_action_pressed("name"). The ui_* actions come with defaults.|各アクションに、それを発生させるキーを並べます（Space、Left、A、Left Shift などの名前）。Input.is_action_pressed("name") で使います。ui_* アクションには初期値があります。
 Add keyboard key|キーを割り当て
-Press a key...|キーを押してください...
+Press a button...|ボタンを押してください...
 New action|新規アクション
 Scripts or scenes created when the game starts, in this order. They stay alive when the scene changes and any script can use them by name, e.g. Score.points. Pick names of your own.|ゲーム開始時に、この順序で作成されるスクリプトまたはシーン。シーンが変わっても残り、どのスクリプトからも名前で使えます（例: Score.points）。名前は自由に付けてください。
 Script or scene|スクリプトまたはシーン

@@ -288,6 +288,8 @@ frame :: proc() {
 			ed.click_alt, ed.click_ctrl, ed.click_shift = ed.alt_down, ed.ctrl_down, ed.shift_down
 			if e.button.button == SDL.BUTTON_RIGHT { ed.rclick, ed.rclick_pos = true, {e.button.x, e.button.y} } // fast clicks never show in the polled state
 		case .QUIT: request_quit()
+		case .CONTROLLERDEVICEADDED: engine.pad_added(e.cdevice.which)
+		case .CONTROLLERDEVICEREMOVED: engine.pad_removed(e.cdevice.which)
 		case .MOUSEWHEEL:
 			if over_vp {
 				if script_tab && SDL.GetModState() & {.LCTRL, .RCTRL} != {} { code_zoom(e.wheel.y > 0 ? 1 : -1) } else if script_tab { code_scroll(ed.doc, e.wheel.y) } else if ed.tab == .Scene && ed.is3d { ed.cam3_dist = clamp(ed.cam3_dist * (e.wheel.y > 0 ? 0.88 : 1.14), 0.5, 200); ed.cam3_moving_until = SDL.GetTicks64() + 250 } else if ed.tab == .Scene { zoom_at(Vec2{f32(mx), f32(my)}, e.wheel.y > 0 ? 1.15 : 1 / 1.15) }
