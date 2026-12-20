@@ -371,7 +371,7 @@ A virtual joystick for phones. It drives four input actions (left/right/up/down)
 Search|Buscar|Pesquisar|Rechercher|Suchen
 Search everywhere...|Buscar en todo...|Pesquisar em tudo...|Tout rechercher...|Überall suchen...
 Command palette...|Paleta de comandos...|Paleta de comandos...|Palette de commandes...|Befehlspalette...
-File, node, > command, @ node, : line|Archivo, nodo, > comando, @ nodo, : línea|Arquivo, nó, > comando, @ nó, : linha|Fichier, nœud, > commande, @ nœud, : ligne|Datei, Knoten, > Befehl, @ Knoten, : Zeile
+File, node, > command, @ node, : line, # text|Archivo, nodo, > comando, @ nodo, : línea, # texto|Arquivo, nó, > comando, @ nó, : linha, # texto|Fichier, nœud, > commande, @ nœud, : ligne, # texte|Datei, Knoten, > Befehl, @ Knoten, : Zeile, # Text
 No results.|Sin resultados.|Sem resultados.|Aucun résultat.|Keine Ergebnisse.
 Go to line %d|Ir a la línea %d|Ir para a linha %d|Aller à la ligne %d|Gehe zu Zeile %d
 open|abierto|aberto|ouvert|offen
@@ -597,6 +597,7 @@ Down: y grows towards the bottom of the screen (like most 2D engines). Up: y gro
 down|abajo|baixo|bas|unten
 up|arriba|cima|haut|oben
 %d nodes selected: edits apply to all|%d nodos seleccionados: los cambios se aplican a todos|%d nós selecionados: as alterações aplicam-se a todos|%d nœuds sélectionnés : les modifications s'appliquent à tous|%d Knoten ausgewählt: Änderungen gelten für alle
+Search in files...|Buscar en archivos...|Pesquisar nos ficheiros...|Rechercher dans les fichiers...|In Dateien suchen...
 '''
 import os, sys
 LANGS = ["es", "pt", "fr", "de"]

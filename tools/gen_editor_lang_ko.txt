@@ -356,7 +356,7 @@ An on-screen button for phones. It triggers an input action like a keyboard key.
 A virtual joystick for phones. It drives four input actions (left/right/up/down).|휴대폰용 가상 조이스틱. 입력 액션 네 개(왼쪽/오른쪽/위/아래)를 조작합니다.
 Search everywhere...|모든 곳에서 검색...
 Command palette...|명령 팔레트...
-File, node, > command, @ node, : line|파일, 노드, > 명령, @ 노드, : 줄
+File, node, > command, @ node, : line, # text|파일, 노드, > 명령, @ 노드, : 줄, # 텍스트
 No results.|결과 없음.
 Go to line %d|%d번 줄로 이동
 open|열림
@@ -576,3 +576,4 @@ down|아래
 up|위
 Color|색상
 %d nodes selected: edits apply to all|노드 %d개 선택됨: 변경 사항이 모두에 적용됩니다
+Search in files...|파일에서 검색...

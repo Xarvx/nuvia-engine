@@ -356,7 +356,7 @@ An on-screen button for phones. It triggers an input action like a keyboard key.
 A virtual joystick for phones. It drives four input actions (left/right/up/down).|Виртуальный джойстик для телефонов. Управляет четырьмя действиями ввода (влево/вправо/вверх/вниз).
 Search everywhere...|Искать везде...
 Command palette...|Палитра команд...
-File, node, > command, @ node, : line|Файл, узел, > команда, @ узел, : строка
+File, node, > command, @ node, : line, # text|Файл, узел, > команда, @ узел, : строка, # текст
 No results.|Нет результатов.
 Go to line %d|Перейти к строке %d
 open|открыто
@@ -576,3 +576,4 @@ down|вниз
 up|вверх
 Color|Цвет
 %d nodes selected: edits apply to all|Выбрано узлов: %d, изменения применяются ко всем
+Search in files...|Поиск по файлам...

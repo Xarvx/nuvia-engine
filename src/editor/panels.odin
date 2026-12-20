@@ -263,6 +263,7 @@ toolbar :: proc(ctx: ^mu.Context, w: i32) {
 		mu.layout_row(ctx, {230}, 26)
 		if menu_item(ctx, IC_SEARCH, T("Search everywhere..."), "Ctrl+P", true, "menu_edit") { search_open() }
 		if menu_item(ctx, IC_SEARCH, T("Command palette..."), "Ctrl+Shift+P", true, "menu_edit") { search_open(">") }
+		if menu_item(ctx, IC_SEARCH, T("Search in files..."), "Ctrl+Shift+F", true, "menu_edit") { search_open("#") }
 		if menu_item(ctx, IC_UNDO, T("Undo"), "Ctrl+Z", true, "menu_edit") { do_undo() }
 		if menu_item(ctx, IC_REDO, T("Redo"), "Ctrl+Y", true, "menu_edit") { do_redo() }
 		menu_sep(ctx)

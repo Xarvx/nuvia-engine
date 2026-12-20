@@ -109,8 +109,12 @@ search_build :: proc(raw: string) {
 	clear(&sr.hits)
 	q := strings.trim_space(raw)
 	mode := '*'
-	if len(q) > 0 && (q[0] == '>' || q[0] == '@' || q[0] == ':') { mode = rune(q[0]); q = strings.trim_space(q[1:]) }
+	if len(q) > 0 && (q[0] == '>' || q[0] == '@' || q[0] == ':' || q[0] == '#') { mode = rune(q[0]); q = strings.trim_space(q[1:]) }
 
+	if mode == '#' {
+		text_hits(q)
+		return
+	}
 	if mode == ':' {
 		n := 0
 		for ch in q { if ch >= '0' && ch <= '9' { n = n * 10 + int(ch - '0') } }
@@ -188,6 +192,12 @@ search_run :: proc(h: Hit) {
 	case .Node:
 		if h.node != nil && !h.node.freed { ed.selected = h.node; ed.tab = .Scene }
 	case .Line:
+		if h.path != "" { // a text hit in some file
+			file_clicked(h.path)
+			search_note_file(h.path)
+			if d := ed.doc; d != nil && d.path == h.path { goto_line(d, h.line) }
+			return
+		}
 		if d := ed.doc; d != nil {
 			ed.tab = .Script
 			ed.code_focus = true
@@ -237,7 +247,7 @@ search_window :: proc(ctx: ^mu.Context, w, h: i32) {
 		tbox(ctx, sr.buf[:], &sr.len)
 		if sr.len == 0 {
 			rr := ctx.last_rect
-			mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Small]), T("File, node, > command, @ node, : line"), {rr.x + 8, rr.y + 9}, mu_col(C_TEXT_DIM))
+			mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Small]), T("File, node, > command, @ node, : line, # text"), {rr.x + 8, rr.y + 9}, mu_col(C_TEXT_DIM))
 		}
 		search_build(string(sr.buf[:sr.len]))
 		n := len(sr.hits)
@@ -297,3 +307,50 @@ search_key :: proc(sym: SDL.Keycode) -> bool {
 
 file_ic :: proc(f: string) -> mu.Icon { ic, _ := file_icon(f); return ic }
 file_col :: proc(f: string) -> [4]u8 { _, c := file_icon(f); return c }
+
+// ---------------- "# text": looks for text inside the project's files ----------------
+
+TEXT_EXTS :: [?]string{".ks", ".nscn", ".nlf", ".nuvia", ".md", ".txt"}
+MAX_TEXT_HITS :: 200
+
+Text_Cache :: struct { query: string, hits: [dynamic]Hit, files_seen: int }
+tc: Text_Cache
+
+// Case-insensitive search of `q` (at least 2 characters) in every text file; open scripts are read from their buffer
+// so unsaved edits count. The result is cached until the query or the file list changes.
+text_hits :: proc(q: string) {
+	if len(q) < 2 { return }
+	if tc.query != q || tc.files_seen != len(ed.files) {
+		for h in tc.hits { delete(h.text); delete(h.hint) }
+		clear(&tc.hits)
+		delete(tc.query)
+		tc.query, tc.files_seen = strings.clone(q), len(ed.files)
+		lq := strings.to_lower(q, context.temp_allocator)
+		files: for f in ed.files {
+			ok := false
+			for e in TEXT_EXTS { if strings.has_suffix(f, e) { ok = true } }
+			if !ok { continue }
+			lines := make([dynamic]string, context.temp_allocator)
+			opened := false
+			for d in ed.docs {
+				if d.path == f {
+					opened = true
+					for l in d.lines { append(&lines, string(l[:])) }
+				}
+			}
+			if !opened {
+				data, rok := engine.vfs_read(f)
+				if !rok || len(data) > 1 << 20 { continue }
+				for l in strings.split_lines(string(data), context.temp_allocator) { append(&lines, l) }
+			}
+			for l, i in lines {
+				if !strings.contains(strings.to_lower(l, context.temp_allocator), lq) { continue }
+				t := strings.trim_space(l)
+				if len(t) > 90 { t = t[:90] }
+				append(&tc.hits, Hit{kind = .Line, score = 1000 - len(tc.hits), text = strings.clone(t), hint = strings.clone(fmt.tprintf("%s:%d", f, i + 1)), path = f, line = i, icon = file_ic(f), color = file_col(f)})
+				if len(tc.hits) >= MAX_TEXT_HITS { break files }
+			}
+		}
+	}
+	append(&sr.hits, ..tc.hits[:])
+}

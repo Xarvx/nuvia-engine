@@ -356,7 +356,7 @@ An on-screen button for phones. It triggers an input action like a keyboard key.
 A virtual joystick for phones. It drives four input actions (left/right/up/down).|手机上的虚拟摇杆。驱动四个输入动作（左/右/上/下）。
 Search everywhere...|搜索全部...
 Command palette...|命令面板...
-File, node, > command, @ node, : line|文件、节点、> 命令、@ 节点、: 行
+File, node, > command, @ node, : line, # text|文件、节点、> 命令、@ 节点、: 行、# 文本
 No results.|无结果。
 Go to line %d|转到第 %d 行
 open|已打开
@@ -576,3 +576,4 @@ down|向下
 up|向上
 Color|颜色
 %d nodes selected: edits apply to all|已选择 %d 个节点：修改将应用于全部
+Search in files...|在文件中搜索...

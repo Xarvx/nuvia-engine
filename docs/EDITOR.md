@@ -197,3 +197,7 @@ Drag the name of a property in the Inspector (Position, Rotation, Scale, Z index
 ## Editing several nodes at once
 
 With several nodes selected (Ctrl/Shift+click in the tree) the Inspector shows the last one you clicked and a note "N nodes selected". Whatever you change there is copied to all of them: Visible, Position, Rotation, Scale, Z index, Size, Color, layers, body settings, font size, etc. For Vec2/Vec3 only the component you edited is copied (changing X leaves each node's Y alone). Name, script, texture path and text fields are not copied. Self-test: `NUVIA_EDITOR_MULTIEDIT=A,B`. Verified with that hook (position X and Z index copied, Y kept); editing with a real mouse was not exercised.
+
+## Search in files
+
+`Ctrl+Shift+F` (or Edit > Search in files...) opens the search window in text mode: type `#` and the text (2+ letters, case-insensitive) to list every line of every `.ks`, `.nscn`, `.nlf`, `.nuvia`, `.md` and `.txt` file that contains it (up to 200). Open scripts are searched from their buffer, so unsaved edits count. Enter or a click opens the file and jumps to the line (scripts); scene and text files just open. Verified: the results list (screenshot); the jump itself was not exercised with a real click.

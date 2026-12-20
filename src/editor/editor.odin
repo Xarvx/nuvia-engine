@@ -311,6 +311,10 @@ frame :: proc() {
 				search_open((.LSHIFT in e.key.keysym.mod || .RSHIFT in e.key.keysym.mod) ? ">" : "")
 				continue
 			}
+			if e.type == .KEYDOWN && e.key.keysym.sym == .F && (.LCTRL in e.key.keysym.mod || .RCTRL in e.key.keysym.mod) && (.LSHIFT in e.key.keysym.mod || .RSHIFT in e.key.keysym.mod) && ed.tab != .Text { // Ctrl+Shift+F: text in all files
+				search_open("#")
+				continue
+			}
 			if script_tab && ed.code_focus { // the code editor owns the keyboard
 				#partial switch e.type {
 				case .KEYDOWN:

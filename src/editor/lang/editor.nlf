@@ -3592,15 +3592,15 @@ ja = コマンドパレット...
 zh = 命令面板...
 ko = 명령 팔레트...
 
-[File, node, > command, @ node, : line]
-es = Archivo, nodo, > comando, @ nodo, : línea
-pt = Arquivo, nó, > comando, @ nó, : linha
-fr = Fichier, nœud, > commande, @ nœud, : ligne
-de = Datei, Knoten, > Befehl, @ Knoten, : Zeile
-ru = Файл, узел, > команда, @ узел, : строка
-ja = ファイル、ノード、> コマンド、@ ノード、: 行
-zh = 文件、节点、> 命令、@ 节点、: 行
-ko = 파일, 노드, > 명령, @ 노드, : 줄
+[File, node, > command, @ node, : line, # text]
+es = Archivo, nodo, > comando, @ nodo, : línea, # texto
+pt = Arquivo, nó, > comando, @ nó, : linha, # texto
+fr = Fichier, nœud, > commande, @ nœud, : ligne, # texte
+de = Datei, Knoten, > Befehl, @ Knoten, : Zeile, # Text
+ru = Файл, узел, > команда, @ узел, : строка, # текст
+ja = ファイル、ノード、> コマンド、@ ノード、: 行、# テキスト
+zh = 文件、节点、> 命令、@ 节点、: 行、# 文本
+ko = 파일, 노드, > 명령, @ 노드, : 줄, # 텍스트
 
 [No results.]
 es = Sin resultados.
@@ -5781,3 +5781,13 @@ ru = Выбрано узлов: %d, изменения применяются к
 ja = %d 個のノードを選択中：変更はすべてに適用されます
 zh = 已选择 %d 个节点：修改将应用于全部
 ko = 노드 %d개 선택됨: 변경 사항이 모두에 적용됩니다
+
+[Search in files...]
+es = Buscar en archivos...
+pt = Pesquisar nos ficheiros...
+fr = Rechercher dans les fichiers...
+de = In Dateien suchen...
+ru = Поиск по файлам...
+ja = ファイル内を検索...
+zh = 在文件中搜索...
+ko = 파일에서 검색...
