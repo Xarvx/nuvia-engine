@@ -1,6 +1,7 @@
 package engine
 
 import "core:fmt"
+import "core:slice"
 import "core:strings"
 
 // Scene serialisation (.nscn). Only properties that differ from the node defaults are written,
@@ -30,6 +31,12 @@ write_node :: proc(sb: ^strings.Builder, n: ^Node, depth: int) {
 		fmt.sbprintf(sb, "%s%s = %s\n", pad, key, value)
 	}
 	if n.script_path != "" { prop(sb, pad2, "script", quote(n.script_path)) }
+	if len(n.script_vars) > 0 { // @export values
+		keys := make([dynamic]string, context.temp_allocator)
+		for k in n.script_vars { append(&keys, k) }
+		slice.sort(keys[:])
+		for k in keys { prop(sb, pad2, k, n.script_vars[k]) }
+	}
 	if !n.visible { prop(sb, pad2, "visible", "false") }
 	if n.locked { prop(sb, pad2, "locked", "true") }
 	if is_3d(n) {

@@ -30,7 +30,7 @@ UI_Font :: struct {
 	height: i32, // logical pixels
 }
 
-Font_Id :: enum { Sans, Bold, Mono, Small }
+Font_Id :: enum { Sans, Bold, Mono, Small, Large }
 
 UI :: struct {
 	ctx:      mu.Context,
@@ -66,7 +66,7 @@ mu_col :: proc(c: [4]u8) -> mu.Color { return mu.Color{c[0], c[1], c[2], c[3]} }
 
 // ---------------- init ----------------
 
-bake_font :: proc(ui: ^UI, id: Font_Id, data: []byte, px_logical: f32) {
+bake_font :: proc(ui: ^UI, id: Font_Id, data: []byte, px_logical: f32, gamma: f32 = 0.62) {
 	f := &ui.fonts[id]
 	if f.tex != nil { SDL.DestroyTexture(f.tex); f.tex = nil }
 	px := px_logical * ui.scale
@@ -83,7 +83,7 @@ bake_font :: proc(ui: ^UI, id: Font_Id, data: []byte, px_logical: f32) {
 	}
 	rgba := make([]byte, int(dim * dim) * 4, context.temp_allocator)
 	for i in 0 ..< int(dim * dim) { // plain 1:1 coverage looks thin on a dark background: a gamma curve (<1) thickens the strokes
-		a := math.pow(f32(pixels[i]) / 255, 0.62)
+		a := math.pow(f32(pixels[i]) / 255, gamma)
 		rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2], rgba[i * 4 + 3] = 255, 255, 255, u8(clamp(a * 255 + 0.5, 0, 255)) }
 	surf := SDL.CreateRGBSurfaceWithFormatFrom(raw_data(rgba), dim, dim, 32, dim * 4, u32(SDL.PixelFormatEnum.RGBA32))
 	SDL.SetHint(SDL.HINT_RENDER_SCALE_QUALITY, "1")
@@ -93,11 +93,16 @@ bake_font :: proc(ui: ^UI, id: Font_Id, data: []byte, px_logical: f32) {
 	SDL.FreeSurface(surf)
 }
 
+CODE_GLYPH_SCALE :: 1.07
+CODE_GAMMA :: 0.5
+
 bake_fonts :: proc(ui: ^UI) {
 	bake_font(ui, .Sans, FONT_SANS_DATA, 15)
 	bake_font(ui, .Bold, FONT_BOLD_DATA, 15)
-	bake_font(ui, .Mono, FONT_MONO_DATA, 18.3333) // advance = 11 px = CELL_W
+	// The mono font is baked a touch larger than its advance (cell_w / 0.6) and a bit bolder: letters sit closer and read heavier.
+	bake_font(ui, .Mono, FONT_MONO_DATA, f32(cell_w) / 0.6 * CODE_GLYPH_SCALE, CODE_GAMMA)
 	bake_font(ui, .Small, FONT_SANS_DATA, 13)
+	bake_font(ui, .Large, FONT_BOLD_DATA, 26)
 	SDL.RenderSetScale(ui.renderer, ui.scale, ui.scale)
 }
 
@@ -292,7 +297,7 @@ ui_text_mono :: proc(ui: ^UI, x, y: i32, s: string, c: [4]u8) {
 	for ch in s {
 		if ch & 0xC0 != 0x80 {
 			ui_glyph(ui, u8(min(int(ch), 255)), px, y, c)
-			px += CELL_W
+			px += i32(cell_w)
 		}
 	}
 }
@@ -414,7 +419,7 @@ ui_render :: proc(ui: ^UI) {
 		case ^mu.Command_Text:
 			f := (^UI_Font)(v.font)
 			id := Font_Id.Sans
-			if f == &ui.fonts[.Bold] { id = .Bold } else if f == &ui.fonts[.Small] { id = .Small } else if f == &ui.fonts[.Mono] { id = .Mono }
+			if f == &ui.fonts[.Bold] { id = .Bold } else if f == &ui.fonts[.Small] { id = .Small } else if f == &ui.fonts[.Mono] { id = .Mono } else if f == &ui.fonts[.Large] { id = .Large }
 			draw_text(ui, id, v.pos.x, v.pos.y, v.str, {v.color.r, v.color.g, v.color.b, v.color.a})
 		case ^mu.Command_Icon:
 			draw_icon(r, v.id, v.rect, {v.color.r, v.color.g, v.color.b, v.color.a})
@@ -439,14 +444,14 @@ ui_tip_begin :: proc(ui: ^UI) { ui.tip_seen = false }
 ui_tip_end :: proc(ui: ^UI, win_w, win_h: i32) {
 	if !ui.tip_seen { ui.tip_id = 0; return }
 	if SDL.GetTicks64() - ui.tip_since < 450 || ui.tip_text == "" { return }
-	w := text_width(ui, &ui.fonts[.Small], ui.tip_text) + 16
-	h: i32 = 24
+	w := text_width(ui, &ui.fonts[.Sans], ui.tip_text) + 24
+	h: i32 = 32
 	x := clamp(ui.tip_rect.x + ui.tip_rect.w / 2 - w / 2, 4, win_w - w - 4)
 	y := ui.tip_rect.y + ui.tip_rect.h + 6
 	if y + h > win_h { y = ui.tip_rect.y - h - 6 }
 	fill_round(ui.renderer, x - 1, y - 1, w + 2, h + 2, 5, C_BORDER)
 	fill_round(ui.renderer, x, y, w, h, 4, {14, 16, 21, 250})
-	draw_text(ui, .Small, x + 8, y + 5, ui.tip_text, C_TEXT)
+	draw_text(ui, .Sans, x + 12, y + 6, ui.tip_text, C_TEXT)
 }
 
 // ---------------- icon buttons ----------------

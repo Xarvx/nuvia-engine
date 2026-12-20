@@ -239,3 +239,57 @@ finalized: int
 	expect_out(t, "func _ready():\n    var a = Vec3(1, 2, 3)\n    var b = Vec3(0, 1, 0)\n    a.z = 5\n    print(a + b, a * 2, a.x, a[2], b.cross(Vec3(1, 0, 0)), Vec3(3, 4, 0).length(), typeof(a))\n    var c: Vec3 = Vec3()\n    print(c == Vec3(0, 0, 0), lerp(Vec3(0, 0, 0), Vec3(2, 4, 6), 0.5))\n",
 		"(1, 3, 5) (2, 4, 10) 1 5 (0, 0, -1) 5 Vec3\ntrue (1, 2, 3)\n")
 }
+
+// ---------------- annotations (@ready / @export) and $Path ----------------
+
+@(test) ready_var_runs_after_instantiate :: proc(t: ^testing.T) {
+	captured = strings.builder_make()
+	it: ks.Interp
+	ks.interp_init(&it)
+	it.on_print = capture_print
+	it.on_error = capture_error
+	src := "var a = 1\n@ready var b = a + 1\n@ready var c: int = b * 10\n\nfunc _ready():\n    print(a, b, c)\n"
+	script, cerr := ks.compile(&it, src, "ready.ks")
+	testing.expect(t, cerr == "", cerr)
+	inst := ks.instantiate(&it, script, nil)
+	ks.run_ready_vars(&it, inst)
+	ks.call_method(&it, inst, "_ready")
+	testing.expectf(t, strings.to_string(captured) == "1 2 20\n", "got %q", strings.to_string(captured))
+}
+
+@(test) export_var_can_be_overridden :: proc(t: ^testing.T) {
+	captured = strings.builder_make()
+	it: ks.Interp
+	ks.interp_init(&it)
+	it.on_print = capture_print
+	it.on_error = capture_error
+	src := "@export var speed: float = 2.0\nvar other = 1\n\nfunc _ready():\n    print(speed)\n"
+	script, cerr := ks.compile(&it, src, "export.ks")
+	testing.expect(t, cerr == "", cerr)
+	tn, is_export := ks.export_type(script, "speed")
+	testing.expect(t, is_export && tn == "float", "speed should be an exported float")
+	_, other := ks.export_type(script, "other")
+	testing.expect(t, !other, "other is not exported")
+	inst := ks.instantiate(&it, script, nil)
+	msg, ok := ks.set_export(&it, inst, "speed", i64(7)) // int promotes to float
+	testing.expect(t, ok && msg == "", msg)
+	_, bad := ks.set_export(&it, inst, "nope", i64(1))
+	testing.expect(t, !bad, "unknown export must be refused")
+	ks.call_method(&it, inst, "_ready")
+	testing.expectf(t, strings.to_string(captured) == "7\n", "got %q", strings.to_string(captured))
+}
+
+@(test) unknown_annotation_is_an_error :: proc(t: ^testing.T) {
+	it: ks.Interp
+	ks.interp_init(&it)
+	_, cerr := ks.compile(&it, "@onready var x = 1\n", "bad.ks")
+	testing.expect(t, strings.contains(cerr, "unknown annotation"), cerr)
+}
+
+@(test) node_path_shorthand_compiles :: proc(t: ^testing.T) {
+	it: ks.Interp
+	ks.interp_init(&it)
+	src := "@ready var a = $Player\n@ready var b = $Player/Sprite\n@ready var c = $\"My Node\"\n@ready var d = $../Sibling\nvar x = 6 / 2\n"
+	_, cerr := ks.compile(&it, src, "path.ks")
+	testing.expect(t, cerr == "", cerr)
+}

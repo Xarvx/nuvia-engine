@@ -35,6 +35,9 @@ Welcome :: struct {
 	confirm_delete: string, // path waiting for a second click
 	message:   string,
 	done:      bool,
+	selected:  string, // path of the project picked in the list
+	new_mode:  bool,   // the right column shows the new-project form
+	click_ms:  u64,
 }
 
 wl: Welcome
@@ -125,6 +128,7 @@ welcome_run :: proc(exe_path: string) {
 	defer engine.shutdown()
 	ed = Editor{exe_path = exe_path, cam_zoom = 1, tool = .Move}
 	load_prefs()
+	ed.ui.want = max(ed.ui.want, 1.25) // the welcome screen is read from a distance: bigger text
 	lang_init()
 	ui_init(&ed.ui, engine.g.renderer)
 	SDL.StartTextInput()
@@ -155,12 +159,13 @@ welcome_frame :: proc() {
 	ui_tip_begin(&ed.ui)
 	mu.begin(ctx)
 	// centred column
-	cw := min(w - 40, 820)
+	cw := min(w - 60, 1100)
 	x0 := (w - cw) / 2
 	if panel_window(ctx, T("Welcome"), {x0, 0, cw, h}, {.NO_TITLE, .NO_SCROLL}) {
 		welcome_ui(ctx, cw)
 		mu.end_window(ctx)
 	}
+	picker_window(ctx, w, h)
 	mu.end(ctx)
 	SDL.SetRenderDrawColor(engine.g.renderer, 18, 20, 26, 255)
 	SDL.RenderClear(engine.g.renderer)
@@ -171,52 +176,84 @@ welcome_frame :: proc() {
 	SDL.RenderPresent(engine.g.renderer)
 }
 
-welcome_ui :: proc(ctx: ^mu.Context, cw: i32) {
-	mu.layout_row(ctx, {-1}, 16)
-	mu.layout_next(ctx)
-	mu.layout_row(ctx, {-1}, 44)
+// Big action button (the four project actions): disabled ones are dimmed and ignore clicks.
+wl_action :: proc(ctx: ^mu.Context, icon: mu.Icon, label, hint: string, enabled: bool, tint: [4]u8 = C_TEXT) -> bool {
 	r := mu.layout_next(ctx)
-	mu.draw_icon(ctx, IC_NODE, {r.x + 4, r.y + 10, 24, 24}, mu_col(C_ACCENT))
-	mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Bold]), "Nuvia Engine", {r.x + 38, r.y + 8}, mu_col(C_TEXT))
-	mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Small]), fmt.tprintf(T("version %s  -  pick a project or create one"), engine.ENGINE_VERSION), {r.x + 38, r.y + 28}, mu_col(C_TEXT_DIM))
+	id := mu.get_id(ctx, label)
+	mu.update_control(ctx, id, r, {})
+	hov := enabled && ctx.hover_id == id
+	mu_fill_round(ctx, r, 6, mu_col(hov ? [4]u8{50, 57, 74, 255} : [4]u8{32, 35, 44, 255}))
+	if hov { ed.cursor = .Hand }
+	col := enabled ? tint : [4]u8{90, 95, 108, 255}
+	mu.draw_icon(ctx, icon, {r.x + 14, r.y + (r.h - 18) / 2, 18, 18}, mu_col(col))
+	mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Bold]), label, {r.x + 44, r.y + 7}, mu_col(enabled ? C_TEXT : C_TEXT_DIM))
+	mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Small]), hint, {r.x + 44, r.y + 27}, mu_col(C_TEXT_DIM))
+	return enabled && ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id
+}
 
-	// open by path / create
-	mu.layout_row(ctx, {70, -90, 80}, 28)
-	mu.label(ctx, T("Open path"))
-	mu.textbox(ctx, wl.open_path[:], &wl.open_len)
-	if .SUBMIT in mu.button(ctx, T("Open")) {
-		dir := strings.trim_space(string(wl.open_path[:wl.open_len]))
-		if os.exists(fmt.tprintf("%s/project.nuvia", dir)) { open_project(dir) } else { wl.message = T("That folder has no project.nuvia") }
-	}
-	mu.layout_row(ctx, {70, 160, 60, -90, 80}, 28)
-	mu.label(ctx, T("New"))
-	mu.textbox(ctx, wl.new_name[:], &wl.new_len)
-	mu.label(ctx, T("in"))
-	mu.textbox(ctx, wl.new_parent[:], &wl.new_parent_len)
-	if .SUBMIT in mu.button(ctx, T("Create")) {
-		name := strings.trim_space(string(wl.new_name[:wl.new_len]))
-		parent := strings.trim_space(string(wl.new_parent[:wl.new_parent_len]))
-		if name == "" { wl.message = T("Give the project a name") } else {
-			dir := fmt.tprintf("%s/%s", parent, name)
-			p, err := os.process_start(os.Process_Desc{command = []string{ed.exe_path, "new", dir, name}})
-			if err != nil { wl.message = T("Could not run the project creator") } else {
-				_, _ = os.process_wait(p)
-				if os.exists(fmt.tprintf("%s/project.nuvia", dir)) { open_project(dir) } else { wl.message = T("Could not create the project (does the folder already exist?)") }
-			}
-		}
-	}
-	if wl.message != "" {
-		mu.layout_row(ctx, {-1}, 22)
-		mr := mu.layout_next(ctx)
-		mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Small]), wl.message, {mr.x + 4, mr.y + 3}, mu_col(C_WARN))
-	}
+// Clickable card that is not a project (new project / open a folder).
+wl_card :: proc(ctx: ^mu.Context, icon: mu.Icon, label, hint: string, selected: bool) -> bool {
+	mu.layout_row(ctx, {-1}, 56)
+	r := mu.layout_next(ctx)
+	id := mu.get_id(ctx, label)
+	mu.update_control(ctx, id, r, {})
+	hov := ctx.hover_id == id
+	mu_fill_round(ctx, r, 6, mu_col(selected ? C_ACCENT_BG : (hov ? [4]u8{36, 40, 51, 255} : [4]u8{24, 27, 35, 255})))
+	if hov { ed.cursor = .Hand }
+	mu.draw_icon(ctx, icon, {r.x + 14, r.y + 17, 22, 22}, mu_col(C_ACCENT))
+	mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Bold]), label, {r.x + 52, r.y + 9}, mu_col(C_TEXT))
+	mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Sans]), hint, {r.x + 52, r.y + 30}, mu_col(C_TEXT_DIM))
+	return ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id
+}
 
-	mu.layout_row(ctx, {-1}, 10)
+wl_create :: proc() {
+	name := strings.trim_space(string(wl.new_name[:wl.new_len]))
+	parent := strings.trim_space(string(wl.new_parent[:wl.new_parent_len]))
+	if name == "" { wl.message = T("Give the project a name"); return }
+	dir := fmt.tprintf("%s/%s", parent, name)
+	p, err := os.process_start(os.Process_Desc{command = []string{ed.exe_path, "new", dir, name}})
+	if err != nil { wl.message = T("Could not run the project creator"); return }
+	_, _ = os.process_wait(p)
+	if os.exists(fmt.tprintf("%s/project.nuvia", dir)) { open_project(dir) } else { wl.message = T("Could not create the project (does the folder already exist?)") }
+}
+
+welcome_ui :: proc(ctx: ^mu.Context, cw: i32) {
+	mu.layout_row(ctx, {-1}, 14)
 	mu.layout_next(ctx)
-	mu.layout_row(ctx, {70, -1}, 28)
-	mu.label(ctx, T("Search"))
+	mu.layout_row(ctx, {-1}, 64)
+	r := mu.layout_next(ctx)
+	mu.draw_icon(ctx, IC_NODE, {r.x + 6, r.y + 12, 34, 34}, mu_col(C_ACCENT))
+	mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Large]), "Nuvia Engine", {r.x + 54, r.y + 2}, mu_col(C_TEXT))
+	mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Sans]), fmt.tprintf(T("version %s  -  pick a project or create one"), engine.ENGINE_VERSION), {r.x + 54, r.y + 36}, mu_col(C_TEXT_DIM))
+
+	// folder picker answers
+	if v, ok := pick_take("welcome_open"); ok {
+		if os.exists(fmt.tprintf("%s/project.nuvia", v)) { open_project(v) } else { wl.message = T("That folder has no project.nuvia") }
+	}
+	if v, ok := pick_take("welcome_parent"); ok { set_buf(wl.new_parent[:], &wl.new_parent_len, v) }
+
+	if wl.message != "" {
+		mu.layout_row(ctx, {-1}, 26)
+		mr := mu.layout_next(ctx)
+		mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Sans]), wl.message, {mr.x + 4, mr.y + 4}, mu_col(C_WARN))
+	}
+
+	side: i32 = 330
+	mu.layout_row(ctx, {-side - 12, side}, -1)
+	mu.begin_panel(ctx, "wl_left")
+	mu.layout_row(ctx, {-1}, 32)
 	mu.textbox(ctx, wl.search[:], &wl.search_len)
+	if wl.search_len == 0 && ctx.focus_id == 0 {
+		sr := ctx.last_rect
+		mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Sans]), T("Search projects..."), {sr.x + 8, sr.y + 7}, mu_col(C_TEXT_DIM))
+	}
 	mu.layout_row(ctx, {-1}, 8)
+	mu.layout_next(ctx)
+	if wl_card(ctx, IC_PLUS, T("New project"), T("Start an empty project in a folder you choose"), wl.new_mode) { wl.new_mode, wl.selected = true, "" }
+	mu.layout_row(ctx, {-1}, 4)
+	mu.layout_next(ctx)
+	if wl_card(ctx, IC_FOLDER_OPEN, T("Open a folder..."), T("Pick a folder that already has a project.nuvia"), false) { pick_folder("welcome_open", T("Choose a project folder"), "") }
+	mu.layout_row(ctx, {-1}, 14)
 	mu.layout_next(ctx)
 
 	query := strings.to_lower(string(wl.search[:wl.search_len]), context.temp_allocator)
@@ -226,55 +263,97 @@ welcome_ui :: proc(ctx: ^mu.Context, cw: i32) {
 		append(&list, r)
 	}
 	slice.sort_by(list[:], recent_less)
-
-	mu.layout_row(ctx, {-1}, -1)
-	mu.begin_panel(ctx, "recents")
 	if len(list) == 0 {
-		mu.layout_row(ctx, {-1}, 40)
-		mu.label(ctx, len(wl.recents) == 0 ? T("No projects yet. Create one above, or open a folder that has a project.nuvia.") : T("No project matches the search."))
+		mu.layout_row(ctx, {-1}, 50)
+		mu.label(ctx, len(wl.recents) == 0 ? T("No projects yet. Create one, or open a folder that has a project.nuvia.") : T("No project matches the search."))
 	}
-	changed := false
 	for r in list {
 		mu.push_id(ctx, r.path)
-		mu.layout_row(ctx, {-270, 56, 56, 64, 64}, 52)
+		mu.layout_row(ctx, {-1}, 62)
 		cell := mu.layout_next(ctx)
 		cid := mu.get_id(ctx, "card")
 		mu.update_control(ctx, cid, cell, {})
 		hov := ctx.hover_id == cid
-		mu_fill_round(ctx, cell, 6, mu_col(hov ? [4]u8{36, 40, 51, 255} : [4]u8{28, 31, 40, 255}))
+		sel := wl.selected == r.path && !wl.new_mode
+		mu_fill_round(ctx, cell, 6, mu_col(sel ? C_ACCENT_BG : (hov ? [4]u8{36, 40, 51, 255} : [4]u8{28, 31, 40, 255})))
 		if hov { ed.cursor = .Hand }
-		if r.pinned { mu.draw_icon(ctx, IC_STAR, {cell.x + 8, cell.y + 8, 16, 16}, mu_col(C_WARN)) }
-		mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Bold]), r.name, {cell.x + 30, cell.y + 5}, mu_col(r.exists ? C_TEXT : C_TEXT_DIM))
+		mu.draw_icon(ctx, r.pinned ? IC_STAR_FILLED : IC_NODE, {cell.x + 14, cell.y + 20, 22, 22}, mu_col(r.pinned ? C_WARN : (r.exists ? C_ACCENT : C_TEXT_DIM)))
+		mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Bold]), r.name, {cell.x + 52, cell.y + 9}, mu_col(r.exists ? C_TEXT : C_TEXT_DIM))
 		sub := fmt.tprintf("%s   -   %s", r.exists ? ago(r.last) : T("folder missing"), r.path)
-		mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Small]), sub, {cell.x + 30, cell.y + 29}, mu_col(C_TEXT_DIM))
-		if r.exists && ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == cid { open_project(r.path) }
-		if .SUBMIT in mu.button(ctx, T("Open")) && r.exists { open_project(r.path) }
-		if .SUBMIT in mu.button(ctx, r.pinned ? T("Unpin") : T("Pin")) {
-			for &x in wl.recents { if x.path == r.path { x.pinned = !x.pinned } }
-			changed = true
-		}
-		if .SUBMIT in mu.button(ctx, T("Remove")) {
-			for x, i in wl.recents { if x.path == r.path { ordered_remove(&wl.recents, i); break } }
-			changed = true
-			wl.message = fmt.aprintf(T("Removed '%s' from the list (its files were not touched)"), r.name)
-		}
-		armed := wl.confirm_delete == r.path
-		if .SUBMIT in mu.button(ctx, armed ? T("Sure?") : T("Delete")) && r.exists {
-			if armed {
-				os.remove_all(r.path)
-				for x, i in wl.recents { if x.path == r.path { ordered_remove(&wl.recents, i); break } }
-				wl.confirm_delete = ""
-				changed = true
-				wl.message = fmt.aprintf(T("Deleted '%s' from disk"), r.name)
-			} else {
-				wl.confirm_delete = r.path
-				wl.message = T("Click Delete again to erase the whole project folder from disk. This cannot be undone.")
-			}
+		mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Sans]), sub, {cell.x + 52, cell.y + 34}, mu_col(C_TEXT_DIM))
+		if ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == cid {
+			now := sdl_ticks()
+			if wl.selected == r.path && now - wl.click_ms < 450 && r.exists { open_project(r.path) }
+			wl.selected, wl.new_mode, wl.click_ms = strings.clone(r.path), false, now
+			wl.confirm_delete = ""
 		}
 		mu.pop_id(ctx)
 		mu.layout_row(ctx, {-1}, 6)
 		mu.layout_next(ctx)
-		if changed { break }
+	}
+	mu.end_panel(ctx)
+
+	// right column: the four actions for the selected project, or the new-project form
+	mu.begin_panel(ctx, "wl_right")
+	changed := false
+	if wl.new_mode {
+		mu.layout_row(ctx, {-1}, 34)
+		hr := mu.layout_next(ctx)
+		mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Large]), T("New project"), {hr.x + 4, hr.y + 2}, mu_col(C_TEXT))
+		mu.layout_row(ctx, {-1}, 24)
+		mu.label(ctx, T("Name"))
+		mu.layout_row(ctx, {-1}, 32)
+		mu.textbox(ctx, wl.new_name[:], &wl.new_len)
+		mu.layout_row(ctx, {-1}, 24)
+		mu.label(ctx, T("Where to create it"))
+		mu.layout_row(ctx, {-40, 34}, 32)
+		mu.textbox(ctx, wl.new_parent[:], &wl.new_parent_len)
+		if icon_button(ctx, IC_FOLDER_OPEN, T("Choose from a list..."), false, C_TEXT) { pick_folder("welcome_parent", T("Where should the project folder go?"), string(wl.new_parent[:wl.new_parent_len])) }
+		mu.layout_row(ctx, {-1}, 8)
+		mu.layout_next(ctx)
+		mu.layout_row(ctx, {-1}, 54)
+		name := strings.trim_space(string(wl.new_name[:wl.new_len]))
+		if wl_action(ctx, IC_PLUS, T("Create project"), name == "" ? T("Give it a name first") : fmt.tprintf("%s/%s", string(wl.new_parent[:wl.new_parent_len]), name), name != "", C_OK) { wl_create() }
+	} else {
+		sel: ^Recent
+		for &x in wl.recents { if x.path == wl.selected { sel = &x } }
+		mu.layout_row(ctx, {-1}, 34)
+		hr := mu.layout_next(ctx)
+		mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Large]), sel != nil ? sel.name : T("No project selected"), {hr.x + 4, hr.y + 2}, mu_col(C_TEXT))
+		mu.layout_row(ctx, {-1}, 40)
+		dr := mu.layout_next(ctx)
+		mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Sans]), sel != nil ? (sel.exists ? ago(sel.last) : T("folder missing")) : T("Click a project in the list."), {dr.x + 4, dr.y + 2}, mu_col(C_TEXT_DIM))
+		has := sel != nil
+		mu.layout_row(ctx, {-1}, 54)
+		if wl_action(ctx, IC_PLAY, T("Open"), T("Open it in the editor (or double-click it)"), has && sel.exists, C_OK) { open_project(sel.path) }
+		mu.layout_row(ctx, {-1}, 6)
+		mu.layout_next(ctx)
+		mu.layout_row(ctx, {-1}, 54)
+		pinned := has && sel.pinned
+		if wl_action(ctx, pinned ? IC_STAR : IC_STAR_FILLED, pinned ? T("Unpin") : T("Pin"), pinned ? T("Stop keeping it at the top") : T("Keep it at the top of the list"), has, C_WARN) {
+			for &x in wl.recents { if x.path == wl.selected { x.pinned = !x.pinned } }
+			changed = true
+		}
+		mu.layout_row(ctx, {-1}, 6)
+		mu.layout_next(ctx)
+		mu.layout_row(ctx, {-1}, 54)
+		if wl_action(ctx, IC_CLOSE, T("Remove from the list"), T("Its files are not touched"), has) {
+			for x, i in wl.recents { if x.path == wl.selected { wl.message = fmt.aprintf(T("Removed '%s' from the list (its files were not touched)"), x.name); ordered_remove(&wl.recents, i); break } }
+			wl.selected = ""
+			changed = true
+		}
+		mu.layout_row(ctx, {-1}, 6)
+		mu.layout_next(ctx)
+		mu.layout_row(ctx, {-1}, 54)
+		armed := has && wl.confirm_delete == wl.selected
+		if wl_action(ctx, IC_TRASH, armed ? T("Sure? Click again") : T("Delete from disk"), armed ? T("This erases the whole folder. It cannot be undone.") : T("Erases the project folder"), has && sel.exists, C_ERR) {
+			if armed {
+				os.remove_all(wl.selected)
+				for x, i in wl.recents { if x.path == wl.selected { wl.message = fmt.aprintf(T("Deleted '%s' from disk"), x.name); ordered_remove(&wl.recents, i); break } }
+				wl.confirm_delete, wl.selected = "", ""
+				changed = true
+			} else { wl.confirm_delete = strings.clone(wl.selected) }
+		}
 	}
 	mu.end_panel(ctx)
 	if changed { recents_save() }

@@ -1,6 +1,7 @@
 package kscript
 
 import "core:fmt"
+import "core:strings"
 
 Parser :: struct {
 	toks: []Token,
@@ -78,6 +79,22 @@ parse_top_level :: proc(p: ^Parser) {
 	case .KW_Var, .KW_Const:
 		d := parse_var_decl(p)
 		if d != nil { append(&p.script.members, d) }
+	case .At: // annotations: @ready var x = $Child   /   @export var speed: float = 5.0
+		deferred, exported := false, false
+		for check(p, .At) && p.err == "" {
+			advance(p)
+			name := expect_ident(p, "annotation name")
+			switch name {
+			case "ready":  deferred = true
+			case "export": exported = true
+			case: fail(p, fmt.tprintf("unknown annotation @%s (known: @ready, @export)", name))
+			}
+			skip_newlines(p)
+		}
+		if p.err == "" && check(p, .KW_Var) {
+			d := parse_var_decl(p)
+			if d != nil { d.deferred, d.exported = deferred, exported; append(&p.script.members, d) }
+		} else if p.err == "" { fail(p, "an annotation must be followed by 'var'"); advance(p) }
 	case .KW_Func:
 		f := parse_func(p)
 		if f != nil { p.script.funcs[f.name] = f }
@@ -373,6 +390,21 @@ parse_primary :: proc(p: ^Parser) -> Expr {
 	case .KW_Null:  l := new(Lit); l^ = {value = nil, line = t.line}; return l
 	case .KW_Self:  s := new(Self_Expr); s.line = t.line; return s
 	case .Ident:    i := new(Ident_Expr); i^ = {name = t.text, line = t.line}; return i
+	case .Dollar: // $Child, $Child/Sub, $"path with spaces", $../Sibling  ==  get_node("...")
+		sb := strings.builder_make()
+		for p.err == "" {
+			k := peek(p)
+			if k.kind == .Ident || k.kind == .String { strings.write_string(&sb, k.text); advance(p) } else if k.kind == .Dot && peek(p, 1).kind == .Dot { strings.write_string(&sb, ".."); advance(p); advance(p) } else { break }
+			nk := peek(p).kind
+			nn := peek(p, 1).kind
+			if nk == .Slash && (nn == .Ident || nn == .String || nn == .Dot) { strings.write_byte(&sb, '/'); advance(p) } else { break }
+		}
+		if strings.builder_len(sb) == 0 { fail(p, "expected a node name after '$'"); return nil }
+		callee := new(Ident_Expr); callee^ = {name = "get_node", line = t.line}
+		lit := new(Lit); lit^ = {value = strings.to_string(sb), line = t.line}
+		c := new(Call); c.callee = callee; c.line = t.line
+		append(&c.args, lit)
+		return c
 	case .LParen:
 		e := parse_expr(p)
 		expect(p, .RParen, "')'")

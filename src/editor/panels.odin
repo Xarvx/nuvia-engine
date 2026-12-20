@@ -6,6 +6,7 @@ import "core:os"
 import "core:slice"
 import "core:strings"
 import mu "vendor:microui"
+import ks "../kscript"
 import SDL "vendor:sdl2"
 import "../engine"
 
@@ -17,14 +18,11 @@ console_h: i32 = 190
 TAB_H     :: 38
 LABEL_W   :: 104 // inspector label column (translations are longer than English)
 
-POPUPS :: [?]string{"menu_file", "menu_edit", "menu_node", "menu_run", "menu_project", "menu_view", "menu_ctx", "new_scene", "unsaved"}
+POPUPS :: [?]string{"menu_scenes", "menu_file", "menu_edit", "menu_node", "menu_run", "menu_project", "menu_view", "menu_ctx", "new_scene", "unsaved"}
 
 build_ui :: proc(w, h: i32) {
 	ctx := &ed.ui.ctx
-	left_w = clamp(w * 22 / 100, 230, 360)
-	right_w = clamp(w * 25 / 100, 290, 420)
-	console_h = clamp(h * 24 / 100, 150, 240)
-	tree_h := (h - MENU_H) * 55 / 100
+	tree_h := layout_compute(w, h)
 	vw := w - left_w - right_w
 
 	if panel_window(ctx, "Tabs", {left_w, MENU_H, vw, TAB_H}, {.NO_TITLE, .NO_SCROLL}) {
@@ -52,10 +50,17 @@ build_ui :: proc(w, h: i32) {
 		mu.end_window(ctx)
 	}
 	ed.viewport = {left_w, MENU_H + TAB_H, vw, h - MENU_H - TAB_H - console_h}
+	if side_visible() { // the list on the left of the Script / Languages tabs takes its share of the viewport
+		side_list_window(ctx, h)
+		ed.viewport.x += SIDE_W
+		ed.viewport.w -= SIDE_W
+	}
 	if ed.tab == .Text { translations_panel(ctx, ed.viewport) }
+	viewport_tools(ctx)
 	settings_window(ctx, w, h)
 	dialogs(ctx, w, h)
 	search_window(ctx, w, h)
+	picker_window(ctx, w, h)
 }
 
 // Fixed-position window (the editor layout is not draggable). `bold_title` draws the title in the bold face.
@@ -168,8 +173,8 @@ toolbar :: proc(ctx: ^mu.Context, w: i32) {
 	mw: [6]i32
 	left: i32 = 100 + 7 * 5 + 8
 	for m, i in menus { mw[i] = max(text_width(&ed.ui, &ed.ui.fonts[.Sans], m) + 22, 42); left += mw[i] }
-	spacer := max(w / 2 - 58 - left, 8)
-	mu.layout_row(ctx, {100, mw[0], mw[1], mw[2], mw[3], mw[4], mw[5], spacer, 34, 34, 34, 14, -1}, 28)
+	spacer := max(w / 2 - 92 - left, 8)
+	mu.layout_row(ctx, {100, mw[0], mw[1], mw[2], mw[3], mw[4], mw[5], spacer, 34, 34, 22, 34, 34, 14, -1}, 28)
 	brand := mu.layout_next(ctx)
 	ctx.style.font = mu.Font(&ed.ui.fonts[.Bold])
 	mu.draw_icon(ctx, IC_NODE, {brand.x + 4, brand.y + 6, 16, 16}, mu_col(C_ACCENT))
@@ -184,7 +189,22 @@ toolbar :: proc(ctx: ^mu.Context, w: i32) {
 	mu.layout_next(ctx)
 
 	// transport: play / pause / stop
-	if icon_button(ctx, IC_PLAY, T("Play scene (F5)"), ed.playing && !ed.paused, C_OK, !ed.playing) { play() }
+	if icon_button(ctx, IC_PLAY, T("Play the game from its main scene (F5)"), ed.playing && !ed.paused, C_OK, !ed.playing) { play(main = true) }
+	if icon_button(ctx, IC_INSTANCE, T("Play only the open scene (F6)"), false, C_OK, !ed.playing) { play() }
+	{
+		r := mu.layout_next(ctx)
+		id := mu.get_id(ctx, "play_pick")
+		mu.update_control(ctx, id, r, {})
+		hov := ctx.hover_id == id
+		if hov { mu_fill_round(ctx, r, 5, mu_col({58, 65, 82, 255})) }
+		mu.draw_icon(ctx, IC_CHEVRON_D, {r.x + 3, r.y + (r.h - 16) / 2, 16, 16}, mu_col(ed.playing ? C_TEXT_DIM : C_TEXT))
+		ui_tip(&ed.ui, id, r, hov, T("Choose a scene to play"))
+		if !ed.playing && ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id {
+			for name in POPUPS { mu.get_container(ctx, name).open = false }
+			mu.open_popup(ctx, "menu_scenes")
+			mu.get_container(ctx, "menu_scenes").rect = {r.x - 120, r.y + r.h + 2, 1, 1}
+		}
+	}
 	if icon_button(ctx, IC_PAUSE, ed.paused ? T("Resume") : T("Pause"), ed.paused, C_WARN, ed.playing) { toggle_pause() }
 	if icon_button(ctx, IC_STOP, T("Stop"), false, C_ERR, ed.playing) { stop_play() }
 	mu.layout_next(ctx)
@@ -206,11 +226,24 @@ toolbar :: proc(ctx: ^mu.Context, w: i32) {
 	// ---- popups (grab containers before begin_popup: inside it the id stack differs)
 	file_cnt := mu.get_container(ctx, "menu_file")
 	_ = file_cnt
+	if mu.begin_popup(ctx, "menu_scenes") {
+		mu.layout_row(ctx, {300}, 26)
+		menu_header(ctx, T("PLAY A SCENE"))
+		any := false
+		for f in ed.files {
+			if !strings.has_suffix(f, ".nscn") { continue }
+			any = true
+			label := f == engine.g.project.main_scene ? fmt.tprintf("%s  (%s)", f, T("main")) : f
+			if menu_item(ctx, IC_SCENE, label, f == ed.scene_path ? T("open") : "", true, "menu_scenes") { play(f) }
+		}
+		if !any { mu.label(ctx, T("This project has no scenes yet.")) }
+		mu.end_popup(ctx)
+	}
 	if mu.begin_popup(ctx, "menu_file") {
 		mu.layout_row(ctx, {230}, 26)
 		if menu_item(ctx, IC_SCENE, T("New scene..."), "", true, "menu_file") { mu.open_popup(ctx, "new_scene") }
 		if menu_item(ctx, IC_SAVE, T("Save"), "Ctrl+S", true, "menu_file") { save_current() }
-		if menu_item(ctx, IC_FOLDER, T("Projects (welcome screen)..."), "", true, "menu_file") { close_to_welcome() }
+		if menu_item(ctx, IC_FOLDER, T("Back to the project list"), "", true, "menu_file") { close_to_welcome() }
 		menu_sep(ctx)
 		menu_header(ctx, T("EXPORT (needs templates: nuvia templates install)"))
 		for plat in ([]string{"windows", "linux", "macos", "android"}) {
@@ -257,7 +290,8 @@ toolbar :: proc(ctx: ^mu.Context, w: i32) {
 	}
 	if mu.begin_popup(ctx, "menu_run") {
 		mu.layout_row(ctx, {230}, 26)
-		if menu_item(ctx, IC_PLAY, T("Play scene"), "F5", !ed.playing, "menu_run") { play() }
+		if menu_item(ctx, IC_PLAY, T("Play the game from its main scene"), "F5", !ed.playing, "menu_run") { play(main = true) }
+		if menu_item(ctx, IC_INSTANCE, T("Play only the open scene"), "F6", !ed.playing, "menu_run") { play() }
 		if menu_item(ctx, IC_PAUSE, ed.paused ? T("Resume") : T("Pause"), "", ed.playing, "menu_run") { toggle_pause() }
 		if menu_item(ctx, IC_STOP, T("Stop"), "", ed.playing, "menu_run") { stop_play() }
 		mu.end_popup(ctx)
@@ -265,8 +299,8 @@ toolbar :: proc(ctx: ^mu.Context, w: i32) {
 	if mu.begin_popup(ctx, "menu_project") {
 		mu.layout_row(ctx, {230}, 26)
 		if menu_item(ctx, IC_GEAR, T("Project settings..."), "", true, "menu_project") { settings_open() }
-		if menu_item(ctx, IC_SCENE, T("Use this scene as main"), "", true, "menu_project") { set_main_scene() }
-		if menu_item(ctx, IC_REFRESH, T("Refresh files"), "", true, "menu_project") { scan_files() }
+		if menu_item(ctx, IC_SCENE, T("Make this the game's first scene"), "", true, "menu_project") { set_main_scene() }
+		if menu_item(ctx, IC_REFRESH, T("Rescan the project's files"), "", true, "menu_project") { scan_files() }
 		mu.end_popup(ctx)
 	}
 
@@ -281,6 +315,12 @@ toolbar :: proc(ctx: ^mu.Context, w: i32) {
 		if menu_item(ctx, IC_UP, T("Bigger"), "Ctrl +", true, "menu_view") { ui_zoom_step(1) }
 		if menu_item(ctx, IC_DOWN, T("Smaller"), "Ctrl -", true, "menu_view") { ui_zoom_step(-1) }
 		if menu_item(ctx, IC_REFRESH, T("Reset to 100%"), "Ctrl 0", true, "menu_view") { ui_set_want(1) }
+		menu_sep(ctx)
+		if menu_item(ctx, IC_LAYERS, T("Reset panel sizes"), "", true, "menu_view") { layout_reset() }
+		menu_sep(ctx)
+		menu_header(ctx, T("EDITING"))
+		if menu_item(ctx, !ed.edit_double_click ? IC_CHECK_OK : mu.Icon.NONE, T("Click a number to type it"), "", true, "menu_view") { ed.edit_double_click = false; save_prefs() }
+		if menu_item(ctx, ed.edit_double_click ? IC_CHECK_OK : mu.Icon.NONE, T("Double-click a number to type it"), "", true, "menu_view") { ed.edit_double_click = true; save_prefs() }
 		menu_sep(ctx)
 		menu_header(ctx, T("LANGUAGE"))
 		cur := lang.want == "auto"
@@ -347,13 +387,18 @@ engine_ticks :: proc() -> u64 { return sdl_ticks() }
 scene_panel :: proc(ctx: ^mu.Context) {
 	root := scene_root()
 	if root == nil { mu.label(ctx, T("No scene open")); return }
-	mu.layout_row(ctx, {28, 28, 28, 28, 28, 28}, 26)
+	mu.layout_row(ctx, {28, 28, 28, 28, 28, 28, 28}, 26)
 	if icon_button(ctx, IC_PLUS, T("Add node")) { ed.open_node_menu = true }
+	if sn := ed.selected; sn != nil && sn.script_path != "" {
+		if icon_button(ctx, IC_SCRIPT, T("Open this node's script"), false, {240, 200, 110, 255}) { open_script(sn.script_path) }
+	} else if icon_button(ctx, IC_FILE_PLUS, T("Attach a new script to the selected node"), false, {240, 200, 110, 255}, ed.selected != nil) {
+		open_name_dialog(.Attach_Script, dir = parent_dir(ed.scene_path), n = ed.selected)
+	}
 	if icon_button(ctx, IC_COPY, T("Duplicate (Ctrl+D)")) { duplicate_selected() }
 	if icon_button(ctx, IC_TRASH, T("Delete (Del)"), false, C_ERR) { delete_selected() }
 	if icon_button(ctx, IC_UP, T("Move up")) { reorder_selected(-1) }
 	if icon_button(ctx, IC_DOWN, T("Move down")) { reorder_selected(1) }
-	if icon_button(ctx, IC_SCENE, T("Use as main scene")) { set_main_scene() }
+	if icon_button(ctx, IC_SCENE, T("Make this the game's first scene")) { set_main_scene() }
 	mu.layout_row(ctx, {-1}, 26)
 	mu.textbox(ctx, ed.tree_filter[:], &ed.tree_filter_len)
 	if ed.tree_filter_len == 0 && ctx.focus_id == 0 {
@@ -449,6 +494,16 @@ tree_row :: proc(ctx: ^mu.Context, n: ^Node, depth: int) {
 			mark_changed(true)
 		}
 		x -= 24
+	}
+	if n.script_path == "" && hovered {
+		ab := mu.Rect{x, r.y + 1, 22, r.h - 2}
+		aid := mu.get_id(ctx, "attach")
+		mu.update_control(ctx, aid, ab, {})
+		ah := ctx.hover_id == aid
+		if ah { mu_fill_round(ctx, ab, 4, mu_col(C_ACCENT_BG)); ed.cursor = .Hand }
+		mu.draw_icon(ctx, IC_FILE_PLUS, {ab.x + 3, ab.y + 3, 16, 16}, mu_col(ah ? [4]u8{255, 220, 130, 255} : [4]u8{150, 140, 100, 255}))
+		if ah { ui_tip(&ed.ui, aid, ab, true, T("Attach a new script")) }
+		if ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == aid { ed.selected = n; open_name_dialog(.Attach_Script, dir = parent_dir(ed.scene_path), n = n) }
 	}
 	if n.script_path != "" {
 		sb := mu.Rect{x, r.y + 1, 22, r.h - 2}
@@ -557,6 +612,10 @@ file_clicked :: proc(f: string) {
 	switch {
 	case strings.has_suffix(f, ".nscn"): request_open(f); search_note_file(f)
 	case strings.has_suffix(f, ".ks"):   open_script(f); search_note_file(f)
+	case strings.has_suffix(f, ".nlf"):
+		tr_scan()
+		for t, i in tr.files { if t == f { tr_save(); tr_load(i) } }
+		ed.tab = .Text
 	case strings.has_suffix(f, ".png"), strings.has_suffix(f, ".jpg"), strings.has_suffix(f, ".jpeg"), strings.has_suffix(f, ".bmp"):
 		n := ed.selected
 		if n != nil && (engine.is_sprite(n) || n.kind == .TileMap) {
@@ -629,7 +688,7 @@ console_panel :: proc(ctx: ^mu.Context) {
 	}
 
 	mu.layout_row(ctx, {-1}, 0)
-	if ed.log_text == "" && !ed.playing { mu.label(ctx, T("Play (F5) runs the current scene; its output appears here.")) }
+	if ed.log_text == "" && !ed.playing { mu.label(ctx, T("Play (F5) runs the game from its main scene (F6: only the open scene); its output appears here.")) }
 	filt := strings.to_lower(string(ed.log_filter[:ed.log_filter_len]), context.temp_allocator)
 	shown := 0
 	for line, li in strings.split_lines(ed.log_text, context.temp_allocator) {
@@ -726,6 +785,8 @@ sync_buffers :: proc(n: ^Node) {
 	set_buf(ed.text_buf[:], &ed.text_len, n.kind == .AnimatedSprite2D ? n.animations : (n.kind == .TileMap ? n.solid_tiles : (n.kind == .Joint2D ? n.joint.a : text)))
 	set_buf(ed.font_buf[:], &ed.font_len, is_ctl_kind(n) ? n.action : (n.kind == .Joint2D ? n.joint.b : n.font_path))
 	set_buf(ed.tex_buf[:], &ed.tex_len, n.texture != nil ? n.texture.path : "")
+	for i in 0 ..< MAX_EXPORTS { ed.exp_len[i] = 0 }
+	for m, i in script_exports(n) { if i < MAX_EXPORTS { set_buf(ed.exp_buf[i][:], &ed.exp_len[i], n.script_vars[m.name] or_else "") } }
 	ed.synced_for = n
 }
 
@@ -739,14 +800,27 @@ edit_text :: proc(ctx: ^mu.Context, label: string, buf: []u8, len_: ^int) -> mu.
 num :: proc(ctx: ^mu.Context, v: ^f32, step: f32, fmt_s: string) -> mu.Result_Set {
 	@(static) last_id: mu.Id
 	@(static) last_ms: u64
+	@(static) press_id: mu.Id
+	@(static) press_pos: mu.Vec2
 	id := mu.get_id(ctx, uintptr(v))
 	forced := false
-	if ctx.mouse_pressed_bits == {.LEFT} && ctx.hover_id == id {
-		now := sdl_ticks()
-		if last_id == id && now - last_ms < 450 { ctx.key_down_bits += {.SHIFT}; forced = true; last_id = 0 } else { last_id, last_ms = id, now }
+	fake_press := false
+	if ed.edit_double_click { // a second quick click types the value
+		if ctx.mouse_pressed_bits == {.LEFT} && ctx.hover_id == id {
+			now := sdl_ticks()
+			if last_id == id && now - last_ms < 450 { ctx.key_down_bits += {.SHIFT}; forced = true; last_id = 0 } else { last_id, last_ms = id, now }
+		}
+	} else { // a click that does not drag types the value; dragging still changes it
+		if ctx.mouse_pressed_bits == {.LEFT} && ctx.hover_id == id && ctx.number_edit_id != id { press_id, press_pos = id, ctx.mouse_pos }
+		if press_id == id && .LEFT not_in ctx.mouse_down_bits && ctx.mouse_pressed_bits == {} {
+			d := ctx.mouse_pos - press_pos
+			if abs(d.x) <= 3 && abs(d.y) <= 3 && ctx.hover_id == id { ctx.key_down_bits += {.SHIFT}; ctx.mouse_pressed_bits = {.LEFT}; forced, fake_press = true, true }
+			press_id = 0
+		}
 	}
 	res := mu.number(ctx, v, step, fmt_s)
 	if forced { ctx.key_down_bits -= {.SHIFT} }
+	if fake_press { ctx.mouse_pressed_bits = {} }
 	if ctx.hover_id == id && ctx.number_edit_id != id { ed.cursor = .SizeWE }
 	if ctx.number_edit_id == id { ed.cursor = .IBeam }
 	return res
@@ -985,12 +1059,12 @@ inspector_panel :: proc(ctx: ^mu.Context) {
 		}
 	case .Sprite2D:
 		if .ACTIVE in mu.header(ctx, "Sprite2D", {.EXPANDED}) {
-			if .SUBMIT in edit_text(ctx, T("Texture"), ed.tex_buf[:], &ed.tex_len) {
+			if .SUBMIT in picker_field(ctx, T("Texture"), ed.tex_buf[:], &ed.tex_len, .File, T("Choose an image"), []string{".png", ".jpg", ".jpeg", ".bmp"}) {
 				path := string(ed.tex_buf[:ed.tex_len])
 				if tex := engine.load_texture(path); tex != nil { n.texture = tex; mark_changed(true) } else { set_status("texture not found: %s", path) }
 			}
 			mu.layout_row(ctx, {LABEL_W, -1}, 0)
-			mu.label(ctx, T("(Enter to apply, or click an image in Files)"))
+			mu.label(ctx, T("(Pick with the button, type + Enter, or click an image in Files)"))
 			c0 := edit_vec2(ctx, T("Size"), &n.size, 1)
 			centered := n.centered
 			mu.layout_row(ctx, {LABEL_W, -1}, 0)
@@ -1002,7 +1076,7 @@ inspector_panel :: proc(ctx: ^mu.Context) {
 		}
 	case .TileMap:
 		if .ACTIVE in mu.header(ctx, "TileMap", {.EXPANDED}) {
-			if .SUBMIT in edit_text(ctx, T("Tileset"), ed.tex_buf[:], &ed.tex_len) {
+			if .SUBMIT in picker_field(ctx, T("Tileset"), ed.tex_buf[:], &ed.tex_len, .File, T("Choose a tileset image"), []string{".png", ".jpg", ".jpeg", ".bmp"}) {
 				path := string(ed.tex_buf[:ed.tex_len])
 				if tex := engine.load_texture(path); tex != nil { n.texture = tex; mark_changed(true) } else { set_status("texture not found: %s", path) }
 			}
@@ -1019,7 +1093,7 @@ inspector_panel :: proc(ctx: ^mu.Context) {
 		}
 	case .AnimatedSprite2D:
 		if .ACTIVE in mu.header(ctx, "AnimatedSprite2D", {.EXPANDED}) {
-			if .SUBMIT in edit_text(ctx, T("Texture"), ed.tex_buf[:], &ed.tex_len) {
+			if .SUBMIT in picker_field(ctx, T("Texture"), ed.tex_buf[:], &ed.tex_len, .File, T("Choose an image"), []string{".png", ".jpg", ".jpeg", ".bmp"}) {
 				path := string(ed.tex_buf[:ed.tex_len])
 				if tex := engine.load_texture(path); tex != nil { n.texture = tex; mark_changed(true) } else { set_status("texture not found: %s", path) }
 			}
@@ -1047,11 +1121,11 @@ inspector_panel :: proc(ctx: ^mu.Context) {
 				j.type = engine.Joint_Kind((int(j.type) + 1) % len(engine.Joint_Kind))
 				c = true
 			}
-			if .SUBMIT in edit_text(ctx, T("Body a"), ed.text_buf[:], &ed.text_len) {
+			if .SUBMIT in picker_field(ctx, T("Body a"), ed.text_buf[:], &ed.text_len, .Node, T("Choose the body that moves"), nil, n) {
 				engine.joint2d_set_prop(n, "a", string(ed.text_buf[:ed.text_len]))
 				mark_changed(true)
 			}
-			if .SUBMIT in edit_text(ctx, T("Body b"), ed.font_buf[:], &ed.font_len) {
+			if .SUBMIT in picker_field(ctx, T("Body b"), ed.font_buf[:], &ed.font_len, .Node, T("Choose what it hangs from"), nil, n) {
 				engine.joint2d_set_prop(n, "b", string(ed.font_buf[:ed.font_len]))
 				mark_changed(true)
 			}
@@ -1115,7 +1189,7 @@ inspector_panel :: proc(ctx: ^mu.Context) {
 				n.text = strings.clone(s)
 				mark_changed()
 			}
-			if .SUBMIT in edit_text(ctx, T("Font"), ed.font_buf[:], &ed.font_len) {
+			if .SUBMIT in picker_field(ctx, T("Font"), ed.font_buf[:], &ed.font_len, .File, T("Choose a font"), []string{".ttf"}) {
 				n.font_path = strings.clone(string(ed.font_buf[:ed.font_len]))
 				mark_changed(true)
 			}
@@ -1138,7 +1212,7 @@ inspector_panel :: proc(ctx: ^mu.Context) {
 	}
 
 	if .ACTIVE in mu.header(ctx, T("Script"), {.EXPANDED}) {
-		submit := .SUBMIT in edit_text(ctx, T("Path"), ed.script_buf[:], &ed.script_len)
+		submit := .SUBMIT in picker_field(ctx, T("Path"), ed.script_buf[:], &ed.script_len, .File, T("Choose a script"), []string{".ks"})
 		mu.layout_row(ctx, {52, 62, 52, 52, -1}, 0)
 		set := .SUBMIT in mu.button(ctx, T("Set"))
 		create := .SUBMIT in mu.button(ctx, T("Create"))
@@ -1151,6 +1225,60 @@ inspector_panel :: proc(ctx: ^mu.Context) {
 		if open && n.script_path != "" { open_script(n.script_path) }
 		if ext && n.script_path != "" { open_external(n.script_path) }
 		if clear_ { n.script_path = ""; set_buf(ed.script_buf[:], &ed.script_len, ""); mark_changed(true) }
+	}
+	script_exports_ui(ctx, n)
+}
+
+MAX_EXPORTS :: 12
+
+script_exports :: proc(n: ^Node) -> []^ks.Var_Decl {
+	out := make([dynamic]^ks.Var_Decl, context.temp_allocator)
+	if n.script_path == "" { return out[:] }
+	if script, ok := engine.g.interp.scripts[engine.normalize_path(n.script_path)]; ok {
+		for m in script.members { if m.exported { append(&out, m) } }
+	}
+	return out[:]
+}
+
+// "Script variables": every `@export var` of the attached script, editable per node (saved in the scene).
+script_exports_ui :: proc(ctx: ^mu.Context, n: ^Node) {
+	list := script_exports(n)
+	if len(list) == 0 { return }
+	if .ACTIVE not_in mu.header(ctx, T("Script variables"), {.EXPANDED}) { return }
+	for m, i in list {
+		if i >= MAX_EXPORTS { break }
+		label := m.type_name != "" ? fmt.tprintf("%s: %s", m.name, m.type_name) : m.name
+		mu.push_id(ctx, m.name)
+		mu.layout_row(ctx, {LABEL_W, -1, 28}, 26)
+		mu.label(ctx, label)
+		cur, has := n.script_vars[m.name]
+		apply := false
+		if m.type_name == "bool" {
+			b := has ? cur == "true" : false
+			if has == false { // the default lives in the script: show it as a checkbox only once overridden
+				mu.label(ctx, T("(default) - tick to override"))
+				if .CHANGE in mu.checkbox(ctx, "", &b) { set_buf(ed.exp_buf[i][:], &ed.exp_len[i], b ? "true" : "false"); apply = true }
+			} else {
+				if .CHANGE in mu.checkbox(ctx, "", &b) { set_buf(ed.exp_buf[i][:], &ed.exp_len[i], b ? "true" : "false"); apply = true }
+				mu.layout_next(ctx)
+			}
+		} else {
+			res := mu.textbox(ctx, ed.exp_buf[i][:], &ed.exp_len[i])
+			if ed.exp_len[i] == 0 && ctx.focus_id == 0 {
+				rc := ctx.last_rect
+				mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Small]), T("(default)"), {rc.x + 8, rc.y + 7}, mu_col(C_TEXT_DIM))
+			}
+			if .SUBMIT in res { apply = true }
+			if icon_button(ctx, IC_REFRESH, T("Back to the script's default"), false, C_TEXT, has) { ed.exp_len[i] = 0; apply = true }
+		}
+		if apply {
+			text := strings.trim_space(string(ed.exp_buf[i][:ed.exp_len[i]]))
+			if text == "" {
+				if old, had := n.script_vars[m.name]; had { delete_key(&n.script_vars, m.name); delete(old) }
+				mark_changed(true)
+			} else if err := engine.set_scene_property(n, m.name, text); err != "" { set_status("ERROR: %s", err) } else { mark_changed(true) }
+		}
+		mu.pop_id(ctx)
 	}
 }
 
@@ -1199,37 +1327,53 @@ tab_item :: proc(ctx: ^mu.Context, icon: mu.Icon, label: string, active: bool, t
 	return ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id
 }
 
+// Width of a tab: icon + label + padding.
+tab_w :: proc(label: string) -> i32 { return text_width(&ed.ui, &ed.ui.fonts[.Sans], label) + 46 }
+
 tabs_bar :: proc(ctx: ^mu.Context, vw: i32) {
-	lang_w := clamp(text_width(&ed.ui, &ed.ui.fonts[.Sans], T("Languages")) + 46, 96, 150)
-	script_w := clamp(vw - 76 - 76 - lang_w - 6 * 30 - 10 * 5 - 16 - 24, 90, 250)
-	spacer := max(vw - 76 - 76 - lang_w - script_w - 6 * 30 - 10 * 5 - 16, 4)
-	mu.layout_row(ctx, {76, 76, script_w, lang_w, spacer, 30, 30, 30, 30, 30, 30}, 28)
+	any_dirty := false
+	for d in ed.docs { if d.dirty { any_dirty = true } }
+	script_label := any_dirty ? fmt.tprintf("%s *", T("Script")) : T("Script")
+	lang_label := T("Languages")
+	w2d, w3d, ws, wl := tab_w("2D"), tab_w("3D"), tab_w(script_label), tab_w(lang_label)
+	spacer := max(vw - w2d - w3d - ws - wl - 34 - 5 * 6 - 12, 4)
+	mu.layout_row(ctx, {w2d, w3d, ws, wl, spacer, 30}, 28)
+
 	if tab_item(ctx, IC_SCENE, "2D", ed.tab == .Scene && !ed.view3d, {120, 170, 255, 255}) { ed.tab = .Scene; ed.view3d = false }
 	if tab_item(ctx, IC_NODE, "3D", ed.tab == .Scene && ed.view3d, {190, 160, 255, 255}) { ed.tab = .Scene; ed.view3d = true }
-	label := T("Script")
-	if ed.doc != nil { label = fmt.tprintf("%s%s", ed.doc.path, ed.doc.dirty ? " *" : "") }
-	if tab_item(ctx, IC_SCRIPT, label, ed.tab == .Script, {240, 200, 110, 255}) { ed.tab = .Script; ed.code_focus = ed.doc != nil }
-	if tab_item(ctx, IC_GLOBE, T("Languages"), ed.tab == .Text, {120, 220, 170, 255}) { ed.tab = .Text }
-	mu.layout_next(ctx)
-	if ed.tab == .Scene && !ed.view3d {
-		tool_button(ctx, IC_HAND, T("Hand: navigate only, never edits (Q)"), .Hand)
-		tool_button(ctx, IC_MOVE, T("Move (W)"), .Move)
-		tool_button(ctx, IC_ROTATE, T("Rotate (E)"), .Rotate)
-		tool_button(ctx, IC_SCALE, T("Scale (R)"), .Scale)
-		tool_button(ctx, IC_PAINT, T("Paint tiles (B)"), .Paint)
-		if icon_button(ctx, IC_FIT, T("Fit view (F)")) { fit_view() }
-	} else if ed.tab == .Scene {
-		tool_button(ctx, IC_HAND, T("Hand: left-drag orbits, Shift+drag pans; never edits (Q)"), .Hand)
-		tool_button(ctx, IC_MOVE, T("Move along an axis (W)"), .Move)
-		tool_button(ctx, IC_ROTATE, T("Rotate around an axis (E)"), .Rotate)
-		tool_button(ctx, IC_SCALE, T("Scale along an axis (R)"), .Scale)
-		mu.layout_next(ctx)
-		if icon_button(ctx, IC_FIT, T("Reset camera (F)")) { cam3_reset() }
-	} else {
-		for _ in 0 ..< 5 { mu.layout_next(ctx) }
-		if ed.tab == .Text {
-			if icon_button(ctx, IC_SAVE, T("Save (Ctrl+S)"), false, C_TEXT, tr.dirty) { tr_save() }
-		} else if icon_button(ctx, IC_SAVE, T("Save (Ctrl+S)"), false, C_TEXT, ed.doc != nil && ed.doc.dirty) { doc_save(ed.doc) }
+	if tab_item(ctx, IC_SCRIPT, script_label, ed.tab == .Script, {240, 200, 110, 255}) { ed.tab = .Script; ed.code_focus = ed.doc != nil }
+	if tab_item(ctx, IC_GLOBE, lang_label, ed.tab == .Text, {120, 220, 170, 255}) { ed.tab = .Text }
+	scene_chips(ctx, mu.layout_next(ctx))
+	switch ed.tab {
+	case .Text:   if icon_button(ctx, IC_SAVE, T("Save the translations (Ctrl+S)"), false, C_TEXT, tr.dirty) { tr_save() }
+	case .Script: if icon_button(ctx, IC_SAVE, T("Save the script (Ctrl+S)"), false, C_TEXT, ed.doc != nil && ed.doc.dirty) { doc_save(ed.doc) }
+	case .Scene:  if icon_button(ctx, IC_SAVE, T("Save the scene (Ctrl+S)"), false, C_TEXT, ed.dirty) { save_current() }
+	}
+}
+
+// Floating tool strip over the 2D / 3D viewport (kept out of the tab bar).
+viewport_tools :: proc(ctx: ^mu.Context) {
+	if ed.tab != .Scene { return }
+	n: i32 = ed.view3d ? 5 : 6
+	r := mu.Rect{ed.viewport.x + 10, ed.viewport.y + 10, n * 34 + 14, 40}
+	if panel_window(ctx, "ViewTools", r, {.NO_TITLE, .NO_SCROLL}) {
+		if ed.view3d {
+			mu.layout_row(ctx, {30, 30, 30, 30, 30}, 28)
+			tool_button(ctx, IC_HAND, T("Hand: left-drag orbits, Shift+drag pans; never edits (Q)"), .Hand)
+			tool_button(ctx, IC_MOVE, T("Move along an axis (W)"), .Move)
+			tool_button(ctx, IC_ROTATE, T("Rotate around an axis (E)"), .Rotate)
+			tool_button(ctx, IC_SCALE, T("Scale along an axis (R)"), .Scale)
+			if icon_button(ctx, IC_FIT, T("Reset camera (F)")) { cam3_reset() }
+		} else {
+			mu.layout_row(ctx, {30, 30, 30, 30, 30, 30}, 28)
+			tool_button(ctx, IC_HAND, T("Hand: only moves the view, never edits (Q)"), .Hand)
+			tool_button(ctx, IC_MOVE, T("Move (W)"), .Move)
+			tool_button(ctx, IC_ROTATE, T("Rotate (E)"), .Rotate)
+			tool_button(ctx, IC_SCALE, T("Scale (R)"), .Scale)
+			tool_button(ctx, IC_PAINT, T("Paint tiles (B)"), .Paint)
+			if icon_button(ctx, IC_FIT, T("Frame the selection or the game window (F)")) { fit_selection() }
+		}
+		mu.end_window(ctx)
 	}
 }
 

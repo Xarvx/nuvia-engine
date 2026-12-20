@@ -17,6 +17,7 @@ Token_Kind :: enum {
 	Plus, Minus, Star, Slash, Percent, StarStar,
 	Assign, PlusAssign, MinusAssign, StarAssign, SlashAssign, PercentAssign,
 	Eq, Neq, Lt, Le, Gt, Ge,
+	At, Dollar, // @annotation and $NodePath
 }
 
 Token :: struct {
@@ -249,6 +250,8 @@ match_punct :: proc(s: string) -> (Token_Kind, int) {
 	case '=': return .Assign, 1
 	case '<': return .Lt, 1
 	case '>': return .Gt, 1
+	case '@': return .At, 1
+	case '$': return .Dollar, 1
 	}
 	return .EOF, 0
 }

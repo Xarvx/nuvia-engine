@@ -69,6 +69,8 @@ extends|extends <Type>|First line of a script: the node type it is attached to.|
 var|var name: Type = value|Declares a variable (member of the script when at top level, local inside a function).|var speed: float = 120.0
 const|const NAME = value|Declares a constant. It cannot be reassigned.|const GRAVITY = 900.0
 func|func name(args) -> Type:|Declares a function. Parameters may have a type and a default value.|func add(a: int, b = 1) -> int:\n    return a + b
+@ready|@ready var name = $Child|Fills the variable when the node and its children exist (just before _ready). $Child is short for get_node("Child"); $A/B reaches deeper.|@ready var title = $Title\n@ready var box = $Pivot/Box
+@export|@export var name: Type = value|Shows the variable in the inspector under "Script variables"; each node can set its own value (saved in the scene).|@export var speed: float = 40.0
 signal|signal name(args)|Declares a signal. Emit it with name.emit(...), listen with name.connect(callable).|signal died(reason)\n...\ndied.emit("fell")
 if|if cond: ... elif ...: ... else: ...|Conditional. Indentation defines the block.|if hp <= 0:\n    die()\nelse:\n    print("alive")
 while|while cond:|Repeats while the condition is true. Make sure something can end it (break / change the condition).|while t < 1.0:\n    t += 0.1

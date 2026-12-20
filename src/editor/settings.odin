@@ -119,7 +119,7 @@ settings_window :: proc(ctx: ^mu.Context, w, h: i32) {
 		o := ORIENTATIONS
 		r := RENDERERS
 		text_row(ctx, T("Name"), s.name[:], &s.name_len)
-		text_row(ctx, T("Main scene"), s.main[:], &s.main_len)
+		picker_field(ctx, T("Main scene"), s.main[:], &s.main_len, .File, T("Choose the first scene of the game"), []string{".nscn"}, label_w = 150)
 		mu.layout_row(ctx, {-1}, 26)
 		mu.label(ctx, T("WINDOW / GAME SIZE"))
 		mu.layout_row(ctx, {150, 120, 120}, 26)
@@ -146,7 +146,7 @@ settings_window :: proc(ctx: ^mu.Context, w, h: i32) {
 		text_row(ctx, T("Fallback language"), s.fbk[:], &s.fbk_len)
 		mu.layout_row(ctx, {-1}, 26)
 		mu.label(ctx, T("EXPORT"))
-		text_row(ctx, T("Icon (png)"), s.icon[:], &s.icon_len)
+		picker_field(ctx, T("Icon (png)"), s.icon[:], &s.icon_len, .File, T("Choose the game icon"), []string{".png"}, label_w = 150)
 		text_row(ctx, T("Android package"), s.pkg[:], &s.pkg_len)
 		text_row(ctx, T("Version"), s.ver[:], &s.ver_len)
 		mu.layout_row(ctx, {150, 120}, 26)

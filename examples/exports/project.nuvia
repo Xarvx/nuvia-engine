@@ -1,0 +1,7 @@
+name = "Exports"
+main_scene = "main.nscn"
+width = 640
+height = 360
+version = "1.0"
+version_code = 1
+max_fps = 0

@@ -86,6 +86,11 @@ instantiate :: proc(it: ^Interp, script: ^Script, owner: ^Native) -> ^Instance {
 	frame := push_frame(it, inst)
 	for m in script.members {
 		v: Value
+		if m.deferred { // @ready: filled in by run_ready_vars
+			if m.type_name != "" { inst.types[m.name] = m.type_name }
+			inst.fields[m.name] = nil
+			continue
+		}
 		if m.init != nil { v = eval(it, m.init) }
 		if it.failed { break }
 		if m.type_name != "" {
@@ -100,6 +105,51 @@ instantiate :: proc(it: ^Interp, script: ^Script, owner: ^Native) -> ^Instance {
 	pop_frame(it, frame)
 	report_if_failed(it)
 	return inst
+}
+
+// Evaluates the `@ready var` initialisers (the node and its children are in the tree now). Called right before `_ready`.
+run_ready_vars :: proc(it: ^Interp, inst: ^Instance) {
+	if inst == nil { return }
+	any := false
+	for m in inst.script.members { if m.deferred { any = true; break } }
+	if !any { return }
+	top := it.depth == 0
+	if top { it.steps = 0 }
+	frame := push_frame(it, inst)
+	for m in inst.script.members {
+		if !m.deferred { continue }
+		v: Value
+		if m.init != nil { v = eval(it, m.init) }
+		if it.failed { break }
+		if m.type_name != "" {
+			cv, ok := coerce(m.type_name, v)
+			if !ok { rt_error(it, m.line, "cannot assign %s to '%s: %s'", type_name_of(v), m.name, m.type_name); break }
+			v = cv
+		}
+		inst.fields[m.name] = v
+	}
+	pop_frame(it, frame)
+	if top { report_if_failed(it) }
+}
+
+// An exported variable's declared type ("" if untyped), or ok = false when `name` is not an @export var.
+export_type :: proc(script: ^Script, name: string) -> (type_name: string, ok: bool) {
+	for m in script.members { if m.exported && m.name == name { return m.type_name, true } }
+	return "", false
+}
+
+// Sets an @export var from the host (scene files). Returns false when the script has no such export.
+set_export :: proc(it: ^Interp, inst: ^Instance, name: string, v: Value) -> (string, bool) {
+	tn, ok := export_type(inst.script, name)
+	if !ok { return "", false }
+	val := v
+	if tn != "" {
+		cv, cok := coerce(tn, v)
+		if !cok { return fmt.aprintf("cannot assign %s to '%s: %s'", type_name_of(v), name, tn), true }
+		val = cv
+	}
+	inst.fields[name] = val
+	return "", true
 }
 
 has_method :: proc(inst: ^Instance, name: string) -> bool {

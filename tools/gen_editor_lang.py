@@ -64,7 +64,7 @@ Paused|En pausa|Pausado|En pause|Pausiert
 Running|En marcha|Em execução|En cours|Läuft
 New scene...|Nueva escena...|Nova cena...|Nouvelle scène...|Neue Szene...
 Save|Guardar|Salvar|Enregistrer|Speichern
-Projects (welcome screen)...|Proyectos (pantalla de bienvenida)...|Projetos (tela de boas-vindas)...|Projets (écran d'accueil)...|Projekte (Startbildschirm)...
+Back to the project list|Volver al listado de proyectos|Voltar à lista de projetos|Retour à la liste des projets|Zurück zur Projektliste
 EXPORT (needs templates: nuvia templates install)|EXPORTAR (necesita plantillas: nuvia templates install)|EXPORTAR (requer modelos: nuvia templates install)|EXPORTER (nécessite des modèles : nuvia templates install)|EXPORT (benötigt Vorlagen: nuvia templates install)
 Export for %s|Exportar para %s|Exportar para %s|Exporter pour %s|Exportieren für %s
 Quit|Salir|Sair|Quitter|Beenden
@@ -77,8 +77,8 @@ Make child of previous|Hacer hijo del anterior|Tornar filho do anterior|Faire en
 Move out of parent|Sacar del padre|Tirar do pai|Sortir du parent|Aus dem Elternknoten holen
 Play scene|Jugar escena|Jogar cena|Lancer la scène|Szene starten
 Project settings...|Ajustes del proyecto...|Configurações do projeto...|Paramètres du projet...|Projekteinstellungen...
-Use this scene as main|Usar esta escena como principal|Usar esta cena como principal|Utiliser cette scène comme principale|Diese Szene als Hauptszene verwenden
-Refresh files|Actualizar archivos|Atualizar arquivos|Actualiser les fichiers|Dateien aktualisieren
+Make this the game's first scene|Usar como primera escena del juego|Usar como primeira cena do jogo|Définir comme première scène du jeu|Als erste Szene des Spiels festlegen
+Rescan the project's files|Volver a leer los archivos del proyecto|Reler os arquivos do projeto|Relire les fichiers du projet|Projektdateien neu einlesen
 UI SIZE|TAMAÑO DE LA INTERFAZ|TAMANHO DA INTERFACE|TAILLE DE L'INTERFACE|GRÖSSE DER OBERFLÄCHE
    (current)|   (actual)|   (atual)|   (actuel)|   (aktuell)
 Bigger|Más grande|Maior|Plus grand|Größer
@@ -95,7 +95,6 @@ No scene open|Ninguna escena abierta|Nenhuma cena aberta|Aucune scène ouverte|K
 Add node|Añadir nodo|Adicionar nó|Ajouter un nœud|Knoten hinzufügen
 Duplicate (Ctrl+D)|Duplicar (Ctrl+D)|Duplicar (Ctrl+D)|Dupliquer (Ctrl+D)|Duplizieren (Strg+D)
 Delete (Del)|Eliminar (Supr)|Excluir (Del)|Supprimer (Suppr)|Löschen (Entf)
-Use as main scene|Usar como escena principal|Usar como cena principal|Utiliser comme scène principale|Als Hauptszene verwenden
 Filter nodes...|Filtrar nodos...|Filtrar nós...|Filtrer les nœuds...|Knoten filtern...
 Hide in the editor and the game|Ocultar en el editor y en el juego|Ocultar no editor e no jogo|Masquer dans l'éditeur et dans le jeu|Im Editor und im Spiel ausblenden
 Show|Mostrar|Mostrar|Afficher|Anzeigen
@@ -113,7 +112,7 @@ Events %d|Eventos %d|Eventos %d|Événements %d|Ereignisse %d
 Clear|Limpiar|Limpar|Effacer|Leeren
 Open a script to see its problems.|Abre un script para ver sus problemas.|Abra um script para ver os problemas.|Ouvrez un script pour voir ses problèmes.|Öffne ein Skript, um dessen Probleme zu sehen.
 No problems found in the open script.|No hay problemas en el script abierto.|Nenhum problema no script aberto.|Aucun problème dans le script ouvert.|Keine Probleme im geöffneten Skript.
-Play (F5) runs the current scene; its output appears here.|Jugar (F5) ejecuta la escena actual; su salida aparece aquí.|Jogar (F5) executa a cena atual; a saída aparece aqui.|Lancer (F5) exécute la scène actuelle ; sa sortie apparaît ici.|Starten (F5) führt die aktuelle Szene aus; die Ausgabe erscheint hier.
+Play (F5) runs the game from its main scene (F6: only the open scene); its output appears here.|Jugar (F5) ejecuta el juego desde su escena principal (F6: solo la escena abierta); su salida aparece aquí.|Jogar (F5) executa o jogo a partir da cena principal (F6: só a cena aberta); a saída aparece aqui.|Lancer (F5) exécute le jeu depuis sa scène principale (F6 : seulement la scène ouverte) ; sa sortie apparaît ici.|Starten (F5) führt das Spiel von der Hauptszene aus (F6: nur die offene Szene); die Ausgabe erscheint hier.
 Nothing selected|Nada seleccionado|Nada selecionado|Rien de sélectionné|Nichts ausgewählt
 Name|Nombre|Nome|Nom|Name
 Type|Tipo|Tipo|Type|Typ
@@ -201,7 +200,7 @@ Ext|Ext|Ext|Ext|Ext
 script not found: %s (use Create)|script no encontrado: %s (usa Create)|script não encontrado: %s (use Create)|script introuvable : %s (utilisez Create)|Skript nicht gefunden: %s (Create verwenden)
 script attached: %s|script adjuntado: %s|script anexado: %s|script attaché : %s|Skript angehängt: %s
 cannot create %s|no se puede crear %s|não foi possível criar %s|impossible de créer %s|%s kann nicht erstellt werden
-Hand: navigate only, never edits (Q)|Mano: solo navegar, nunca edita (Q)|Mão: só navega, nunca edita (Q)|Main : navigation seule, ne modifie jamais (Q)|Hand: nur navigieren, bearbeitet nie (Q)
+Hand: only moves the view, never edits (Q)|Mano: solo mueve la vista, nunca edita (Q)|Mão: só move a vista, nunca edita (Q)|Main : déplace seulement la vue, ne modifie jamais (Q)|Hand: bewegt nur die Ansicht, ändert nie etwas (Q)
 Move (W)|Mover (W)|Mover (W)|Déplacer (W)|Verschieben (W)
 Rotate (E)|Rotar (E)|Girar (E)|Pivoter (E)|Drehen (E)
 Scale (R)|Escalar (R)|Escalar (R)|Mettre à l'échelle (R)|Skalieren (R)
@@ -408,6 +407,95 @@ Pasted %d node(s) under '%s'|Pegados %d nodo(s) bajo '%s'|%d nó(s) colado(s) em
 Renamed %s to %s (scripts and scenes that mention the old path are not updated)|%s renombrado a %s (los scripts y escenas que mencionan la ruta antigua no se actualizan)|%s renomeado para %s (scripts e cenas que citam o caminho antigo não são atualizados)|%s renommé en %s (les scripts et scènes qui citent l'ancien chemin ne sont pas mis à jour)|%s in %s umbenannt (Skripte und Szenen mit dem alten Pfad werden nicht angepasst)
 Renamed '%s' to '%s'|'%s' renombrado a '%s'|'%s' renomeado para '%s'|'%s' renommé en '%s'|'%s' in '%s' umbenannt
 The open scene cannot be deleted|La escena abierta no se puede borrar|A cena aberta não pode ser excluída|La scène ouverte ne peut pas être supprimée|Die geöffnete Szene kann nicht gelöscht werden
+Play the game from its main scene (F5)|Jugar el juego desde su escena principal (F5)|Jogar o jogo a partir da cena principal (F5)|Lancer le jeu depuis sa scène principale (F5)|Spiel von der Hauptszene starten (F5)
+Play only the open scene (F6)|Jugar solo la escena abierta (F6)|Jogar só a cena aberta (F6)|Lancer seulement la scène ouverte (F6)|Nur die offene Szene spielen (F6)
+Play the game from its main scene|Jugar el juego desde su escena principal|Jogar o jogo a partir da cena principal|Lancer le jeu depuis sa scène principale|Spiel von der Hauptszene starten
+Play only the open scene|Jugar solo la escena abierta|Jogar só a cena aberta|Lancer seulement la scène ouverte|Nur die offene Szene spielen
+Choose a scene to play|Elegir una escena para jugar|Escolher uma cena para jogar|Choisir une scène à lancer|Szene zum Spielen wählen
+PLAY A SCENE|JUGAR UNA ESCENA|JOGAR UMA CENA|LANCER UNE SCÈNE|SZENE SPIELEN
+main|principal|principal|principale|Haupt
+This project has no scenes yet.|Este proyecto aún no tiene escenas.|Este projeto ainda não tem cenas.|Ce projet n'a pas encore de scènes.|Dieses Projekt hat noch keine Szenen.
+Open this node's script|Abrir el script de este nodo|Abrir o script deste nó|Ouvrir le script de ce nœud|Skript dieses Knotens öffnen
+Attach a new script to the selected node|Adjuntar un script nuevo al nodo seleccionado|Anexar um novo script ao nó selecionado|Attacher un nouveau script au nœud sélectionné|Neues Skript an den gewählten Knoten anhängen
+Attach a new script|Adjuntar un script nuevo|Anexar um novo script|Attacher un nouveau script|Neues Skript anhängen
+Save the translations (Ctrl+S)|Guardar las traducciones (Ctrl+S)|Salvar as traduções (Ctrl+S)|Enregistrer les traductions (Ctrl+S)|Übersetzungen speichern (Strg+S)
+Save the script (Ctrl+S)|Guardar el script (Ctrl+S)|Salvar o script (Ctrl+S)|Enregistrer le script (Ctrl+S)|Skript speichern (Strg+S)
+Save the scene (Ctrl+S)|Guardar la escena (Ctrl+S)|Salvar a cena (Ctrl+S)|Enregistrer la scène (Ctrl+S)|Szene speichern (Strg+S)
+Frame the selection or the game window (F)|Encuadrar la selección o la ventana del juego (F)|Enquadrar a seleção ou a janela do jogo (F)|Cadrer la sélection ou la fenêtre du jeu (F)|Auswahl oder Spielfenster einpassen (F)
+Code size %d%%|Tamaño del código %d%%|Tamanho do código %d%%|Taille du code %d%%|Codegröße %d%%
+Cut|Cortar|Recortar|Couper|Ausschneiden
+Copy|Copiar|Copiar|Copier|Kopieren
+Paste|Pegar|Colar|Coller|Einfügen
+Select all|Seleccionar todo|Selecionar tudo|Tout sélectionner|Alles auswählen
+Find...|Buscar...|Procurar...|Rechercher...|Suchen...
+Find and replace...|Buscar y reemplazar...|Procurar e substituir...|Rechercher et remplacer...|Suchen und ersetzen...
+Go to line...|Ir a la línea...|Ir para a linha...|Aller à la ligne...|Gehe zu Zeile...
+Comment / uncomment|Comentar / descomentar|Comentar / descomentar|Commenter / décommenter|Auskommentieren / einkommentieren
+Duplicate line|Duplicar línea|Duplicar linha|Dupliquer la ligne|Zeile duplizieren
+Indent|Aumentar sangría|Aumentar recuo|Augmenter le retrait|Einrücken
+Unindent|Reducir sangría|Diminuir recuo|Réduire le retrait|Ausrücken
+EDITING|EDICIÓN|EDIÇÃO|ÉDITION|BEARBEITEN
+Click a number to type it|Un clic en un número para escribirlo|Um clique num número para digitá-lo|Un clic sur un nombre pour le saisir|Klick auf eine Zahl zum Eintippen
+Double-click a number to type it|Doble clic en un número para escribirlo|Duplo clique num número para digitá-lo|Double-clic sur un nombre pour le saisir|Doppelklick auf eine Zahl zum Eintippen
+Search projects...|Buscar proyectos...|Procurar projetos...|Rechercher des projets...|Projekte suchen...
+New project|Proyecto nuevo|Novo projeto|Nouveau projet|Neues Projekt
+Start an empty project in a folder you choose|Empieza un proyecto vacío en la carpeta que elijas|Começa um projeto vazio numa pasta à tua escolha|Démarre un projet vide dans le dossier de votre choix|Beginnt ein leeres Projekt in einem Ordner Ihrer Wahl
+Open a folder...|Abrir una carpeta...|Abrir uma pasta...|Ouvrir un dossier...|Ordner öffnen...
+Pick a folder that already has a project.nuvia|Elige una carpeta que ya tenga un project.nuvia|Escolhe uma pasta que já tenha um project.nuvia|Choisissez un dossier contenant déjà un project.nuvia|Wählen Sie einen Ordner mit project.nuvia
+Choose a project folder|Elige la carpeta del proyecto|Escolhe a pasta do projeto|Choisissez le dossier du projet|Projektordner wählen
+Where should the project folder go?|¿Dónde va la carpeta del proyecto?|Onde fica a pasta do projeto?|Où placer le dossier du projet ?|Wohin soll der Projektordner?
+No projects yet. Create one, or open a folder that has a project.nuvia.|Aún no hay proyectos. Crea uno, o abre una carpeta que tenga un project.nuvia.|Ainda não há projetos. Cria um, ou abre uma pasta com um project.nuvia.|Pas encore de projets. Créez-en un, ou ouvrez un dossier avec un project.nuvia.|Noch keine Projekte. Erstellen Sie eines oder öffnen Sie einen Ordner mit project.nuvia.
+No project selected|Ningún proyecto seleccionado|Nenhum projeto selecionado|Aucun projet sélectionné|Kein Projekt ausgewählt
+Click a project in the list.|Haz clic en un proyecto de la lista.|Clica num projeto da lista.|Cliquez sur un projet de la liste.|Klicken Sie ein Projekt in der Liste an.
+Open it in the editor (or double-click it)|Ábrelo en el editor (o con doble clic)|Abre-o no editor (ou com duplo clique)|Ouvrez-le dans l'éditeur (ou double-clic)|Im Editor öffnen (oder Doppelklick)
+Keep it at the top of the list|Lo mantiene arriba en la lista|Mantém-no no topo da lista|Le garde en haut de la liste|Hält es oben in der Liste
+Stop keeping it at the top|Deja de mantenerlo arriba|Deixa de o manter no topo|Ne plus le garder en haut|Nicht mehr oben halten
+Remove from the list|Quitar de la lista|Remover da lista|Retirer de la liste|Aus der Liste entfernen
+Its files are not touched|No se tocan sus archivos|Os arquivos não são tocados|Ses fichiers ne sont pas touchés|Die Dateien bleiben unberührt
+Delete from disk|Borrar del disco|Apagar do disco|Supprimer du disque|Von der Festplatte löschen
+Erases the project folder|Borra la carpeta del proyecto|Apaga a pasta do projeto|Efface le dossier du projet|Löscht den Projektordner
+Sure? Click again|¿Seguro? Haz clic otra vez|Certeza? Clica outra vez|Sûr ? Cliquez encore|Sicher? Noch einmal klicken
+This erases the whole folder. It cannot be undone.|Esto borra toda la carpeta. No se puede deshacer.|Isto apaga a pasta toda. Não se pode desfazer.|Ceci efface tout le dossier. Irréversible.|Das löscht den ganzen Ordner. Nicht rückgängig zu machen.
+Where to create it|Dónde crearlo|Onde criar|Où le créer|Wo erstellen
+Create project|Crear proyecto|Criar projeto|Créer le projet|Projekt erstellen
+Give it a name first|Primero ponle un nombre|Dá-lhe primeiro um nome|Donnez-lui d'abord un nom|Geben Sie zuerst einen Namen ein
+Choose from a list...|Elegir de una lista...|Escolher de uma lista...|Choisir dans une liste...|Aus einer Liste wählen...
+(none)|(ninguno)|(nenhum)|(aucun)|(keine)
+(up one level)|(subir un nivel)|(subir um nível)|(monter d'un niveau)|(eine Ebene höher)
+This computer|Este equipo|Este computador|Cet ordinateur|Dieser Computer
+Nuvia project|Proyecto Nuvia|Projeto Nuvia|Projet Nuvia|Nuvia-Projekt
+this node|este nodo|este nó|ce nœud|dieser Knoten
+Choose|Elegir|Escolher|Choisir|Wählen
+No matching files in this project.|No hay archivos que coincidan en este proyecto.|Nenhum arquivo correspondente neste projeto.|Aucun fichier correspondant dans ce projet.|Keine passenden Dateien in diesem Projekt.
+Double-click a file, or select it and press Choose.|Doble clic en un archivo, o selecciónalo y pulsa Elegir.|Duplo clique num arquivo, ou seleciona-o e prime Escolher.|Double-cliquez un fichier, ou sélectionnez-le puis Choisir.|Doppelklick auf eine Datei, oder auswählen und Wählen drücken.
+Double-click a node, or select it and press Choose.|Doble clic en un nodo, o selecciónalo y pulsa Elegir.|Duplo clique num nó, ou seleciona-o e prime Escolher.|Double-cliquez un nœud, ou sélectionnez-le puis Choisir.|Doppelklick auf einen Knoten, oder auswählen und Wählen drücken.
+Open a folder, then press Choose to use it.|Entra en una carpeta y pulsa Elegir para usarla.|Entra numa pasta e prime Escolher para a usar.|Ouvrez un dossier puis Choisir pour l'utiliser.|Ordner öffnen, dann Wählen drücken.
+Choose an image|Elige una imagen|Escolhe uma imagem|Choisissez une image|Bild wählen
+Choose a tileset image|Elige la imagen del tileset|Escolhe a imagem do tileset|Choisissez l'image du tileset|Tileset-Bild wählen
+Choose a font|Elige una fuente|Escolhe uma fonte|Choisissez une police|Schrift wählen
+Choose a script|Elige un script|Escolhe um script|Choisissez un script|Skript wählen
+Choose the body that moves|Elige el cuerpo que se mueve|Escolhe o corpo que se move|Choisissez le corps qui bouge|Beweglichen Körper wählen
+Choose what it hangs from|Elige de qué cuelga|Escolhe de onde pende|Choisissez ce qui le retient|Aufhängung wählen
+Choose the first scene of the game|Elige la primera escena del juego|Escolhe a primeira cena do jogo|Choisissez la première scène du jeu|Erste Szene des Spiels wählen
+Choose the game icon|Elige el icono del juego|Escolhe o ícone do jogo|Choisissez l'icône du jeu|Spielsymbol wählen
+(Pick with the button, type + Enter, or click an image in Files)|(Elige con el botón, escribe + Enter, o pulsa una imagen en Archivos)|(Escolhe com o botão, escreve + Enter, ou clica numa imagem em Arquivos)|(Choisissez avec le bouton, tapez + Entrée, ou cliquez une image dans Fichiers)|(Mit der Schaltfläche wählen, tippen + Enter, oder ein Bild in Dateien anklicken)
+LANGUAGE FILES|ARCHIVOS DE IDIOMAS|ARQUIVOS DE IDIOMAS|FICHIERS DE LANGUES|SPRACHDATEIEN
+New language file...|Archivo de idiomas nuevo...|Novo arquivo de idiomas...|Nouveau fichier de langues...|Neue Sprachdatei...
+New language file|Archivo de idiomas nuevo|Novo arquivo de idiomas|Nouveau fichier de langues|Neue Sprachdatei
+File name (.nlf is added)|Nombre del archivo (se añade .nlf)|Nome do arquivo (.nlf é adicionado)|Nom du fichier (.nlf est ajouté)|Dateiname (.nlf wird ergänzt)
+No translation file yet.|Aún no hay archivo de traducción.|Ainda não há arquivo de tradução.|Pas encore de fichier de traduction.|Noch keine Übersetzungsdatei.
+SCRIPTS|SCRIPTS|SCRIPTS|SCRIPTS|SKRIPTE
+Filter scripts...|Filtrar scripts...|Filtrar scripts...|Filtrer les scripts...|Skripte filtern...
+OUTLINE|ESQUEMA|ESTRUTURA|PLAN|GLIEDERUNG
+Open a script to see its functions.|Abre un script para ver sus funciones.|Abre um script para ver as funções.|Ouvrez un script pour voir ses fonctions.|Öffnen Sie ein Skript, um seine Funktionen zu sehen.
+Reset panel sizes|Restablecer tamaño de paneles|Repor tamanho dos painéis|Réinitialiser la taille des panneaux|Panelgrößen zurücksetzen
+Drop: $path   (Ctrl: @ready var   Ctrl+Shift: @export var)|Soltar: $ruta   (Ctrl: @ready var   Ctrl+Mayús: @export var)|Soltar: $caminho   (Ctrl: @ready var   Ctrl+Shift: @export var)|Déposer : $chemin   (Ctrl : @ready var   Ctrl+Maj : @export var)|Ablegen: $Pfad   (Strg: @ready var   Strg+Umschalt: @export var)
+Added @export var %s|Añadida @export var %s|Adicionada @export var %s|@export var %s ajoutée|@export var %s hinzugefügt
+Added @ready var %s|Añadida @ready var %s|Adicionada @ready var %s|@ready var %s ajoutée|@ready var %s hinzugefügt
+Script variables|Variables del script|Variáveis do script|Variables du script|Skript-Variablen
+(default)|(por defecto)|(padrão)|(par défaut)|(Standard)
+(default) - tick to override|(por defecto) - marca para cambiar|(padrão) - marca para alterar|(par défaut) - cochez pour changer|(Standard) - anhaken zum Ändern
+Back to the script's default|Volver al valor del script|Voltar ao valor do script|Revenir à la valeur du script|Zurück zum Skript-Standard
 '''
 LANGS = ["es", "pt", "fr", "de"]
 NAMES = {"en": "English", "es": "Español", "pt": "Português", "fr": "Français", "de": "Deutsch"}

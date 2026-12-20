@@ -86,8 +86,14 @@ tr_save :: proc() {
 }
 
 // First time: a starting file so the workspace is useful right away.
-tr_create_file :: proc() {
-	rel := "lang/game.nlf"
+tr_create_file :: proc() { tr_create_named("game") }
+
+// lang/<name>.nlf with a starting table; it is added to the project's translation files.
+tr_create_named :: proc(name: string) {
+	n := strings.trim_space(name)
+	if n == "" || strings.contains(n, "..") { return }
+	n = strings.trim_suffix(n, ".nlf")
+	rel := strings.has_prefix(n, "lang/") ? fmt.tprintf("%s.nlf", n) : fmt.tprintf("lang/%s.nlf", n)
 	os.make_directory_all(tr_full("lang"))
 	body := "nlf = 1\nlanguages = en, es\nname.en = English\nname.es = Español\n\n[menu.start]\nnote = Button on the title screen\nen = Start\nes = Iniciar\n"
 	if os.exists(tr_full(rel)) { set_status("%s already exists", rel) } else if !engine.write_file(tr_full(rel), transmute([]byte)body) { set_status("cannot create %s", rel); return }

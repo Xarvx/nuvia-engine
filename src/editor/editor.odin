@@ -17,10 +17,10 @@ import "../engine"
 Node :: engine.Node
 Vec2 :: engine.Vec2
 
-Drag_Mode :: enum { None, Move, MoveX, MoveY, Pan, Rotate, Scale }
+Drag_Mode :: enum { None, Move, MoveX, MoveY, Pan, Rotate, Scale, Marquee }
 Tool :: enum { Hand, Move, Rotate, Scale, Paint } // Hand only navigates: it never touches the scene
 Gizmo_Part :: enum { None, AxisX, AxisY, Center, Ring, Corner }
-Cursor_Kind :: enum { Arrow, IBeam, Hand, SizeAll, SizeWE }
+Cursor_Kind :: enum { Arrow, IBeam, Hand, SizeAll, SizeWE, SizeNS }
 Tab :: enum { Scene, Script, Text }
 Tree_Rect :: struct { node: ^Node, r: mu.Rect }
 Drop_Where :: enum { Before, After, Inside }
@@ -45,6 +45,10 @@ Editor :: struct {
 	is3d:       bool,   // the open scene has 3D nodes -> the Scene tab shows the 3D view
 	viewport:   mu.Rect,
 	drag:       Drag_Mode,
+	cam3_moving_until: u64, // ticks until which the 3D view renders at low resolution (camera in motion)
+	rclick: bool, rclick_pos: [2]i32, // a right click arrived this frame (from the event, not the polled state)
+	marq_a, marq_b: [2]i32, // rectangle selection: start and current mouse (screen)
+	marq_add:   bool,
 	grab_off:   Vec2, // world offset between mouse and node origin while moving
 
 	// undo/redo as serialised scenes
@@ -82,6 +86,10 @@ Editor :: struct {
 	log_filter: [64]u8, // text filter of the Output tab
 	log_filter_len: int,
 	log_level: int,     // 0 all, 1 warnings and errors, 2 errors only
+	exp_buf: [MAX_EXPORTS][128]u8, exp_len: [MAX_EXPORTS]int, // @export variables of the selected node's script
+	scene_tabs: [dynamic]string, // scenes shown as chips next to the section tabs (most recent last)
+	side_filter: [64]u8, side_filter_len: int,
+	edit_double_click: bool, // number fields: false = one click types the value (drag changes it), true = double click
 	snap_idx: int,      // index into SNAP_VALUES (0 = off)
 	status:     string,
 	status_until: u64,
@@ -244,11 +252,13 @@ frame :: proc() {
 	e: SDL.Event
 	for SDL.PollEvent(&e) {
 		#partial switch e.type {
-		case .MOUSEBUTTONDOWN: ed.click_alt, ed.click_ctrl, ed.click_shift = ed.alt_down, ed.ctrl_down, ed.shift_down
+		case .MOUSEBUTTONDOWN:
+			ed.click_alt, ed.click_ctrl, ed.click_shift = ed.alt_down, ed.ctrl_down, ed.shift_down
+			if e.button.button == SDL.BUTTON_RIGHT { ed.rclick, ed.rclick_pos = true, {e.button.x, e.button.y} } // fast clicks never show in the polled state
 		case .QUIT: request_quit()
 		case .MOUSEWHEEL:
 			if over_vp {
-				if script_tab { code_scroll(ed.doc, e.wheel.y) } else if ed.tab == .Scene && ed.is3d { ed.cam3_dist = clamp(ed.cam3_dist * (e.wheel.y > 0 ? 0.88 : 1.14), 0.5, 200) } else if ed.tab == .Scene { zoom_at(Vec2{f32(mx), f32(my)}, e.wheel.y > 0 ? 1.15 : 1 / 1.15) }
+				if script_tab && SDL.GetModState() & {.LCTRL, .RCTRL} != {} { code_zoom(e.wheel.y > 0 ? 1 : -1) } else if script_tab { code_scroll(ed.doc, e.wheel.y) } else if ed.tab == .Scene && ed.is3d { ed.cam3_dist = clamp(ed.cam3_dist * (e.wheel.y > 0 ? 0.88 : 1.14), 0.5, 200); ed.cam3_moving_until = SDL.GetTicks64() + 250 } else if ed.tab == .Scene { zoom_at(Vec2{f32(mx), f32(my)}, e.wheel.y > 0 ? 1.15 : 1 / 1.15) }
 			}
 		case .KEYDOWN, .KEYUP, .TEXTINPUT:
 			if e.type != .TEXTINPUT {
@@ -280,6 +290,7 @@ frame :: proc() {
 			}
 			if e.type == .KEYDOWN { shortcut(&e) }
 		}
+		if layout_event(&e, w, h) { continue }
 		ui_event(&ed.ui, &e, over_vp)
 	}
 	swap_tree_rects()
@@ -296,13 +307,17 @@ frame :: proc() {
 	if ed.fit_pending && ed.viewport.w > 0 { fit_view(); ed.fit_pending = false }
 	ed.is3d = ed.view3d
 		if script_tab { code_mouse(ed.doc, over_vp, mx, my) } else if ed.tab == .Scene && ed.is3d { viewport3d_input(over_vp, mx, my) } else if ed.tab == .Scene { viewport_input(over_vp, mx, my) }
+	layout_cursor(mx, my, w, h)
+	ed.rclick = false
 	mu.end(ctx)
 	commit_if_idle()
 
 	SDL.SetRenderDrawColor(engine.g.renderer, 30, 30, 36, 255)
 	SDL.RenderClear(engine.g.renderer)
 	if ed.tab == .Scene && ed.is3d { draw_viewport3d() } else if ed.tab == .Scene { draw_viewport() } else if ed.tab == .Script { draw_code() } else { fill_rect(engine.g.renderer, ed.viewport.x, ed.viewport.y, ed.viewport.w, ed.viewport.h, C_BG_DEEP) }
+	if ed.tab == .Scene { draw_marquee() }
 	ui_render(&ed.ui)
+	layout_draw(w, h)
 	ui_tip_end(&ed.ui, w, h)
 	if ed.card_on { draw_card(&ed.ui, ed.card_pos.x, ed.card_pos.y, ed.card, w, h) }
 	ed.lmb_latch = false
@@ -319,6 +334,7 @@ apply_cursor :: proc() {
 		case .Hand:    id = .HAND
 		case .SizeAll: id = .SIZEALL
 		case .SizeWE:  id = .SIZEWE
+		case .SizeNS:  id = .SIZENS
 		}
 		ed.cursors[ed.cursor] = SDL.CreateSystemCursor(id)
 	}
@@ -346,7 +362,8 @@ shortcut :: proc(e: ^SDL.Event) {
 	case .A: if ctrl && !typing && ed.tab == .Scene { pick_open() }
 	case .F2: if !typing && ed.selected != nil && ed.tab == .Scene { open_name_dialog(.Rename_Node, n = ed.selected, initial = ed.selected.name) }
 	case .DELETE: if !typing { delete_selected() }
-	case .F5: play()
+	case .F5: play(main = true)
+	case .F6: play()
 	case .F: if !typing { fit_selection() }
 	case .Q: if !typing { ed.tool = .Hand }
 	case .W: if !typing { ed.tool = .Move }
@@ -385,6 +402,7 @@ open_scene :: proc(path: string) -> bool {
 	for len(g.root.children) > 0 { engine.node_destroy(g.root.children[0]) }
 	engine.node_add_child(g.root, scene)
 	ed.scene_path = strings.clone(path)
+	scene_remember(path)
 	ed.view3d = scene_is_3d(scene)
 	ed.selected = scene
 	ed.dirty = false
@@ -656,14 +674,16 @@ open_external :: proc(rel_path: string) {
 
 // ---------------- play ----------------
 
-play :: proc() {
+// Runs the game. `scene` = a scene file to start from; main = the project's main scene; neither = the open scene.
+play :: proc(scene := "", main := false) {
 	if ed.playing { return }
 	save_current()
+	target := scene != "" ? scene : ed.scene_path
 	// the handle must be inheritable so the child process can write its stdout/stderr into it
 	f, ferr := os.open(ed.log_path, {.Write, .Create, .Trunc, .Inheritable}, os.Permissions_Default)
 	if ferr != nil { set_status("cannot create log file"); return }
 	desc := os.Process_Desc{
-		command = []string{ed.exe_path, "run", ed.project_dir, "--scene", ed.scene_path, "--control", ed.control_path},
+		command = main ? []string{ed.exe_path, "run", ed.project_dir, "--control", ed.control_path} : []string{ed.exe_path, "run", ed.project_dir, "--scene", target, "--control", ed.control_path},
 		stdout = f,
 		stderr = f,
 	}
@@ -676,7 +696,7 @@ play :: proc() {
 	write_control("run")
 	delete(ed.log_text)
 	ed.log_text = ""
-	set_status("Playing %s", ed.scene_path)
+	set_status("Playing %s", main ? engine.g.project.main_scene : target)
 }
 
 stop_play :: proc() {
@@ -828,9 +848,15 @@ tree_dnd :: proc(ctx: ^mu.Context) {
 					}
 				}
 				mu.draw_text(ctx, ctx.style.font, ed.dnd_node.name, {mx + 12, my - 8}, {255, 255, 255, 255})
+				if ed.tab == .Script && ed.doc != nil && point_in(code_rect(), mx, my) {
+					mu.draw_text(ctx, ctx.style.font, T("Drop: $path   (Ctrl: @ready var   Ctrl+Shift: @export var)"), {mx + 12, my + 12}, {255, 220, 120, 255})
+				}
 			}
 		} else {
-			if ed.dnd_active {
+			if ed.dnd_active && ed.tab == .Script && ed.doc != nil && point_in(code_rect(), mx, my) {
+				mods := SDL.GetModState()
+				script_drop_node(ed.dnd_node, mx, my, mods & {.LCTRL, .RCTRL} != {} || ed.ctrl_down, mods & {.LSHIFT, .RSHIFT} != {} || ed.shift_down)
+			} else if ed.dnd_active {
 				if t, w, _, ok := drop_target(mx, my); ok && t != nil { perform_drop(ed.dnd_node, t, w) }
 			}
 			ed.dnd_node = nil

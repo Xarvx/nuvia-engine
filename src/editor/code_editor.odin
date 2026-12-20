@@ -9,9 +9,6 @@ import "../engine"
 // Integrated KScript editor: syntax highlighting, error markers (live parse), undo/redo,
 // selection, clipboard, auto-indent. Text is stored as lines of bytes (UTF-8).
 
-CELL_W   :: 11
-LINE_H   :: 24
-GUTTER_W :: 76
 TAB_W    :: 4
 
 Tok :: enum u8 { Normal, Keyword, String, Number, Comment, Builtin, Func, Type }
@@ -44,6 +41,7 @@ Doc :: struct {
 	edit_ms:  u64,
 	checked:  bool,
 	undo, redo: [dynamic]string,
+	undo_cur, redo_cur: [dynamic]Cursor_State, // cursor / carets that go with each snapshot (parallel to undo / redo)
 	snap_ms:  u64,
 	reveal:   bool, // scroll to the cursor on next draw
 	dragging: bool,
@@ -51,6 +49,57 @@ Doc :: struct {
 	sb_off:   int,  // grab offset inside the thumb (px)
 	carets:   [dynamic]Caret, // extra carets (Alt+click)
 	batch:    bool,           // one undo step for a multi-caret edit
+}
+
+// Cut / copy the selection to the clipboard.
+script_clip :: proc(d: ^Doc, cut: bool) {
+	if !has_sel(d) { return }
+	SDL.SetClipboardText(clone_cstr(sel_text(d)))
+	if cut { before_edit(d, true); doc_delete_sel(d) }
+}
+
+// Where the cursor, the selection and the extra carets were: saved with each undo step and restored with it.
+Cursor_State :: struct { cx, cy, ax, ay: int, carets: [dynamic]Caret }
+
+cursor_save :: proc(d: ^Doc) -> Cursor_State {
+	return Cursor_State{d.cx, d.cy, d.ax, d.ay, slice_to_dyn(d.carets[:])}
+}
+
+slice_to_dyn :: proc(s: []Caret) -> [dynamic]Caret {
+	out := make([dynamic]Caret, 0, len(s))
+	append(&out, ..s)
+	return out
+}
+
+cursor_restore :: proc(d: ^Doc, c: Cursor_State) {
+	d.cy = clamp(c.cy, 0, len(d.lines) - 1)
+	d.cx = clamp(c.cx, 0, len(d.lines[d.cy]))
+	d.ay = clamp(c.ay, 0, len(d.lines) - 1)
+	d.ax = clamp(c.ax, 0, len(d.lines[d.ay]))
+	clear(&d.carets)
+	for k in c.carets {
+		if k.y >= 0 && k.y < len(d.lines) { append(&d.carets, Caret{k.x, k.y, k.want}) }
+	}
+	d.want_col = visual_col(d.lines[d.cy][:], d.cx)
+}
+
+// Code font metrics (Ctrl+wheel in the script editor changes them): the cell is the advance of the mono font.
+cell_w:   int = 11
+line_h:   int = 24
+gutter_w: int = 76
+
+// Ctrl+wheel in the script editor: the cell width (advance of the mono font) goes from 8 to 20 px.
+code_zoom_to :: proc(adv: int) {
+	cell_w = clamp(adv, 8, 20)
+	line_h = int(f32(cell_w) * 2.18 + 0.5)
+	gutter_w = cell_w * 7 - 1
+	if ed.ui.renderer != nil { bake_fonts(&ed.ui) }
+}
+
+code_zoom :: proc(dir: int) {
+	old := cell_w
+	code_zoom_to(cell_w + dir)
+	if cell_w != old { save_prefs(); set_status("Code size %d%%", cell_w * 100 / 11) }
 }
 
 KEYWORDS := []string{
@@ -201,9 +250,12 @@ before_edit :: proc(d: ^Doc, force := false) {
 	if d.batch { d.dirty, d.checked, d.edit_ms = true, false, now; return }
 	if force || now - d.snap_ms > 600 || len(d.undo) == 0 {
 		append(&d.undo, strings.clone(doc_text(d)))
-		if len(d.undo) > 200 { delete(d.undo[0]); ordered_remove(&d.undo, 0) }
+		append(&d.undo_cur, cursor_save(d))
+		if len(d.undo) > 200 { delete(d.undo[0]); ordered_remove(&d.undo, 0); delete(d.undo_cur[0].carets); ordered_remove(&d.undo_cur, 0) }
 		for s in d.redo { delete(s) }
 		clear(&d.redo)
+		for c in d.redo_cur { delete(c.carets) }
+		clear(&d.redo_cur)
 	}
 	d.snap_ms = now
 	d.dirty = true
@@ -398,8 +450,12 @@ doc_tab :: proc(d: ^Doc, shift: bool) {
 doc_undo :: proc(d: ^Doc) {
 	if len(d.undo) == 0 { return }
 	append(&d.redo, strings.clone(doc_text(d)))
+	append(&d.redo_cur, cursor_save(d))
 	text := pop(&d.undo)
+	cur := pop(&d.undo_cur)
 	doc_set_text(d, text)
+	cursor_restore(d, cur)
+	delete(cur.carets)
 	delete(text)
 	d.dirty = true; d.checked = false; d.edit_ms = SDL.GetTicks64(); d.reveal = true
 	d.snap_ms = 0
@@ -408,8 +464,12 @@ doc_undo :: proc(d: ^Doc) {
 doc_redo :: proc(d: ^Doc) {
 	if len(d.redo) == 0 { return }
 	append(&d.undo, strings.clone(doc_text(d)))
+	append(&d.undo_cur, cursor_save(d))
 	text := pop(&d.redo)
+	cur := pop(&d.redo_cur)
 	doc_set_text(d, text)
+	cursor_restore(d, cur)
+	delete(cur.carets)
 	delete(text)
 	d.dirty = true; d.checked = false; d.edit_ms = SDL.GetTicks64(); d.reveal = true
 	d.snap_ms = 0
@@ -529,7 +589,7 @@ doc_key :: proc(d: ^Doc, e: ^SDL.Event) -> bool {
 doc_text_input :: proc(d: ^Doc, text: string) {
 	if ed.find.open && ed.find.focus != 0 { find_text_input(d, text); return }
 	if len(d.carets) > 0 { multi_insert_text(d, text) } else { insert_typed(d, text) }
-	if len(text) == 1 && (is_ident_char(text[0]) || text[0] == '.') { ac_update(d) } else { ac_close() }
+	if len(text) == 1 && (is_ident_char(text[0]) || text[0] == '.' || text[0] == '"' || text[0] == '\'' || (ed.ac.open && ed.ac.arg)) { ac_update(d) } else { ac_close() }
 }
 
 // ---------------- parse check ----------------
@@ -648,12 +708,12 @@ code_rect :: proc() -> mu.Rect {
 	return {v.x, v.y + DOC_TAB_H, v.w, v.h - DOC_TAB_H}
 }
 
-text_area :: proc(r: mu.Rect) -> mu.Rect { return {r.x + GUTTER_W, r.y, r.w - GUTTER_W, r.h - LINE_H - 4} }
+text_area :: proc(r: mu.Rect) -> mu.Rect { return {r.x + i32(gutter_w), r.y, r.w - i32(gutter_w), r.h - i32(line_h) - 4} }
 
 doc_pos_from_mouse :: proc(d: ^Doc, r: mu.Rect, mx, my: i32) -> (x, y: int) {
 	ta := text_area(r)
-	y = clamp(d.top + int(my - ta.y) / LINE_H, 0, len(d.lines) - 1)
-	col := max(0, (int(mx - ta.x) + CELL_W / 2) / CELL_W + d.left)
+	y = clamp(d.top + int(my - ta.y) / line_h, 0, len(d.lines) - 1)
+	col := max(0, (int(mx - ta.x) + cell_w / 2) / cell_w + d.left)
 	x = byte_at_col(d.lines[y][:], col)
 	return
 }
@@ -663,7 +723,7 @@ SB_W :: 12
 // Vertical scrollbar geometry: track rect and thumb (y, h) for the current scroll position.
 code_sb :: proc(d: ^Doc, ta: mu.Rect) -> (track: SDL.Rect, ty, th: i32) {
 	track = SDL.Rect{ta.x + ta.w - SB_W, ta.y, SB_W, ta.h}
-	vis := max(1, int(ta.h) / LINE_H)
+	vis := max(1, int(ta.h) / line_h)
 	total := len(d.lines) + vis - 1
 	th = max(28, i32(int(ta.h) * vis / max(total, 1)))
 	th = min(th, ta.h)
@@ -695,10 +755,26 @@ code_mouse :: proc(d: ^Doc, over: bool, mx, my: i32) {
 	@(static) last_ms: u64
 	@(static) last_pos: [2]i32
 	@(static) clicks: int
+	@(static) prev_right: bool
 	buttons := mouse_state(nil, nil)
 	left := buttons & u32(SDL.BUTTON_LMASK) != 0
+	right := buttons & u32(SDL.BUTTON_RMASK) != 0
 	r := code_rect()
 	ta := text_area(r)
+	if ed.rclick && over && point_in(ta, ed.rclick_pos.x, ed.rclick_pos.y) { // right click: context menu (the cursor goes there unless it is inside the selection)
+		x, y := doc_pos_from_mouse(d, r, ed.rclick_pos.x, ed.rclick_pos.y)
+		inside := false
+		if has_sel(d) {
+			sy, sx, ey, ex := sel_range(d)
+			inside = (y > sy || (y == sy && x >= sx)) && (y < ey || (y == ey && x <= ex))
+		}
+		if !inside { clear(&d.carets); place_cursor(d, x, y, false) }
+		ed.code_focus = true
+		ac_close()
+		mn.kind, mn.node, mn.want, mn.claimed = .Script, nil, true, true
+	}
+	prev_right = right
+	_ = prev_right
 	track, ty, th := code_sb(d, ta)
 	if left && !prev_left && over && len(d.lines) > 1 && point_in_sdl(track, mx, my) && !code_overlay_click(d, ta, mx, my) {
 		if my >= ty && my < ty + th { d.sb_off = int(my - ty) } else { // click on the track: centre the thumb there
@@ -787,8 +863,8 @@ draw_code :: proc() {
 		return
 	}
 	ta := text_area(r)
-	visible_lines := int(ta.h) / LINE_H
-	visible_cols := int(ta.w) / CELL_W
+	visible_lines := int(ta.h) / line_h
+	visible_cols := int(ta.w) / cell_w
 
 	if d.reveal {
 		d.reveal = false
@@ -810,18 +886,18 @@ draw_code :: proc() {
 	for i in 0 ..< visible_lines + 1 {
 		y := d.top + i
 		if y >= len(d.lines) { break }
-		py := ta.y + i32(i * LINE_H)
+		py := ta.y + i32(i * line_h)
 		line := d.lines[y][:]
-		if y == d.cy && !has_sel(d) { fill_rect(rend, ta.x, py, ta.w, LINE_H, {26, 29, 38, 255}) }
+		if y == d.cy && !has_sel(d) { fill_rect(rend, ta.x, py, ta.w, i32(line_h), {26, 29, 38, 255}) }
 		// selection
 		if has_sel(d) && y >= sy && y <= ey {
 			a := y == sy ? visual_col(line, sx) : 0
 			b := y == ey ? visual_col(line, ex) : visual_col(line, len(line)) + 1
-			fill_rect(rend, ta.x + i32((a - d.left) * CELL_W), py, i32((b - a) * CELL_W), LINE_H, {50, 76, 128, 255})
+			fill_rect(rend, ta.x + i32((a - d.left) * cell_w), py, i32((b - a) * cell_w), i32(line_h), {50, 76, 128, 255})
 		}
 		for k in 1 ..< indent_of(line) / TAB_W + 1 { // indent guides
-			gx := ta.x + i32((k * TAB_W - d.left) * CELL_W)
-			if k * TAB_W <= indent_of(line) && gx >= ta.x { fill_rect(rend, gx, py, 1, LINE_H, {44, 49, 63, 255}) }
+			gx := ta.x + i32((k * TAB_W - d.left) * cell_w)
+			if k * TAB_W <= indent_of(line) && gx >= ta.x { fill_rect(rend, gx, py, 1, i32(line_h), {44, 49, 63, 255}) }
 		}
 		draw_find_marks(d, line, py, SDL.Rect{ta.x, ta.y, ta.w, ta.h})
 		// text
@@ -834,7 +910,7 @@ draw_code :: proc() {
 			if line[k] & 0xC0 == 0x80 { continue }
 			if col >= d.left && col < d.left + visible_cols + 1 && line[k] != ' ' {
 				c := tok_colors[len(line) <= len(toks) ? toks[k] : .Normal]
-				ui_glyph(ui, line[k], ta.x + i32((col - d.left) * CELL_W), py, {c[0], c[1], c[2], 255})
+				ui_glyph(ui, line[k], ta.x + i32((col - d.left) * cell_w), py, {c[0], c[1], c[2], 255})
 			}
 			col += 1
 		}
@@ -844,12 +920,12 @@ draw_code :: proc() {
 			c0, c1 := dg.col0, dg.col1
 			if c1 <= c0 { c0, c1 = indent_of(line), len(line) }
 			if c1 <= c0 { c1 = c0 + 1 }
-			x0 := ta.x + i32((visual_col(line, c0) - d.left) * CELL_W)
-			x1 := ta.x + i32((visual_col(line, min(c1, len(line))) - d.left) * CELL_W)
-			if x1 <= x0 { x1 = x0 + CELL_W }
+			x0 := ta.x + i32((visual_col(line, c0) - d.left) * cell_w)
+			x1 := ta.x + i32((visual_col(line, min(c1, len(line))) - d.left) * cell_w)
+			if x1 <= x0 { x1 = x0 + i32(cell_w) }
 			sc := dg.sev == .Error ? C_ERR : (dg.sev == .Warning ? C_WARN : C_ACCENT)
 			for x := x0; x < x1; x += 2 {
-				fill_rect(rend, x, py + LINE_H - 3 + ((x - x0) / 2 % 2), 2, 1, sc)
+				fill_rect(rend, x, py + i32(line_h) - 3 + ((x - x0) / 2 % 2), 2, 1, sc)
 			}
 		}
 	}
@@ -872,20 +948,20 @@ draw_code :: proc() {
 	// cursor (blinks while idle)
 	if ed.code_focus && (SDL.GetTicks64() / 500) % 2 == 0 && d.cy >= d.top && d.cy < d.top + visible_lines + 1 {
 		col := visual_col(d.lines[d.cy][:], d.cx) - d.left
-		fill_rect(rend, ta.x + i32(col * CELL_W), ta.y + i32((d.cy - d.top) * LINE_H), 2, LINE_H, {240, 242, 250, 255})
+		fill_rect(rend, ta.x + i32(col * cell_w), ta.y + i32((d.cy - d.top) * line_h), 2, i32(line_h), {240, 242, 250, 255})
 	}
 	if ed.code_focus && (SDL.GetTicks64() / 500) % 2 == 0 {
 		for c in d.carets {
 			if c.y < d.top || c.y >= d.top + visible_lines + 1 || c.y >= len(d.lines) { continue }
 			col := visual_col(d.lines[c.y][:], c.x) - d.left
-			fill_rect(rend, ta.x + i32(col * CELL_W), ta.y + i32((c.y - d.top) * LINE_H), 2, LINE_H, {240, 242, 250, 255})
+			fill_rect(rend, ta.x + i32(col * cell_w), ta.y + i32((c.y - d.top) * line_h), 2, i32(line_h), {240, 242, 250, 255})
 		}
 	}
 	SDL.RenderSetClipRect(rend, nil)
 
 	// gutter
-	fill_rect(rend, r.x, r.y, GUTTER_W, ta.h, {21, 23, 30, 255})
-	SDL.RenderSetClipRect(rend, &SDL.Rect{r.x, r.y, GUTTER_W, ta.h})
+	fill_rect(rend, r.x, r.y, i32(gutter_w), ta.h, {21, 23, 30, 255})
+	SDL.RenderSetClipRect(rend, &SDL.Rect{r.x, r.y, i32(gutter_w), ta.h})
 	for i in 0 ..< visible_lines + 1 {
 		y := d.top + i
 		if y >= len(d.lines) { break }
@@ -895,10 +971,10 @@ draw_code :: proc() {
 		if sev >= 0 {
 			ic := sev == 0 ? IC_ERROR : (sev == 1 ? IC_WARNING : IC_INFO)
 			ccol := sev == 0 ? C_ERR : (sev == 1 ? C_WARN : C_ACCENT)
-			draw_icon(rend, ic, {r.x + 4, ta.y + i32(i * LINE_H) + 2, 14, 14}, ccol)
+			draw_icon(rend, ic, {r.x + 4, ta.y + i32(i * line_h) + 2, 14, 14}, ccol)
 		}
 		num := fmt.tprintf("%4d", y + 1)
-		ui_text_mono(ui, r.x + 20, ta.y + i32(i * LINE_H), num, c)
+		ui_text_mono(ui, r.x + 20, ta.y + i32(i * line_h), num, c)
 	}
 	SDL.RenderSetClipRect(rend, nil)
 
@@ -906,7 +982,7 @@ draw_code :: proc() {
 	draw_find_bar(d, SDL.Rect{ta.x, ta.y, ta.w, ta.h})
 
 	// status bar
-	bar := SDL.Rect{r.x, r.y + r.h - LINE_H - 4, r.w, LINE_H + 4}
+	bar := SDL.Rect{r.x, r.y + r.h - i32(line_h) - 4, r.w, i32(line_h) + 4}
 	fill_rect(rend, bar.x, bar.y, bar.w, bar.h, C_BG_RAISED)
 	fill_rect(rend, bar.x, bar.y, bar.w, 1, C_BORDER)
 	SDL.RenderSetClipRect(rend, &bar)
@@ -937,8 +1013,8 @@ draw_code :: proc() {
 		ed.cursor = .IBeam
 		if abs(mx - d.hover_px.x) > 2 || abs(my - d.hover_px.y) > 2 { d.hover_px, d.hover_since = {mx, my}, SDL.GetTicks64() }
 		if SDL.GetTicks64() - d.hover_since > 550 {
-			y := clamp(d.top + int(my - ta.y) / LINE_H, 0, len(d.lines) - 1)
-			col := int(mx - ta.x) / CELL_W + d.left
+			y := clamp(d.top + int(my - ta.y) / line_h, 0, len(d.lines) - 1)
+			col := int(mx - ta.x) / cell_w + d.left
 			bx := byte_at_col(d.lines[y][:], col)
 			if col < visual_col(d.lines[y][:], len(d.lines[y])) + 1 {
 				if card, ok := card_at(d, y, bx); ok {

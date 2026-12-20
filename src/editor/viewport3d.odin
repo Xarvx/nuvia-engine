@@ -37,9 +37,15 @@ viewport3d_input :: proc(over_vp: bool, mx, my: i32) {
 	shift := .LSHIFT in SDL.GetModState()
 	if ed.tool == .Hand && left { if shift { pan = true } else { orbit = true } } // Hand: left-drag navigates only
 	if ed.tool == .Hand && over_vp { ed.cursor = .Hand }
+	if ed.drag == .Marquee {
+		if left { ed.marq_b = {mx, my} } else { marquee_finish_3d(); ed.drag = .None }
+		prev, prev_left = {mx, my}, left
+		return
+	}
 	if g3_input(over_vp, mx, my, left, left && !prev_left) { prev = {mx, my}; prev_left = left; return }
 	dx, dy := f32(mx - prev.x), f32(my - prev.y)
 	if over_vp && ed.drag == .None {
+		if orbit || pan { ed.cam3_moving_until = SDL.GetTicks64() + 250 }
 		if orbit {
 			ed.cam3_yaw -= dx * 0.4
 			ed.cam3_pitch = clamp(ed.cam3_pitch + dy * 0.4, -89, 89)
@@ -52,7 +58,11 @@ viewport3d_input :: proc(over_vp: bool, mx, my: i32) {
 			c: Node; cam3_fill(&c)
 			vp := ed.viewport
 			o, d := engine.camera_ray(&c, f32(vp.w), f32(vp.h), f32(mx - vp.x), f32(my - vp.y))
-			ed.selected = pick3d(scene_root(), &c, o, d, f32(vp.w), f32(vp.h), f32(mx - vp.x), f32(my - vp.y))
+			hit := pick3d(scene_root(), &c, o, d, f32(vp.w), f32(vp.h), f32(mx - vp.x), f32(my - vp.y))
+			if hit == nil { marquee_begin(mx, my, ed.click_ctrl || ed.click_shift) } else if ed.click_ctrl || ed.click_shift { sel_click(hit, ed.click_ctrl, false) } else {
+				if !in_multi(hit) { clear(&sel_multi) }
+				ed.selected = hit
+			}
 		}
 	}
 	prev = {mx, my}
@@ -89,7 +99,11 @@ draw_viewport3d :: proc() {
 	SDL.RenderFillRect(r, &vp)
 	SDL.RenderSetClipRect(r, &vp)
 	cam: Node; cam3_fill(&cam)
-	engine.render_3d(&cam, &vp, int(vp.w), int(vp.h), max(engine.g.render_scale, 0.5))
+	// While the camera is moving the scene is drawn at a lower resolution (the software rasteriser's cost is per pixel):
+	// navigation stays fluid and the full quality returns a moment after it stops.
+	scale := max(engine.g.render_scale, 0.5)
+	if SDL.GetTicks64() < ed.cam3_moving_until { scale = min(scale, 0.3) }
+	engine.render_3d(&cam, &vp, int(vp.w), int(vp.h), scale)
 
 	w, h := f32(vp.w), f32(vp.h)
 	seg :: proc(cam: ^Node, vp: SDL.Rect, w, h: f32, a, b: Vec3, col: [4]u8, dy: f32 = 0) {

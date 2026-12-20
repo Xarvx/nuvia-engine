@@ -321,7 +321,7 @@ draw_find_marks :: proc(d: ^Doc, line: []u8, py: i32, ta: SDL.Rect) {
 		if i < 0 { break }
 		c0 := visual_col(line, i)
 		c1 := visual_col(line, i + len(q))
-		fill_rect(engine.g.renderer, ta.x + i32((c0 - d.left) * CELL_W), py, i32((c1 - c0) * CELL_W), LINE_H, {110, 90, 20, 255})
+		fill_rect(engine.g.renderer, ta.x + i32((c0 - d.left) * cell_w), py, i32((c1 - c0) * cell_w), i32(line_h), {110, 90, 20, 255})
 		from = i + max(len(q), 1)
 	}
 }
@@ -435,10 +435,10 @@ draw_bracket_marks :: proc(d: ^Doc, ta: SDL.Rect, visible_lines: int) {
 	rend := engine.g.renderer
 	mark :: proc(rend: ^SDL.Renderer, d: ^Doc, ta: SDL.Rect, y, x, visible: int) {
 		if y < d.top || y > d.top + visible { return }
-		cx := ta.x + i32((visual_col(d.lines[y][:], x) - d.left) * CELL_W)
-		cy := ta.y + i32((y - d.top) * LINE_H)
+		cx := ta.x + i32((visual_col(d.lines[y][:], x) - d.left) * cell_w)
+		cy := ta.y + i32((y - d.top) * line_h)
 		SDL.SetRenderDrawColor(rend, 230, 200, 90, 255)
-		SDL.RenderDrawRect(rend, &SDL.Rect{cx, cy + 2, CELL_W, LINE_H - 4})
+		SDL.RenderDrawRect(rend, &SDL.Rect{cx, cy + 2, i32(cell_w), i32(line_h) - 4})
 	}
 	mark(rend, d, ta, y1, x1, visible_lines)
 	mark(rend, d, ta, y2, x2, visible_lines)
@@ -452,6 +452,7 @@ Complete :: struct {
 	sel:   int,
 	start: int, // byte column where the word being completed starts
 	recv:  string,
+	arg:   bool, // completing the inside of a string argument (action names, files, ...)
 }
 
 ac_close :: proc() { ed.ac.open = false }
@@ -464,6 +465,8 @@ add_candidate :: proc(set: ^map[string]bool, s: string, prefix: string) {
 
 ac_update :: proc(d: ^Doc, force := false) {
 	if has_sel(d) { ac_close(); return }
+	ed.ac.arg = false
+	if ac_arg_update(d) { return }
 	line := d.lines[d.cy][:]
 	s := d.cx
 	for s > 0 && is_ident_char(line[s - 1]) { s -= 1 }
@@ -538,6 +541,13 @@ ac_accept :: proc(d: ^Doc) {
 	remove_range(line, ed.ac.start, d.cx)
 	inject_at(line, ed.ac.start, ..transmute([]u8)item)
 	d.cx = ed.ac.start + len(item)
+	if !ed.ac.arg { // a function: add the parentheses; the cursor goes inside when it takes arguments
+		is_fn, has_args := ac_call_info(d, ed.ac.recv, item)
+		if is_fn && !(d.cx < len(line) && line[d.cx] == '(') {
+			inject_at(line, d.cx, '(', ')')
+			d.cx += has_args ? 1 : 2
+		}
+	}
 	d.ax, d.ay = d.cx, d.cy
 	d.want_col = visual_col(line[:], d.cx)
 	d.reveal = true
@@ -560,12 +570,12 @@ AC_ROW :: 22
 
 ac_rect :: proc(d: ^Doc, ta: SDL.Rect) -> SDL.Rect {
 	wmax: i32 = 0
-	for it in ed.ac.items { wmax = max(wmax, i32(len(it)) * CELL_W) }
+	for it in ed.ac.items { wmax = max(wmax, i32(len(it)) * i32(cell_w)) }
 	w := max(wmax + 24, 160)
 	h := i32(len(ed.ac.items)) * AC_ROW + 8
-	x := ta.x + i32((visual_col(d.lines[d.cy][:], ed.ac.start) - d.left) * CELL_W)
-	y := ta.y + i32((d.cy - d.top + 1) * LINE_H)
-	if y + h > ta.y + ta.h { y = ta.y + i32((d.cy - d.top) * LINE_H) - h }
+	x := ta.x + i32((visual_col(d.lines[d.cy][:], ed.ac.start) - d.left) * cell_w)
+	y := ta.y + i32((d.cy - d.top + 1) * line_h)
+	if y + h > ta.y + ta.h { y = ta.y + i32((d.cy - d.top) * line_h) - h }
 	x = clamp(x, ta.x, max(ta.x + ta.w - w - 8, ta.x))
 	return {x, y, w, h}
 }

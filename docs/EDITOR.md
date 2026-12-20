@@ -133,6 +133,17 @@ Pestaña **Events** de la consola: nodo añadido/borrado/duplicado/reordenado/mo
 
 El editor dibuja por eventos: sin entrada del usuario duerme (`SDL_WaitEventTimeout`) y despierta para el parpadeo del cursor, los tooltips, la salida del juego en ejecución y los mensajes de estado. En reposo gasta ~0 % de CPU (antes ~26 % de un núcleo). `NUVIA_EDITOR_NOIDLE=1` lo desactiva.
 
+## Revisión de comodidad (v0.2.x)
+- **Script**: `Ctrl + rueda` cambia el tamaño del texto (se guarda). Clic derecho: cortar/copiar/pegar, buscar, reemplazar, ir a la línea, comentar, duplicar, sangría. Deshacer/rehacer restauran también el cursor y los cursores múltiples. Al completar una función se añaden los paréntesis (el cursor entra si lleva argumentos) y las cadenas de `Input.is_action_pressed("…")`, `change_scene("…")`, `get_node("…")`, `Audio…` y `connect("…")` se autocompletan (acciones, escenas, sonidos, rutas de nodo, señales del script). A la izquierda hay la lista de scripts del proyecto y el esquema (funciones, señales, variables) del abierto.
+- **Pestañas**: secciones 2D / 3D / Script / Idiomas con el ancho de su nombre; las escenas abiertas son pestañas a la derecha, con `+` para crear una al vuelo. Las herramientas (mano, mover, rotar, escalar, pintar, encuadrar) flotan en la esquina del viewport. Idiomas lista sus archivos `.nlf` a la izquierda (doble clic en un `.nlf` de Archivos abre la pestaña en él; `+` crea otro).
+- **Jugar**: ▶ juega desde la escena principal (F5), el segundo botón solo la escena abierta (F6) y la flecha lista todas las escenas del proyecto.
+- **Selector visual** (botón de carpeta junto a los campos de ruta del inspector y de los ajustes del proyecto): imágenes, fuentes, scripts, escenas, nodos (para juntas) y carpetas (bienvenida), con filtro y también escribiendo la ruta a mano.
+- **Campos numéricos**: un clic escribe el valor y arrastrar lo cambia; en *Ver ▸ Edición* se puede volver a doble clic.
+- **Selección por rectángulo** en 2D y 3D (arrastrar en vacío; Ctrl/Mayús suma; toca o contiene).
+- **Paneles**: las barras finas entre paneles se arrastran (se guardan; *Ver ▸ Restablecer tamaño de paneles*). La estructura (`layout.odin`: `Panel_Id`, `Dock_Area`, `Layout.dock`) ya reparte los paneles por una tabla para poder recolocarlos en el futuro.
+- **Barra de título** oscura en Windows; tooltips más grandes; la bienvenida es una lista de proyectos con cuatro acciones (Abrir, Fijar, Quitar de la lista, Borrar) que cambian según el proyecto elegido.
+- **Idiomas**: el editor habla en, es, pt, fr y de (*Ver ▸ Idioma*). Los juegos usan archivos `.nlf` (ver I18N.md): la pestaña **Idiomas** los edita como tabla y `tr()`/`Label` traducen en tiempo de ejecución.
+
 ## Atajos
 
 `Ctrl+S` guardar, `Ctrl+Z` / `Ctrl+Y` deshacer/rehacer, `Ctrl+D` duplicar, `Supr` borrar, `F5` jugar, `F` encuadrar, `Q/W/E/R` herramientas.

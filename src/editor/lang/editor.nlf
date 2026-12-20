@@ -386,11 +386,11 @@ pt = Salvar
 fr = Enregistrer
 de = Speichern
 
-[Projects (welcome screen)...]
-es = Proyectos (pantalla de bienvenida)...
-pt = Projetos (tela de boas-vindas)...
-fr = Projets (écran d'accueil)...
-de = Projekte (Startbildschirm)...
+[Back to the project list]
+es = Volver al listado de proyectos
+pt = Voltar à lista de projetos
+fr = Retour à la liste des projets
+de = Zurück zur Projektliste
 
 [EXPORT (needs templates: nuvia templates install)]
 es = EXPORTAR (necesita plantillas: nuvia templates install)
@@ -464,17 +464,17 @@ pt = Configurações do projeto...
 fr = Paramètres du projet...
 de = Projekteinstellungen...
 
-[Use this scene as main]
-es = Usar esta escena como principal
-pt = Usar esta cena como principal
-fr = Utiliser cette scène comme principale
-de = Diese Szene als Hauptszene verwenden
+[Make this the game's first scene]
+es = Usar como primera escena del juego
+pt = Usar como primeira cena do jogo
+fr = Définir comme première scène du jeu
+de = Als erste Szene des Spiels festlegen
 
-[Refresh files]
-es = Actualizar archivos
-pt = Atualizar arquivos
-fr = Actualiser les fichiers
-de = Dateien aktualisieren
+[Rescan the project's files]
+es = Volver a leer los archivos del proyecto
+pt = Reler os arquivos do projeto
+fr = Relire les fichiers du projet
+de = Projektdateien neu einlesen
 
 [UI SIZE]
 es = TAMAÑO DE LA INTERFAZ
@@ -571,12 +571,6 @@ es = Eliminar (Supr)
 pt = Excluir (Del)
 fr = Supprimer (Suppr)
 de = Löschen (Entf)
-
-[Use as main scene]
-es = Usar como escena principal
-pt = Usar como cena principal
-fr = Utiliser comme scène principale
-de = Als Hauptszene verwenden
 
 [Filter nodes...]
 es = Filtrar nodos...
@@ -680,11 +674,11 @@ pt = Nenhum problema no script aberto.
 fr = Aucun problème dans le script ouvert.
 de = Keine Probleme im geöffneten Skript.
 
-[Play (F5) runs the current scene; its output appears here.]
-es = Jugar (F5) ejecuta la escena actual; su salida aparece aquí.
-pt = Jogar (F5) executa a cena atual; a saída aparece aqui.
-fr = Lancer (F5) exécute la scène actuelle ; sa sortie apparaît ici.
-de = Starten (F5) führt die aktuelle Szene aus; die Ausgabe erscheint hier.
+[Play (F5) runs the game from its main scene (F6: only the open scene); its output appears here.]
+es = Jugar (F5) ejecuta el juego desde su escena principal (F6: solo la escena abierta); su salida aparece aquí.
+pt = Jogar (F5) executa o jogo a partir da cena principal (F6: só a cena aberta); a saída aparece aqui.
+fr = Lancer (F5) exécute le jeu depuis sa scène principale (F6 : seulement la scène ouverte) ; sa sortie apparaît ici.
+de = Starten (F5) führt das Spiel von der Hauptszene aus (F6: nur die offene Szene); die Ausgabe erscheint hier.
 
 [Nothing selected]
 es = Nada seleccionado
@@ -1208,11 +1202,11 @@ pt = não foi possível criar %s
 fr = impossible de créer %s
 de = %s kann nicht erstellt werden
 
-[Hand: navigate only, never edits (Q)]
-es = Mano: solo navegar, nunca edita (Q)
-pt = Mão: só navega, nunca edita (Q)
-fr = Main : navigation seule, ne modifie jamais (Q)
-de = Hand: nur navigieren, bearbeitet nie (Q)
+[Hand: only moves the view, never edits (Q)]
+es = Mano: solo mueve la vista, nunca edita (Q)
+pt = Mão: só move a vista, nunca edita (Q)
+fr = Main : déplace seulement la vue, ne modifie jamais (Q)
+de = Hand: bewegt nur die Ansicht, ändert nie etwas (Q)
 
 [Move (W)]
 es = Mover (W)
@@ -2377,3 +2371,537 @@ es = La escena abierta no se puede borrar
 pt = A cena aberta não pode ser excluída
 fr = La scène ouverte ne peut pas être supprimée
 de = Die geöffnete Szene kann nicht gelöscht werden
+
+[Play the game from its main scene (F5)]
+es = Jugar el juego desde su escena principal (F5)
+pt = Jogar o jogo a partir da cena principal (F5)
+fr = Lancer le jeu depuis sa scène principale (F5)
+de = Spiel von der Hauptszene starten (F5)
+
+[Play only the open scene (F6)]
+es = Jugar solo la escena abierta (F6)
+pt = Jogar só a cena aberta (F6)
+fr = Lancer seulement la scène ouverte (F6)
+de = Nur die offene Szene spielen (F6)
+
+[Play the game from its main scene]
+es = Jugar el juego desde su escena principal
+pt = Jogar o jogo a partir da cena principal
+fr = Lancer le jeu depuis sa scène principale
+de = Spiel von der Hauptszene starten
+
+[Play only the open scene]
+es = Jugar solo la escena abierta
+pt = Jogar só a cena aberta
+fr = Lancer seulement la scène ouverte
+de = Nur die offene Szene spielen
+
+[Choose a scene to play]
+es = Elegir una escena para jugar
+pt = Escolher uma cena para jogar
+fr = Choisir une scène à lancer
+de = Szene zum Spielen wählen
+
+[PLAY A SCENE]
+es = JUGAR UNA ESCENA
+pt = JOGAR UMA CENA
+fr = LANCER UNE SCÈNE
+de = SZENE SPIELEN
+
+[main]
+es = principal
+pt = principal
+fr = principale
+de = Haupt
+
+[This project has no scenes yet.]
+es = Este proyecto aún no tiene escenas.
+pt = Este projeto ainda não tem cenas.
+fr = Ce projet n'a pas encore de scènes.
+de = Dieses Projekt hat noch keine Szenen.
+
+[Open this node's script]
+es = Abrir el script de este nodo
+pt = Abrir o script deste nó
+fr = Ouvrir le script de ce nœud
+de = Skript dieses Knotens öffnen
+
+[Attach a new script to the selected node]
+es = Adjuntar un script nuevo al nodo seleccionado
+pt = Anexar um novo script ao nó selecionado
+fr = Attacher un nouveau script au nœud sélectionné
+de = Neues Skript an den gewählten Knoten anhängen
+
+[Attach a new script]
+es = Adjuntar un script nuevo
+pt = Anexar um novo script
+fr = Attacher un nouveau script
+de = Neues Skript anhängen
+
+[Save the translations (Ctrl+S)]
+es = Guardar las traducciones (Ctrl+S)
+pt = Salvar as traduções (Ctrl+S)
+fr = Enregistrer les traductions (Ctrl+S)
+de = Übersetzungen speichern (Strg+S)
+
+[Save the script (Ctrl+S)]
+es = Guardar el script (Ctrl+S)
+pt = Salvar o script (Ctrl+S)
+fr = Enregistrer le script (Ctrl+S)
+de = Skript speichern (Strg+S)
+
+[Save the scene (Ctrl+S)]
+es = Guardar la escena (Ctrl+S)
+pt = Salvar a cena (Ctrl+S)
+fr = Enregistrer la scène (Ctrl+S)
+de = Szene speichern (Strg+S)
+
+[Frame the selection or the game window (F)]
+es = Encuadrar la selección o la ventana del juego (F)
+pt = Enquadrar a seleção ou a janela do jogo (F)
+fr = Cadrer la sélection ou la fenêtre du jeu (F)
+de = Auswahl oder Spielfenster einpassen (F)
+
+[Code size %d%%]
+es = Tamaño del código %d%%
+pt = Tamanho do código %d%%
+fr = Taille du code %d%%
+de = Codegröße %d%%
+
+[Cut]
+es = Cortar
+pt = Recortar
+fr = Couper
+de = Ausschneiden
+
+[Copy]
+es = Copiar
+pt = Copiar
+fr = Copier
+de = Kopieren
+
+[Paste]
+es = Pegar
+pt = Colar
+fr = Coller
+de = Einfügen
+
+[Select all]
+es = Seleccionar todo
+pt = Selecionar tudo
+fr = Tout sélectionner
+de = Alles auswählen
+
+[Find...]
+es = Buscar...
+pt = Procurar...
+fr = Rechercher...
+de = Suchen...
+
+[Find and replace...]
+es = Buscar y reemplazar...
+pt = Procurar e substituir...
+fr = Rechercher et remplacer...
+de = Suchen und ersetzen...
+
+[Go to line...]
+es = Ir a la línea...
+pt = Ir para a linha...
+fr = Aller à la ligne...
+de = Gehe zu Zeile...
+
+[Comment / uncomment]
+es = Comentar / descomentar
+pt = Comentar / descomentar
+fr = Commenter / décommenter
+de = Auskommentieren / einkommentieren
+
+[Duplicate line]
+es = Duplicar línea
+pt = Duplicar linha
+fr = Dupliquer la ligne
+de = Zeile duplizieren
+
+[Indent]
+es = Aumentar sangría
+pt = Aumentar recuo
+fr = Augmenter le retrait
+de = Einrücken
+
+[Unindent]
+es = Reducir sangría
+pt = Diminuir recuo
+fr = Réduire le retrait
+de = Ausrücken
+
+[EDITING]
+es = EDICIÓN
+pt = EDIÇÃO
+fr = ÉDITION
+de = BEARBEITEN
+
+[Click a number to type it]
+es = Un clic en un número para escribirlo
+pt = Um clique num número para digitá-lo
+fr = Un clic sur un nombre pour le saisir
+de = Klick auf eine Zahl zum Eintippen
+
+[Double-click a number to type it]
+es = Doble clic en un número para escribirlo
+pt = Duplo clique num número para digitá-lo
+fr = Double-clic sur un nombre pour le saisir
+de = Doppelklick auf eine Zahl zum Eintippen
+
+[Search projects...]
+es = Buscar proyectos...
+pt = Procurar projetos...
+fr = Rechercher des projets...
+de = Projekte suchen...
+
+[New project]
+es = Proyecto nuevo
+pt = Novo projeto
+fr = Nouveau projet
+de = Neues Projekt
+
+[Start an empty project in a folder you choose]
+es = Empieza un proyecto vacío en la carpeta que elijas
+pt = Começa um projeto vazio numa pasta à tua escolha
+fr = Démarre un projet vide dans le dossier de votre choix
+de = Beginnt ein leeres Projekt in einem Ordner Ihrer Wahl
+
+[Open a folder...]
+es = Abrir una carpeta...
+pt = Abrir uma pasta...
+fr = Ouvrir un dossier...
+de = Ordner öffnen...
+
+[Pick a folder that already has a project.nuvia]
+es = Elige una carpeta que ya tenga un project.nuvia
+pt = Escolhe uma pasta que já tenha um project.nuvia
+fr = Choisissez un dossier contenant déjà un project.nuvia
+de = Wählen Sie einen Ordner mit project.nuvia
+
+[Choose a project folder]
+es = Elige la carpeta del proyecto
+pt = Escolhe a pasta do projeto
+fr = Choisissez le dossier du projet
+de = Projektordner wählen
+
+[Where should the project folder go?]
+es = ¿Dónde va la carpeta del proyecto?
+pt = Onde fica a pasta do projeto?
+fr = Où placer le dossier du projet ?
+de = Wohin soll der Projektordner?
+
+[No projects yet. Create one, or open a folder that has a project.nuvia.]
+es = Aún no hay proyectos. Crea uno, o abre una carpeta que tenga un project.nuvia.
+pt = Ainda não há projetos. Cria um, ou abre uma pasta com um project.nuvia.
+fr = Pas encore de projets. Créez-en un, ou ouvrez un dossier avec un project.nuvia.
+de = Noch keine Projekte. Erstellen Sie eines oder öffnen Sie einen Ordner mit project.nuvia.
+
+[No project selected]
+es = Ningún proyecto seleccionado
+pt = Nenhum projeto selecionado
+fr = Aucun projet sélectionné
+de = Kein Projekt ausgewählt
+
+[Click a project in the list.]
+es = Haz clic en un proyecto de la lista.
+pt = Clica num projeto da lista.
+fr = Cliquez sur un projet de la liste.
+de = Klicken Sie ein Projekt in der Liste an.
+
+[Open it in the editor (or double-click it)]
+es = Ábrelo en el editor (o con doble clic)
+pt = Abre-o no editor (ou com duplo clique)
+fr = Ouvrez-le dans l'éditeur (ou double-clic)
+de = Im Editor öffnen (oder Doppelklick)
+
+[Keep it at the top of the list]
+es = Lo mantiene arriba en la lista
+pt = Mantém-no no topo da lista
+fr = Le garde en haut de la liste
+de = Hält es oben in der Liste
+
+[Stop keeping it at the top]
+es = Deja de mantenerlo arriba
+pt = Deixa de o manter no topo
+fr = Ne plus le garder en haut
+de = Nicht mehr oben halten
+
+[Remove from the list]
+es = Quitar de la lista
+pt = Remover da lista
+fr = Retirer de la liste
+de = Aus der Liste entfernen
+
+[Its files are not touched]
+es = No se tocan sus archivos
+pt = Os arquivos não são tocados
+fr = Ses fichiers ne sont pas touchés
+de = Die Dateien bleiben unberührt
+
+[Delete from disk]
+es = Borrar del disco
+pt = Apagar do disco
+fr = Supprimer du disque
+de = Von der Festplatte löschen
+
+[Erases the project folder]
+es = Borra la carpeta del proyecto
+pt = Apaga a pasta do projeto
+fr = Efface le dossier du projet
+de = Löscht den Projektordner
+
+[Sure? Click again]
+es = ¿Seguro? Haz clic otra vez
+pt = Certeza? Clica outra vez
+fr = Sûr ? Cliquez encore
+de = Sicher? Noch einmal klicken
+
+[This erases the whole folder. It cannot be undone.]
+es = Esto borra toda la carpeta. No se puede deshacer.
+pt = Isto apaga a pasta toda. Não se pode desfazer.
+fr = Ceci efface tout le dossier. Irréversible.
+de = Das löscht den ganzen Ordner. Nicht rückgängig zu machen.
+
+[Where to create it]
+es = Dónde crearlo
+pt = Onde criar
+fr = Où le créer
+de = Wo erstellen
+
+[Create project]
+es = Crear proyecto
+pt = Criar projeto
+fr = Créer le projet
+de = Projekt erstellen
+
+[Give it a name first]
+es = Primero ponle un nombre
+pt = Dá-lhe primeiro um nome
+fr = Donnez-lui d'abord un nom
+de = Geben Sie zuerst einen Namen ein
+
+[Choose from a list...]
+es = Elegir de una lista...
+pt = Escolher de uma lista...
+fr = Choisir dans une liste...
+de = Aus einer Liste wählen...
+
+[(none)]
+es = (ninguno)
+pt = (nenhum)
+fr = (aucun)
+de = (keine)
+
+[(up one level)]
+es = (subir un nivel)
+pt = (subir um nível)
+fr = (monter d'un niveau)
+de = (eine Ebene höher)
+
+[This computer]
+es = Este equipo
+pt = Este computador
+fr = Cet ordinateur
+de = Dieser Computer
+
+[Nuvia project]
+es = Proyecto Nuvia
+pt = Projeto Nuvia
+fr = Projet Nuvia
+de = Nuvia-Projekt
+
+[this node]
+es = este nodo
+pt = este nó
+fr = ce nœud
+de = dieser Knoten
+
+[Choose]
+es = Elegir
+pt = Escolher
+fr = Choisir
+de = Wählen
+
+[No matching files in this project.]
+es = No hay archivos que coincidan en este proyecto.
+pt = Nenhum arquivo correspondente neste projeto.
+fr = Aucun fichier correspondant dans ce projet.
+de = Keine passenden Dateien in diesem Projekt.
+
+[Double-click a file, or select it and press Choose.]
+es = Doble clic en un archivo, o selecciónalo y pulsa Elegir.
+pt = Duplo clique num arquivo, ou seleciona-o e prime Escolher.
+fr = Double-cliquez un fichier, ou sélectionnez-le puis Choisir.
+de = Doppelklick auf eine Datei, oder auswählen und Wählen drücken.
+
+[Double-click a node, or select it and press Choose.]
+es = Doble clic en un nodo, o selecciónalo y pulsa Elegir.
+pt = Duplo clique num nó, ou seleciona-o e prime Escolher.
+fr = Double-cliquez un nœud, ou sélectionnez-le puis Choisir.
+de = Doppelklick auf einen Knoten, oder auswählen und Wählen drücken.
+
+[Open a folder, then press Choose to use it.]
+es = Entra en una carpeta y pulsa Elegir para usarla.
+pt = Entra numa pasta e prime Escolher para a usar.
+fr = Ouvrez un dossier puis Choisir pour l'utiliser.
+de = Ordner öffnen, dann Wählen drücken.
+
+[Choose an image]
+es = Elige una imagen
+pt = Escolhe uma imagem
+fr = Choisissez une image
+de = Bild wählen
+
+[Choose a tileset image]
+es = Elige la imagen del tileset
+pt = Escolhe a imagem do tileset
+fr = Choisissez l'image du tileset
+de = Tileset-Bild wählen
+
+[Choose a font]
+es = Elige una fuente
+pt = Escolhe uma fonte
+fr = Choisissez une police
+de = Schrift wählen
+
+[Choose a script]
+es = Elige un script
+pt = Escolhe um script
+fr = Choisissez un script
+de = Skript wählen
+
+[Choose the body that moves]
+es = Elige el cuerpo que se mueve
+pt = Escolhe o corpo que se move
+fr = Choisissez le corps qui bouge
+de = Beweglichen Körper wählen
+
+[Choose what it hangs from]
+es = Elige de qué cuelga
+pt = Escolhe de onde pende
+fr = Choisissez ce qui le retient
+de = Aufhängung wählen
+
+[Choose the first scene of the game]
+es = Elige la primera escena del juego
+pt = Escolhe a primeira cena do jogo
+fr = Choisissez la première scène du jeu
+de = Erste Szene des Spiels wählen
+
+[Choose the game icon]
+es = Elige el icono del juego
+pt = Escolhe o ícone do jogo
+fr = Choisissez l'icône du jeu
+de = Spielsymbol wählen
+
+[(Pick with the button, type + Enter, or click an image in Files)]
+es = (Elige con el botón, escribe + Enter, o pulsa una imagen en Archivos)
+pt = (Escolhe com o botão, escreve + Enter, ou clica numa imagem em Arquivos)
+fr = (Choisissez avec le bouton, tapez + Entrée, ou cliquez une image dans Fichiers)
+de = (Mit der Schaltfläche wählen, tippen + Enter, oder ein Bild in Dateien anklicken)
+
+[LANGUAGE FILES]
+es = ARCHIVOS DE IDIOMAS
+pt = ARQUIVOS DE IDIOMAS
+fr = FICHIERS DE LANGUES
+de = SPRACHDATEIEN
+
+[New language file...]
+es = Archivo de idiomas nuevo...
+pt = Novo arquivo de idiomas...
+fr = Nouveau fichier de langues...
+de = Neue Sprachdatei...
+
+[New language file]
+es = Archivo de idiomas nuevo
+pt = Novo arquivo de idiomas
+fr = Nouveau fichier de langues
+de = Neue Sprachdatei
+
+[File name (.nlf is added)]
+es = Nombre del archivo (se añade .nlf)
+pt = Nome do arquivo (.nlf é adicionado)
+fr = Nom du fichier (.nlf est ajouté)
+de = Dateiname (.nlf wird ergänzt)
+
+[No translation file yet.]
+es = Aún no hay archivo de traducción.
+pt = Ainda não há arquivo de tradução.
+fr = Pas encore de fichier de traduction.
+de = Noch keine Übersetzungsdatei.
+
+[SCRIPTS]
+es = SCRIPTS
+pt = SCRIPTS
+fr = SCRIPTS
+de = SKRIPTE
+
+[Filter scripts...]
+es = Filtrar scripts...
+pt = Filtrar scripts...
+fr = Filtrer les scripts...
+de = Skripte filtern...
+
+[OUTLINE]
+es = ESQUEMA
+pt = ESTRUTURA
+fr = PLAN
+de = GLIEDERUNG
+
+[Open a script to see its functions.]
+es = Abre un script para ver sus funciones.
+pt = Abre um script para ver as funções.
+fr = Ouvrez un script pour voir ses fonctions.
+de = Öffnen Sie ein Skript, um seine Funktionen zu sehen.
+
+[Reset panel sizes]
+es = Restablecer tamaño de paneles
+pt = Repor tamanho dos painéis
+fr = Réinitialiser la taille des panneaux
+de = Panelgrößen zurücksetzen
+
+[Drop: $path   (Ctrl: @ready var   Ctrl+Shift: @export var)]
+es = Soltar: $ruta   (Ctrl: @ready var   Ctrl+Mayús: @export var)
+pt = Soltar: $caminho   (Ctrl: @ready var   Ctrl+Shift: @export var)
+fr = Déposer : $chemin   (Ctrl : @ready var   Ctrl+Maj : @export var)
+de = Ablegen: $Pfad   (Strg: @ready var   Strg+Umschalt: @export var)
+
+[Added @export var %s]
+es = Añadida @export var %s
+pt = Adicionada @export var %s
+fr = @export var %s ajoutée
+de = @export var %s hinzugefügt
+
+[Added @ready var %s]
+es = Añadida @ready var %s
+pt = Adicionada @ready var %s
+fr = @ready var %s ajoutée
+de = @ready var %s hinzugefügt
+
+[Script variables]
+es = Variables del script
+pt = Variáveis do script
+fr = Variables du script
+de = Skript-Variablen
+
+[(default)]
+es = (por defecto)
+pt = (padrão)
+fr = (par défaut)
+de = (Standard)
+
+[(default) - tick to override]
+es = (por defecto) - marca para cambiar
+pt = (padrão) - marca para alterar
+fr = (par défaut) - cochez pour changer
+de = (Standard) - anhaken zum Ändern
+
+[Back to the script's default]
+es = Volver al valor del script
+pt = Voltar ao valor do script
+fr = Revenir à la valeur du script
+de = Zurück zum Skript-Standard

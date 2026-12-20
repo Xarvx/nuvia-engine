@@ -29,6 +29,8 @@ Var_Decl :: struct {
 	type_name: string, // "" = untyped/inferred
 	init:     Expr,    // may be nil
 	is_const: bool,
+	deferred: bool, // @ready: the initialiser runs when the node is ready (children exist), not when the script is attached
+	exported: bool, // @export: the value can be set per node in the scene (inspector / .nscn)
 	line:     int,
 }
 Assign :: struct { target: Expr, op: Token_Kind, value: Expr, line: int }

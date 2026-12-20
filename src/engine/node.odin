@@ -59,6 +59,7 @@ Node :: struct {
 	in_tree:  bool,
 	ready:    bool,
 	script_path: string,      // attached .ks (kept even in edit mode, where it is not instantiated)
+	script_vars: map[string]string, // @export values set in the scene: variable name -> KScript expression text
 	freed:    bool,           // queue_free'd: removed at end of frame
 
 	// Node2D
@@ -200,6 +201,8 @@ node_finalize :: proc(self: ^ks.Native) {
 	for s in ([]string{n.name, n.text, n.font_path, n.script_path, n.animations, n.animation, n.solid_tiles, n.action}) {
 		if len(s) > 0 { delete(s) }
 	}
+	for k, v in n.script_vars { delete(k); delete(v) }
+	delete(n.script_vars)
 	delete(n.children)
 	delete(n.prev_overlaps)
 	delete(n.tiles)
@@ -262,7 +265,10 @@ node_enter_tree :: proc(n: ^Node) {
 	// `_ready` fires children-first, once.
 	if !n.ready {
 		n.ready = true
-		if n.native.instance != nil { ks.call_method(&g.interp, n.native.instance, "_ready") }
+		if n.native.instance != nil {
+			ks.run_ready_vars(&g.interp, n.native.instance) // @ready var x = $Child
+			ks.call_method(&g.interp, n.native.instance, "_ready")
+		}
 	}
 }
 

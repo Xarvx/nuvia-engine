@@ -14,9 +14,9 @@ import "../engine"
 
 // ---------------- state ----------------
 
-Ctx_Kind :: enum { None, Node, File, Folder, Files_Blank }
+Ctx_Kind :: enum { None, Node, File, Folder, Files_Blank, Script }
 
-Dlg_Op :: enum { None, New_Folder, New_Script, New_Scene, Rename_File, Rename_Node, Attach_Script }
+Dlg_Op :: enum { None, New_Folder, New_Script, New_Scene, Rename_File, Rename_Node, Attach_Script, New_Lang }
 
 Menus :: struct {
 	// context menu
@@ -162,6 +162,7 @@ dlg_title :: proc(op: Dlg_Op) -> string {
 	case .Rename_File:   return "Rename"
 	case .Rename_Node:   return "Rename node"
 	case .Attach_Script: return "New script for this node"
+	case .New_Lang:      return "New language file"
 	case .None:
 	}
 	return ""
@@ -175,6 +176,7 @@ dlg_hint :: proc(op: Dlg_Op) -> string {
 	case .Rename_File:   return "New name"
 	case .Rename_Node:   return "Node name"
 	case .Attach_Script: return "Script name (.ks is added)"
+	case .New_Lang:      return "File name (.nlf is added)"
 	case .None:
 	}
 	return ""
@@ -228,6 +230,7 @@ dialog_apply :: proc(text: string) {
 		n := strings.trim_space(text)
 		if n != "" { create_scene(join_rel(mn.dlg_dir, n)) }
 	case .Rename_File: rename_path(mn.dlg_path, text)
+	case .New_Lang: tr_create_named(text)
 	case .Rename_Node:
 		if n := mn.dlg_node; n != nil && !n.freed && strings.trim_space(text) != "" {
 			log_event(.Change, "Renamed '%s' to '%s'", n.name, strings.trim_space(text))
@@ -294,6 +297,27 @@ ctx_menu_popup :: proc(ctx: ^mu.Context) {
 		if menu_item(ctx, IC_FOLDER_PLUS, T("New folder here..."), "", true, P) { open_name_dialog(.New_Folder, dir = dir) }
 		if menu_item(ctx, IC_SCRIPT, T("New script here..."), "", true, P) { open_name_dialog(.New_Script, dir = dir) }
 		if menu_item(ctx, IC_SCENE, T("New scene here..."), "", true, P) { open_name_dialog(.New_Scene, dir = dir) }
+	case .Script:
+		d := ed.doc
+		if d == nil { break }
+		sel := has_sel(d)
+		if menu_item(ctx, IC_COPY, T("Cut"), "Ctrl+X", sel, P) { script_clip(d, true) }
+		if menu_item(ctx, IC_COPY, T("Copy"), "Ctrl+C", sel, P) { script_clip(d, false) }
+		if menu_item(ctx, IC_DOWNLOAD, T("Paste"), "Ctrl+V", true, P) {
+			if t := SDL.GetClipboardText(); t != nil { before_edit(d, true); doc_insert(d, string(t)) }
+		}
+		if menu_item(ctx, IC_RECT, T("Select all"), "Ctrl+A", true, P) { d.ax, d.ay = 0, 0; d.cy = len(d.lines) - 1; d.cx = len(d.lines[d.cy]) }
+		menu_sep(ctx)
+		if menu_item(ctx, IC_SEARCH, T("Find..."), "Ctrl+F", true, P) { find_open_bar(d, false) }
+		if menu_item(ctx, IC_REFRESH, T("Find and replace..."), "Ctrl+H", true, P) { find_open_bar(d, true) }
+		if menu_item(ctx, IC_CURSOR, T("Go to line..."), "Ctrl+P :", true, P) { search_open(":") }
+		menu_sep(ctx)
+		if menu_item(ctx, IC_CODE, T("Comment / uncomment"), "Ctrl+/", true, P) { toggle_comment(d) }
+		if menu_item(ctx, IC_COPY_PATH, T("Duplicate line"), "Ctrl+Shift+D", true, P) { duplicate_lines(d) }
+		if menu_item(ctx, IC_INDENT, T("Indent"), "Ctrl+]", true, P) { indent_lines(d, false) }
+		if menu_item(ctx, IC_OUTDENT, T("Unindent"), "Ctrl+[", true, P) { indent_lines(d, true) }
+		menu_sep(ctx)
+		if menu_item(ctx, IC_SAVE, T("Save"), "Ctrl+S", d.dirty, P) { doc_save(d) }
 	case .Folder, .Files_Blank:
 		p := mn.kind == .Folder ? mn.path : ""
 		if menu_item(ctx, IC_FOLDER_PLUS, T("New folder..."), "", true, P) { open_name_dialog(.New_Folder, dir = p) }
@@ -308,7 +332,7 @@ ctx_menu_popup :: proc(ctx: ^mu.Context) {
 			}
 			if menu_item(ctx, IC_EXPORT, T("Show in the system"), "", true, P) { open_external(p) }
 		}
-		if menu_item(ctx, IC_REFRESH, T("Refresh files"), "", true, P) { scan_files() }
+		if menu_item(ctx, IC_REFRESH, T("Rescan the project's files"), "", true, P) { scan_files() }
 	case .None:
 	}
 	mu.end_popup(ctx)
@@ -539,11 +563,14 @@ menus_prefs_load :: proc(key, value: string) {
 	switch key {
 	case "favorites": kinds_from_csv(value, &mn.favorites)
 	case "recent":    kinds_from_csv(value, &mn.recents)
+	case "lay_left", "lay_right", "lay_console", "lay_split": layout_prefs_load(key, value)
+	case "field_edit": ed.edit_double_click = value == "double"
+	case "code_cell": if v, ok := strconv.parse_int(value); ok { code_zoom_to(v) }
 	}
 }
 
 menus_prefs_text :: proc() -> string {
-	return fmt.tprintf("favorites = %s\nrecent = %s\n", kinds_to_csv(mn.favorites[:]), kinds_to_csv(mn.recents[:]))
+	return fmt.tprintf("favorites = %s\nrecent = %s\ncode_cell = %d\nfield_edit = %s\nlay_left = %d\nlay_right = %d\nlay_console = %d\nlay_split = %d\n", kinds_to_csv(mn.favorites[:]), kinds_to_csv(mn.recents[:]), cell_w, ed.edit_double_click ? "double" : "single", lay.left_w, lay.right_w, lay.console_h, lay.left_split)
 }
 
 _ :: strconv

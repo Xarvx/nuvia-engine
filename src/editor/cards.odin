@@ -37,15 +37,15 @@ draw_card :: proc(ui: ^UI, ax, ay: i32, c: Card, win_w, win_h: i32) {
 	desc := c.desc != "" ? wrap_text(ui, .Sans, c.desc, inner) : nil
 	hint := c.hint != "" ? wrap_text(ui, .Sans, c.hint, inner) : nil
 	ex_lines := c.example != "" ? strings.split_lines(c.example, context.temp_allocator) : nil
-	max_cols := int(inner - 16) / CELL_W
+	max_cols := int(inner - 16) / cell_w
 
 	line_h := ui.fonts[.Sans].height + 2
 	h := 2 * pad
 	if c.icon != "" { h += 22 }
-	if c.sig != "" { h += LINE_H + 4 }
+	if c.sig != "" { h += line_h + 4 }
 	h += i32(len(desc)) * line_h
 	if len(hint) > 0 { h += 6 + i32(len(hint)) * line_h }
-	if len(ex_lines) > 0 { h += 8 + i32(len(ex_lines)) * LINE_H + 10 }
+	if len(ex_lines) > 0 { h += 8 + i32(len(ex_lines)) * line_h + 10 }
 
 	x := clamp(ax, 4, win_w - CARD_W - 4)
 	y := ay
@@ -63,7 +63,7 @@ draw_card :: proc(ui: ^UI, ax, ay: i32, c: Card, win_w, win_h: i32) {
 	}
 	if c.sig != "" {
 		ui_text_mono(ui, x + pad, cy, c.sig, {129, 187, 255, 255})
-		cy += LINE_H + 4
+		cy += line_h + 4
 	}
 	for l in desc { draw_text(ui, .Sans, x + pad, cy, l, C_TEXT); cy += line_h }
 	if len(hint) > 0 {
@@ -72,14 +72,14 @@ draw_card :: proc(ui: ^UI, ax, ay: i32, c: Card, win_w, win_h: i32) {
 	}
 	if len(ex_lines) > 0 {
 		cy += 8
-		fill_round(r, x + pad, cy, inner, i32(len(ex_lines)) * LINE_H + 8, 4, {26, 29, 38, 255})
-		fill_rect(r, x + pad, cy + 3, 2, i32(len(ex_lines)) * LINE_H + 2, C_ACCENT)
+		fill_round(r, x + pad, cy, inner, i32(len(ex_lines)) * line_h + 8, 4, {26, 29, 38, 255})
+		fill_rect(r, x + pad, cy + 3, 2, i32(len(ex_lines)) * line_h + 2, C_ACCENT)
 		ty := cy + 4
 		for l in ex_lines {
 			s := l
 			if len(s) > max_cols { s = s[:max_cols - 1] }
 			highlight_line_at(ui, x + pad + 10, ty, s)
-			ty += LINE_H
+			ty += line_h
 		}
 	}
 }
@@ -92,6 +92,6 @@ highlight_line_at :: proc(ui: ^UI, x, y: i32, s: string) {
 	for i in 0 ..< len(s) {
 		if s[i] == ' ' { continue }
 		col := tok_colors[toks[i]]
-		ui_glyph(ui, s[i], x + i32(i) * CELL_W, y, {col[0], col[1], col[2], 255})
+		ui_glyph(ui, s[i], x + i32(i) * i32(cell_w), y, {col[0], col[1], col[2], 255})
 	}
 }

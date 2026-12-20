@@ -16,6 +16,12 @@ func take(d: int = 1) -> int:
     return hp
 ```
 
+## Anotaciones y atajo de ruta (`@ready`, `@export`, `$`)
+- `$Hijo` equivale a `get_node("Hijo")`; `$Pivot/Caja` baja más; `$"Mi nodo"` (con comillas) admite espacios; `$../Hermano` sube. (`$A/b` se lee como ruta; para dividir un nodo por algo escribe `$A / b` con espacios o usa `get_node`.)
+- `@ready var caja = $Pivot/Caja`: el inicializador se evalúa **cuando el nodo y sus hijos existen**, justo antes de `_ready` (para las variables normales corre al adjuntar el script, cuando los hijos aún no están). Se puede combinar con tipo: `@ready var etiqueta: Label = $Titulo`.
+- `@export var velocidad: float = 40.0`: la variable aparece en el inspector (sección *Variables del script*), cada nodo puede fijar su valor y se guarda en la escena como una línea más (`velocidad = 90.0`). El valor del `.nscn` sustituye al del script antes de `_ready`; el tipo declarado se comprueba al asignar.
+- Cualquier otra `@nombre` es un error (`unknown annotation`). Ejemplo: `examples/exports`. En el editor, arrastra un nodo del árbol al script: suelta = `$Ruta` en el cursor; con **Ctrl** también declara `@ready var nombre = $Ruta`; con **Ctrl+Mayús** declara `@export var nombre_path: String = "Ruta"`.
+
 ## Tipos
 `int` (64 bit), `float`, `bool`, `String`, `Vec2`, `Vec3` (3D, ver 3D.md), `Array`, `Dict` (claves String), `null`, nodos.
 `int/int` = división entera. `"%d %s %.2f" % [a, b, c]` formatea. `Color("#rrggbb")`/`Color(r,g,b,a)`.

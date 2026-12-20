@@ -143,8 +143,16 @@ viewport_input :: proc(over_vp: bool, mx, my: i32) {
 			hit: ^Node
 			z := min(int)
 			if root := scene_root(); root != nil { pick(root, world, &hit, &z) }
-			ed.selected = hit
-			if hit != nil {
+			if hit == nil && over_vp {
+				marquee_begin(mx, my, ed.click_ctrl || ed.click_shift)
+			} else if hit != nil && (ed.click_ctrl || ed.click_shift) { // Ctrl / Shift + click adds or removes one node
+				sel_click(hit, ed.click_ctrl, false)
+				hit = nil
+			} else {
+				if !in_multi(hit) { clear(&sel_multi) }
+				ed.selected = hit
+			}
+			if hit != nil && ed.drag == .None {
 				origin := engine.node_global_transform(hit).o
 				switch ed.tool {
 				case .Move:
@@ -193,6 +201,8 @@ viewport_input :: proc(over_vp: bool, mx, my: i32) {
 			if snap_step() > 0 { sc = {math.round(sc.x * 10) / 10, math.round(sc.y * 10) / 10} } // 0.1 steps
 			if sc != ed.selected.scale { ed.selected.scale = sc; mark_changed() }
 		} else { ed.drag = .None }
+	case .Marquee:
+		if left { ed.marq_b = {mx, my} } else { marquee_finish_2d(); ed.drag = .None }
 	case .None:
 	}
 	_ = ctx
@@ -310,7 +320,7 @@ draw_overlays :: proc(n: ^Node) {
 	if engine.is_2d(n) {
 		t := engine.node_global_transform(n)
 		off, size, area := node_bounds(n)
-		selected := n == ed.selected
+		selected := n == ed.selected || in_multi(n)
 		if area {
 			c := [4]Vec2{off, off + {size.x, 0}, off + size, off + {0, size.y}}
 			s: [4]Vec2
@@ -328,7 +338,7 @@ draw_overlays :: proc(n: ^Node) {
 		}
 		if n.kind == .Joint2D { draw_joint_links(n, t, selected) }
 		if selected && n.kind == .TileMap && ed.tool == .Paint { draw_tile_grid(n) }
-		if selected { draw_gizmo(t.o) }
+		if n == ed.selected { draw_gizmo(t.o) }
 		if !area || selected {
 			p := world_to_screen(t.o)
 			if selected { SDL.SetRenderDrawColor(r, 255, 170, 60, 255) } else { SDL.SetRenderDrawColor(r, 150, 200, 255, 200) }

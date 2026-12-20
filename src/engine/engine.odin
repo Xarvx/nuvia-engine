@@ -172,6 +172,7 @@ init :: proc(headless := false, editor := false, no_project := false) -> bool {
 		if editor { win_w, win_h = 1440, 860; flags = {.RESIZABLE, .SHOWN}; title = "Nuvia Editor" }
 		g.window = SDL.CreateWindow(title, SDL.WINDOWPOS_CENTERED, SDL.WINDOWPOS_CENTERED, win_w, win_h, flags)
 		if g.window == nil { fmt.eprintln("CreateWindow failed:", SDL.GetError()); return false }
+		if editor { window_dark_titlebar(g.window, {21, 23, 30}) }
 		// the GPU 3D backend draws with OpenGL on the window's own context: SDL_Renderer must use its GL driver (not in the editor)
 		if g.backend == .GL && !editor {
 			when ODIN_PLATFORM_SUBTARGET == .Android { SDL.SetHint(SDL.HINT_RENDER_DRIVER, "opengles2") } else { SDL.SetHint(SDL.HINT_RENDER_DRIVER, "opengl") }
@@ -304,7 +305,22 @@ set_scene_property :: proc(n: ^Node, key, expr: string) -> string {
 		if !ok { return "script must be a path string" }
 		return attach_script(n, path)
 	}
-	if !node_set_prop(&n.native, key, v) { return fmt.aprintf("cannot set '%s' on %s", key, NODE_KIND_NAMES[n.kind]) }
+	if !node_set_prop(&n.native, key, v) {
+		if n.script_path != "" { // an @export variable of the attached script
+			if script, ok := g.interp.scripts[normalize_path(n.script_path)]; ok {
+				if _, is_export := ks.export_type(script, key); is_export {
+					if n.script_vars == nil { n.script_vars = make(map[string]string) }
+					if old, had := n.script_vars[key]; had { delete(old); n.script_vars[key] = strings.clone(expr) } else { n.script_vars[strings.clone(key)] = strings.clone(expr) }
+					if inst := n.native.instance; inst != nil {
+						if msg, _ := ks.set_export(&g.interp, inst, key, v); msg != "" { return msg }
+					}
+					return ""
+				}
+				return fmt.aprintf("'%s' is not an @export variable of %s", key, n.script_path)
+			}
+		}
+		return fmt.aprintf("cannot set '%s' on %s", key, NODE_KIND_NAMES[n.kind])
+	}
 	return ""
 }
 
