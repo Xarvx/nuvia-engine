@@ -559,6 +559,26 @@ path_less :: proc(a, b: string) -> bool {
 	return len(pa) < len(pb)
 }
 
+// `dir/logo.es.png` is a language version of `dir/logo.png` when that file exists (see assets_i18n.odin): returns the base path.
+variant_base :: proc(f: string) -> (base, code: string, ok: bool) {
+	slash := strings.last_index_byte(f, '/')
+	dot := strings.last_index_byte(f, '.')
+	if dot <= slash + 1 { return }
+	d2 := strings.last_index_byte(f[:dot], '.')
+	if d2 <= slash + 1 { return }
+	code = f[d2 + 1:dot]
+	if len(code) < 2 || len(code) > 8 { return }
+	for c, i in transmute([]u8)code {
+		letter := (c >= 'a' && c <= 'z') || (i > 0 && c >= 'A' && c <= 'Z')
+		if !(letter || (c == '-' && i >= 2) || (i >= 3 && c >= '0' && c <= '9')) { return }
+	}
+	base = strings.concatenate({f[:d2], f[dot:]}, context.temp_allocator)
+	for g in ed.files { if g == base { return base, code, true } }
+	return
+}
+
+var_open: map[string]bool // base files whose language versions are shown under them
+
 files_panel :: proc(ctx: ^mu.Context) {
 	mu.layout_row(ctx, {28, 28, -1}, 26)
 	if icon_button(ctx, IC_REFRESH, T("Refresh file list")) { scan_files() }
@@ -575,7 +595,18 @@ files_panel :: proc(ctx: ^mu.Context) {
 	copy(sorted[len(ed.files):], ed.empty_dirs[:])
 	slice.sort_by(sorted, path_less)
 	seen := make(map[string]bool, context.temp_allocator)
+	variants := make(map[string][dynamic]string, context.temp_allocator) // base -> its language versions
+	is_variant := make(map[string]bool, context.temp_allocator)
 	for f in sorted {
+		if base, _, ok := variant_base(f); ok {
+			is_variant[f] = true
+			list := variants[base]
+			append(&list, f)
+			variants[base] = list
+		}
+	}
+	for f in sorted {
+		if is_variant[f] { continue }
 		parts := strings.split(f, "/", context.temp_allocator)
 		hidden := false
 		for i in 0 ..< len(parts) - 1 {
@@ -586,13 +617,17 @@ files_panel :: proc(ctx: ^mu.Context) {
 			}
 			if ed.collapsed[dir] { hidden = true }
 		}
-		if !hidden && parts[len(parts) - 1] != "" { file_row(ctx, f, parts[len(parts) - 1], len(parts) - 1, false) }
+		if !hidden && parts[len(parts) - 1] != "" {
+			vs := variants[f]
+			file_row(ctx, f, parts[len(parts) - 1], len(parts) - 1, false, vs[:])
+			if var_open[f] { for v in vs { file_row(ctx, v, v[strings.last_index_byte(v, '/') + 1:], len(parts), false) } }
+		}
 	}
 	blank_right_click(ctx, .Files_Blank)
 }
 
 // One row of the file tree. `path` is the full relative path, `name` its last segment.
-file_row :: proc(ctx: ^mu.Context, path, name: string, depth: int, is_dir: bool) {
+file_row :: proc(ctx: ^mu.Context, path, name: string, depth: int, is_dir: bool, vs: []string = nil) {
 	mu.push_id(ctx, path)
 	mu.layout_row(ctx, {-1}, 24)
 	r := mu.layout_next(ctx)
@@ -615,7 +650,16 @@ file_row :: proc(ctx: ^mu.Context, path, name: string, depth: int, is_dir: bool)
 		ic, col := file_icon(path)
 		mu.draw_icon(ctx, ic, {x + 18, r.y + 4, 16, 16}, mu_col(col))
 		mu.draw_text(ctx, ctx.style.font, name, {x + 40, r.y + (r.h - th) / 2}, mu_col(C_TEXT))
-		if ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id { file_clicked(path) }
+		if len(vs) > 0 { // language versions: codes next to the name, the arrow shows or hides them
+			codes := strings.builder_make(context.temp_allocator)
+			for v in vs { _, code, _ := variant_base(v); if strings.builder_len(codes) > 0 { strings.write_string(&codes, " ") }; strings.write_string(&codes, code) }
+			nw := ctx.text_width(ctx.style.font, name)
+			mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Small]), strings.to_string(codes), {x + 40 + nw + 10, r.y + (r.h - th) / 2 + 1}, mu_col(C_TEXT_DIM))
+			mu.draw_icon(ctx, var_open[path] ? IC_CHEVRON_D : IC_CHEVRON_R, {x, r.y + 4, 16, 16}, mu_col(C_TEXT_DIM))
+		}
+		if ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id {
+			if len(vs) > 0 && ctx.mouse_pos.x < x + 18 { var_open[path] = !var_open[path] } else { file_clicked(path) }
+		}
 	}
 	mu.pop_id(ctx)
 }

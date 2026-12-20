@@ -246,6 +246,7 @@ run :: proc(exe_path, project_dir: string) {
 			}
 		} }
 		if n_frames == 8 && ed.tab == .Text { if v := os.get_env("NUVIA_EDITOR_TEXTSEL", context.temp_allocator); v != "" { tr.sel_row, tr.sel_col = strconv.parse_int(v) or_else 0, 0 } }
+		if n_frames == 5 { if v := os.get_env("NUVIA_EDITOR_VAROPEN", context.temp_allocator); v != "" { var_open[strings.clone(v)] = true } } // self-test: show the language versions of this file
 		if n_frames == 5 && os.get_env("NUVIA_EDITOR_UNDOTEST", context.temp_allocator) != "" { // self-test: 3 edits, undo x3, redo x3 must give back the same texts
 			texts: [4]string
 			texts[0] = strings.clone(engine.scene_to_string(scene_root()))
