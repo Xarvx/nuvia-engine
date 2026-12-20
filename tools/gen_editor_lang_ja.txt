@@ -1,0 +1,575 @@
+Error|エラー
+Warning|警告
+Tip|ヒント
+Note|メモ
+cannot read %s|%s を読み込めません
+Saved %s|%s を保存しました
+ERROR: could not save %s|エラー: %s を保存できませんでした
+Open a script from Files or the Inspector (Script > Edit).|「ファイル」または「インスペクタ」からスクリプトを開いてください（スクリプト > 編集）。
+checking soon...|まもなく確認します...
+No problems|問題はありません
+Replaced %d occurrences|%d 件を置換しました
+no results|結果なし
+%d found|%d 件見つかりました
+Replace|置換
+Replace all|すべて置換
+unsaved changes|未保存の変更
+Opened %s|%s を開きました
+%s already exists|%s はすでに存在します
+Main scene = %s|メインシーン = %s
+Edited %s|%s を編集しました
+undo failed: %s|元に戻せませんでした: %s
+Undo|元に戻す
+Redo|やり直し
+Added %s under '%s'|%s を「%s」に追加しました
+Deleted %s|%s を削除しました
+Duplicated %s|%s を複製しました
+Reordered %s|%s の順序を変更しました
+%s is now a child of '%s'|%s を「%s」の子にしました
+%s moved out of '%s'|%s を「%s」から外しました
+cannot open %s|%s を開けません
+cannot create log file|ログファイルを作成できません
+cannot start the game|ゲームを起動できません
+Playing %s|%s を実行中
+Game stopped|ゲームを停止しました
+Game paused|ゲームを一時停止しました
+Game resumed|ゲームを再開しました
+cannot create export log|エクスポートログを作成できません
+cannot start the exporter|エクスポーターを起動できません
+Exported for %s (see Output)|%s 向けにエクスポートしました（出力を参照）
+Export for %s FAILED (see Output)|%s 向けのエクスポートに失敗しました（出力を参照）
+Dragged %s %s %s|%s %s %s をドラッグしました
+Nothing yet. Adding, deleting, moving, rotating or renaming nodes shows up here.|まだ何もありません。ノードの追加・削除・移動・回転・名前変更がここに表示されます。
+Moved %s along %s to (%.2f, %.2f, %.2f)|%s を %s 軸方向に (%.2f, %.2f, %.2f) へ移動しました
+Rotated %s around %s to (%.1f, %.1f, %.1f) deg|%s を %s 軸まわりに (%.1f, %.1f, %.1f) 度へ回転しました
+Scaled %s along %s to (%.2f, %.2f, %.2f)|%s を %s 軸方向に (%.2f, %.2f, %.2f) へ拡大縮小しました
+Core|コア
+Visual|ビジュアル
+Physics|物理
+Touch controls|タッチ操作
+File|ファイル
+Edit|編集
+Node|ノード
+Run|実行
+Project|プロジェクト
+View|表示
+Play scene (F5)|シーンを実行 (F5)
+Resume|再開
+Pause|一時停止
+Stop|停止
+Paused|一時停止中
+Running|実行中
+New scene...|新規シーン...
+Save|保存
+Back to the project list|プロジェクト一覧へ戻る
+EXPORT (needs templates: nuvia templates install)|エクスポート（テンプレートが必要: nuvia templates install）
+Export for %s|%s 向けにエクスポート
+Quit|終了
+Duplicate|複製
+Delete node|ノードを削除
+Del|Del
+Move up|上へ
+Move down|下へ
+Make child of previous|前のノードの子にする
+Move out of parent|親から外す
+Play scene|シーンを実行
+Project settings...|プロジェクト設定...
+Make this the game's first scene|ゲームの最初のシーンにする
+Rescan the project's files|プロジェクトのファイルを再スキャン
+UI SIZE|UI サイズ
+   (current)|   （現在）
+Bigger|大きく
+Smaller|小さく
+Reset to 100%|100% に戻す
+LANGUAGE|言語
+Automatic (device language)|自動（端末の言語）
+Scene file name:|シーンのファイル名:
+Create|作成
+Unsaved changes in this scene.|このシーンに未保存の変更があります。
+Discard|破棄
+Cancel|キャンセル
+No scene open|開いているシーンがありません
+Add node|ノードを追加
+Duplicate (Ctrl+D)|複製 (Ctrl+D)
+Delete (Del)|削除 (Del)
+Filter nodes...|ノードを絞り込み...
+Hide in the editor and the game|エディタとゲームで非表示にする
+Show|表示
+Showed|表示しました
+Hid|非表示にしました
+Open %s|%s を開く
+Refresh file list|ファイル一覧を更新
+Collapse all folders|すべてのフォルダを折りたたむ
+%d files|%d 個のファイル
+Select a Sprite2D first to assign %s|先に Sprite2D を選択して %s を割り当ててください
+Select a Label first to assign %s|先に Label を選択して %s を割り当ててください
+Output|出力
+Problems %d|問題 %d
+Events %d|イベント %d
+Clear|クリア
+Open a script to see its problems.|スクリプトを開くと問題が表示されます。
+No problems found in the open script.|開いているスクリプトに問題は見つかりませんでした。
+Play (F5) runs the game from its main scene (F6: only the open scene); its output appears here.|再生 (F5) でメインシーンからゲームを実行します（F6: 開いているシーンのみ）。出力はここに表示されます。
+Nothing selected|何も選択されていません
+Name|名前
+Type|種類
+Visible|表示
+Transform|トランスフォーム
+Position|位置
+Rotation|回転
+%.1f deg|%.1f 度
+Scale|スケール
+Z index|Z インデックス
+Physics 2D|物理 2D
+Body|ボディ
+%s  (click: next)|%s  （クリックで次へ）
+Shape|形状
+circle  (click: box)|円  （クリックで四角形へ）
+box  (click: circle)|四角形  （クリックで円へ）
+Mass|質量
+Friction|摩擦
+Bounce|反発
+Collision layers|衝突レイヤー
+Layer (what I am)|レイヤー（自分は何か）
+Mask (what I detect)|マスク（検出するもの）
+Mask (what I hit)|マスク（ぶつかるもの）
+Transform 3D|トランスフォーム 3D
+Size|サイズ
+Radius|半径
+Height|高さ
+Gravity|重力
+Max slope|最大傾斜
+%.0f deg|%.0f 度
+Near|ニア
+Far|ファー
+Energy|強さ
+Bands|段階
+The sun shines along its -Z. Bands 0 = smooth, 3-5 = soft toon.|太陽は自身の -Z 方向を照らします。段階 0 = なめらか、3〜5 = やわらかいトゥーン。
+Top|上
+Bottom|下
+Ambient|環境光
+Fog|霧
+Texture|テクスチャ
+texture not found: %s|テクスチャが見つかりません: %s
+(Enter to apply, or click an image in Files)|（Enter で適用、または「ファイル」の画像をクリック）
+Centered|中央揃え
+Modulate|カラー乗算
+Tileset|タイルセット
+Tile size|タイルサイズ
+Solid ids|ソリッド ID
+Paint tile|タイルを描く
+Paint tool (B): click = place, Shift+click = erase|ペイントツール (B): クリックで配置、Shift+クリックで消去
+Tiles: %d   Tileset columns: %d|タイル: %d   タイルセットの列数: %d
+H frames|横フレーム数
+V frames|縦フレーム数
+Frame|フレーム
+Anims|アニメ
+(name:from-to, ... then Enter)|（名前:開始-終了, ... のあと Enter）
+Body a|ボディ A
+Body b|ボディ B
+a moves, b = what it hangs from (empty = world). Enter applies|A が動き、B は A がぶら下がる先（空 = ワールド）。Enter で適用
+Collide|衝突する
+Limit|制限
+Motor|モーター
+Motor max|モーター最大
+Length|長さ
+Hertz|周波数
+Damping|減衰
+Text|テキスト
+Action|アクション
+Screen-space control. Action: Enter to apply|画面上のコントロール。アクション: Enter で適用
+Deadzone|デッドゾーン
+Actions|アクション
+Actions: left,right,up,down + Enter|アクション: left,right,up,down + Enter
+Zoom|ズーム
+Font|フォント
+Font size|フォントサイズ
+Align|揃え
+Left|左
+Center|中央
+Right|右
+Box size|ボックスサイズ
+Translate|移動
+Script|スクリプト
+Path|パス
+Set|設定
+Ext|外部
+script not found: %s (use Create)|スクリプトが見つかりません: %s（「作成」を使用）
+script attached: %s|スクリプトを割り当てました: %s
+cannot create %s|%s を作成できません
+Hand: only moves the view, never edits (Q)|手のひら: ビューを動かすだけで編集はしません (Q)
+Move (W)|移動 (W)
+Rotate (E)|回転 (E)
+Scale (R)|スケール (R)
+Paint tiles (B)|タイルを描く (B)
+Fit view (F)|ビューに合わせる (F)
+Hand: left-drag orbits, Shift+drag pans; never edits (Q)|手のひら: 左ドラッグで回転、Shift+ドラッグで平行移動。編集はしません (Q)
+Move along an axis (W)|軸に沿って移動 (W)
+Rotate around an axis (E)|軸まわりに回転 (E)
+Scale along an axis (R)|軸に沿ってスケール (R)
+Reset camera (F)|カメラをリセット (F)
+Save (Ctrl+S)|保存 (Ctrl+S)
+Project settings saved (project.nuvia)|プロジェクト設定を保存しました (project.nuvia)
+Project settings saved|プロジェクト設定を保存しました
+ERROR: could not write project.nuvia|エラー: project.nuvia に書き込めませんでした
+Project settings|プロジェクト設定
+Saved in project.nuvia. Drag the number fields, or double-click to type.|project.nuvia に保存されます。数値欄はドラッグするか、ダブルクリックで入力できます。
+Main scene|メインシーン
+WINDOW / GAME SIZE|ウィンドウ / ゲームサイズ
+Width x Height|幅 × 高さ
+Orientation|向き
+PERFORMANCE / RENDER|パフォーマンス / レンダー
+Max FPS (0=off)|最大 FPS（0 = 無制限）
+3D renderer|3D レンダラー
+3D resolution|3D 解像度
+3D smooth edges|3D エッジのスムージング
+Icon (png)|アイコン (png)
+Android package|Android パッケージ
+Version|バージョン
+Version code|バージョンコード
+LANGUAGES|言語
+Translation files|翻訳ファイル
+Default language|デフォルト言語
+Fallback language|フォールバック言語
+Apply|適用
+Apply & close|適用して閉じる
+UI scale %d%%|UI スケール %d%%
+Moved %s to (%.0f, %.0f)|%s を (%.0f, %.0f) へ移動しました
+Rotated %s to %.1f deg|%s を %.1f 度に回転しました
+Scaled %s to (%.2f, %.2f)|%s を (%.2f, %.2f) に拡大縮小しました
+never opened|未オープン
+just now|たった今
+%d min ago|%d 分前
+%d h ago|%d 時間前
+%d days ago|%d 日前
+%d months ago|%d か月前
+Welcome|ようこそ
+version %s  -  pick a project or create one|バージョン %s  -  プロジェクトを選ぶか新規作成してください
+Open path|パスを開く
+Open|開く
+That folder has no project.nuvia|そのフォルダには project.nuvia がありません
+New|新規
+Give the project a name|プロジェクト名を付けてください
+Could not run the project creator|プロジェクト作成ツールを実行できませんでした
+Could not create the project (does the folder already exist?)|プロジェクトを作成できませんでした（フォルダがすでに存在しませんか？）
+in|場所:
+Search|検索
+No projects yet. Create one above, or open a folder that has a project.nuvia.|プロジェクトはまだありません。上で作成するか、project.nuvia のあるフォルダを開いてください。
+No project matches the search.|検索に一致するプロジェクトがありません。
+folder missing|フォルダが見つかりません
+Unpin|固定を解除
+Pin|固定
+Remove|削除
+Removed '%s' from the list (its files were not touched)|「%s」を一覧から削除しました（ファイルには触れていません）
+Delete|削除
+Deleted '%s' from disk|「%s」をディスクから削除しました
+Click Delete again to erase the whole project folder from disk. This cannot be undone.|もう一度「削除」をクリックすると、プロジェクトフォルダ全体がディスクから消去されます。元に戻せません。
+Could not start the editor|エディタを起動できませんでした
+SCENE|シーン
+FILES|ファイル
+INSPECTOR|インスペクタ
+CONSOLE|コンソール
+EXPORT|エクスポート
+into|の中へ
+before|の前へ
+after|の後ろへ
+%d of %d|%d / %d
+A .nlf file is a table of texts: one block per text, one line per language. It is plain text.|.nlf ファイルはテキストの表です。テキストごとに 1 ブロック、言語ごとに 1 行。プレーンテキストです。
+Add key|キーを追加
+Add language|言語を追加
+Added language '%s'|言語「%s」を追加しました
+Added text '%s'|テキスト「%s」を追加しました
+Click a cell to edit it. Empty cells are tinted red.|セルをクリックして編集します。空のセルは赤く表示されます。
+Create lang/game.nlf|lang/game.nlf を作成
+Created %s|%s を作成しました
+Delete text|テキストを削除
+Key|キー
+Languages|言語
+No text matches.|一致するテキストがありません。
+No texts yet. Type a key above and press Add key.|テキストはまだありません。上にキーを入力して「キーを追加」を押してください。
+Plural forms|複数形
+Preview language|プレビュー言語
+Reload|再読み込み
+Renamed text '%s'|テキスト「%s」の名前を変更しました
+Search keys and texts...|キーとテキストを検索...
+Show only missing|未入力のみ表示
+This project has no translation file yet.|このプロジェクトにはまだ翻訳ファイルがありません。
+Sure?|よろしいですか？
+Add child node...|子ノードを追加...
+New node...|新規ノード...
+Add to favorites|お気に入りに追加
+Remove from favorites|お気に入りから外す
+Attach new script...|新しいスクリプトを割り当て...
+Detach script|スクリプトを外す
+Create node|ノードを作成
+Delete folder|フォルダを削除
+Delete %s? This cannot be undone.|%s を削除しますか？ 元に戻せません。
+Delete folder %s and its %d files? This cannot be undone.|フォルダ %s とその中の %d 個のファイルを削除しますか？ 元に戻せません。
+Enter = create, Esc = close, star = favorite|Enter = 作成、Esc = 閉じる、星 = お気に入り
+Favorites|お気に入り
+FAVORITES AND RECENT|お気に入りと最近使った項目
+Recent|最近使った項目
+Results|結果
+Search nodes...|ノードを検索...
+No node matches.|一致するノードがありません。
+New node under: %s|%s の下に新規ノード
+In .nscn files: [%s] Name|.nscn ファイルでは: [%s] 名前
+New folder here...|ここに新規フォルダ...
+New folder...|新規フォルダ...
+New scene here...|ここに新規シーン...
+New script here...|ここに新規スクリプト...
+New script...|新規スクリプト...
+Rename|名前を変更
+Show in the system|システムで表示
+New folder|新規フォルダ
+New script|新規スクリプト
+New scene|新規シーン
+Rename node|ノード名を変更
+New script for this node|このノード用の新規スクリプト
+Folder name|フォルダ名
+Script name (.ks is added)|スクリプト名（.ks は自動で付きます）
+Scene name (.nscn is added)|シーン名（.nscn は自動で付きます）
+New name|新しい名前
+Node name|ノード名
+OK|OK
+The simplest node: no position, no drawing. Use it to group other nodes or to hold a script with game logic.|最もシンプルなノード。位置も描画もありません。ほかのノードをまとめたり、ゲームロジックのスクリプトを持たせたりするのに使います。
+A node with a 2D position, rotation, scale and z-index. Parent of everything that lives in the 2D world.|2D の位置・回転・スケール・Z インデックスを持つノード。2D ワールドにあるすべてのものの親になります。
+Draws a PNG image at its position. Set 'texture' in the inspector or drop an image from the Files panel.|自分の位置に PNG 画像を描画します。インスペクタで「texture」を設定するか、「ファイル」パネルから画像をドロップしてください。
+A sprite that plays frame animations (sheets cut into frames). Great for characters, coins and effects.|フレームアニメーション（フレームに分割したシート）を再生するスプライト。キャラクター、コイン、エフェクトに最適です。
+A flat coloured rectangle. Perfect for prototypes, backgrounds, health bars and panels.|単色の四角形。プロトタイプ、背景、体力バー、パネルに便利です。
+Draws text. Its text is translated automatically if you use language files. Supports TTF fonts.|テキストを描画します。言語ファイルを使うと自動で翻訳されます。TTF フォントに対応。
+A grid of tiles painted with the Paint tool. Can mark tiles as solid for collisions.|ペイントツールで描いたタイルのグリッド。タイルをソリッドにして衝突判定にできます。
+Decides which part of the 2D world is visible. Follows its parent and can zoom.|2D ワールドのどの部分を表示するかを決めます。親に追従し、ズームもできます。
+The collision box of a body or area. Add it as a child of a StaticBody2D, CharacterBody2D or Area2D.|ボディやエリアの衝突ボックス。StaticBody2D、CharacterBody2D、Area2D の子として追加します。
+A solid object that does not move: floors, walls, platforms. Needs a CollisionShape2D child.|動かない固い物体: 床、壁、足場。子に CollisionShape2D が必要です。
+A body you move from a script with move_and_slide(). Walks on slopes, stops at walls.|スクリプトから move_and_slide() で動かすボディ。坂を歩き、壁で止まります。
+A zone that detects bodies entering or leaving (signals body_entered / body_exited). Coins, triggers, hazards.|ボディの出入りを検出するゾーン（シグナル body_entered / body_exited）。コイン、トリガー、危険地帯に。
+Connects two bodies (hinge, spring, rope...) using Box2D joints.|Box2D のジョイントで 2 つのボディをつなぎます（ヒンジ、バネ、ロープなど）。
+A node with a 3D position, rotation and scale. Parent of everything in the 3D world.|3D の位置・回転・スケールを持つノード。3D ワールドにあるすべてのものの親になります。
+A 3D shape (box, sphere, cylinder, cone...) with a colour. Can be solid for physics.|色付きの 3D 形状（箱、球、円柱、円錐など）。物理用にソリッドにできます。
+A 3D character controller: walks, jumps and slides along floors and walls using Jolt physics.|3D キャラクターコントローラー: Jolt 物理で歩き、ジャンプし、床や壁に沿って滑ります。
+A 3D zone that detects when something enters it (signal 'touched').|何かが入ったことを検出する 3D ゾーン（シグナル「touched」）。
+The point of view of the 3D world: position, direction and field of view.|3D ワールドの視点: 位置、向き、視野角。
+The main light of the scene: direction, colour and strength.|シーンの主光源: 方向、色、強さ。
+A gradient sky with ambient light and optional fog.|環境光とお好みで霧を備えたグラデーションの空。
+An on-screen button for phones. It triggers an input action like a keyboard key.|スマートフォン用の画面上のボタン。キーボードのキーのように入力アクションを発生させます。
+A virtual joystick for phones. It drives four input actions (left/right/up/down).|スマートフォン用の仮想ジョイスティック。4 つの入力アクション（左/右/上/下）を操作します。
+Search everywhere...|すべてを検索...
+Command palette...|コマンドパレット...
+File, node, > command, @ node, : line|ファイル、ノード、> コマンド、@ ノード、: 行
+No results.|結果がありません。
+Go to line %d|%d 行目へ移動
+open|開いている
+recent|最近
+Find in script|スクリプト内を検索
+Show 2D view|2D ビューを表示
+Show 3D view|3D ビューを表示
+Script editor|スクリプトエディタ
+Export Windows|Windows 向けエクスポート
+Export Linux|Linux 向けエクスポート
+Export Android|Android 向けエクスポート
+Copied %d node(s)|%d 個のノードをコピーしました
+Nothing to paste: copy nodes first (Ctrl+C)|貼り付けるものがありません: 先にノードをコピーしてください (Ctrl+C)
+Unlock: it can be picked and moved again|ロック解除: 再び選択・移動できます
+Lock: it cannot be picked or moved in the viewport|ロック: ビューポートで選択・移動できなくなります
+Snap %d px|スナップ %d px
+Snap off (Ctrl = 8)|スナップ オフ (Ctrl = 8)
+Filter output...|出力を絞り込み...
+All messages|すべてのメッセージ
+Warnings+|警告以上
+Errors only|エラーのみ
+Copy the output|出力をコピー
+Output copied|出力をコピーしました
+No messages match the filter.|フィルターに一致するメッセージがありません。
+Close %s before deleting it|削除する前に %s を閉じてください
+Close the scene before renaming it|名前を変更する前にシーンを閉じてください
+Created folder %s|フォルダ %s を作成しました
+Created script %s|スクリプト %s を作成しました
+ERROR: cannot create %s|エラー: %s を作成できません
+ERROR: cannot delete %s|エラー: %s を削除できません
+ERROR: cannot rename %s|エラー: %s の名前を変更できません
+Pasted %d node(s) under '%s'|%d 個のノードを「%s」の下に貼り付けました
+Renamed %s to %s (scripts and scenes that mention the old path are not updated)|%s を %s に名前変更しました（古いパスを参照するスクリプトとシーンは更新されません）
+Renamed '%s' to '%s'|「%s」を「%s」に名前変更しました
+The open scene cannot be deleted|開いているシーンは削除できません
+Play the game from its main scene (F5)|メインシーンからゲームを実行 (F5)
+Play only the open scene (F6)|開いているシーンのみ実行 (F6)
+Play the game from its main scene|メインシーンからゲームを実行
+Play only the open scene|開いているシーンのみ実行
+Choose a scene to play|実行するシーンを選択
+PLAY A SCENE|シーンを実行
+main|メイン
+This project has no scenes yet.|このプロジェクトにはまだシーンがありません。
+Open this node's script|このノードのスクリプトを開く
+Attach a new script to the selected node|選択中のノードに新しいスクリプトを割り当てる
+Attach a new script|新しいスクリプトを割り当てる
+Save the translations (Ctrl+S)|翻訳を保存 (Ctrl+S)
+Save the script (Ctrl+S)|スクリプトを保存 (Ctrl+S)
+Save the scene (Ctrl+S)|シーンを保存 (Ctrl+S)
+Frame the selection or the game window (F)|選択範囲またはゲームウィンドウに合わせる (F)
+Code size %d%%|コードサイズ %d%%
+Cut|切り取り
+Copy|コピー
+Paste|貼り付け
+Select all|すべて選択
+Find...|検索...
+Find and replace...|検索と置換...
+Go to line...|行へ移動...
+Comment / uncomment|コメントの切り替え
+Duplicate line|行を複製
+Indent|インデント
+Unindent|インデント解除
+EDITING|編集
+Click a number to type it|数値をクリックして入力
+Double-click a number to type it|数値をダブルクリックして入力
+Search projects...|プロジェクトを検索...
+New project|新規プロジェクト
+Start an empty project in a folder you choose|選んだフォルダに空のプロジェクトを作成します
+Open a folder...|フォルダを開く...
+Pick a folder that already has a project.nuvia|すでに project.nuvia があるフォルダを選んでください
+Choose a project folder|プロジェクトフォルダを選択
+Where should the project folder go?|プロジェクトフォルダをどこに作りますか？
+No projects yet. Create one, or open a folder that has a project.nuvia.|プロジェクトはまだありません。作成するか、project.nuvia のあるフォルダを開いてください。
+No project selected|プロジェクトが選択されていません
+Click a project in the list.|一覧からプロジェクトをクリックしてください。
+Open it in the editor (or double-click it)|エディタで開く（またはダブルクリック）
+Keep it at the top of the list|一覧の先頭に固定する
+Stop keeping it at the top|先頭への固定を解除
+Remove from the list|一覧から削除
+Its files are not touched|ファイルには触れません
+Delete from disk|ディスクから削除
+Erases the project folder|プロジェクトフォルダを消去します
+Sure? Click again|よろしいですか？ もう一度クリック
+This erases the whole folder. It cannot be undone.|フォルダ全体が消去されます。元に戻せません。
+Where to create it|作成先
+Create project|プロジェクトを作成
+Give it a name first|先に名前を付けてください
+Choose from a list...|一覧から選択...
+(none)|（なし）
+(up one level)|（1 つ上へ）
+This computer|このコンピューター
+Nuvia project|Nuvia プロジェクト
+this node|このノード
+Choose|選択
+No matching files in this project.|一致するファイルがこのプロジェクトにありません。
+Double-click a file, or select it and press Choose.|ファイルをダブルクリックするか、選択して「選択」を押してください。
+Double-click a node, or select it and press Choose.|ノードをダブルクリックするか、選択して「選択」を押してください。
+Open a folder, then press Choose to use it.|フォルダを開き、「選択」を押して使用します。
+Choose an image|画像を選択
+Choose a tileset image|タイルセット画像を選択
+Choose a font|フォントを選択
+Choose a script|スクリプトを選択
+Choose the body that moves|動くボディを選択
+Choose what it hangs from|ぶら下がる先を選択
+Choose the first scene of the game|ゲームの最初のシーンを選択
+Choose the game icon|ゲームのアイコンを選択
+(Pick with the button, type + Enter, or click an image in Files)|（ボタンで選ぶ、入力して Enter、または「ファイル」の画像をクリック）
+LANGUAGE FILES|言語ファイル
+New language file...|新規言語ファイル...
+New language file|新規言語ファイル
+File name (.nlf is added)|ファイル名（.nlf は自動で付きます）
+No translation file yet.|翻訳ファイルはまだありません。
+SCRIPTS|スクリプト
+Filter scripts...|スクリプトを絞り込み...
+OUTLINE|アウトライン
+Open a script to see its functions.|スクリプトを開くと関数が表示されます。
+Reset panel sizes|パネルサイズをリセット
+Drop: $path   (Ctrl: @ready var   Ctrl+Shift: @export var)|ドロップ: $path   (Ctrl: @ready var   Ctrl+Shift: @export var)
+Added @export var %s|@export var %s を追加しました
+Added @ready var %s|@ready var %s を追加しました
+Script variables|スクリプト変数
+(default)|（デフォルト）
+(default) - tick to override|（デフォルト）- チェックで上書き
+Back to the script's default|スクリプトのデフォルトに戻す
+CODE FONT|コードフォント
+JetBrains Mono Regular|JetBrains Mono Regular
+JetBrains Mono Medium (heavier)|JetBrains Mono Medium（太め）
+Detach|切り離す
+Select the whole value when editing|編集時に値全体を選択する
+2D gravity (px/s²)|2D 重力 (px/s²)
+Include a small example (script and player)|小さなサンプル（スクリプトとプレイヤー）を含める
+Fallback fonts (.ttf, comma separated)|フォールバックフォント (.ttf、カンマ区切り)
+Check texts|テキストを確認
+Export CSV|CSV をエクスポート
+Export CSV (;)|CSV をエクスポート (;)
+Export JSON|JSON をエクスポート
+Import...|インポート...
+Copy table|表をコピー
+Paste cells|セルを貼り付け
+xx (pseudo)|xx（疑似）
+xx (pseudo) *|xx（疑似）*
+Exported %s|%s をエクスポートしました
+Exported texts to %s|テキストを %s にエクスポートしました
+Table copied (paste it in Excel or Sheets)|表をコピーしました（Excel やスプレッドシートに貼り付けられます）
+Select a cell first|先にセルを選択してください
+Pasted %d cells|%d 個のセルを貼り付けました
+Undone|元に戻しました
+%d texts found in scenes and scripts; the table has %d.|シーンとスクリプトで %d 件のテキストが見つかり、表には %d 件あります。
+WITHOUT A ROW IN THE TABLE (%d)|表に行がないもの (%d)
+... and %d more|... ほか %d 件
+Add %d texts to the table|%d 件のテキストを表に追加
+Added %d texts found in the project|プロジェクト内で見つかった %d 件のテキストを追加しました
+IN THE TABLE BUT NOT FOUND IN SCENES OR SCRIPTS (%d)|表にあるがシーンやスクリプトに見つからないもの (%d)
+A script that builds the key at run time (tr(name)) cannot be seen here: check before deleting.|実行時にキーを組み立てるスクリプト (tr(name)) はここでは検出できません。削除前に確認してください。
+Click again to delete them|もう一度クリックすると削除します
+Delete %d unused texts|未使用のテキスト %d 件を削除
+Deleted %d unused texts|未使用のテキストを %d 件削除しました
+EMPTY TEXTS BY LANGUAGE|言語ごとの未入力テキスト
+Every language is complete.|すべての言語が入力済みです。
+Check again|再確認
+Close|閉じる
+Import preview|インポートのプレビュー
+Cannot import|インポートできません
+%d new texts, %d new translations, %d changed. Empty cells never overwrite anything.|新規テキスト %d 件、新規翻訳 %d 件、変更 %d 件。空のセルは何も上書きしません。
+Imported %d changes from %s|%d 件の変更を %s からインポートしました
+the file is empty|ファイルが空です
+cannot read the file|ファイルを読み込めません
+note|メモ
+General|一般
+Display|画面
+Input|入力
+Globals|グローバル
+Export|エクスポート
+GAME|ゲーム
+PHYSICS|物理
+INPUT ACTIONS|入力アクション
+GLOBALS (AUTOLOAD)|グローバル (AUTOLOAD)
+Each action lists the keys that trigger it (names like Space, Left, A, Left Shift). Use Input.is_action_pressed("name"). The ui_* actions come with defaults.|各アクションに、それを発生させるキーを並べます（Space、Left、A、Left Shift などの名前）。Input.is_action_pressed("name") で使います。ui_* アクションには初期値があります。
+Press a key...|キーを押してください...
+New action|新規アクション
+Scripts or scenes created when the game starts, in this order. They stay alive when the scene changes and any script can use them by name, e.g. Score.points. Pick names of your own.|ゲーム開始時に、この順序で作成されるスクリプトまたはシーン。シーンが変わっても残り、どのスクリプトからも名前で使えます（例: Score.points）。名前は自由に付けてください。
+Script or scene|スクリプトまたはシーン
+Choose a script or scene|スクリプトまたはシーンを選択
+Add global|グローバルを追加
+Input action %d needs a name without spaces|入力アクション %d には空白のない名前が必要です
+Input action '%s' appears twice|入力アクション「%s」が重複しています
+'%s' is not a key name (action %s)|「%s」はキー名ではありません（アクション %s）
+Global %d needs a name made of letters, digits and _|グローバル %d には英数字と _ からなる名前が必要です
+'%s' is already used by the engine|「%s」はすでにエンジンで使われています
+Global '%s' appears twice|グローバル「%s」が重複しています
+Global '%s' needs a script or scene|グローバル「%s」にはスクリプトまたはシーンが必要です
+Konsole|Konsole
+KONSOLE (DEVELOPER CONSOLE)|KONSOLE（開発者コンソール）
+In development runs (Play, nuvia run) and debug exports the Konsole opens with the ` key (or F12). In a normal export it is OFF and cannot be turned on. Choose On only if you want your players to have a console that runs the commands your game registers (Konsole.register).|開発用の実行（Play、nuvia run）とデバッグ用エクスポートでは、Konsole は ` キー（または F12）で開きます。通常のエクスポートでは OFF で、オンにできません。ゲームが登録したコマンド (Konsole.register) を実行するコンソールをプレイヤーに使わせたい場合のみ On を選んでください。
+Konsole in release|リリース時の Konsole
+Open with (release)|開くキー（リリース）
+New password|新しいパスワード
+A password is set. Type a new one to change it. Only a hash is saved.|パスワードが設定されています。変更するには新しいものを入力してください。保存されるのはハッシュのみです。
+No password: anyone who knows the key combination can open it. Default combination: ctrl+shift+f10.|パスワードなし: キーの組み合わせを知っていれば誰でも開けます。既定の組み合わせ: ctrl+shift+f10。
+Remove password|パスワードを削除
+Live|ライブ
+Play the game (F5) to see its node tree here and edit positions while it runs. Changes affect the running game only.|ゲームを実行 (F5) すると、ここにノードツリーが表示され、実行中に位置を編集できます。変更は実行中のゲームにのみ反映されます。
+Waiting for the game...|ゲームを待っています...
+Reload scripts|スクリプトを再読み込み
+Pick a node to edit its position.|位置を編集するノードを選択してください。
+Export XLSX|XLSX をエクスポート
+Export PO|PO をエクスポート
+Exported %d .po files + .pot to export/|%d 個の .po ファイルと .pot を export/ にエクスポートしました
+Exported %d .po files to export/|%d 個の .po ファイルを export/ にエクスポートしました
+Choose a .csv, .json, .xlsx or .po to import|インポートする .csv、.json、.xlsx、.po を選択
+LONGER THAN 140%% OF THE FALLBACK TEXT (%d): may not fit|フォールバックテキストの 140%% を超える長さ (%d): 収まらない可能性があります
+Y AXIS|Y 軸
+Y axis|Y 軸
+Down: y grows towards the bottom of the screen (like most 2D engines). Up: y grows upwards, the origin is the bottom-left corner and positive rotation is counterclockwise. Changing it moves every node: choose it when the project starts.|下: y は画面の下方向に増えます（多くの 2D エンジンと同じ）。上: y は上方向に増え、原点は左下隅、正の回転は反時計回りです。変更するとすべてのノードが動きます。プロジェクトの開始時に選んでください。
+down|下
+up|上

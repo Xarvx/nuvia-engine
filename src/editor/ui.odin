@@ -33,6 +33,7 @@ UI_Font :: struct {
 	chars:  [NUM_CHARS]tt.bakedchar,
 	cyr_tex: ^SDL.Texture,
 	cyr:    [CYR_NUM]tt.bakedchar,
+	dyn:    Cjk_Cache, // Japanese/Chinese/Korean glyphs, on demand (ui_cjk.odin)
 	ascent: f32, // physical pixels (baked at size * scale)
 	height: i32, // logical pixels
 }
@@ -81,6 +82,16 @@ bake_font :: proc(ui: ^UI, id: Font_Id, data: []byte, px_logical: f32, gamma: f3
 	tt.GetScaledFontVMetrics(raw_data(data), 0, px, &asc, &desc, &gap)
 	f.ascent = asc
 	f.height = i32(math.ceil((asc - desc + gap) / ui.scale))
+	cjk_free_cache(&f.dyn)
+	{
+		info: tt.fontinfo
+		if tt.InitFont(&info, raw_data(data), 0) {
+			upem := 1 / tt.ScaleForMappingEmToPixels(&info, 1)
+			f.dyn.em_px = tt.ScaleForPixelHeight(&info, px) * upem
+		}
+		f.dyn.gamma = gamma
+		f.dyn.renderer = ui.renderer
+	}
 	f.tex = bake_atlas(ui, data, px, gamma, FIRST_CHAR, NUM_CHARS, f.chars[:])
 	if f.cyr_tex != nil { SDL.DestroyTexture(f.cyr_tex); f.cyr_tex = nil }
 	f.cyr_tex = bake_atlas(ui, data, px, gamma, CYR_FIRST, CYR_NUM, f.cyr[:])
@@ -271,6 +282,9 @@ glyph_index :: proc(r: rune) -> int {
 // The baked glyph for a rune and the atlas it lives in.
 glyph_of :: proc(f: ^UI_Font, r: rune) -> (tt.bakedchar, ^SDL.Texture) {
 	if r >= CYR_FIRST && r < CYR_FIRST + CYR_NUM && f.cyr_tex != nil { return f.cyr[int(r) - CYR_FIRST], f.cyr_tex }
+	if r >= 0x2000 && f.dyn.em_px > 0 {
+		if gl, ok := cjk_glyph(&f.dyn, r); ok { return gl.ch, gl.tex }
+	}
 	return f.chars[glyph_index(r)], f.tex
 }
 
@@ -289,6 +303,10 @@ draw_text :: proc(ui: ^UI, id: Font_Id, x, y: i32, s: string, c: [4]u8) -> i32 {
 	if f.cyr_tex != nil {
 		SDL.SetTextureColorMod(f.cyr_tex, c[0], c[1], c[2])
 		SDL.SetTextureAlphaMod(f.cyr_tex, c[3])
+	}
+	for p in f.dyn.pages {
+		SDL.SetTextureColorMod(p.tex, c[0], c[1], c[2])
+		SDL.SetTextureAlphaMod(p.tex, c[3])
 	}
 	pen := f32(x) * sc
 	base := f32(y) * sc + math.round(f.ascent)

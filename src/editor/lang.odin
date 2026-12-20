@@ -43,6 +43,7 @@ lang_apply :: proc() {
 			if code != "en" { break }
 		}
 	}
+	if lang.code != code { cjk_reset() } // the CJK font order depends on the language
 	lang.code = code
 }
 

@@ -167,3 +167,17 @@ UI en inglés; sin tests automáticos de UI (se probó con ratón simulado y cap
 - **Gravedad 2D del proyecto**: *Proyecto ▸ Ajustes* (`gravity` en `project.nuvia`, 980 por defecto); los scripts pueden cambiarla con `Physics2D.gravity`.
 - **Ratón en scripts**: `Input.mouse_delta` y `Input.mouse_mode = "visible" | "hidden" | "confined" | "captured"`.
 - Plan de mejoras del editor (localización, alfabetos, consola, edición en vivo, ajustes): `docs/EDITOR_PLAN.md`.
+
+## Editor languages
+
+English, Español, Português, Français, Deutsch, Русский, 日本語, 简体中文 and 한국어 (View > Language). The texts are a table
+(`tools/gen_editor_lang.py` + one `tools/gen_editor_lang_<code>.txt` per extra language; run the script to regenerate
+`src/editor/lang/editor.nlf`). The ru/ja/zh/ko translations are machine-made and have not been reviewed by native speakers.
+
+Japanese, Chinese and Korean need the Noto Sans CJK files (10-18 MB each, SIL OFL), which are not embedded:
+
+```
+nuvia fonts install ja|ko|zh|all     # downloads them into <nuvia dir>/fonts/
+```
+
+Without them those characters show as `?` (the editor prints a note to stderr). Self-test hook: `NUVIA_EDITOR_LANG=ja`.

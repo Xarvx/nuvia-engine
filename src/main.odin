@@ -19,6 +19,7 @@ Usage:
   nuvia export <platform> [dir]      Export a project. Platforms: windows, linux, macos, android
         [-o <out_dir>] [--install]       (--install: android only, adb install + launch)
   nuvia templates install <platform|all>   Download export templates (windows, linux, macos, android)
+  nuvia fonts install <ja|ko|zh|all>       Download the CJK fonts the editor needs to be shown in Japanese/Chinese/Korean
   nuvia version                      Print version
 `
 
@@ -69,6 +70,9 @@ main :: proc() {
 	case "templates":
 		if len(args) < 3 || args[1] != "install" { fmt.eprintln("usage: nuvia templates install <windows|linux|macos|android|all>"); os.exit(2) }
 		if !templates_install(args[2], filepath.dir(exe)) { os.exit(1) }
+	case "fonts":
+		if len(args) < 3 || args[1] != "install" { fmt.eprintln("usage: nuvia fonts install <ja|ko|zh|all>"); os.exit(2) }
+		if !fonts_install(args[2], filepath.dir(exe)) { os.exit(1) }
 	case "export":
 		if len(args) < 2 { fmt.eprintln("usage: nuvia export <windows|linux|android> [dir] [-o out]"); os.exit(2) }
 		dir, out, install, debug := ".", "", false, false
