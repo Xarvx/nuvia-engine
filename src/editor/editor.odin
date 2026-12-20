@@ -33,6 +33,8 @@ Editor :: struct {
 	scene_path: string,
 	dirty:      bool,
 	selected:   ^Node,
+	tree_click_node: ^Node, // double click on a row renames it
+	tree_click_ms:   u64,
 
 	// viewport camera: world point shown at the viewport centre
 	cam_pos:    Vec2,
@@ -128,6 +130,8 @@ Editor :: struct {
 	lmb_latch: bool,
 	alt_down: bool,   // Alt as seen in event order (a fast Alt+click would otherwise look like a plain click)
 	click_alt: bool,  // Alt state at the last mouse press
+	ctrl_down, shift_down: bool, // same for Ctrl / Shift
+	click_ctrl, click_shift: bool,
 	open_node_menu: bool, // the scene panel's + button asks the toolbar to open the Add Node popup
 	test_click: string, // self-test: pretend this file was clicked in the Files panel
 }
@@ -235,14 +239,20 @@ frame :: proc() {
 	e: SDL.Event
 	for SDL.PollEvent(&e) {
 		#partial switch e.type {
-		case .MOUSEBUTTONDOWN: ed.click_alt = ed.alt_down
+		case .MOUSEBUTTONDOWN: ed.click_alt, ed.click_ctrl, ed.click_shift = ed.alt_down, ed.ctrl_down, ed.shift_down
 		case .QUIT: request_quit()
 		case .MOUSEWHEEL:
 			if over_vp {
 				if script_tab { code_scroll(ed.doc, e.wheel.y) } else if ed.tab == .Scene && ed.is3d { ed.cam3_dist = clamp(ed.cam3_dist * (e.wheel.y > 0 ? 0.88 : 1.14), 0.5, 200) } else if ed.tab == .Scene { zoom_at(Vec2{f32(mx), f32(my)}, e.wheel.y > 0 ? 1.15 : 1 / 1.15) }
 			}
 		case .KEYDOWN, .KEYUP, .TEXTINPUT:
-			if e.type != .TEXTINPUT && (e.key.keysym.sym == .LALT || e.key.keysym.sym == .RALT) { ed.alt_down = e.type == .KEYDOWN }
+			if e.type != .TEXTINPUT {
+				#partial switch e.key.keysym.sym {
+				case .LALT, .RALT: ed.alt_down = e.type == .KEYDOWN
+				case .LCTRL, .RCTRL: ed.ctrl_down = e.type == .KEYDOWN
+				case .LSHIFT, .RSHIFT: ed.shift_down = e.type == .KEYDOWN
+				}
+			}
 			if e.type == .KEYDOWN && (.LCTRL in e.key.keysym.mod || .RCTRL in e.key.keysym.mod) { // UI zoom works everywhere
 				#partial switch e.key.keysym.sym {
 				case .EQUALS, .PLUS, .KP_PLUS: ui_zoom_step(1); continue
@@ -325,6 +335,9 @@ shortcut :: proc(e: ^SDL.Event) {
 	case .Z: if ctrl && !typing { if shift { do_redo() } else { do_undo() } }
 	case .Y: if ctrl && !typing { do_redo() }
 	case .D: if ctrl && !typing { duplicate_selected() }
+	case .C: if ctrl && !typing && ed.tab == .Scene { copy_nodes() }
+	case .X: if ctrl && !typing && ed.tab == .Scene { cut_nodes() }
+	case .V: if ctrl && !typing && ed.tab == .Scene { paste_nodes() }
 	case .A: if ctrl && !typing && ed.tab == .Scene { pick_open() }
 	case .F2: if !typing && ed.selected != nil && ed.tab == .Scene { open_name_dialog(.Rename_Node, n = ed.selected, initial = ed.selected.name) }
 	case .DELETE: if !typing { delete_selected() }
@@ -525,23 +538,30 @@ add_node :: proc(kind: engine.Node_Kind) {
 }
 
 delete_selected :: proc() {
-	n := ed.selected
-	if n == nil || n.parent == engine.g.root || n.parent == nil { return } // the scene root cannot be deleted
-	parent := n.parent
-	log_event(.Remove, "Deleted %s", node_label(n))
-	engine.node_destroy(n)
+	list := sel_top_level() // the scene root cannot be deleted
+	if len(list) == 0 { return }
+	parent := list[0].parent
+	for n in list {
+		log_event(.Remove, "Deleted %s", node_label(n))
+		engine.node_destroy(n)
+	}
+	clear(&sel_multi)
 	ed.selected = parent
 	mark_changed(true)
 }
 
 duplicate_selected :: proc() {
-	n := ed.selected
-	if n == nil || n.parent == nil || n.parent == engine.g.root { return }
-	copy_node, err := engine.parse_scene(engine.node_to_string(n), ed.scene_path)
-	if err != "" { set_status("%s", err); return }
-	engine.node_add_child(n.parent, copy_node)
-	ed.selected = copy_node
-	log_event(.Add, "Duplicated %s", node_label(n))
+	list := sel_top_level()
+	if len(list) == 0 { return }
+	clear(&sel_multi)
+	for n in list {
+		copy_node, err := engine.parse_scene(engine.node_to_string(n), ed.scene_path)
+		if err != "" { set_status("%s", err); return }
+		engine.node_add_child(n.parent, copy_node)
+		ed.selected = copy_node
+		if len(list) > 1 { append(&sel_multi, copy_node) }
+		log_event(.Add, "Duplicated %s", node_label(n))
+	}
 	mark_changed(true)
 }
 

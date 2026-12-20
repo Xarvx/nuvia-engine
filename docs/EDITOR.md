@@ -105,6 +105,13 @@ El árbol de escena tiene **filtro** (escribe parte del nombre), **plegado** de 
 
 Pestaña **Events** de la consola: nodo añadido/borrado/duplicado/reordenado/movido, arrastres de mover/rotar/escalar, ediciones del inspector, deshacer/rehacer, guardados, play/stop.
 
+## Árbol de escena: selección, copiar y bloquear
+
+- `Ctrl+clic` suma o quita un nodo de la selección, `Shift+clic` selecciona un rango. Borrar (`Supr`) y duplicar (`Ctrl+D`) actúan sobre todos los seleccionados (si uno es hijo de otro seleccionado, solo cuenta el padre). El inspector edita el último nodo marcado.
+- `Ctrl+C` / `Ctrl+X` / `Ctrl+V` copian, cortan y pegan nodos con sus hijos a través del portapapeles del sistema (se pueden pegar en otra escena u otro proyecto). Se pega dentro del nodo seleccionado.
+- Doble clic en un nodo lo renombra (también `F2`).
+- El candado de cada fila (aparece al pasar el ratón) bloquea el nodo: no se puede elegir con el clic ni arrastrar en la vista 2D/3D, pero sigue seleccionable desde el árbol. Se guarda en la escena como `locked = true`.
+
 ## Buscador global
 
 `Ctrl+P` (o Editar > Buscar en todo) abre un buscador único, difuso (las letras pueden estar separadas: `plks` encuentra `player.ks`). Sin escribir muestra los scripts abiertos y los archivos recientes. Con texto busca archivos y nodos de la escena (y comandos cuyo nombre contenga lo escrito). Prefijos: `>` solo comandos (`Ctrl+Shift+P`, la paleta: guardar, deshacer, jugar, exportar, zoom de la interfaz...), `@` solo nodos, `:N` salta a la línea N del script abierto. `↑/↓` o `Tab` mueven, `Enter` o clic abren, `Esc` cierra. Funciona desde cualquier pestaña, también con el foco en el código.

@@ -75,7 +75,7 @@ hit_test :: proc(n: ^Node, world: Vec2) -> bool {
 }
 
 pick :: proc(n: ^Node, world: Vec2, best: ^^Node, best_z: ^int) {
-	if engine.is_2d(n) && n.visible {
+	if engine.is_2d(n) && n.visible && !n.locked {
 		if hit_test(n, world) && n.z_index >= best_z^ { best^ = n; best_z^ = n.z_index }
 	}
 	for c in n.children { pick(c, world, best, best_z) }
@@ -112,7 +112,7 @@ viewport_input :: proc(over_vp: bool, mx, my: i32) {
 	if ed.drag == .None && over_vp {
 		if pan {
 			ed.drag = .Pan
-		} else if left && !prev_left && ed.tool != .Paint && ed.gizmo_hover != .None && ed.selected != nil && engine.is_2d(ed.selected) {
+		} else if left && !prev_left && ed.tool != .Paint && ed.gizmo_hover != .None && ed.selected != nil && engine.is_2d(ed.selected) && !ed.selected.locked {
 			sel := ed.selected
 			origin := engine.node_global_transform(sel).o
 			switch ed.gizmo_hover {

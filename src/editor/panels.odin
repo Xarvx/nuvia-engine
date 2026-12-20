@@ -6,6 +6,7 @@ import "core:os"
 import "core:slice"
 import "core:strings"
 import mu "vendor:microui"
+import SDL "vendor:sdl2"
 import "../engine"
 
 MENU_H    :: 38
@@ -363,6 +364,7 @@ scene_panel :: proc(ctx: ^mu.Context) {
 		ed.tree_sel_seen = ed.selected
 		for p := ed.selected != nil ? ed.selected.parent : nil; p != nil; p = p.parent { delete_key(&ed.tree_collapsed, p) }
 	}
+	sel_clean()
 	ed.tree_query = strings.to_lower(string(ed.tree_filter[:ed.tree_filter_len]), context.temp_allocator)
 	mu.layout_row(ctx, {-1}, 0)
 	tree_row(ctx, root, 0)
@@ -385,8 +387,8 @@ tree_row :: proc(ctx: ^mu.Context, n: ^Node, depth: int) {
 	id := mu.get_id(ctx, "row")
 	mu.update_control(ctx, id, r, {})
 	hovered := ctx.hover_id == id
-	selected := n == ed.selected
-	if selected { mu_fill_round(ctx, r, 5, mu_col(C_ACCENT_BG)) } else if hovered { mu_fill_round(ctx, r, 5, mu_col({36, 40, 51, 255})) }
+	selected := n == ed.selected || in_multi(n)
+	if selected { mu_fill_round(ctx, r, 5, mu_col(n == ed.selected ? C_ACCENT_BG : [4]u8{36, 52, 84, 255})) } else if hovered { mu_fill_round(ctx, r, 5, mu_col({36, 40, 51, 255})) }
 	ind := i32(depth) * 14
 	for k in 1 ..= depth { mu.draw_rect(ctx, {r.x + 13 + i32(k - 1) * 14, r.y, 1, r.h}, mu_col(C_BORDER)) }
 	has_kids := len(n.children) > 0
@@ -408,7 +410,13 @@ tree_row :: proc(ctx: ^mu.Context, n: ^Node, depth: int) {
 	th := ctx.text_height(ctx.style.font)
 	tcol := selected ? [4]u8{235, 240, 255, 255} : (dim ? C_TEXT_DIM : C_TEXT)
 	mu.draw_text(ctx, ctx.style.font, n.name, {r.x + 44 + ind, r.y + (r.h - th) / 2}, mu_col(tcol))
-	if ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id { ed.selected = n }
+	if ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id {
+		mods := SDL.GetModState()
+		sel_click(n, ed.click_ctrl || mods & {.LCTRL, .RCTRL} != {}, ed.click_shift || mods & {.LSHIFT, .RSHIFT} != {})
+		now := SDL.GetTicks64()
+		if ed.tree_click_node == n && now - ed.tree_click_ms < 400 && !ed.click_ctrl && !ed.click_shift && mods & {.LCTRL, .RCTRL, .LSHIFT, .RSHIFT} == {} { open_name_dialog(.Rename_Node, n = n, initial = n.name) }
+		ed.tree_click_node, ed.tree_click_ms = n, now
+	}
 	if right_clicked(ctx, id) { open_ctx(.Node, n, "") }
 	// right side: script button and visibility eye
 	x := r.x + r.w - 24
@@ -423,6 +431,21 @@ tree_row :: proc(ctx: ^mu.Context, n: ^Node, depth: int) {
 		if ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == eid {
 			n.visible = !n.visible
 			log_event(.Change, "%s %s", n.visible ? "Showed" : "Hid", node_label(n))
+			mark_changed(true)
+		}
+		x -= 24
+		lb := mu.Rect{x, r.y + 1, 22, r.h - 2}
+		lid := mu.get_id(ctx, "lock")
+		mu.update_control(ctx, lid, lb, {})
+		lh := ctx.hover_id == lid
+		if n.locked || hovered || lh {
+			if lh { mu_fill_round(ctx, lb, 4, mu_col(C_ACCENT_BG)); ed.cursor = .Hand }
+			mu.draw_icon(ctx, n.locked ? IC_LOCK : IC_UNLOCK, {lb.x + 3, lb.y + 3, 16, 16}, mu_col(n.locked ? [4]u8{255, 190, 100, 255} : (lh ? C_TEXT : C_TEXT_DIM)))
+		}
+		if lh { ui_tip(&ed.ui, lid, lb, true, n.locked ? T("Unlock: it can be picked and moved again") : T("Lock: it cannot be picked or moved in the viewport")) }
+		if ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == lid {
+			n.locked = !n.locked
+			log_event(.Change, "%s %s", n.locked ? "Locked" : "Unlocked", node_label(n))
 			mark_changed(true)
 		}
 		x -= 24

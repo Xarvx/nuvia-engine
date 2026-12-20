@@ -384,6 +384,10 @@ Script editor|Editor de scripts|Editor de scripts|Éditeur de scripts|Skript-Edi
 Export Windows|Exportar Windows|Exportar Windows|Exporter Windows|Windows exportieren
 Export Linux|Exportar Linux|Exportar Linux|Exporter Linux|Linux exportieren
 Export Android|Exportar Android|Exportar Android|Exporter Android|Android exportieren
+Copied %d node(s)|Copiados %d nodo(s)|%d nó(s) copiado(s)|%d nœud(s) copié(s)|%d Knoten kopiert
+Nothing to paste: copy nodes first (Ctrl+C)|Nada que pegar: copia nodos antes (Ctrl+C)|Nada para colar: copie nós antes (Ctrl+C)|Rien à coller : copiez d'abord des nœuds (Ctrl+C)|Nichts einzufügen: erst Knoten kopieren (Strg+C)
+Unlock: it can be picked and moved again|Desbloquear: se podrá elegir y mover de nuevo|Desbloquear: poderá ser escolhido e movido de novo|Déverrouiller : il pourra être choisi et déplacé|Entsperren: er kann wieder gewählt und bewegt werden
+Lock: it cannot be picked or moved in the viewport|Bloquear: no se podrá elegir ni mover en la vista|Bloquear: não poderá ser escolhido nem movido na vista|Verrouiller : impossible à choisir ou déplacer dans la vue|Sperren: nicht wählbar oder verschiebbar in der Ansicht
 '''
 LANGS = ["es", "pt", "fr", "de"]
 NAMES = {"en": "English", "es": "Español", "pt": "Português", "fr": "Français", "de": "Deutsch"}

@@ -31,6 +31,7 @@ write_node :: proc(sb: ^strings.Builder, n: ^Node, depth: int) {
 	}
 	if n.script_path != "" { prop(sb, pad2, "script", quote(n.script_path)) }
 	if !n.visible { prop(sb, pad2, "visible", "false") }
+	if n.locked { prop(sb, pad2, "locked", "true") }
 	if is_3d(n) {
 		if n.pos3 != def.pos3 { prop(sb, pad2, "position", vec3(n.pos3)) }
 		if n.rot3 != def.rot3 { prop(sb, pad2, "rotation", vec3(n.rot3)) }

@@ -2167,3 +2167,27 @@ es = Exportar Android
 pt = Exportar Android
 fr = Exporter Android
 de = Android exportieren
+
+[Copied %d node(s)]
+es = Copiados %d nodo(s)
+pt = %d nó(s) copiado(s)
+fr = %d nœud(s) copié(s)
+de = %d Knoten kopiert
+
+[Nothing to paste: copy nodes first (Ctrl+C)]
+es = Nada que pegar: copia nodos antes (Ctrl+C)
+pt = Nada para colar: copie nós antes (Ctrl+C)
+fr = Rien à coller : copiez d'abord des nœuds (Ctrl+C)
+de = Nichts einzufügen: erst Knoten kopieren (Strg+C)
+
+[Unlock: it can be picked and moved again]
+es = Desbloquear: se podrá elegir y mover de nuevo
+pt = Desbloquear: poderá ser escolhido e movido de novo
+fr = Déverrouiller : il pourra être choisi et déplacé
+de = Entsperren: er kann wieder gewählt und bewegt werden
+
+[Lock: it cannot be picked or moved in the viewport]
+es = Bloquear: no se podrá elegir ni mover en la vista
+pt = Bloquear: não poderá ser escolhido nem movido na vista
+fr = Verrouiller : impossible à choisir ou déplacer dans la vue
+de = Sperren: nicht wählbar oder verschiebbar in der Ansicht

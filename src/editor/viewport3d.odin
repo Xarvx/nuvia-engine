@@ -63,7 +63,7 @@ pick3d :: proc(root: ^Node, cam: ^Node, o, d: Vec3, w, h, px, py: f32) -> ^Node 
 	best: ^Node
 	best_t: f32 = 1e9
 	walk :: proc(n: ^Node, cam: ^Node, o, d: Vec3, w, h, px, py: f32, best: ^^Node, best_t: ^f32) {
-		if n.visible && engine.is_3d(n) {
+		if n.visible && !n.locked && engine.is_3d(n) {
 			if n.kind == .Mesh3D {
 				if t := engine.ray_hit_mesh(n, o, d); t >= 0 && t < best_t^ { best^, best_t^ = n, t }
 			} else if n.kind != .Node3D || len(n.children) == 0 {

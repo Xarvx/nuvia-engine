@@ -81,6 +81,7 @@ node_get_prop :: proc(self: ^ks.Native, name: string) -> (ks.Value, bool) {
 	case "name": return n.name, true
 	case "parent": return node_value(n.parent), true
 	case "visible": return n.visible, true
+	case "locked": return n.locked, true
 	}
 	if is_3d(n) { return node3d_get_prop(n, name) }
 	if !is_2d(n) { return nil, false }
@@ -173,6 +174,7 @@ ALIGN_NAMES := [Text_Align]string{.Left = "left", .Center = "center", .Right = "
 node_set_prop :: proc(self: ^ks.Native, name: string, v: ks.Value) -> bool {
 	n := cast(^Node)self.data
 	if name == "visible" { if b, ok := v.(bool); ok { n.visible = b; return true }; return false }
+	if name == "locked" { if b, ok := v.(bool); ok { n.locked = b; return true }; return false }
 	if name == "name" { if s, ok := v.(string); ok { n.name = strings.clone(s); return true }; return false }
 	if is_3d(n) { return node3d_set_prop(n, name, v) }
 	if !is_2d(n) { return false }

@@ -66,6 +66,7 @@ Node :: struct {
 	rotation: f32,            // radians
 	scale:    Vec2,
 	visible:  bool,
+	locked:   bool,           // editor only: cannot be picked or dragged in the viewport
 	z_index:  int,
 
 	// ColorRect / Sprite2D
