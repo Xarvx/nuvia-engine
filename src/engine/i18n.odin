@@ -19,6 +19,7 @@ import "../uni"
 //   en.other = {n} coins
 //   es.one = {n} moneda
 //   es.other = {n} monedas
+//   reviewed = es, de          # optional: cells a person has checked (editing a cell, or the first language, clears it)
 //
 // Plain texts are just `en = Start`, `es = Iniciar`. `\n` / `\t` / `\\` are escapes; a value that starts with """
 // runs on the following lines until a line that is exactly """.
@@ -28,6 +29,7 @@ Nlf_Entry :: struct {
 	key:    string,
 	note:   string,
 	values: map[string]string, // "es" or "es.one"
+	reviewed: map[string]bool, // cells marked as reviewed (same names as `values`); nil until used
 }
 
 Nlf :: struct {
@@ -52,6 +54,12 @@ nlf_ensure :: proc(t: ^Nlf, key: string) -> ^Nlf_Entry {
 
 nlf_set :: proc(t: ^Nlf, key, lang, text: string) {
 	e := nlf_ensure(t, key)
+	if old, had := e.values[lang]; !had || old != text { // a changed text is no longer reviewed; a changed source needs every review again
+		if e.reviewed != nil {
+			delete_key(&e.reviewed, lang)
+			if len(t.languages) > 0 && strings.has_prefix(lang, t.languages[0]) && (len(lang) == len(t.languages[0]) || lang[len(t.languages[0])] == '.') { clear(&e.reviewed) }
+		}
+	}
 	if lang in e.values {
 		delete(e.values[lang])
 		e.values[lang] = strings.clone(text)
@@ -189,6 +197,11 @@ nlf_parse :: proc(src, path: string, warnings: ^[dynamic]string = nil) -> ^Nlf {
 		}
 		if name == "note" {
 			cur.note = strings.clone(val)
+		} else if name == "reviewed" {
+			if cur.reviewed == nil { cur.reviewed = make(map[string]bool) }
+			for p in strings.split(val, ",", context.temp_allocator) {
+				if c := strings.trim_space(p); c != "" { cur.reviewed[strings.clone(c)] = true }
+			}
 		} else {
 			base := name
 			if dot := strings.index_byte(name, '.'); dot >= 0 { base = name[:dot] }
@@ -213,6 +226,21 @@ nlf_write :: proc(t: ^Nlf) -> string {
 	for &e in t.entries {
 		fmt.sbprintf(&sb, "\n[%s]\n", e.key)
 		if e.note != "" { strings.write_string(&sb, "note = "); nlf_escape(e.note, &sb); strings.write_byte(&sb, '\n') }
+		if len(e.reviewed) > 0 {
+			strings.write_string(&sb, "reviewed = ")
+			first := true
+			for l in t.languages {
+				for suffix in ([]string{"", ".zero", ".one", ".two", ".few", ".many", ".other"}) {
+					name := fmt.tprintf("%s%s", l, suffix)
+					if e.reviewed[name] {
+						if !first { strings.write_string(&sb, ", ") }
+						strings.write_string(&sb, name)
+						first = false
+					}
+				}
+			}
+			strings.write_byte(&sb, '\n')
+		}
 		for l in t.languages {
 			// plain first, then plural forms in a fixed order
 			for suffix in ([]string{"", ".zero", ".one", ".two", ".few", ".many", ".other"}) {

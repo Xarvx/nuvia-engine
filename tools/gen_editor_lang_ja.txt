@@ -579,3 +579,6 @@ Color|色
 Search in files...|ファイル内を検索...
 Used in|使用箇所
 not found in any script or scene|どのスクリプトやシーンにも見つかりません
+Only not reviewed|未確認のみ
+Reviewed (click to undo)|確認済み（クリックで解除）
+Mark as reviewed|確認済みにする

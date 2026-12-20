@@ -28,6 +28,7 @@ Tr_State :: struct {
 	new_key:    [128]u8, new_key_len: int,
 	new_lang:   [16]u8, new_lang_len: int,
 	only_missing: bool,
+	only_unrev:  bool, // rows with a translation nobody marked as reviewed
 }
 
 tr: Tr_State
@@ -125,6 +126,14 @@ tr_rows :: proc(t: ^engine.Nlf) -> []Tr_Row {
 			if !hit { continue }
 		}
 		for s in suffixes {
+			if tr.only_unrev {
+				pending := false
+				for l, li in t.languages {
+					name := fmt.tprintf("%s%s", l, s)
+					if v, ok := e.values[name]; li > 0 && ok && v != "" && !e.reviewed[name] { pending = true }
+				}
+				if !pending { continue }
+			}
 			if tr.only_missing {
 				miss := false
 				for l in t.languages { if v, ok := e.values[fmt.tprintf("%s%s", l, s)]; !ok || v == "" { miss = true } }
@@ -213,8 +222,8 @@ translations_panel :: proc(ctx: ^mu.Context, r: mu.Rect) {
 	mu.layout_row(ctx, {110, 110, 110, -1}, 28)
 	if .SUBMIT in mu.button(ctx, T("Export XLSX")) { tr_export_xlsx() }
 	if .SUBMIT in mu.button(ctx, T("Export PO")) { tr_export_po() }
-	mu.layout_next(ctx)
-	mu.layout_next(ctx)
+	mu.label(ctx, T("Only not reviewed"))
+	mu.checkbox(ctx, "", &tr.only_unrev)
 
 	// ---- preview language (what Labels show in the viewport and what Play uses is the game's own setting)
 	mu.layout_row(ctx, {120, -1}, 26)
@@ -261,7 +270,7 @@ translations_panel :: proc(ctx: ^mu.Context, r: mu.Rect) {
 			tr.dirty = true
 		}
 		ctx.style.font = mu.Font(&ed.ui.fonts[.Sans])
-		mu.layout_row(ctx, {120, -1}, 22)
+		mu.layout_row(ctx, {120, 270, 170}, 22)
 		mu.label(ctx, T("Used in"))
 		if len(use_locs) == 0 {
 			mu.label(ctx, T("not found in any script or scene"))
@@ -270,6 +279,15 @@ translations_panel :: proc(ctx: ^mu.Context, r: mu.Rect) {
 			for l, i in use_locs { if i > 0 { strings.write_string(&sb, ",  ") }; strings.write_string(&sb, l) }
 			mu.label(ctx, strings.to_string(sb))
 		}
+		if tr.sel_col > 0 {
+			cell := fmt.tprintf("%s%s", lang, row.suffix)
+			done := e.reviewed[cell]
+			if .SUBMIT in mu.button(ctx, done ? T("Reviewed (click to undo)") : T("Mark as reviewed")) {
+				if e.reviewed == nil { e.reviewed = make(map[string]bool) }
+				if done { delete_key(&e.reviewed, strings.clone(cell)) } else { e.reviewed[strings.clone(cell)] = true }
+				tr.dirty = true
+			}
+		} else { mu.layout_next(ctx) }
 		mu.layout_row(ctx, {120, 300, 70, 140, 120, -1}, 28)
 		mu.label(ctx, T("Key"))
 		if .SUBMIT in tbox(ctx, tr.rename[:], &tr.rename_len) {
@@ -345,6 +363,7 @@ translations_panel :: proc(ctx: ^mu.Context, r: mu.Rect) {
 			if v != "" && first != "" && placeholder_count(v) != placeholder_count(first) && !sel {
 				mu.draw_rect(ctx, {cr.x + 1, cr.y + 1, cr.w - 2, cr.h - 2}, mu_col({110, 80, 30, 120}))
 			}
+			if c > 0 && v != "" && e.reviewed[fmt.tprintf("%s%s", l, row.suffix)] { mu.draw_rect(ctx, {cr.x + 1, cr.y + 4, 3, cr.h - 8}, mu_col(C_OK)) }
 			if ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == cid { tr.sel_row, tr.sel_col = ri, c }
 			mu.push_clip_rect(ctx, mu.Rect{cr.x + 2, cr.y, cr.w - 4, cr.h})
 			one_line, _ := strings.replace_all(v, "\n", " ↵ ", context.temp_allocator)

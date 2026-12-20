@@ -600,6 +600,9 @@ up|arriba|cima|haut|oben
 Search in files...|Buscar en archivos...|Pesquisar nos ficheiros...|Rechercher dans les fichiers...|In Dateien suchen...
 Used in|Usado en|Usado em|Utilisé dans|Verwendet in
 not found in any script or scene|no aparece en ningún script ni escena|não aparece em nenhum script nem cena|introuvable dans les scripts et scènes|in keinem Skript oder keiner Szene gefunden
+Only not reviewed|Solo sin revisar|Só por rever|Seulement non relus|Nur ungeprüfte
+Reviewed (click to undo)|Revisado (clic: deshacer)|Revisto (clique: desfazer)|Relu (clic : annuler)|Geprüft (Klick: zurück)
+Mark as reviewed|Marcar como revisado|Marcar como revisto|Marquer comme relu|Als geprüft markieren
 '''
 import os, sys
 LANGS = ["es", "pt", "fr", "de"]

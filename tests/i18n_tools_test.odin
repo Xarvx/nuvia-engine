@@ -137,3 +137,20 @@ test_input_codes :: proc(t: ^testing.T) {
 	testing.expect_value(t, engine.input_code_name(engine.input_code("Pad LB")), "Pad LB")
 	testing.expect_value(t, engine.input_code_name(engine.input_code("Space")), "Space")
 }
+
+@(test)
+reviewed_state_roundtrip_and_reset :: proc(t: ^testing.T) {
+	src := "nlf = 1\nlanguages = en, es, de\n[a]\nen = Start\nes = Iniciar\nde = Los\nreviewed = es, de\n"
+	tab := engine.nlf_parse(src, "t.nlf")
+	e := engine.nlf_find(tab, "a")
+	testing.expect(t, e.reviewed["es"] && e.reviewed["de"])
+	out := engine.nlf_write(tab)
+	testing.expect(t, strings.contains(out, "reviewed = es, de"))
+	tab2 := engine.nlf_parse(out, "t.nlf")
+	testing.expect(t, engine.nlf_find(tab2, "a").reviewed["de"])
+	engine.nlf_set(tab, "a", "es", "Empezar") // editing a cell clears only its own mark
+	testing.expect(t, !e.reviewed["es"] && e.reviewed["de"])
+	engine.nlf_set(tab, "a", "en", "Begin") // editing the source clears them all
+	testing.expect(t, len(e.reviewed) == 0)
+	testing.expect(t, !strings.contains(engine.nlf_write(tab), "reviewed"))
+}

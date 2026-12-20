@@ -579,3 +579,6 @@ Color|Цвет
 Search in files...|Поиск по файлам...
 Used in|Используется в
 not found in any script or scene|не найдено ни в одном скрипте или сцене
+Only not reviewed|Только непроверенные
+Reviewed (click to undo)|Проверено (клик: отменить)
+Mark as reviewed|Отметить как проверенное

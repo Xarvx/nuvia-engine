@@ -5811,3 +5811,33 @@ ru = не найдено ни в одном скрипте или сцене
 ja = どのスクリプトやシーンにも見つかりません
 zh = 在任何脚本或场景中都未找到
 ko = 어떤 스크립트나 씬에서도 찾을 수 없습니다
+
+[Only not reviewed]
+es = Solo sin revisar
+pt = Só por rever
+fr = Seulement non relus
+de = Nur ungeprüfte
+ru = Только непроверенные
+ja = 未確認のみ
+zh = 仅未审核
+ko = 미검토만
+
+[Reviewed (click to undo)]
+es = Revisado (clic: deshacer)
+pt = Revisto (clique: desfazer)
+fr = Relu (clic : annuler)
+de = Geprüft (Klick: zurück)
+ru = Проверено (клик: отменить)
+ja = 確認済み（クリックで解除）
+zh = 已审核（点击撤销）
+ko = 검토됨(클릭: 취소)
+
+[Mark as reviewed]
+es = Marcar como revisado
+pt = Marcar como revisto
+fr = Marquer comme relu
+de = Als geprüft markieren
+ru = Отметить как проверенное
+ja = 確認済みにする
+zh = 标记为已审核
+ko = 검토됨으로 표시

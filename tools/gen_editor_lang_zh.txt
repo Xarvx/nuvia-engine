@@ -579,3 +579,6 @@ Color|颜色
 Search in files...|在文件中搜索...
 Used in|使用位置
 not found in any script or scene|在任何脚本或场景中都未找到
+Only not reviewed|仅未审核
+Reviewed (click to undo)|已审核（点击撤销）
+Mark as reviewed|标记为已审核
