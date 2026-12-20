@@ -49,3 +49,7 @@ Funciones: `print str int float bool typeof len range abs sign min max clamp ler
 
 ## Errores
 Errores de sintaxis => el script no carga (con `archivo:línea`). Errores de runtime => se registran y el frame continúa.
+
+## `Nuvia`
+
+Datos de solo lectura del motor y del juego en marcha: `Nuvia.version`, `Nuvia.platform` ("windows" | "linux" | "macos" | "other"), `Nuvia.project_name`, `Nuvia.fps`, `Nuvia.is_editor`. El nombre es corto y propio del motor para no reservar palabras comunes como `Globals` o `Config`; las variables globales del proyecto irán por autoloads con el nombre que elija cada desarrollador (ver `docs/EDITOR_PLAN.md`).

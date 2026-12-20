@@ -464,7 +464,7 @@ add_candidate :: proc(set: ^map[string]bool, s: string, prefix: string) {
 }
 
 // Global objects: after `Name.` only their own members are offered.
-SINGLETONS :: [?]string{"Input", "Game", "Flux", "Audio", "Locale", "Physics2D", "Physics3D"}
+SINGLETONS :: [?]string{"Input", "Game", "Flux", "Audio", "Locale", "Physics2D", "Physics3D", "Nuvia"}
 
 ac_update :: proc(d: ^Doc, force := false) {
 	if has_sel(d) { ac_close(); return }

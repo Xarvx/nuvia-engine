@@ -686,8 +686,25 @@ game_call :: proc(it: ^ks.Interp, self: ^ks.Native, name: string, args: []ks.Val
 	return nil, false
 }
 
+// ---------------- Nuvia (facts about the engine and the running game; read-only) ----------------
+
+nuvia_native := ks.Native{class_name = "Nuvia", vt = &nuvia_vtable}
+nuvia_vtable := ks.Native_VTable{get = nuvia_get}
+
+nuvia_get :: proc(self: ^ks.Native, name: string) -> (ks.Value, bool) {
+	switch name {
+	case "version":      return ks.gc_string(ENGINE_VERSION), true
+	case "platform":     return ks.gc_string(ODIN_OS == .Windows ? "windows" : ODIN_OS == .Linux ? "linux" : ODIN_OS == .Darwin ? "macos" : "other"), true
+	case "project_name": return ks.gc_string(g.project.name), true
+	case "is_editor":    return g.edit_mode, true
+	case "fps":          return f64(g.fps), true
+	}
+	return nil, false
+}
+
 register_bindings :: proc() {
 	it := &g.interp
+	ks.set_global(it, "Nuvia", &nuvia_native)
 	input_native.vt = &input_vtable
 	ks.set_global(it, "Input", &input_native)
 	ks.set_global(it, "Game", &game_native)
