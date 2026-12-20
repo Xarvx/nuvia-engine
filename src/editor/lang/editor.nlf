@@ -2191,3 +2191,57 @@ es = Bloquear: no se podrá elegir ni mover en la vista
 pt = Bloquear: não poderá ser escolhido nem movido na vista
 fr = Verrouiller : impossible à choisir ou déplacer dans la vue
 de = Sperren: nicht wählbar oder verschiebbar in der Ansicht
+
+[Snap %d px]
+es = Imán %d px
+pt = Ímã %d px
+fr = Magnétisme %d px
+de = Raster %d px
+
+[Snap off (Ctrl = 8)]
+es = Imán apagado (Ctrl = 8)
+pt = Ímã desligado (Ctrl = 8)
+fr = Magnétisme off (Ctrl = 8)
+de = Raster aus (Strg = 8)
+
+[Filter output...]
+es = Filtrar salida...
+pt = Filtrar saída...
+fr = Filtrer la sortie...
+de = Ausgabe filtern...
+
+[All messages]
+es = Todos los mensajes
+pt = Todas as mensagens
+fr = Tous les messages
+de = Alle Meldungen
+
+[Warnings+]
+es = Avisos+
+pt = Avisos+
+fr = Alertes+
+de = Warnungen+
+
+[Errors only]
+es = Solo errores
+pt = Só erros
+fr = Erreurs seules
+de = Nur Fehler
+
+[Copy the output]
+es = Copiar la salida
+pt = Copiar a saída
+fr = Copier la sortie
+de = Ausgabe kopieren
+
+[Output copied]
+es = Salida copiada
+pt = Saída copiada
+fr = Sortie copiée
+de = Ausgabe kopiert
+
+[No messages match the filter.]
+es = Ningún mensaje coincide con el filtro.
+pt = Nenhuma mensagem corresponde ao filtro.
+fr = Aucun message ne correspond au filtre.
+de = Keine Meldung passt zum Filter.

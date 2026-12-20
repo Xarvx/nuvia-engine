@@ -388,6 +388,15 @@ Copied %d node(s)|Copiados %d nodo(s)|%d nó(s) copiado(s)|%d nœud(s) copié(s)
 Nothing to paste: copy nodes first (Ctrl+C)|Nada que pegar: copia nodos antes (Ctrl+C)|Nada para colar: copie nós antes (Ctrl+C)|Rien à coller : copiez d'abord des nœuds (Ctrl+C)|Nichts einzufügen: erst Knoten kopieren (Strg+C)
 Unlock: it can be picked and moved again|Desbloquear: se podrá elegir y mover de nuevo|Desbloquear: poderá ser escolhido e movido de novo|Déverrouiller : il pourra être choisi et déplacé|Entsperren: er kann wieder gewählt und bewegt werden
 Lock: it cannot be picked or moved in the viewport|Bloquear: no se podrá elegir ni mover en la vista|Bloquear: não poderá ser escolhido nem movido na vista|Verrouiller : impossible à choisir ou déplacer dans la vue|Sperren: nicht wählbar oder verschiebbar in der Ansicht
+Snap %d px|Imán %d px|Ímã %d px|Magnétisme %d px|Raster %d px
+Snap off (Ctrl = 8)|Imán apagado (Ctrl = 8)|Ímã desligado (Ctrl = 8)|Magnétisme off (Ctrl = 8)|Raster aus (Strg = 8)
+Filter output...|Filtrar salida...|Filtrar saída...|Filtrer la sortie...|Ausgabe filtern...
+All messages|Todos los mensajes|Todas as mensagens|Tous les messages|Alle Meldungen
+Warnings+|Avisos+|Avisos+|Alertes+|Warnungen+
+Errors only|Solo errores|Só erros|Erreurs seules|Nur Fehler
+Copy the output|Copiar la salida|Copiar a saída|Copier la sortie|Ausgabe kopieren
+Output copied|Salida copiada|Saída copiada|Sortie copiée|Ausgabe kopiert
+No messages match the filter.|Ningún mensaje coincide con el filtro.|Nenhuma mensagem corresponde ao filtro.|Aucun message ne correspond au filtre.|Keine Meldung passt zum Filter.
 '''
 LANGS = ["es", "pt", "fr", "de"]
 NAMES = {"en": "English", "es": "Español", "pt": "Português", "fr": "Français", "de": "Deutsch"}

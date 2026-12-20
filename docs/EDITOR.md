@@ -112,6 +112,12 @@ Pestaña **Events** de la consola: nodo añadido/borrado/duplicado/reordenado/mo
 - Doble clic en un nodo lo renombra (también `F2`).
 - El candado de cada fila (aparece al pasar el ratón) bloquea el nodo: no se puede elegir con el clic ni arrastrar en la vista 2D/3D, pero sigue seleccionable desde el árbol. Se guarda en la escena como `locked = true`.
 
+## Viewport 2D y consola
+
+- **Imán**: el chip de abajo a la izquierda del viewport cambia el paso (apagado, 4, 8, 16, 32, 64 px). Con el imán encendido, mover va a la cuadrícula (se dibuja una cuadrícula fina con ese paso), rotar de 15° en 15°, escalar de 0,1 en 0,1 y las flechas mueven un paso. `Ctrl` invierte el imán mientras arrastras (con el imán apagado, `Ctrl` ajusta a 8 px). Junto al chip se ve la posición del ratón en unidades del mundo y el zoom.
+- `Espacio` + arrastrar mueve la vista (además del botón central/derecho y la herramienta Mano). `F` encuadra el nodo seleccionado (o la ventana del juego si no hay uno).
+- **Salida**: filtro de texto, filtro de nivel (todo / avisos+ / solo errores; el nivel se deduce de las palabras `error`, `warn`, `panic`, `failed`), copiar todo, y las líneas con `archivo.ks:N` son un enlace que abre el script en esa línea.
+
 ## Buscador global
 
 `Ctrl+P` (o Editar > Buscar en todo) abre un buscador único, difuso (las letras pueden estar separadas: `plks` encuentra `player.ks`). Sin escribir muestra los scripts abiertos y los archivos recientes. Con texto busca archivos y nodos de la escena (y comandos cuyo nombre contenga lo escrito). Prefijos: `>` solo comandos (`Ctrl+Shift+P`, la paleta: guardar, deshacer, jugar, exportar, zoom de la interfaz...), `@` solo nodos, `:N` salta a la línea N del script abierto. `↑/↓` o `Tab` mueven, `Enter` o clic abren, `Esc` cierra. Funciona desde cualquier pestaña, también con el foco en el código.

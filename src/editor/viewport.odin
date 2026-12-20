@@ -1,5 +1,6 @@
 package editor
 
+import "core:fmt"
 import "core:math"
 import SDL "vendor:sdl2"
 import "../engine"
@@ -89,6 +90,14 @@ viewport_input :: proc(over_vp: bool, mx, my: i32) {
 	left := buttons & u32(SDL.BUTTON_LMASK) != 0
 	pan := buttons & (u32(SDL.BUTTON_MMASK) | u32(SDL.BUTTON_RMASK)) != 0
 	if ed.tool == .Hand && left { pan = true }
+	if left && over_vp && SDL.GetKeyboardState(nil)[SDL.Scancode.SPACE] != 0 { pan = true } // Space + drag pans, like most editors
+	chip := snap_chip_rect()
+	if left && !prev_left && ed.drag == .None && point_in_sdl(chip, mx, my) { // the snap chip cycles the grid step
+		ed.snap_idx = (ed.snap_idx + 1) % len(SNAP_VALUES)
+		prev_left = true
+		return
+	}
+	if ed.drag == .None && point_in_sdl(chip, mx, my) { ed.cursor = .Hand; return }
 	mouse := Vec2{f32(mx), f32(my)}
 	world := screen_to_world(mouse)
 
@@ -163,7 +172,7 @@ viewport_input :: proc(over_vp: bool, mx, my: i32) {
 			target := world + ed.grab_off
 			cur0 := engine.node_global_transform(ed.selected).o
 			if ed.drag == .MoveX { target.y = cur0.y } else if ed.drag == .MoveY { target.x = cur0.x }
-			if .LCTRL in SDL.GetModState() { target = {math.round(target.x / 8) * 8, math.round(target.y / 8) * 8} }
+			if st := snap_step(); st > 0 { target = {math.round(target.x / st) * st, math.round(target.y / st) * st} }
 			cur := engine.node_global_transform(ed.selected).o
 			if cur != target && ed.selected.kind != .Node {
 				engine.node_set_prop(&ed.selected.native, "global_position", ks.Vec2(target))
@@ -174,13 +183,14 @@ viewport_input :: proc(over_vp: bool, mx, my: i32) {
 		if left && ed.selected != nil && engine.is_2d(ed.selected) {
 			d := world - engine.node_global_transform(ed.selected).o
 			rot := ed.tool_b + (math.atan2(d.y, d.x) - ed.tool_a)
-			if .LSHIFT in SDL.GetModState() { step := f32(math.PI / 12); rot = math.round(rot / step) * step } // 15 deg snap
+			if .LSHIFT in SDL.GetModState() || snap_step() > 0 { step := f32(math.PI / 12); rot = math.round(rot / step) * step } // 15 deg snap
 			if rot != ed.selected.rotation { ed.selected.rotation = rot; mark_changed() }
 		} else { ed.drag = .None }
 	case .Scale:
 		if left && ed.selected != nil && engine.is_2d(ed.selected) {
 			dist := max(linalg_length(world - engine.node_global_transform(ed.selected).o), 1)
 			sc := ed.tool_scale * (dist / ed.tool_a)
+			if snap_step() > 0 { sc = {math.round(sc.x * 10) / 10, math.round(sc.y * 10) / 10} } // 0.1 steps
 			if sc != ed.selected.scale { ed.selected.scale = sc; mark_changed() }
 		} else { ed.drag = .None }
 	case .None:
@@ -213,6 +223,11 @@ draw_viewport :: proc() {
 	for step * ed.cam_zoom < 24 { step *= 5 }
 	tl := screen_to_world({f32(vp.x), f32(vp.y)})
 	br := screen_to_world({f32(vp.x + vp.w), f32(vp.y + vp.h)})
+	if base := SNAP_VALUES[ed.snap_idx]; base > 0 && base * ed.cam_zoom >= 6 && base < step { // fine grid = the snap step
+		SDL.SetRenderDrawColor(r, 42, 45, 55, 255)
+		for x := math.floor(tl.x / base) * base; x <= br.x; x += base { line(world_to_screen({x, tl.y}), world_to_screen({x, br.y})) }
+		for y := math.floor(tl.y / base) * base; y <= br.y; y += base { line(world_to_screen({tl.x, y}), world_to_screen({br.x, y})) }
+	}
 	SDL.SetRenderDrawColor(r, 48, 51, 62, 255)
 	for x := math.floor(tl.x / step) * step; x <= br.x; x += step { line(world_to_screen({x, tl.y}), world_to_screen({x, br.y})) }
 	for y := math.floor(tl.y / step) * step; y <= br.y; y += step { line(world_to_screen({tl.x, y}), world_to_screen({br.x, y})) }
@@ -230,7 +245,59 @@ draw_viewport :: proc() {
 	engine.render_world(view_transform())
 
 	if root := scene_root(); root != nil { draw_overlays(root) }
+	draw_hud()
 	SDL.RenderSetClipRect(r, nil)
+}
+
+// ---- snapping ----
+SNAP_VALUES := [?]f32{0, 4, 8, 16, 32, 64}
+
+// Grid step that applies right now: the chosen one (Ctrl turns it off), or 8 px while Ctrl is held with snapping off.
+snap_step :: proc() -> f32 {
+	ctrl := SDL.GetModState() & {.LCTRL, .RCTRL} != {}
+	base := SNAP_VALUES[ed.snap_idx]
+	if base > 0 { return ctrl ? 0 : base }
+	return ctrl ? 8 : 0
+}
+
+snap_chip_rect :: proc() -> SDL.Rect {
+	return {ed.viewport.x + 8, ed.viewport.y + ed.viewport.h - 30, 150, 22}
+}
+
+// Bottom-left overlay: snapping chip, cursor position in world units and zoom.
+draw_hud :: proc() {
+	r := engine.g.renderer
+	ui := &ed.ui
+	mx, my: i32
+	mouse_state(&mx, &my)
+	chip := snap_chip_rect()
+	hot := point_in_sdl(chip, mx, my)
+	SDL.SetRenderDrawBlendMode(r, .BLEND)
+	fill_rect(r, chip.x, chip.y, chip.w, chip.h, hot ? {44, 52, 74, 235} : {24, 27, 36, 215})
+	base := SNAP_VALUES[ed.snap_idx]
+	label := base > 0 ? fmt.tprintf(T("Snap %d px"), int(base)) : T("Snap off (Ctrl = 8)")
+	draw_icon(r, IC_MAGNET, {chip.x + 5, chip.y + 3, 16, 16}, base > 0 ? C_ACCENT : C_TEXT_DIM)
+	draw_text(ui, .Small, chip.x + 26, chip.y + 3, label, base > 0 ? C_TEXT : C_TEXT_DIM)
+	if point_in(ed.viewport, mx, my) && !hot {
+		w := screen_to_world({f32(mx), f32(my)})
+		txt := fmt.tprintf("%.0f, %.0f   %d%%", w.x, w.y, int(ed.cam_zoom * 100 + 0.5))
+		fill_rect(r, chip.x + chip.w + 6, chip.y, 150, chip.h, {24, 27, 36, 215})
+		draw_text(ui, .Small, chip.x + chip.w + 14, chip.y + 3, txt, C_TEXT_DIM)
+	}
+}
+
+// F: frames the selected node (its bounds), or the whole game window when nothing useful is selected.
+fit_selection :: proc() {
+	n := ed.selected
+	if ed.tab != .Scene { return }
+	if ed.is3d || n == nil || !engine.is_2d(n) || n.parent == engine.g.root || n.parent == nil { fit_view(); return }
+	t := engine.node_global_transform(n)
+	off, size, area := node_bounds(n)
+	if !area { ed.cam_pos = t.o; return }
+	centre := engine.transform_xform(t, off + size * 0.5)
+	ext := Vec2{abs(size.x * t.x.x) + abs(size.y * t.y.x), abs(size.x * t.x.y) + abs(size.y * t.y.y)}
+	ed.cam_pos = centre
+	if ext.x > 1 && ext.y > 1 { ed.cam_zoom = clamp(min(f32(ed.viewport.w) / ext.x, f32(ed.viewport.h) / ext.y) * 0.5, 0.05, 8) }
 }
 
 frame_rect :: proc(a, b: Vec2) {

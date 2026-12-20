@@ -578,11 +578,20 @@ file_clicked :: proc(f: string) {
 console_panel :: proc(ctx: ^mu.Context) {
 	nprob := 0
 	if ed.doc != nil { nprob = len(ed.doc.diags) }
-	mu.layout_row(ctx, {90, 130, 110, -34, 28}, 26)
+	mu.layout_row(ctx, {90, 130, 110, -176, 104, 28, 28}, 26)
 	if console_tab(ctx, T("Output"), ed.console_tab == 0) { ed.console_tab = 0 }
 	if console_tab(ctx, fmt.tprintf(T("Problems %d"), nprob), ed.console_tab == 1) { ed.console_tab = 1 }
 	if console_tab(ctx, fmt.tprintf(T("Events %d"), len(ed.events)), ed.console_tab == 2) { ed.console_tab = 2 }
-	mu.layout_next(ctx)
+	if ed.console_tab == 0 {
+		mu.textbox(ctx, ed.log_filter[:], &ed.log_filter_len)
+		if ed.log_filter_len == 0 && ctx.focus_id == 0 {
+			rr := ctx.last_rect
+			mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Small]), T("Filter output..."), {rr.x + 8, rr.y + 6}, mu_col(C_TEXT_DIM))
+		}
+		levels := [3]string{T("All messages"), T("Warnings+"), T("Errors only")}
+		if console_tab(ctx, levels[ed.log_level], ed.log_level > 0) { ed.log_level = (ed.log_level + 1) % 3 }
+		if icon_button(ctx, IC_COPY, T("Copy the output")) { SDL.SetClipboardText(strings.clone_to_cstring(ed.log_text, context.temp_allocator)); set_status("Output copied") }
+	} else { mu.layout_next(ctx); mu.layout_next(ctx); mu.layout_next(ctx) }
 	if icon_button(ctx, IC_TRASH, T("Clear")) { if ed.console_tab == 2 { clear_events() } else { delete(ed.log_text); ed.log_text = "" } }
 
 	if ed.console_tab == 2 { events_panel(ctx); return }
@@ -621,13 +630,64 @@ console_panel :: proc(ctx: ^mu.Context) {
 
 	mu.layout_row(ctx, {-1}, 0)
 	if ed.log_text == "" && !ed.playing { mu.label(ctx, T("Play (F5) runs the current scene; its output appears here.")) }
-	for line in strings.split_lines(ed.log_text, context.temp_allocator) {
-		if line != "" { mu.label(ctx, line) }
+	filt := strings.to_lower(string(ed.log_filter[:ed.log_filter_len]), context.temp_allocator)
+	shown := 0
+	for line, li in strings.split_lines(ed.log_text, context.temp_allocator) {
+		if line == "" { continue }
+		lv := log_line_level(line)
+		if lv < ed.log_level { continue }
+		if filt != "" && !strings.contains(strings.to_lower(line, context.temp_allocator), filt) { continue }
+		shown += 1
+		log_row(ctx, line, li, lv)
 	}
+	if shown == 0 && ed.log_text != "" { mu.layout_row(ctx, {-1}, 0); mu.label(ctx, T("No messages match the filter.")) }
 	if ed.log_scroll {
 		cnt := mu.get_current_container(ctx)
 		cnt.scroll.y = cnt.content_size.y
 		ed.log_scroll = false
+	}
+}
+
+// 0 info, 1 warning, 2 error (decided from the words in the line).
+log_line_level :: proc(line: string) -> int {
+	l := strings.to_lower(line, context.temp_allocator)
+	if strings.contains(l, "error") || strings.contains(l, "panic") || strings.contains(l, "failed") { return 2 }
+	if strings.contains(l, "warn") { return 1 }
+	return 0
+}
+
+// Finds "path.ks:12" in a log line (what runtime errors print). Returns the script path and the 0-based line.
+log_location :: proc(line: string) -> (path: string, ln: int, ok: bool) {
+	i := strings.index(line, ".ks:")
+	if i < 0 { return }
+	s := i
+	for s > 0 && line[s - 1] != ' ' && line[s - 1] != '(' && line[s - 1] != '[' && line[s - 1] != '"' { s -= 1 }
+	e := i + 4
+	n := 0
+	for e < len(line) && line[e] >= '0' && line[e] <= '9' { n = n * 10 + int(line[e] - '0'); e += 1 }
+	if e == i + 4 { return }
+	return line[s:i + 3], max(n - 1, 0), true
+}
+
+// One output line: coloured by level, clickable when it names a script position.
+log_row :: proc(ctx: ^mu.Context, line: string, idx: int, level: int) {
+	mu.push_id(ctx, uintptr(idx))
+	defer mu.pop_id(ctx)
+	mu.layout_row(ctx, {-1}, 20)
+	r := mu.layout_next(ctx)
+	id := mu.get_id(ctx, "log")
+	path, ln, has_loc := log_location(line)
+	if has_loc { mu.update_control(ctx, id, r, {}) }
+	hov := has_loc && ctx.hover_id == id
+	if hov { mu_fill_round(ctx, r, 4, mu_col({36, 40, 51, 255})); ed.cursor = .Hand }
+	col := level == 2 ? C_ERR : (level == 1 ? C_WARN : C_TEXT)
+	th := ctx.text_height(ctx.style.font)
+	if level > 0 { mu.draw_icon(ctx, level == 2 ? IC_ERROR : IC_WARNING, {r.x + 2, r.y + 2, 16, 16}, mu_col(col)) }
+	mu.draw_text(ctx, ctx.style.font, line, {r.x + 22, r.y + (r.h - th) / 2}, mu_col(col))
+	if hov { ui_tip(&ed.ui, id, r, true, fmt.tprintf(T("Open %s"), path)) }
+	if has_loc && ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id {
+		open_script(path)
+		if ed.doc != nil { goto_line(ed.doc, ln) }
 	}
 }
 

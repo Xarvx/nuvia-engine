@@ -79,6 +79,10 @@ Editor :: struct {
 	paused:     bool,   // game paused from the editor (control file)
 	control_path: string,
 	console_tab: int,   // 0 output, 1 problems
+	log_filter: [64]u8, // text filter of the Output tab
+	log_filter_len: int,
+	log_level: int,     // 0 all, 1 warnings and errors, 2 errors only
+	snap_idx: int,      // index into SNAP_VALUES (0 = off)
 	status:     string,
 	status_until: u64,
 	quit:       bool,
@@ -199,6 +203,7 @@ run :: proc(exe_path, project_dir: string) {
 		if n_frames == 3 && os.get_env("NUVIA_EDITOR_MULTITEST", context.temp_allocator) != "" { multi_selftest(); ed.quit = true }
 		if n_frames == 10 && os.get_env("NUVIA_EDITOR_G3TEST", context.temp_allocator) != "" { ed.tab = .Scene; ed.view3d = true; g3_selftest() }
 		if n_frames == 5 && os.get_env("NUVIA_EDITOR_SETTINGS", context.temp_allocator) != "" { settings_open() }
+		if n_frames == 4 && os.get_env("NUVIA_EDITOR_LOGTEST", context.temp_allocator) != "" { ed.log_text = strings.clone("Nuvia ready. Use arrows/WASD.\nwarning: texture missing: coin.png\nmain.ks:9: error: cannot add Vec2 and String\nplayer.ks:3: runtime error: division by zero\nframe 300 ok\n") }
 		if n_frames == 5 { if sq := os.get_env("NUVIA_EDITOR_SEARCH", context.temp_allocator); sq != "" { search_open(sq) } }
 		if n_frames == 5 && os.get_env("NUVIA_EDITOR_NODEMENU", context.temp_allocator) != "" { ed.open_node_menu = true }
 		if switch_list != nil && n_frames > 5 { ed.test_click = switch_list[n_frames % len(switch_list)] }
@@ -342,7 +347,7 @@ shortcut :: proc(e: ^SDL.Event) {
 	case .F2: if !typing && ed.selected != nil && ed.tab == .Scene { open_name_dialog(.Rename_Node, n = ed.selected, initial = ed.selected.name) }
 	case .DELETE: if !typing { delete_selected() }
 	case .F5: play()
-	case .F: if !typing { fit_view() }
+	case .F: if !typing { fit_selection() }
 	case .Q: if !typing { ed.tool = .Hand }
 	case .W: if !typing { ed.tool = .Move }
 	case .E: if !typing { ed.tool = .Rotate }
@@ -351,7 +356,7 @@ shortcut :: proc(e: ^SDL.Event) {
 	case .LEFT, .RIGHT, .UP, .DOWN:
 		n := ed.selected
 		if !typing && n != nil && engine.is_2d(n) {
-			step: f32 = shift ? 10 : 1
+			step: f32 = SNAP_VALUES[ed.snap_idx] > 0 ? SNAP_VALUES[ed.snap_idx] * (shift ? 4 : 1) : (shift ? 10 : 1)
 			d := Vec2{}
 			#partial switch e.key.keysym.sym {
 			case .LEFT:  d.x = -step
