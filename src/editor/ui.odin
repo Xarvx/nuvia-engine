@@ -19,6 +19,8 @@ import tt "vendor:stb/truetype"
 FONT_SANS_DATA :: #load("fonts/IBMPlexSans-Regular.ttf")
 FONT_BOLD_DATA :: #load("fonts/IBMPlexSans-SemiBold.ttf")
 FONT_MONO_DATA :: #load("fonts/JetBrainsMono-Regular.ttf")
+FONT_MONO_MEDIUM_DATA :: #load("fonts/JetBrainsMono-Medium.ttf")
+code_medium: bool // code font weight: false = Regular, true = Medium (heavier, easier to read)
 
 FIRST_CHAR :: 32
 NUM_CHARS  :: 224 // Latin-1
@@ -100,7 +102,7 @@ bake_fonts :: proc(ui: ^UI) {
 	bake_font(ui, .Sans, FONT_SANS_DATA, 15)
 	bake_font(ui, .Bold, FONT_BOLD_DATA, 15)
 	// The mono font is baked a touch larger than its advance (cell_w / 0.6) and a bit bolder: letters sit closer and read heavier.
-	bake_font(ui, .Mono, FONT_MONO_DATA, f32(cell_w) / 0.6 * CODE_GLYPH_SCALE, CODE_GAMMA)
+	bake_font(ui, .Mono, code_medium ? FONT_MONO_MEDIUM_DATA : FONT_MONO_DATA, f32(cell_w) / 0.6 * CODE_GLYPH_SCALE, CODE_GAMMA)
 	bake_font(ui, .Small, FONT_SANS_DATA, 13)
 	bake_font(ui, .Large, FONT_BOLD_DATA, 26)
 	SDL.RenderSetScale(ui.renderer, ui.scale, ui.scale)

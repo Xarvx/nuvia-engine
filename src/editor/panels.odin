@@ -318,6 +318,10 @@ toolbar :: proc(ctx: ^mu.Context, w: i32) {
 		menu_sep(ctx)
 		if menu_item(ctx, IC_LAYERS, T("Reset panel sizes"), "", true, "menu_view") { layout_reset() }
 		menu_sep(ctx)
+		menu_header(ctx, T("CODE FONT"))
+		if menu_item(ctx, !code_medium ? IC_CHECK_OK : mu.Icon.NONE, T("JetBrains Mono Regular"), "", true, "menu_view") { code_medium = false; bake_fonts(&ed.ui); save_prefs() }
+		if menu_item(ctx, code_medium ? IC_CHECK_OK : mu.Icon.NONE, T("JetBrains Mono Medium (heavier)"), "", true, "menu_view") { code_medium = true; bake_fonts(&ed.ui); save_prefs() }
+		menu_sep(ctx)
 		menu_header(ctx, T("EDITING"))
 		if menu_item(ctx, !ed.edit_double_click ? IC_CHECK_OK : mu.Icon.NONE, T("Click a number to type it"), "", true, "menu_view") { ed.edit_double_click = false; save_prefs() }
 		if menu_item(ctx, ed.edit_double_click ? IC_CHECK_OK : mu.Icon.NONE, T("Double-click a number to type it"), "", true, "menu_view") { ed.edit_double_click = true; save_prefs() }

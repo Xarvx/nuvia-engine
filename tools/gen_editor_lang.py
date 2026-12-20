@@ -496,6 +496,9 @@ Script variables|Variables del script|Variáveis do script|Variables du script|S
 (default)|(por defecto)|(padrão)|(par défaut)|(Standard)
 (default) - tick to override|(por defecto) - marca para cambiar|(padrão) - marca para alterar|(par défaut) - cochez pour changer|(Standard) - anhaken zum Ändern
 Back to the script's default|Volver al valor del script|Voltar ao valor do script|Revenir à la valeur du script|Zurück zum Skript-Standard
+CODE FONT|FUENTE DEL CÓDIGO|FONTE DO CÓDIGO|POLICE DU CODE|CODESCHRIFT
+JetBrains Mono Regular|JetBrains Mono Regular|JetBrains Mono Regular|JetBrains Mono Regular|JetBrains Mono Regular
+JetBrains Mono Medium (heavier)|JetBrains Mono Medium (más gruesa)|JetBrains Mono Medium (mais grossa)|JetBrains Mono Medium (plus épaisse)|JetBrains Mono Medium (kräftiger)
 '''
 LANGS = ["es", "pt", "fr", "de"]
 NAMES = {"en": "English", "es": "Español", "pt": "Português", "fr": "Français", "de": "Deutsch"}

@@ -565,12 +565,13 @@ menus_prefs_load :: proc(key, value: string) {
 	case "recent":    kinds_from_csv(value, &mn.recents)
 	case "lay_left", "lay_right", "lay_console", "lay_split": layout_prefs_load(key, value)
 	case "field_edit": ed.edit_double_click = value == "double"
+	case "code_font": code_medium = value == "medium"
 	case "code_cell": if v, ok := strconv.parse_int(value); ok { code_zoom_to(v) }
 	}
 }
 
 menus_prefs_text :: proc() -> string {
-	return fmt.tprintf("favorites = %s\nrecent = %s\ncode_cell = %d\nfield_edit = %s\nlay_left = %d\nlay_right = %d\nlay_console = %d\nlay_split = %d\n", kinds_to_csv(mn.favorites[:]), kinds_to_csv(mn.recents[:]), cell_w, ed.edit_double_click ? "double" : "single", lay.left_w, lay.right_w, lay.console_h, lay.left_split)
+	return fmt.tprintf("favorites = %s\nrecent = %s\ncode_cell = %d\ncode_font = %s\nfield_edit = %s\nlay_left = %d\nlay_right = %d\nlay_console = %d\nlay_split = %d\n", kinds_to_csv(mn.favorites[:]), kinds_to_csv(mn.recents[:]), cell_w, code_medium ? "medium" : "regular", ed.edit_double_click ? "double" : "single", lay.left_w, lay.right_w, lay.console_h, lay.left_split)
 }
 
 _ :: strconv

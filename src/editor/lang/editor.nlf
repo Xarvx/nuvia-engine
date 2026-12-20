@@ -2905,3 +2905,21 @@ es = Volver al valor del script
 pt = Voltar ao valor do script
 fr = Revenir à la valeur du script
 de = Zurück zum Skript-Standard
+
+[CODE FONT]
+es = FUENTE DEL CÓDIGO
+pt = FONTE DO CÓDIGO
+fr = POLICE DU CODE
+de = CODESCHRIFT
+
+[JetBrains Mono Regular]
+es = JetBrains Mono Regular
+pt = JetBrains Mono Regular
+fr = JetBrains Mono Regular
+de = JetBrains Mono Regular
+
+[JetBrains Mono Medium (heavier)]
+es = JetBrains Mono Medium (más gruesa)
+pt = JetBrains Mono Medium (mais grossa)
+fr = JetBrains Mono Medium (plus épaisse)
+de = JetBrains Mono Medium (kräftiger)
