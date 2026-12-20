@@ -233,7 +233,7 @@ konsole_complete :: proc() {
 	}
 }
 
-BUILTIN_DEBUG :: [?]string{"help", "clear", "fps", "lang", "tree", "get", "set", "eval", "scene", "pause", "resume", "quit", "close"}
+BUILTIN_DEBUG :: [?]string{"help", "clear", "fps", "lang", "tree", "get", "set", "eval", "scene", "reload", "pause", "resume", "quit", "close"}
 BUILTIN_LIMITED :: [?]string{"help", "clear", "close"}
 
 konsole_command_names :: proc() -> []string {
@@ -348,6 +348,9 @@ konsole_exec :: proc(line: string) {
 	case "scene":
 		if rest == "" { konsole_say("current: %s", g.project.main_scene); return }
 		g.pending_scene = strings.clone(rest)
+	case "reload":
+		if vfs.pack != nil { konsole_say("reload works only while developing."); return }
+		if r, f := reload_scripts(); r + f == 0 { konsole_say("no scripts to reload") }
 	case "pause": g.user_paused = true; audio_pause(true)
 	case "resume": g.user_paused = false; audio_pause(false)
 	case "quit": g.running = false
@@ -365,6 +368,7 @@ KONSOLE_HELP :: [?]string{
 	"set <node> <prop> <expr> - change one, e.g. set Player position Vec2(10, 20)",
 	"eval <expr>      - evaluate a KScript expression",
 	"scene <file.nscn>        - change scene",
+	"reload           - recompile the scripts of the running game (also automatic when a .ks file changes)",
 	"pause | resume   - freeze or unfreeze audio and game",
 	"quit             - close the game",
 }

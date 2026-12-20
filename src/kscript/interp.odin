@@ -1060,3 +1060,26 @@ detach_value :: proc(v: Value) -> Value {
 	}
 	return v
 }
+
+// Hot reload: makes a live instance run `script` (a freshly compiled version of the same file). Its variables keep their
+// values; variables and signals that the new version adds get their initial value. Callables created before the swap keep
+// running the old code until they are fetched again.
+hot_swap :: proc(it: ^Interp, inst: ^Instance, script: ^Script) {
+	inst.script = script
+	for sd in script.signals { if !(sd.name in inst.fields) { inst.fields[sd.name] = new_signal(sd.name) } }
+	frame := push_frame(it, inst)
+	for m in script.members {
+		if m.name in inst.fields { continue }
+		v: Value
+		if m.init != nil && !m.deferred { v = eval(it, m.init) }
+		if it.failed { break }
+		if m.type_name != "" {
+			if cv, ok := coerce(m.type_name, v); ok { v = cv }
+			inst.types[m.name] = m.type_name
+		}
+		inst.fields[m.name] = v
+		if m.is_const { inst.consts[m.name] = true }
+	}
+	pop_frame(it, frame)
+	report_if_failed(it)
+}

@@ -37,5 +37,14 @@ Konsole.enabled   Konsole.debug   Konsole.is_open
 
 Los `print` de los scripts también salen en la consola en Debug. Mientras está abierta el juego no recibe teclado ni puntero. Ejemplo: `examples/konsole`.
 
-## Pendiente (Fase 4b)
-Árbol del juego en ejecución dentro del editor, edición desde el editor y recarga de scripts en caliente. Verificado: Windows, con eventos de teclado sin probar a mano (ver notas de la fase).
+## Edición en vivo desde el editor
+
+Al jugar desde el editor (F5/F6), la pestaña **En vivo** de la consola del editor muestra el árbol de nodos del juego que corre. Elige un nodo y cambia su posición con los campos: el juego la cambia al instante (es el comando `set`, nada se guarda en la escena). El botón "Recargar scripts" equivale al comando `reload`.
+
+El canal son dos archivos en `<proyecto>/.nuvia/` (`live_tree`: juego → editor, `live_cmd`: editor → juego). Solo existe en Debug y con el juego lanzado por el editor; un release no lo lee nunca.
+
+## Recarga de scripts en caliente
+
+Mientras desarrollas (juego sin pack, Debug), si guardas un `.ks` el juego lo recompila y lo aplica a las instancias vivas: **las variables conservan su valor**, las variables y señales nuevas se inicializan, y las funciones nuevas se usan en la siguiente llamada. Si el script nuevo tiene un error se muestra y sigue el viejo. También con el comando `reload`. Límite: las funciones ya guardadas en un Callable (señales conectadas, tweens) siguen con el código viejo hasta volver a conectarlas; los cambios de `extends` no se aplican.
+
+Verificado en Windows: edición de posición y recarga con un juego real lanzado con `--control`; la pestaña del editor se vio en captura con un árbol de prueba, sin pulsar sus campos a mano.

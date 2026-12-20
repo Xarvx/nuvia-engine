@@ -580,6 +580,12 @@ New password|Contraseña nueva|Nova senha|Nouveau mot de passe|Neues Passwort
 A password is set. Type a new one to change it. Only a hash is saved.|Hay una contraseña. Escribe otra para cambiarla. Solo se guarda un hash.|Há uma senha. Digite outra para mudá-la. Só um hash é salvo.|Un mot de passe est défini. Tapez-en un autre pour le changer. Seul un hash est enregistré.|Ein Passwort ist gesetzt. Gib ein neues ein, um es zu ändern. Nur ein Hash wird gespeichert.
 No password: anyone who knows the key combination can open it. Default combination: ctrl+shift+f10.|Sin contraseña: cualquiera que conozca la combinación puede abrirla. Combinación por defecto: ctrl+shift+f10.|Sem senha: qualquer um que conheça a combinação pode abri-la. Combinação padrão: ctrl+shift+f10.|Sans mot de passe : quiconque connaît la combinaison peut l'ouvrir. Combinaison par défaut : ctrl+shift+f10.|Ohne Passwort: wer die Tastenkombination kennt, kann sie öffnen. Standard: ctrl+shift+f10.
 Remove password|Quitar contraseña|Remover senha|Retirer le mot de passe|Passwort entfernen
+Live|En vivo|Ao vivo|En direct|Live
+Play the game (F5) to see its node tree here and edit positions while it runs. Changes affect the running game only.|Juega (F5) para ver aquí el árbol de nodos del juego y editar posiciones mientras corre. Los cambios afectan solo al juego en marcha.|Jogue (F5) para ver aqui a árvore de nós do jogo e editar posições enquanto roda. As alterações afetam só o jogo em execução.|Lancez le jeu (F5) pour voir ici son arbre de nœuds et modifier les positions pendant l'exécution. Les changements n'affectent que le jeu en cours.|Starte das Spiel (F5), um hier den Knotenbaum zu sehen und Positionen zur Laufzeit zu ändern. Änderungen betreffen nur das laufende Spiel.
+Waiting for the game...|Esperando al juego...|Aguardando o jogo...|En attente du jeu...|Warte auf das Spiel...
+Position|Posición|Posição|Position|Position
+Reload scripts|Recargar scripts|Recarregar scripts|Recharger les scripts|Skripte neu laden
+Pick a node to edit its position.|Elige un nodo para editar su posición.|Escolha um nó para editar sua posição.|Choisissez un nœud pour modifier sa position.|Wähle einen Knoten, um seine Position zu ändern.
 '''
 LANGS = ["es", "pt", "fr", "de"]
 NAMES = {"en": "English", "es": "Español", "pt": "Português", "fr": "Français", "de": "Deutsch"}

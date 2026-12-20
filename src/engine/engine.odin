@@ -681,6 +681,7 @@ run :: proc() {
 			continue
 		}
 		if g.control_path != "" && frame % 12 == 0 { poll_control() }
+		if frame % 12 == 6 { live_update() }
 		if g.user_paused {
 			render()
 			SDL.Delay(30)

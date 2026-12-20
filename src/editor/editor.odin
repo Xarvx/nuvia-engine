@@ -180,6 +180,7 @@ run :: proc(exe_path, project_dir: string) {
 	shot_frames := strconv.parse_int(os.get_env("NUVIA_EDITOR_SHOT_FRAMES", context.temp_allocator)) or_else 40
 	if sc := os.get_env("NUVIA_EDITOR_SCRIPT", context.temp_allocator); sc != "" { open_script(sc) }
 	if os.get_env("NUVIA_EDITOR_TAB", context.temp_allocator) == "text" { ed.tab = .Text }
+	if os.get_env("NUVIA_EDITOR_LIVE_FAKE", context.temp_allocator) != "" { ed.console_tab = 3; live_sel = 2 }
 	if os.get_env("NUVIA_EDITOR_CHECK", context.temp_allocator) != "" { ed.tab = .Text; tr_scan(); tr_load(0); report_build() } // self-test: open the text check
 	if imp_path := os.get_env("NUVIA_EDITOR_IMPORT", context.temp_allocator); imp_path != "" { ed.tab = .Text; tr_scan(); tr_load(0); tr_import_open(imp_path) } // self-test: open the import preview
 	mouse_at := os.get_env("NUVIA_EDITOR_MOUSE", context.allocator)
@@ -698,6 +699,8 @@ play :: proc(scene := "", main := false) {
 	ed.log_file = f
 	ed.playing = true
 	ed.paused = false
+	live_clear()
+	engine.remove_file(fmt.tprintf("%s/.nuvia/live_cmd", ed.project_dir))
 	write_control("run")
 	delete(ed.log_text)
 	ed.log_text = ""
