@@ -251,6 +251,7 @@ translations_panel :: proc(ctx: ^mu.Context, r: mu.Rect) {
 			set_buf(tr.edit[:], &tr.edit_len, v)
 			set_buf(tr.note[:], &tr.note_len, e.note)
 			set_buf(tr.rename[:], &tr.rename_len, e.key)
+			usage_build(e.key)
 		}
 		mu.layout_row(ctx, {120, -1}, 56)
 		mu.label(ctx, fmt.tprintf("%s%s", lang, row.suffix))
@@ -260,6 +261,15 @@ translations_panel :: proc(ctx: ^mu.Context, r: mu.Rect) {
 			tr.dirty = true
 		}
 		ctx.style.font = mu.Font(&ed.ui.fonts[.Sans])
+		mu.layout_row(ctx, {120, -1}, 22)
+		mu.label(ctx, T("Used in"))
+		if len(use_locs) == 0 {
+			mu.label(ctx, T("not found in any script or scene"))
+		} else {
+			sb := strings.builder_make(context.temp_allocator)
+			for l, i in use_locs { if i > 0 { strings.write_string(&sb, ",  ") }; strings.write_string(&sb, l) }
+			mu.label(ctx, strings.to_string(sb))
+		}
 		mu.layout_row(ctx, {120, 300, 70, 140, 120, -1}, 28)
 		mu.label(ctx, T("Key"))
 		if .SUBMIT in tbox(ctx, tr.rename[:], &tr.rename_len) {

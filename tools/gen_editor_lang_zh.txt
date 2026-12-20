@@ -577,3 +577,5 @@ up|向上
 Color|颜色
 %d nodes selected: edits apply to all|已选择 %d 个节点：修改将应用于全部
 Search in files...|在文件中搜索...
+Used in|使用位置
+not found in any script or scene|在任何脚本或场景中都未找到

@@ -577,3 +577,5 @@ up|위
 Color|색상
 %d nodes selected: edits apply to all|노드 %d개 선택됨: 변경 사항이 모두에 적용됩니다
 Search in files...|파일에서 검색...
+Used in|사용 위치
+not found in any script or scene|어떤 스크립트나 씬에서도 찾을 수 없습니다

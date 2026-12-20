@@ -465,3 +465,17 @@ text_check_windows :: proc(ctx: ^mu.Context, w, h: i32) {
 		if !cnt.open { imp.open = false }
 	}
 }
+
+// Where a key is used: every script (`tr("key")`, `tr_n`) and scene (Label text, TouchButton) that mentions it, as `file:line`.
+// Rebuilt when another cell is selected, so it follows edits without scanning on every frame.
+use_locs: [dynamic]string
+
+usage_build :: proc(key: string) {
+	for l in use_locs { delete(l) }
+	clear(&use_locs)
+	for f in ed.files {
+		tmp := make([dynamic]Used_Text, context.temp_allocator)
+		if strings.has_suffix(f, ".ks") { scan_script(f, &tmp) } else if strings.has_suffix(f, ".nscn") { scan_scene(f, &tmp) } else { continue }
+		for u in tmp { if u.key == key { append(&use_locs, strings.clone(u.loc)) } }
+	}
+}

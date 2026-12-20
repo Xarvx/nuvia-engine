@@ -577,3 +577,5 @@ up|上
 Color|色
 %d nodes selected: edits apply to all|%d 個のノードを選択中：変更はすべてに適用されます
 Search in files...|ファイル内を検索...
+Used in|使用箇所
+not found in any script or scene|どのスクリプトやシーンにも見つかりません

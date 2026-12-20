@@ -5791,3 +5791,23 @@ ru = Поиск по файлам...
 ja = ファイル内を検索...
 zh = 在文件中搜索...
 ko = 파일에서 검색...
+
+[Used in]
+es = Usado en
+pt = Usado em
+fr = Utilisé dans
+de = Verwendet in
+ru = Используется в
+ja = 使用箇所
+zh = 使用位置
+ko = 사용 위치
+
+[not found in any script or scene]
+es = no aparece en ningún script ni escena
+pt = não aparece em nenhum script nem cena
+fr = introuvable dans les scripts et scènes
+de = in keinem Skript oder keiner Szene gefunden
+ru = не найдено ни в одном скрипте или сцене
+ja = どのスクリプトやシーンにも見つかりません
+zh = 在任何脚本或场景中都未找到
+ko = 어떤 스크립트나 씬에서도 찾을 수 없습니다

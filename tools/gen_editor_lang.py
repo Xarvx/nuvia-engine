@@ -598,6 +598,8 @@ down|abajo|baixo|bas|unten
 up|arriba|cima|haut|oben
 %d nodes selected: edits apply to all|%d nodos seleccionados: los cambios se aplican a todos|%d nós selecionados: as alterações aplicam-se a todos|%d nœuds sélectionnés : les modifications s'appliquent à tous|%d Knoten ausgewählt: Änderungen gelten für alle
 Search in files...|Buscar en archivos...|Pesquisar nos ficheiros...|Rechercher dans les fichiers...|In Dateien suchen...
+Used in|Usado en|Usado em|Utilisé dans|Verwendet in
+not found in any script or scene|no aparece en ningún script ni escena|não aparece em nenhum script nem cena|introuvable dans les scripts et scènes|in keinem Skript oder keiner Szene gefunden
 '''
 import os, sys
 LANGS = ["es", "pt", "fr", "de"]

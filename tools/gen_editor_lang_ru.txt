@@ -577,3 +577,5 @@ up|вверх
 Color|Цвет
 %d nodes selected: edits apply to all|Выбрано узлов: %d, изменения применяются ко всем
 Search in files...|Поиск по файлам...
+Used in|Используется в
+not found in any script or scene|не найдено ни в одном скрипте или сцене
