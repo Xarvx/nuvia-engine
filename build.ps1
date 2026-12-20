@@ -29,6 +29,8 @@ if (-not (Get-Command link.exe -ErrorAction SilentlyContinue)) {
 $opt = if ($Release) { "-o:speed" } else { "-o:none -debug" }
 # Physics3D (Jolt): only when the prebuilt libraries are present (tools/jolt/README.md)
 if (Test-Path (Join-Path $root "third_party\jolt\windows\joltc.lib")) { $opt += " -define:NUVIA_JOLT=true" }
+# Complex scripts (HarfBuzz): only when the library is present (tools/harfbuzz/README.md)
+if (Test-Path (Join-Path $root "third_party\harfbuzz\windows\harfbuzz.lib")) { $opt += " -define:NUVIA_HARFBUZZ=true" }
 
 if ($Test) {
     & $odin test (Join-Path $root "tests") "-out:$root\build\tests.exe" -define:ODIN_TEST_THREADS=1 -define:ODIN_TEST_TRACK_MEMORY=false

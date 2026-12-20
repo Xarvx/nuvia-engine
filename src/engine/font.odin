@@ -21,7 +21,7 @@ NUM_CHARS  :: 224 // 32..255
 DYN_PAGE      :: 1024
 DYN_MAX_PAGES :: 8
 
-Face :: struct { data: []byte, info: tt.fontinfo }
+Face :: struct { data: []byte, info: tt.fontinfo, hb: rawptr } // hb: the HarfBuzz font (shaping.odin), made on first use
 
 Dyn_Glyph :: struct {
 	tex:      ^Texture,
@@ -37,6 +37,7 @@ Font :: struct {
 	faces:    [dynamic]Face,        // [0] = this font, then the project's fallbacks (loaded when first needed)
 	fb_loaded: bool,
 	dyn:      map[rune]Dyn_Glyph,
+	dyn_gid:  map[u64]Dyn_Glyph,    // glyphs by (face, glyph id): the output of the shaper
 	pages:    [dynamic]Atlas_Page,
 	dyn_full: bool,
 	builtin:  bool,
@@ -315,6 +316,7 @@ line_width :: proc(f: ^Font, line: string) -> f32 {
 		buf, _ := builtin_text(line)
 		return f32(easy.width(string(buf))) * builtin_scale(f.size)
 	}
+	if use_shaping(f, line) { if sl, ok := shape_line(f, line); ok { return sl.width } }
 	w: f32
 	for r in uni.visual(line) {
 		idx := int(r) - FIRST_CHAR
@@ -381,6 +383,10 @@ layout_text :: proc(f: ^Font, text: string, align: Text_Align, box_w: f32) -> Te
 				} else {
 					add_mark_quads(&out.glyphs, m.mark, x0, cw, top, sc, buf[m.pos] == 'i' ? 1.6 : 0) // the dot of an i needs room
 				}
+			}
+		} else if use_shaping(f, l) {
+			if sl, ok := shape_line(f, l); ok {
+				layout_shaped(&out.glyphs, f, sl, off_x, top + f.ascent)
 			}
 		} else {
 			x := off_x

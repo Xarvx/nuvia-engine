@@ -154,3 +154,17 @@ reviewed_state_roundtrip_and_reset :: proc(t: ^testing.T) {
 	testing.expect(t, len(e.reviewed) == 0)
 	testing.expect(t, !strings.contains(engine.nlf_write(tab), "reviewed"))
 }
+
+@(test)
+shaping_runs_split_by_script :: proc(t: ^testing.T) {
+	runs := engine.split_runs("Hello नमस्ते world")
+	testing.expect_value(t, len(runs), 3)
+	if len(runs) == 3 {
+		testing.expect_value(t, runs[0], "Hello ")
+		testing.expect_value(t, runs[1], "नमस्ते ")
+		testing.expect_value(t, runs[2], "world")
+	}
+	testing.expect(t, engine.needs_shaping("สวัสดี"))
+	testing.expect(t, !engine.needs_shaping("Hola ñandú مرحبا שלום"))
+	testing.expect_value(t, len(engine.split_runs("plain")), 1)
+}

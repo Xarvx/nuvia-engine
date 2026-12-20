@@ -23,16 +23,29 @@ Sin librerías externas (`src/uni/bidi.odin`, con tests en `tests/bidi_test.odin
 - **Árabe**: las letras toman su forma inicial, media, final o aislada y `لا` forma su ligadura, usando el bloque *Arabic Presentation Forms-B* (la fuente tiene que traer esos glifos; Noto Sans Arabic los trae). Persa/urdu: `پ چ ژ ک گ ی`.
 - **Marcas** (tashkeel, p. ej. la *shadda*): se centran sobre la letra anterior.
 - `Align.Left` sigue siendo "a la izquierda de la caja" también en texto RTL.
-- Se decidió **no** integrar HarfBuzz/FriBidi: obligaban a compilar C/C++ para Windows, Linux, macOS y Android en el CI de plantillas y cubrir lo que el usuario pidió (árabe y hebreo) no los necesita. Siguen siendo la opción para devanagari o tailandés (shaping complejo) si algún día hace falta.
+- El árabe y el hebreo no usan HarfBuzz: bastan las tablas propias. Las escrituras que sí necesitan un shaper (devanagari, tailandés...) están en la sección siguiente.
 
 `examples/languages` trae ja, ru, ar y he con fuentes Noto (SIL OFL 1.1; sus licencias están junto a las fuentes en `fonts/`). Las cuatro son instancias estáticas (peso 400) sacadas de las fuentes variables de Google Fonts, porque stb_truetype solo lee la instancia por defecto de una fuente variable, que en algunas es el peso más fino.
 
 ## Límites actuales (sin verificar en Android/Linux/macOS)
 
-- Sin shaping complejo: devanagari, tailandés, bengalí… muestran los glifos sueltos.
+- Devanagari, tailandés, bengalí… solo se dibujan bien en un build con HarfBuzz (ver abajo); sin él muestran glifos sueltos.
 - Sin controles de incrustación/aislamiento bidireccionales (LRE, RLI…) ni posicionamiento fino de marcas (no se lee GPOS).
 - **Fuentes variables**: stb_truetype solo usa la instancia por defecto. Si la fuente sale demasiado fina, genera una instancia estática (p. ej. con `fontTools.varLib.instancer`).
 - Si una fuente llena sus 8 páginas, el resto de caracteres se muestra como `?` y se avisa una vez en la consola.
 - El texto de la interfaz **del editor** sigue siendo Latin-1.
 - Las fuentes se eligen por Label; todavía no hay fuente por idioma (la cadena de respaldo es global).
 - Solo el ejemplo `languages` trae fuentes CJK/árabe/hebreo: tu juego debe incluir las suyas (licencia OFL como Noto, M PLUS, etc.).
+
+## Escrituras complejas con HarfBuzz (devanagari, bengalí, tamil, tailandés, laosiano, jemer, birmano, tibetano...)
+
+Con la librería presente (`tools/harfbuzz/README.md`) el texto de un `Label` que contiene esas escrituras se pasa por HarfBuzz:
+conjuntos de consonantes, matras que se reordenan (la *i* de `कि`), marcas encima/debajo (tailandés, `น้ำ`), etc.
+
+- Cada línea se divide en tramos de una sola escritura (el latín y los signos se quedan con su tramo); cada tramo usa la primera
+  fuente que tiene todos sus caracteres (la del `Label`, luego `font_fallback`). Así `"Hello नमस्ते"` mezcla Latin y devanagari.
+- Los glifos se dibujan por **id** (no por carácter) en las mismas páginas de atlas bajo demanda que el CJK.
+- Hace falta una fuente que cubra la escritura (Noto Sans Devanagari / Thai / Bengali...; en Windows sirven Nirmala UI y Leelawadee UI
+  para probar, pero no se pueden redistribuir con el juego). Ponla en `font` o en `font_fallback`.
+- No se usa para texto de derecha a izquierda (árabe/hebreo siguen con `uni`), ni en la interfaz del editor.
+- Estado: **verificado en Windows** (devanagari, tailandés, bengalí, línea mezclada). Linux/macOS/Android sin compilar ni probar.
