@@ -267,3 +267,9 @@ Orden recomendado: 0 -> 1 -> 2 -> 3 -> 4 (se puede intercambiar 3 y 4). Cada fas
 - Plan aprobado en general.
 - Singleton de globales: no usar nombres comunes (`Globals`, `Config`) para no bloquear palabras que el desarrollador querrá usar. Se propone `Nuvia` (p. ej. `Nuvia.version`, `Nuvia.locale`) para datos del motor; las variables globales del proyecto irán por autoloads con nombre elegido por el desarrollador.
 - La gravedad vive en `Physics2D.gravity` (y su valor por defecto del proyecto en Ajustes), no en un singleton aparte.
+- **Konsole** (nombre decidido por el usuario): consola de desarrollador del juego; vivirá como singleton `Konsole` en KScript y en el código. Requisitos de seguridad para la Fase 4:
+  - Disponible por defecto en ejecuciones de depuración (`nuvia run`, Play del editor, exportación "debug").
+  - En exportaciones *release* queda **apagada y sin posibilidad de activarse**: el exportador escribe `konsole = off` en el manifiesto del pack y el runtime solo mira ese valor (no hay tecla, argumento de línea de comandos ni variable de entorno que lo cambie en release).
+  - Si el desarrollador la quiere en release lo decide él en Ajustes del proyecto (`konsole = on`), con activación propia (combinación configurable y contraseña opcional guardada como hash) y comandos limitados a los que registre el propio juego (`Konsole.register`); los comandos del motor que modifican el juego (editar nodos, variables, `lang`) solo existen en depuración.
+  - Con la consola apagada, `Konsole.*` existe pero todas sus llamadas son no-ops silenciosos, para que los scripts no se rompan al exportar.
+  - Pruebas obligatorias antes de dar la fase por hecha: exportar release y comprobar que ninguna vía la activa; script que llama `Konsole.register` en release no falla.

@@ -18,6 +18,7 @@ Settings :: struct {
 	trans:     [256]u8, trans_len: int,
 	loc:       [16]u8, loc_len: int,
 	fbk:       [16]u8, fbk_len: int,
+	ffb:       [256]u8, ffb_len: int, // font_fallback (comma separated)
 	orient:    int, // 0 auto, 1 landscape, 2 portrait
 	renderer:  int, // 0 auto, 1 software
 	width, height, version_code, max_fps: f32,
@@ -45,6 +46,7 @@ settings_open :: proc() {
 	set_buf(s.trans[:], &s.trans_len, p.translations)
 	set_buf(s.loc[:], &s.loc_len, p.locale == "" ? "auto" : p.locale)
 	set_buf(s.fbk[:], &s.fbk_len, p.fallback_locale)
+	set_buf(s.ffb[:], &s.ffb_len, strings.join(p.font_fallback, ", ", context.temp_allocator))
 	o := ORIENTATIONS
 	r := RENDERERS
 	s.orient = index_of(o[:], p.orientation)
@@ -70,6 +72,11 @@ settings_apply :: proc() {
 	g.project.translations = strings.clone(strings.trim_space(string(s.trans[:s.trans_len])))
 	g.project.locale = strings.clone(strings.trim_space(string(s.loc[:s.loc_len])))
 	g.project.fallback_locale = strings.clone(strings.trim_space(string(s.fbk[:s.fbk_len])))
+	{
+		list := make([dynamic]string)
+		for part in strings.split(string(s.ffb[:s.ffb_len]), ",", context.temp_allocator) { if t := strings.trim_space(part); t != "" { append(&list, strings.clone(t)) } }
+		g.project.font_fallback = list[:]
+	}
 	if g.project.locale == "auto" { g.project.locale = "" }
 	g.project.orientation = s.orient == 0 ? "" : strings.clone(o[s.orient])
 	g.project.renderer = s.renderer == 0 ? "" : strings.clone(r[s.renderer])
@@ -150,6 +157,7 @@ settings_window :: proc(ctx: ^mu.Context, w, h: i32) {
 		text_row(ctx, T("Translation files"), s.trans[:], &s.trans_len)
 		text_row(ctx, T("Default language"), s.loc[:], &s.loc_len)
 		text_row(ctx, T("Fallback language"), s.fbk[:], &s.fbk_len)
+		text_row(ctx, T("Fallback fonts (.ttf, comma separated)"), s.ffb[:], &s.ffb_len)
 		mu.layout_row(ctx, {-1}, 26)
 		mu.label(ctx, T("EXPORT"))
 		picker_field(ctx, T("Icon (png)"), s.icon[:], &s.icon_len, .File, T("Choose the game icon"), []string{".png"}, label_w = 150)

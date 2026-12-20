@@ -2947,3 +2947,9 @@ es = Incluir un ejemplo pequeño (script y jugador)
 pt = Incluir um pequeno exemplo (script e jogador)
 fr = Inclure un petit exemple (script et joueur)
 de = Kleines Beispiel einbeziehen (Skript und Spieler)
+
+[Fallback fonts (.ttf, comma separated)]
+es = Fuentes de respaldo (.ttf, separadas por comas)
+pt = Fontes de reserva (.ttf, separadas por vírgulas)
+fr = Polices de secours (.ttf, séparées par des virgules)
+de = Ersatzschriften (.ttf, durch Kommas getrennt)

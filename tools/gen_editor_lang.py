@@ -503,6 +503,7 @@ Detach|Quitar|Remover|Détacher|Lösen
 Select the whole value when editing|Seleccionar todo el valor al editar|Selecionar todo o valor ao editar|Sélectionner toute la valeur à l'édition|Beim Bearbeiten den ganzen Wert markieren
 2D gravity (px/s²)|Gravedad 2D (px/s²)|Gravidade 2D (px/s²)|Gravité 2D (px/s²)|2D-Schwerkraft (px/s²)
 Include a small example (script and player)|Incluir un ejemplo pequeño (script y jugador)|Incluir um pequeno exemplo (script e jogador)|Inclure un petit exemple (script et joueur)|Kleines Beispiel einbeziehen (Skript und Spieler)
+Fallback fonts (.ttf, comma separated)|Fuentes de respaldo (.ttf, separadas por comas)|Fontes de reserva (.ttf, separadas por vírgulas)|Polices de secours (.ttf, séparées par des virgules)|Ersatzschriften (.ttf, durch Kommas getrennt)
 '''
 LANGS = ["es", "pt", "fr", "de"]
 NAMES = {"en": "English", "es": "Español", "pt": "Português", "fr": "Français", "de": "Deutsch"}

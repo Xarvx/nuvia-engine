@@ -30,6 +30,7 @@ Project :: struct {
 	render_scale: f32,    // 3D internal resolution (0.25..1, default 0.5: soft and cheap)
 	translations:    string, // project.nuvia: translations = a.nlf, b.nlf (docs/I18N.md)
 	locale:          string, // project.nuvia: locale = auto | es | ...  (default auto: the device language if the game has it)
+	font_fallback:   []string, // project.nuvia: font_fallback = a.ttf, b.ttf (fonts tried for characters the Label's font lacks: CJK, Cyrillic...)
 	fallback_locale: string, // project.nuvia: fallback_locale = en (default: first language of the tables)
 	renderer:     string, // 3D backend: auto | software (project.nuvia: renderer)
 	no_antialias: bool,   // project.nuvia: antialias = false turns the 3D edge smoothing off
@@ -129,6 +130,10 @@ parse_project :: proc(source: string) -> Project {
 		case "translations": p.translations = strings.clone(val)
 		case "locale":       p.locale = strings.clone(val)
 		case "fallback_locale": p.fallback_locale = strings.clone(val)
+		case "font_fallback":
+			list := make([dynamic]string)
+			for part in strings.split(val, ",", context.temp_allocator) { if t := strings.trim_space(part); t != "" { append(&list, strings.clone(t)) } }
+			p.font_fallback = list[:]
 		case "antialias":    p.no_antialias = val == "false" || val == "0" || val == "off"
 		case "max_fps":      p.max_fps = max(strconv.parse_int(val) or_else 0, 0)
 		}

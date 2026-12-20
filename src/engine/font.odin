@@ -14,7 +14,30 @@ import tt "vendor:stb/truetype"
 FIRST_CHAR :: 32
 NUM_CHARS  :: 224 // 32..255
 
+// Alphabets beyond Latin-1 (Japanese, Chinese, Korean, Cyrillic, Greek...) are rasterised on demand into small atlas pages
+// (DYN_PAGE x DYN_PAGE, up to DYN_MAX_PAGES), looking each character up in the font itself and then in the project's
+// `font_fallback` list (project.nuvia: font_fallback = NotoSansJP.ttf, NotoSans.ttf). Latin-1 stays in the baked atlas.
+DYN_PAGE      :: 1024
+DYN_MAX_PAGES :: 8
+
+Face :: struct { data: []byte, info: tt.fontinfo }
+
+Dyn_Glyph :: struct {
+	tex:      ^Texture,
+	uv0, uv1: Vec2,
+	off0, off1: Vec2, // quad corners relative to the pen position on the baseline
+	advance:  f32,
+	face:     int,
+}
+
+Atlas_Page :: struct { tex: ^Texture, x, y, row_h: i32 }
+
 Font :: struct {
+	faces:    [dynamic]Face,        // [0] = this font, then the project's fallbacks (loaded when first needed)
+	fb_loaded: bool,
+	dyn:      map[rune]Dyn_Glyph,
+	pages:    [dynamic]Atlas_Page,
+	dyn_full: bool,
 	builtin:  bool,
 	size:     f32,
 	tex:      ^Texture,
@@ -24,7 +47,7 @@ Font :: struct {
 	line_h:   f32,
 }
 
-Glyph :: struct { p0, p1, uv0, uv1: Vec2 }
+Glyph :: struct { p0, p1, uv0, uv1: Vec2, tex: ^Texture } // tex nil = the font's own atlas (or solid quad for the built-in font)
 
 Text_Align :: enum { Left, Center, Right }
 
@@ -69,12 +92,15 @@ bake_ttf :: proc(f: ^Font, path: string, px: f32) -> bool {
 	pixels: []byte
 	for dim <= 4096 {
 		pixels = make([]byte, int(dim * dim), context.temp_allocator)
-		r := tt.BakeFontBitmap(raw_data(data), 0, px, raw_data(pixels), dim, dim, FIRST_CHAR, NUM_CHARS, &f.chars[0])
+		r := tt.BakeFontBitmap(raw_data(data), tt.GetFontOffsetForIndex(raw_data(data), 0), px, raw_data(pixels), dim, dim, FIRST_CHAR, NUM_CHARS, &f.chars[0])
 		if r > 0 { break }
 		dim *= 2
 	}
 	if dim > 4096 { fmt.eprintfln("font too large to bake: %s @ %v px", path, px); return false }
 	f.pw, f.ph = dim, dim
+	face: Face
+	face.data = data
+	if tt.InitFont(&face.info, raw_data(data), tt.GetFontOffsetForIndex(raw_data(data), 0)) { append(&f.faces, face) }
 
 	tex := new(Texture)
 	tex.size = {f32(dim), f32(dim)}
@@ -195,6 +221,89 @@ add_mark_quads :: proc(out: ^[dynamic]Glyph, m: Mark, x, cw, top, s: f32, lift: 
 	}
 }
 
+// Loads the project's fallback fonts once (only when a character outside Latin-1 is needed).
+load_fallbacks :: proc(f: ^Font) {
+	if f.fb_loaded { return }
+	f.fb_loaded = true
+	for p in g.project.font_fallback {
+		data, ok := vfs_read(p)
+		if !ok { fmt.eprintfln("fallback font not found: %s", p); continue }
+		face: Face
+		face.data = data
+		if tt.InitFont(&face.info, raw_data(data), tt.GetFontOffsetForIndex(raw_data(data), 0)) { append(&f.faces, face) } else { fmt.eprintfln("not a font: %s", p) }
+	}
+}
+
+// A new atlas page; false when the limit is reached (the character is then drawn as '?').
+new_page :: proc(f: ^Font) -> bool {
+	if len(f.pages) >= DYN_MAX_PAGES {
+		if !f.dyn_full { f.dyn_full = true; fmt.eprintfln("font atlas full (%d pages): remaining characters show as '?'", DYN_MAX_PAGES) }
+		return false
+	}
+	tex := new(Texture)
+	tex.size = {DYN_PAGE, DYN_PAGE}
+	if g.renderer != nil {
+		tex.handle = SDL.CreateTexture(g.renderer, .RGBA32, .STATIC, DYN_PAGE, DYN_PAGE)
+		if tex.handle != nil {
+			SDL.SetTextureBlendMode(tex.handle, .BLEND)
+			clear_px := make([]byte, DYN_PAGE * DYN_PAGE * 4, context.temp_allocator) // transparent white
+			for i in 0 ..< DYN_PAGE * DYN_PAGE { clear_px[i * 4], clear_px[i * 4 + 1], clear_px[i * 4 + 2] = 255, 255, 255 }
+			SDL.UpdateTexture(tex.handle, nil, raw_data(clear_px), DYN_PAGE * 4)
+		}
+	}
+	append(&f.pages, Atlas_Page{tex = tex})
+	return true
+}
+
+// The glyph for a character outside the baked range: found in the first face that has it, rasterised once and cached.
+dyn_glyph :: proc(f: ^Font, r: rune) -> (^Dyn_Glyph, bool) {
+	if gl, ok := &f.dyn[r]; ok { return gl, true }
+	if len(f.faces) == 0 { return nil, false }
+	load_fallbacks(f)
+	fi := -1
+	for &face, i in f.faces { if tt.FindGlyphIndex(&face.info, r) != 0 { fi = i; break } }
+	if fi < 0 { return nil, false }
+	face := &f.faces[fi]
+	sc := tt.ScaleForPixelHeight(&face.info, f.size)
+	adv, lsb: i32
+	tt.GetCodepointHMetrics(&face.info, r, &adv, &lsb)
+	x0, y0, x1, y1: i32
+	tt.GetCodepointBitmapBox(&face.info, r, sc, sc, &x0, &y0, &x1, &y1)
+	gw, gh := x1 - x0, y1 - y0
+	gl := Dyn_Glyph{advance = f32(adv) * sc, face = fi}
+	if gw > 0 && gh > 0 {
+		if gw + 2 > DYN_PAGE || gh + 2 > DYN_PAGE { return nil, false }
+		if len(f.pages) == 0 && !new_page(f) { return nil, false }
+		pg := &f.pages[len(f.pages) - 1]
+		if pg.x + gw + 1 > DYN_PAGE { pg.x, pg.y, pg.row_h = 0, pg.y + pg.row_h + 1, 0 } // next shelf
+		if pg.y + gh + 1 > DYN_PAGE {
+			if !new_page(f) { return nil, false }
+			pg = &f.pages[len(f.pages) - 1]
+		}
+		bmp := make([]byte, int(gw * gh), context.temp_allocator)
+		tt.MakeCodepointBitmap(&face.info, raw_data(bmp), gw, gh, gw, sc, sc, r)
+		if pg.tex.handle != nil {
+			rgba := make([]byte, int(gw * gh) * 4, context.temp_allocator)
+			for i in 0 ..< int(gw * gh) { rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2], rgba[i * 4 + 3] = 255, 255, 255, bmp[i] }
+			SDL.UpdateTexture(pg.tex.handle, &SDL.Rect{pg.x, pg.y, gw, gh}, raw_data(rgba), gw * 4)
+		}
+		gl.tex = pg.tex
+		gl.uv0 = {f32(pg.x) / DYN_PAGE, f32(pg.y) / DYN_PAGE}
+		gl.uv1 = {f32(pg.x + gw) / DYN_PAGE, f32(pg.y + gh) / DYN_PAGE}
+		gl.off0, gl.off1 = {f32(x0), f32(y0)}, {f32(x1), f32(y1)}
+		pg.x += gw + 1
+		pg.row_h = max(pg.row_h, gh)
+	}
+	f.dyn[r] = gl
+	return &f.dyn[r], true
+}
+
+// Does the text need the extra alphabets (anything beyond Latin Extended-A)?
+needs_unicode :: proc(s: string) -> bool {
+	for r in s { if r > 0x24F { return true } }
+	return false
+}
+
 line_width :: proc(f: ^Font, line: string) -> f32 {
 	if f.builtin {
 		buf, _ := builtin_text(line)
@@ -203,7 +312,10 @@ line_width :: proc(f: ^Font, line: string) -> f32 {
 	w: f32
 	for r in line {
 		idx := int(r) - FIRST_CHAR
-		if idx < 0 || idx >= NUM_CHARS { idx = int('?') - FIRST_CHAR }
+		if idx < 0 || idx >= NUM_CHARS {
+			if gl, ok := dyn_glyph(f, r); ok { w += gl.advance; continue }
+			idx = int('?') - FIRST_CHAR
+		}
 		w += f.chars[idx].xadvance
 	}
 	return w
@@ -212,6 +324,12 @@ line_width :: proc(f: ^Font, line: string) -> f32 {
 // Lays out `text` (may contain '\n'); `box_w` > 0 aligns lines inside that width.
 // Result lives in the temp allocator.
 layout_text :: proc(f: ^Font, text: string, align: Text_Align, box_w: f32) -> Text_Layout {
+	if f.builtin && len(g.project.font_fallback) > 0 && needs_unicode(text) { // the built-in font is ASCII only: use the first fallback font
+		fb := get_font(g.project.font_fallback[0], int(f.size))
+		out := layout_text(fb, text, align, box_w)
+		for &gl in out.glyphs { if gl.tex == nil { gl.tex = fb.tex } } // the caller draws with the built-in font: make each glyph carry its atlas
+		return out
+	}
 	out := Text_Layout{glyphs = make([dynamic]Glyph, context.temp_allocator)}
 	lines := strings.split(text, "\n", context.temp_allocator)
 
@@ -263,7 +381,14 @@ layout_text :: proc(f: ^Font, text: string, align: Text_Align, box_w: f32) -> Te
 			y := top + f.ascent
 			for r in l {
 				idx := int(r) - FIRST_CHAR
-				if idx < 0 || idx >= NUM_CHARS { idx = int('?') - FIRST_CHAR }
+				if idx < 0 || idx >= NUM_CHARS {
+					if gl, ok := dyn_glyph(f, r); ok {
+						if gl.tex != nil { append(&out.glyphs, Glyph{p0 = {x + gl.off0.x, y + gl.off0.y}, p1 = {x + gl.off1.x, y + gl.off1.y}, uv0 = gl.uv0, uv1 = gl.uv1, tex = gl.tex}) }
+						x += gl.advance
+						continue
+					}
+					idx = int('?') - FIRST_CHAR
+				}
 				q: tt.aligned_quad
 				tt.GetBakedQuad(&f.chars[0], f.pw, f.ph, i32(idx), &x, &y, &q, true)
 				if q.x1 > q.x0 { // skip empty glyphs (space)
@@ -292,7 +417,15 @@ draw_layout :: proc(t: Transform2D, f: ^Font, layout: Text_Layout, c: Color) {
 		}
 		append(&idx, base, base + 1, base + 2, base, base + 2, base + 3)
 	}
-	handle: ^SDL.Texture
-	if f.tex != nil { handle = f.tex.handle }
-	SDL.RenderGeometry(g.renderer, handle, raw_data(verts[:]), i32(len(verts)), raw_data(idx[:]), i32(len(idx)))
+	// one draw call per run of glyphs that share an atlas page
+	start := 0
+	for start < len(layout.glyphs) {
+		tex := layout.glyphs[start].tex
+		end := start
+		for end < len(layout.glyphs) && layout.glyphs[end].tex == tex { end += 1 }
+		handle: ^SDL.Texture
+		if tex != nil { handle = tex.handle } else if f.tex != nil { handle = f.tex.handle }
+		SDL.RenderGeometry(g.renderer, handle, raw_data(verts[:]), i32(len(verts)), raw_data(idx[start * 6:end * 6]), i32((end - start) * 6))
+		start = end
+	}
 }

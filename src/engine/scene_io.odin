@@ -214,6 +214,7 @@ save_project :: proc(p: Project) -> bool {
 	if p.renderer != "" { fmt.sbprintf(&sb, "renderer = \"%s\"\n", p.renderer) }
 	if p.translations != "" { fmt.sbprintf(&sb, "translations = \"%s\"\n", p.translations) }
 	if p.locale != "" { fmt.sbprintf(&sb, "locale = \"%s\"\n", p.locale) }
+	if len(p.font_fallback) > 0 { fmt.sbprintf(&sb, "font_fallback = \"%s\"\n", strings.join(p.font_fallback, ", ", context.temp_allocator)) }
 	if p.fallback_locale != "" { fmt.sbprintf(&sb, "fallback_locale = \"%s\"\n", p.fallback_locale) }
 	if p.no_antialias { fmt.sbprintf(&sb, "antialias = false\n") }
 	fmt.sbprintf(&sb, "max_fps = %d\n", p.max_fps)
