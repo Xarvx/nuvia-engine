@@ -2996,12 +2996,6 @@ pt = Colar células
 fr = Coller les cellules
 de = Zellen einfügen
 
-[Choose a .csv or .json to import]
-es = Elige un .csv o .json para importar
-pt = Escolha um .csv ou .json para importar
-fr = Choisissez un .csv ou .json à importer
-de = Wähle eine .csv oder .json zum Importieren
-
 [xx (pseudo)]
 es = xx (pseudo)
 pt = xx (pseudo)
@@ -3397,3 +3391,39 @@ es = Elige un nodo para editar su posición.
 pt = Escolha um nó para editar sua posição.
 fr = Choisissez un nœud pour modifier sa position.
 de = Wähle einen Knoten, um seine Position zu ändern.
+
+[Export XLSX]
+es = Exportar XLSX
+pt = Exportar XLSX
+fr = Exporter en XLSX
+de = XLSX exportieren
+
+[Export PO]
+es = Exportar PO
+pt = Exportar PO
+fr = Exporter en PO
+de = PO exportieren
+
+[Exported %d .po files + .pot to export/]
+es = Exportados %d archivos .po + .pot en export/
+pt = Exportados %d arquivos .po + .pot em export/
+fr = %d fichiers .po + .pot exportés dans export/
+de = %d .po-Dateien + .pot nach export/ exportiert
+
+[Exported %d .po files to export/]
+es = Exportados %d archivos .po en export/
+pt = Exportados %d arquivos .po em export/
+fr = %d fichiers .po exportés dans export/
+de = %d .po-Dateien nach export/ exportiert
+
+[Choose a .csv, .json, .xlsx or .po to import]
+es = Elige un .csv, .json, .xlsx o .po para importar
+pt = Escolha um .csv, .json, .xlsx ou .po para importar
+fr = Choisissez un .csv, .json, .xlsx ou .po à importer
+de = Wähle eine .csv, .json, .xlsx oder .po zum Importieren
+
+[LONGER THAN 140%% OF THE FALLBACK TEXT (%d): may not fit]
+es = MÁS LARGOS QUE EL 140%% DEL TEXTO DE RESERVA (%d): puede que no quepan
+pt = MAIS LONGOS QUE 140%% DO TEXTO DE RESERVA (%d): podem não caber
+fr = PLUS LONGS QUE 140 %% DU TEXTE DE REPLI (%d) : peuvent ne pas tenir
+de = LÄNGER ALS 140 %% DES ERSATZTEXTS (%d): passt evtl. nicht

@@ -1,6 +1,7 @@
 package tests
 
 import "core:testing"
+import "core:strings"
 import "../src/engine"
 
 SAMPLE :: `nlf = 1
@@ -72,4 +73,55 @@ project_inputs_and_autoloads_round_trip :: proc(t: ^testing.T) {
 	testing.expect(t, engine.valid_global_name("Score_2"))
 	testing.expect(t, !engine.valid_global_name("2x"))
 	testing.expect(t, engine.reserved_global("Input") && engine.reserved_global("Sprite2D") && !engine.reserved_global("Score"))
+}
+
+SAMPLE_XLSX :: #load("fixtures/sample.xlsx")
+
+@(test)
+xlsx_from_excel_style_file :: proc(t: ^testing.T) {
+	// shared strings, rich text runs, deflate-compressed entries and an empty column in between
+	rows, err := engine.xlsx_to_rows(SAMPLE_XLSX)
+	testing.expect_value(t, err, "")
+	testing.expect_value(t, len(rows), 2)
+	testing.expect_value(t, rows[1][1], "Iniciar & ñ")
+	testing.expect_value(t, rows[1][2], "")
+	testing.expect_value(t, rows[1][3], "Start")
+	cells, langs, e2 := engine.cells_from_xlsx(SAMPLE_XLSX)
+	testing.expect_value(t, e2, "")
+	testing.expect_value(t, len(langs), 2)
+	testing.expect_value(t, len(cells), 2)
+}
+
+@(test)
+xlsx_round_trip :: proc(t: ^testing.T) {
+	tab := engine.nlf_parse(SAMPLE, "t.nlf")
+	data := engine.rows_to_xlsx(engine.nlf_rows(tab)[:])
+	cells, _, err := engine.cells_from_xlsx(data)
+	testing.expect_value(t, err, "")
+	testing.expect_value(t, len(engine.plan_import(tab, cells[:])), 0)
+	_, _, bad := engine.cells_from_xlsx(transmute([]byte)string("not a zip at all, just text of some length........"))
+	testing.expect(t, bad != "")
+}
+
+@(test)
+po_round_trip_with_plurals :: proc(t: ^testing.T) {
+	tab := engine.nlf_parse(SAMPLE, "t.nlf")
+	po := engine.nlf_to_po(tab, "es", "en")
+	testing.expect(t, strings.contains(po, "msgid_plural"))
+	testing.expect(t, strings.contains(po, "msgstr[1] \"{n} monedas\""))
+	cells, langs, err := engine.cells_from_po(po, "")
+	testing.expect_value(t, err, "")
+	testing.expect_value(t, langs[0], "es")
+	changes := engine.plan_import(tab, cells[:])
+	testing.expect_value(t, len(changes), 0)
+}
+
+@(test)
+po_russian_plural_forms :: proc(t: ^testing.T) {
+	po := "msgid \"\"\nmsgstr \"\"\n\"Language: ru\\n\"\n\nmsgctxt \"coins\"\nmsgid \"{n} coin\"\nmsgid_plural \"{n} coins\"\nmsgstr[0] \"{n} монета\"\nmsgstr[1] \"{n} монеты\"\nmsgstr[2] \"{n} монет\"\n"
+	cells, _, err := engine.cells_from_po(po, "")
+	testing.expect_value(t, err, "")
+	testing.expect_value(t, len(cells), 3)
+	testing.expect_value(t, cells[1].form, "few")
+	testing.expect_value(t, cells[2].text, "{n} монет")
 }

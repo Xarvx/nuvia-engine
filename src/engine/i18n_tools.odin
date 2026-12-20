@@ -27,13 +27,12 @@ PLURAL_FORMS :: [?]string{"", "zero", "one", "two", "few", "many", "other"}
 // ---------------- export ----------------
 
 // key, form, note, then one column per language. One row per text and plural form.
-nlf_to_csv :: proc(t: ^Nlf, sep: u8) -> string {
-	sb := strings.builder_make(context.temp_allocator)
-	strings.write_string(&sb, "\xEF\xBB\xBF") // Excel needs the BOM to read UTF-8
+nlf_rows :: proc(t: ^Nlf) -> [dynamic][]string {
+	rows := make([dynamic][]string, context.temp_allocator)
 	head := make([dynamic]string, context.temp_allocator)
 	append(&head, "key", "form", "note")
 	for l in t.languages { append(&head, l) }
-	uni.csv_row(&sb, head[:], sep)
+	append(&rows, head[:])
 	for &e in t.entries {
 		for f in PLURAL_FORMS {
 			any := false
@@ -45,9 +44,16 @@ nlf_to_csv :: proc(t: ^Nlf, sep: u8) -> string {
 				if ok { any = true }
 				append(&cols, v)
 			}
-			if any || f == "" { uni.csv_row(&sb, cols[:], sep) }
+			if any || f == "" { append(&rows, cols[:]) }
 		}
 	}
+	return rows
+}
+
+nlf_to_csv :: proc(t: ^Nlf, sep: u8) -> string {
+	sb := strings.builder_make(context.temp_allocator)
+	strings.write_string(&sb, "\xEF\xBB\xBF") // Excel needs the BOM to read UTF-8
+	for r in nlf_rows(t) { uni.csv_row(&sb, r, sep) }
 	return strings.to_string(sb)
 }
 

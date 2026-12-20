@@ -512,7 +512,6 @@ Import...|Importar...|Importar...|Importer...|Importieren...
 Copy table|Copiar tabla|Copiar tabela|Copier le tableau|Tabelle kopieren
 Paste cells|Pegar celdas|Colar células|Coller les cellules|Zellen einfügen
 Undo|Deshacer|Desfazer|Annuler|Rückgängig
-Choose a .csv or .json to import|Elige un .csv o .json para importar|Escolha um .csv ou .json para importar|Choisissez un .csv ou .json à importer|Wähle eine .csv oder .json zum Importieren
 xx (pseudo)|xx (pseudo)|xx (pseudo)|xx (pseudo)|xx (Pseudo)
 xx (pseudo) *|xx (pseudo) *|xx (pseudo) *|xx (pseudo) *|xx (Pseudo) *
 Exported %s|Exportado %s|Exportado %s|Exporté %s|Exportiert %s
@@ -586,6 +585,12 @@ Waiting for the game...|Esperando al juego...|Aguardando o jogo...|En attente du
 Position|Posición|Posição|Position|Position
 Reload scripts|Recargar scripts|Recarregar scripts|Recharger les scripts|Skripte neu laden
 Pick a node to edit its position.|Elige un nodo para editar su posición.|Escolha um nó para editar sua posição.|Choisissez un nœud pour modifier sa position.|Wähle einen Knoten, um seine Position zu ändern.
+Export XLSX|Exportar XLSX|Exportar XLSX|Exporter en XLSX|XLSX exportieren
+Export PO|Exportar PO|Exportar PO|Exporter en PO|PO exportieren
+Exported %d .po files + .pot to export/|Exportados %d archivos .po + .pot en export/|Exportados %d arquivos .po + .pot em export/|%d fichiers .po + .pot exportés dans export/|%d .po-Dateien + .pot nach export/ exportiert
+Exported %d .po files to export/|Exportados %d archivos .po en export/|Exportados %d arquivos .po em export/|%d fichiers .po exportés dans export/|%d .po-Dateien nach export/ exportiert
+Choose a .csv, .json, .xlsx or .po to import|Elige un .csv, .json, .xlsx o .po para importar|Escolha um .csv, .json, .xlsx ou .po para importar|Choisissez un .csv, .json, .xlsx ou .po à importer|Wähle eine .csv, .json, .xlsx oder .po zum Importieren
+LONGER THAN 140%% OF THE FALLBACK TEXT (%d): may not fit|MÁS LARGOS QUE EL 140%% DEL TEXTO DE RESERVA (%d): puede que no quepan|MAIS LONGOS QUE 140%% DO TEXTO DE RESERVA (%d): podem não caber|PLUS LONGS QUE 140 %% DU TEXTE DE REPLI (%d) : peuvent ne pas tenir|LÄNGER ALS 140 %% DES ERSATZTEXTS (%d): passt evtl. nicht
 '''
 LANGS = ["es", "pt", "fr", "de"]
 NAMES = {"en": "English", "es": "Español", "pt": "Português", "fr": "Français", "de": "Deutsch"}

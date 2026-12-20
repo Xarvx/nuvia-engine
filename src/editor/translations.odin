@@ -203,12 +203,18 @@ translations_panel :: proc(ctx: ^mu.Context, r: mu.Rect) {
 	mu.layout_row(ctx, {110, 100, 100, 100, 100, 100, 110, 70, -1}, 28)
 	if .SUBMIT in mu.button(ctx, T("Check texts")) { report_build() }
 	if .SUBMIT in mu.button(ctx, T("Export CSV")) { tr_export(false, ',') }
-	if .SUBMIT in mu.button(ctx, T("Import...")) { pick_file("tr_import", T("Choose a .csv or .json to import"), []string{".csv", ".tsv", ".json"}) }
+	if .SUBMIT in mu.button(ctx, T("Import...")) { pick_file("tr_import", T("Choose a .csv, .json, .xlsx or .po to import"), []string{".csv", ".tsv", ".json", ".xlsx", ".po"}) }
 	if .SUBMIT in mu.button(ctx, T("Export JSON")) { tr_export(true, ',') }
 	if .SUBMIT in mu.button(ctx, T("Copy table")) { tr_copy_table() }
 	if .SUBMIT in mu.button(ctx, T("Paste cells")) { tr_paste() }
 	if .SUBMIT in mu.button(ctx, T("Export CSV (;)")) { tr_export(false, ';') }
 	if tr_snapshot != "" && .SUBMIT in mu.button(ctx, T("Undo")) { tr_undo(); return }
+
+	mu.layout_row(ctx, {110, 110, 110, -1}, 28)
+	if .SUBMIT in mu.button(ctx, T("Export XLSX")) { tr_export_xlsx() }
+	if .SUBMIT in mu.button(ctx, T("Export PO")) { tr_export_po() }
+	mu.layout_next(ctx)
+	mu.layout_next(ctx)
 
 	// ---- preview language (what Labels show in the viewport and what Play uses is the game's own setting)
 	mu.layout_row(ctx, {120, -1}, 26)

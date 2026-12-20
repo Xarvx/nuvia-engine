@@ -8,6 +8,7 @@ import "core:fmt"
 import "core:os"
 import "core:slice"
 import "core:strings"
+import "core:unicode/utf8"
 import mu "vendor:microui"
 import SDL "vendor:sdl2"
 import "../engine"
@@ -21,6 +22,7 @@ Report :: struct {
 	missing:  [dynamic]Used_Text,
 	unused:   [dynamic]string,
 	empty:    [dynamic]string, // "es: 3 empty"
+	longer:   [dynamic]string, // "key [de]: 31 vs 18 characters"
 	arm_del:  bool,
 }
 
@@ -121,7 +123,7 @@ scan_scene :: proc(rel: string, out: ^[dynamic]Used_Text) {
 
 // Compares the project with the open table.
 report_build :: proc() {
-	clear(&rep.used); clear(&rep.missing); clear(&rep.unused); clear(&rep.empty)
+	clear(&rep.used); clear(&rep.missing); clear(&rep.unused); clear(&rep.empty); clear(&rep.longer)
 	rep.arm_del = false
 	for f in ed.files {
 		if strings.has_suffix(f, ".ks") { scan_script(f, &rep.used) } else if strings.has_suffix(f, ".nscn") { scan_scene(f, &rep.used) }
@@ -145,6 +147,19 @@ report_build :: proc() {
 			if !has { n += 1 }
 		}
 		if n > 0 { append(&rep.empty, fmt.aprintf("%s: %d empty", l, n)) }
+	}
+	// Translations much longer than the fallback text: the ones that tend to overflow a Label or a button
+	base_lang := engine.g.project.fallback_locale != "" ? engine.g.project.fallback_locale : (len(t.languages) > 0 ? t.languages[0] : "")
+	for &e in t.entries {
+		base, ok := e.values[base_lang]
+		bn := utf8.rune_count_in_string(base)
+		if !ok || bn < 8 { continue }
+		for l in t.languages {
+			if l == base_lang || l == "ja" || l == "zh" || l == "ko" { continue } // CJK text is shorter by nature
+			v := e.values[l] or_else ""
+			n := utf8.rune_count_in_string(v)
+			if f32(n) > f32(bn) * 1.4 { append(&rep.longer, fmt.aprintf("%s [%s]: %d vs %d", short(e.key, 28), l, n, bn)) }
+		}
 	}
 	rep.open = true
 }
@@ -179,15 +194,53 @@ tr_export :: proc(json_fmt: bool, sep: u8) {
 	} else { set_status("ERROR: could not write %s", rel) }
 }
 
+tr_export_xlsx :: proc() {
+	if tr.table == nil { return }
+	base := strings.trim_suffix(tr.files[tr.cur][strings.last_index_byte(tr.files[tr.cur], '/') + 1:], ".nlf")
+	rel := fmt.tprintf("export/%s.xlsx", base)
+	os.make_directory_all(project_path("export"))
+	if engine.write_file(project_path(rel), engine.rows_to_xlsx(engine.nlf_rows(tr.table)[:])) {
+		set_status("Exported %s", rel)
+		log_event(.Add, "Exported texts to %s", rel)
+	} else { set_status("ERROR: could not write %s", rel) }
+}
+
+// One .po per language (game.es.po ...) plus a template (game.pot) with every msgstr empty.
+tr_export_po :: proc() {
+	t := tr.table
+	if t == nil || len(t.languages) == 0 { return }
+	base := strings.trim_suffix(tr.files[tr.cur][strings.last_index_byte(tr.files[tr.cur], '/') + 1:], ".nlf")
+	fallback := engine.g.project.fallback_locale != "" ? engine.g.project.fallback_locale : t.languages[0]
+	os.make_directory_all(project_path("export"))
+	n := 0
+	for l in t.languages {
+		if engine.write_file(project_path(fmt.tprintf("export/%s.%s.po", base, l)), transmute([]byte)engine.nlf_to_po(t, l, fallback)) { n += 1 }
+	}
+	engine.write_file(project_path(fmt.tprintf("export/%s.pot", base)), transmute([]byte)engine.nlf_to_po(t, fallback, fallback, true))
+	set_status("Exported %d .po files + .pot to export/", n)
+	log_event(.Add, "Exported %d .po files to export/", n)
+}
+
 tr_import_open :: proc(path: string) {
 	imp = {}
 	imp.source = strings.clone(path)
 	data, ok := engine.read_file(project_path(path), context.temp_allocator)
 	if !ok { imp.err = "cannot read the file"; imp.open = true; return }
+	is_xlsx := strings.has_suffix(path, ".xlsx")
+	is_po := strings.has_suffix(path, ".po") || strings.has_suffix(path, ".pot")
 	cells: [dynamic]engine.Cell
 	langs: [dynamic]string
 	err: string
-	if strings.has_suffix(path, ".json") { cells, langs, err = engine.cells_from_json(string(data)) } else { cells, langs, err = engine.cells_from_csv(string(data)) }
+	switch {
+	case is_xlsx: cells, langs, err = engine.cells_from_xlsx(data)
+	case is_po:
+		hint := ""
+		parts := strings.split(path[strings.last_index_byte(path, '/') + 1:], ".", context.temp_allocator) // game.es.po
+		if len(parts) >= 3 { hint = parts[len(parts) - 2] }
+		cells, langs, err = engine.cells_from_po(string(data), hint)
+	case strings.has_suffix(path, ".json"): cells, langs, err = engine.cells_from_json(string(data))
+	case: cells, langs, err = engine.cells_from_csv(string(data))
+	}
 	imp.err = strings.clone(err)
 	if err == "" && tr.table != nil {
 		plan := engine.plan_import(tr.table, cells[:]) // lives in the temp allocator: copy everything the window keeps
@@ -305,6 +358,12 @@ text_check_windows :: proc(ctx: ^mu.Context, w, h: i32) {
 			mu.label(ctx, T("EMPTY TEXTS BY LANGUAGE"))
 			if len(rep.empty) == 0 { mu.layout_row(ctx, {-1}, 22); mu.label(ctx, T("Every language is complete.")) }
 			for s in rep.empty { mu.layout_row(ctx, {-1}, 22); mu.label(ctx, s) }
+			if len(rep.longer) > 0 {
+				mu.layout_row(ctx, {-1}, 26)
+				mu.label(ctx, fmt.tprintf(T("LONGER THAN 140%% OF THE FALLBACK TEXT (%d): may not fit"), len(rep.longer)))
+				for s, i in rep.longer { if i >= 6 { break }; mu.layout_row(ctx, {-1}, 22); mu.label(ctx, s) }
+				if len(rep.longer) > 6 { mu.layout_row(ctx, {-1}, 22); mu.label(ctx, fmt.tprintf(T("... and %d more"), len(rep.longer) - 6)) }
+			}
 			mu.layout_row(ctx, {120, 120, -1}, 30)
 			if .SUBMIT in mu.button(ctx, T("Check again")) { report_build() }
 			if .SUBMIT in mu.button(ctx, T("Close")) { rep.open = false; cnt.open = false }
