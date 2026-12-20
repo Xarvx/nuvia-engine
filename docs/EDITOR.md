@@ -177,7 +177,7 @@ English, Español, Português, Français, Deutsch, Русский, 日本語, �
 Japanese, Chinese and Korean need the Noto Sans CJK files (10-18 MB each, SIL OFL), which are not embedded:
 
 ```
-nuvia fonts install ja|ko|zh|all     # downloads them into <nuvia dir>/fonts/
+nuvia fonts install ja|ko|zh|tc|all    # downloads them into <nuvia dir>/fonts/
 ```
 
 Without them those characters show as `?` (the editor prints a note to stderr). Self-test hook: `NUVIA_EDITOR_LANG=ja`.
@@ -205,3 +205,5 @@ With several nodes selected (Ctrl/Shift+click in the tree) the Inspector shows t
 ## Breadcrumbs
 
 A thin strip above the viewport. In the 2D/3D tab it shows the path of the selected node (`Main > Ground > Shape`); click a name to select that ancestor. In the Script tab it shows the file and the function around the cursor (`main.ks > func crate`); click the function to jump to its line. Verified by screenshot (script tab, scene tab with the root selected); clicks and a deep node path were not exercised with a real mouse.
+
+Traditional Chinese (`zh-TW`, "繁體中文") uses `NotoSansTC.ttf` (`nuvia fonts install tc`, ~12 MB). It is the simplified table converted by a character and term map (檔案, 儲存, 設定, 專案, 選單...) and then used as is: it is machine-made and unreviewed, with Taiwan wording. A system set to zh-TW, zh-HK, zh-MO or zh-Hant picks it automatically. The `nuvia fonts install tc` download itself has not been run (the font was fetched by hand for development).

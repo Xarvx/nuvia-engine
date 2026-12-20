@@ -4,7 +4,7 @@ import "core:fmt"
 import "core:os"
 import "core:path/filepath"
 
-// `nuvia fonts install <ja|ko|zh|all>`: downloads the Noto Sans CJK files (SIL Open Font License) into <nuvia dir>/fonts/.
+// `nuvia fonts install <ja|ko|zh|tc|all>`: downloads the Noto Sans CJK files (SIL Open Font License) into <nuvia dir>/fonts/.
 // The editor uses them to be shown in Japanese, Chinese or Korean (editor/ui_cjk.odin); they are big (10-18 MB), so they are
 // not embedded. Needs `curl`. NUVIA_FONTS_URL overrides the base URL (a mirror).
 
@@ -14,6 +14,7 @@ FONT_PACKS :: [?]Font_Pack{
 	{"ja", "NotoSansJP.ttf", "notosansjp", "NotoSansJP%5Bwght%5D.ttf"},
 	{"ko", "NotoSansKR.ttf", "notosanskr", "NotoSansKR%5Bwght%5D.ttf"},
 	{"zh", "NotoSansSC.ttf", "notosanssc", "NotoSansSC%5Bwght%5D.ttf"},
+	{"tc", "NotoSansTC.ttf", "notosanstc", "NotoSansTC%5Bwght%5D.ttf"}, // traditional Chinese (zh-TW)
 }
 
 fonts_install :: proc(which, nuvia_dir: string) -> bool {
@@ -34,7 +35,7 @@ fonts_install :: proc(which, nuvia_dir: string) -> bool {
 		if os.rename(tmp, out) != nil { fmt.eprintfln("cannot write %s", out); ok_all = false; continue }
 		fmt.printfln("installed %s -> %s", p.id, out)
 	}
-	if !found { fmt.eprintfln("unknown font pack '%s' (ja | ko | zh | all)", which); return false }
+	if !found { fmt.eprintfln("unknown font pack '%s' (ja | ko | zh | tc | all)", which); return false }
 	if ok_all {
 		// the license text travels with the fonts
 		lic, _ := filepath.join({dest, "OFL-NotoSans.txt"}, context.temp_allocator)

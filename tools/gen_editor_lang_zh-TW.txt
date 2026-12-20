@@ -1,0 +1,584 @@
+Error|錯誤
+Warning|警告
+Tip|提示
+Note|備註
+cannot read %s|無法讀取 %s
+Saved %s|已儲存 %s
+ERROR: could not save %s|錯誤：無法儲存 %s
+Open a script from Files or the Inspector (Script > Edit).|請從「檔案」或檢查器中開啟腳本（腳本 > 編輯）。
+checking soon...|即將檢查...
+No problems|沒有問題
+Replaced %d occurrences|已取代 %d 處
+no results|無結果
+%d found|找到 %d 處
+Replace|取代
+Replace all|全部取代
+unsaved changes|有未儲存的變更
+Opened %s|已開啟 %s
+%s already exists|%s 已存在
+Main scene = %s|主場景 = %s
+Edited %s|已編輯 %s
+undo failed: %s|復原失敗：%s
+Undo|復原
+Redo|重做
+Added %s under '%s'|已將 %s 新增到「%s」下
+Deleted %s|已刪除 %s
+Duplicated %s|已複製 %s
+Reordered %s|已調整 %s 的順序
+%s is now a child of '%s'|%s 現在是「%s」的子節點
+%s moved out of '%s'|%s 已移出「%s」
+cannot open %s|無法開啟 %s
+cannot create log file|無法建立日誌檔案
+cannot start the game|無法啟動遊戲
+Playing %s|正在執行 %s
+Game stopped|遊戲已停止
+Game paused|遊戲已暫停
+Game resumed|遊戲已繼續
+cannot create export log|無法建立匯出日誌
+cannot start the exporter|無法啟動匯出器
+Exported for %s (see Output)|已匯出 %s 版本（見輸出）
+Export for %s FAILED (see Output)|匯出 %s 版本失敗（見輸出）
+Dragged %s %s %s|已拖動 %s %s %s
+Nothing yet. Adding, deleting, moving, rotating or renaming nodes shows up here.|暫無內容。新增、刪除、移動、旋轉或重命名節點後會顯示在這裡。
+Moved %s along %s to (%.2f, %.2f, %.2f)|已將 %s 沿 %s 軸移動到 (%.2f, %.2f, %.2f)
+Rotated %s around %s to (%.1f, %.1f, %.1f) deg|已將 %s 繞 %s 軸旋轉到 (%.1f, %.1f, %.1f) 度
+Scaled %s along %s to (%.2f, %.2f, %.2f)|已將 %s 沿 %s 軸縮放到 (%.2f, %.2f, %.2f)
+Core|核心
+Visual|視覺
+Physics|物理
+Touch controls|觸控
+File|檔案
+Edit|編輯
+Node|節點
+Run|執行
+Project|專案
+View|檢視
+Play scene (F5)|執行場景 (F5)
+Resume|繼續
+Pause|暫停
+Stop|停止
+Paused|已暫停
+Running|執行中
+New scene...|新建場景...
+Save|儲存
+Back to the project list|返回專案列表
+EXPORT (needs templates: nuvia templates install)|匯出（需要模板：nuvia templates install）
+Export for %s|匯出 %s 版本
+Quit|退出
+Duplicate|複製
+Delete node|刪除節點
+Del|Del
+Move up|上移
+Move down|下移
+Make child of previous|設為上一個節點的子節點
+Move out of parent|移出父節點
+Play scene|執行場景
+Project settings...|專案設定...
+Make this the game's first scene|設為遊戲的第一個場景
+Rescan the project's files|重新掃描專案檔案
+UI SIZE|界面大小
+   (current)|   （當前）
+Bigger|放大
+Smaller|縮小
+Reset to 100%|還原為 100%
+LANGUAGE|語言
+Automatic (device language)|自動（設備語言）
+Scene file name:|場景檔案名：
+Create|建立
+Unsaved changes in this scene.|此場景有未儲存的變更。
+Discard|放棄
+Cancel|取消
+No scene open|沒有開啟的場景
+Add node|新增節點
+Duplicate (Ctrl+D)|複製 (Ctrl+D)
+Delete (Del)|刪除 (Del)
+Filter nodes...|篩選節點...
+Hide in the editor and the game|在編輯器和遊戲中隱藏
+Show|顯示
+Showed|已顯示
+Hid|已隱藏
+Open %s|開啟 %s
+Refresh file list|刷新檔案列表
+Collapse all folders|折疊所有資料夾
+%d files|%d 個檔案
+Select a Sprite2D first to assign %s|請先選擇 Sprite2D 再指定 %s
+Select a Label first to assign %s|請先選擇 Label 再指定 %s
+Output|輸出
+Problems %d|問題 %d
+Events %d|事件 %d
+Clear|清除
+Open a script to see its problems.|開啟腳本以查看其問題。
+No problems found in the open script.|開啟的腳本中未發現問題。
+Play (F5) runs the game from its main scene (F6: only the open scene); its output appears here.|執行 (F5) 從主場景啟動遊戲（F6：僅執行開啟的場景）；輸出顯示在這裡。
+Nothing selected|未選擇任何內容
+Name|名稱
+Type|類型
+Visible|可見
+Transform|變換
+Position|位置
+Rotation|旋轉
+%.1f deg|%.1f 度
+Scale|縮放
+Z index|Z 索引
+Physics 2D|2D 物理
+Body|物體
+%s  (click: next)|%s  （點擊切換）
+Shape|形狀
+circle  (click: box)|圓形  （點擊改為矩形）
+box  (click: circle)|矩形  （點擊改為圓形）
+Mass|品質
+Friction|摩擦
+Bounce|彈性
+Collision layers|碰撞層
+Layer (what I am)|層（我是什麼）
+Mask (what I detect)|掩碼（我檢測什麼）
+Mask (what I hit)|掩碼（我碰撞什麼）
+Transform 3D|3D 變換
+Size|大小
+Radius|半徑
+Height|高度
+Gravity|重力
+Max slope|最大坡度
+%.0f deg|%.0f 度
+Near|近
+Far|遠
+Energy|強度
+Bands|層數
+The sun shines along its -Z. Bands 0 = smooth, 3-5 = soft toon.|太陽沿其 -Z 方向照射。層數 0 = 平滑，3-5 = 柔和卡通。
+Top|頂部
+Bottom|底部
+Ambient|環境光
+Fog|霧
+Texture|紋理
+texture not found: %s|找不到紋理：%s
+(Enter to apply, or click an image in Files)|（按 Enter 應用，或點擊「檔案」中的圖片）
+Centered|居中
+Modulate|顏色調制
+Tileset|圖塊集
+Tile size|圖塊大小
+Solid ids|實心 ID
+Paint tile|繪制圖塊
+Paint tool (B): click = place, Shift+click = erase|繪制工具 (B)：點擊 = 放置，Shift+點擊 = 擦除
+Tiles: %d   Tileset columns: %d|圖塊：%d   圖塊集列數：%d
+H frames|水平影格數
+V frames|垂直影格數
+Frame|影格
+Anims|動畫
+(name:from-to, ... then Enter)|（名稱:起始-結束, ... 然後按 Enter）
+Body a|物體 A
+Body b|物體 B
+a moves, b = what it hangs from (empty = world). Enter applies|A 會移動，B 是它所懸掛的物件（空 = 世界）。按 Enter 應用
+Collide|碰撞
+Limit|限制
+Motor|馬達
+Motor max|馬達上限
+Length|長度
+Hertz|頻率
+Damping|阻尼
+Text|文字
+Action|動作
+Screen-space control. Action: Enter to apply|螢幕控件。動作：按 Enter 應用
+Deadzone|死區
+Actions|動作
+Actions: left,right,up,down + Enter|動作：left,right,up,down + Enter
+Zoom|縮放
+Font|字型
+Font size|字號
+Align|對齊
+Left|左
+Center|居中
+Right|右
+Box size|框大小
+Translate|平移
+Script|腳本
+Path|路徑
+Set|設定
+Ext|外部
+script not found: %s (use Create)|找不到腳本：%s（請使用「建立」）
+script attached: %s|已附加腳本：%s
+cannot create %s|無法建立 %s
+Hand: only moves the view, never edits (Q)|抓手：只移動檢視，不會編輯 (Q)
+Move (W)|移動 (W)
+Rotate (E)|旋轉 (E)
+Scale (R)|縮放 (R)
+Paint tiles (B)|繪制圖塊 (B)
+Fit view (F)|適應檢視 (F)
+Hand: left-drag orbits, Shift+drag pans; never edits (Q)|抓手：左鍵拖動環繞，Shift+拖動平移；不會編輯 (Q)
+Move along an axis (W)|沿軸移動 (W)
+Rotate around an axis (E)|繞軸旋轉 (E)
+Scale along an axis (R)|沿軸縮放 (R)
+Reset camera (F)|重設相機 (F)
+Save (Ctrl+S)|儲存 (Ctrl+S)
+Project settings saved (project.nuvia)|專案設定已儲存 (project.nuvia)
+Project settings saved|專案設定已儲存
+ERROR: could not write project.nuvia|錯誤：無法寫入 project.nuvia
+Project settings|專案設定
+Saved in project.nuvia. Drag the number fields, or double-click to type.|儲存在 project.nuvia 中。拖動數字欄，或雙擊輸入。
+Main scene|主場景
+WINDOW / GAME SIZE|視窗 / 遊戲大小
+Width x Height|寬 × 高
+Orientation|方向
+PERFORMANCE / RENDER|性能 / 渲染
+Max FPS (0=off)|最大 FPS（0 = 不限）
+3D renderer|3D 渲染器
+3D resolution|3D 解析度
+3D smooth edges|3D 邊緣平滑
+Icon (png)|圖示 (png)
+Android package|Android 包名
+Version|版本
+Version code|版本號
+LANGUAGES|語言
+Translation files|翻譯檔案
+Default language|預設語言
+Fallback language|備用語言
+Apply|應用
+Apply & close|應用並關閉
+UI scale %d%%|界面縮放 %d%%
+Moved %s to (%.0f, %.0f)|已將 %s 移動到 (%.0f, %.0f)
+Rotated %s to %.1f deg|已將 %s 旋轉到 %.1f 度
+Scaled %s to (%.2f, %.2f)|已將 %s 縮放到 (%.2f, %.2f)
+never opened|從未開啟
+just now|剛剛
+%d min ago|%d 分鐘前
+%d h ago|%d 小時前
+%d days ago|%d 天前
+%d months ago|%d 個月前
+Welcome|歡迎
+version %s  -  pick a project or create one|版本 %s  -  選擇一個專案或新建一個
+Open path|開啟路徑
+Open|開啟
+That folder has no project.nuvia|該資料夾中沒有 project.nuvia
+New|新建
+Give the project a name|請給專案起個名字
+Could not run the project creator|無法執行專案建立工具
+Could not create the project (does the folder already exist?)|無法建立專案（資料夾是否已存在？）
+in|位于
+Search|搜尋
+No projects yet. Create one above, or open a folder that has a project.nuvia.|還沒有專案。請在上方建立，或開啟包含 project.nuvia 的資料夾。
+No project matches the search.|沒有匹配搜尋的專案。
+folder missing|資料夾缺失
+Unpin|取消置頂
+Pin|置頂
+Remove|移除
+Removed '%s' from the list (its files were not touched)|已從列表中移除「%s」（未觸碰其檔案）
+Delete|刪除
+Deleted '%s' from disk|已從磁碟刪除「%s」
+Click Delete again to erase the whole project folder from disk. This cannot be undone.|再次點擊「刪除」將從磁碟擦除整個專案資料夾。此操作無法復原。
+Could not start the editor|無法啟動編輯器
+SCENE|場景
+FILES|檔案
+INSPECTOR|檢查器
+CONSOLE|控制台
+EXPORT|匯出
+into|放入
+before|放在前面
+after|放在後面
+%d of %d|%d / %d
+A .nlf file is a table of texts: one block per text, one line per language. It is plain text.|.nlf 檔案是文字表：每條文字一個塊，每種語言一行。它是純文字。
+Add key|新增鍵
+Add language|新增語言
+Added language '%s'|已新增語言「%s」
+Added text '%s'|已新增文字「%s」
+Click a cell to edit it. Empty cells are tinted red.|點擊單元格進行編輯。空單元格以紅色標出。
+Create lang/game.nlf|建立 lang/game.nlf
+Created %s|已建立 %s
+Delete text|刪除文字
+Key|鍵
+Languages|語言
+No text matches.|沒有匹配的文字。
+No texts yet. Type a key above and press Add key.|還沒有文字。請在上方輸入鍵並點擊「新增鍵」。
+Plural forms|複數形式
+Preview language|預覽語言
+Reload|重新載入
+Renamed text '%s'|已重命名文字「%s」
+Search keys and texts...|搜尋鍵和文字...
+Show only missing|僅顯示缺失項
+This project has no translation file yet.|此專案還沒有翻譯檔案。
+Sure?|確定嗎？
+Add child node...|新增子節點...
+New node...|新建節點...
+Add to favorites|新增到收藏
+Remove from favorites|從收藏中移除
+Attach new script...|附加新腳本...
+Detach script|分離腳本
+Create node|建立節點
+Delete folder|刪除資料夾
+Delete %s? This cannot be undone.|刪除 %s？此操作無法復原。
+Delete folder %s and its %d files? This cannot be undone.|刪除資料夾 %s 及其 %d 個檔案？此操作無法復原。
+Enter = create, Esc = close, star = favorite|Enter = 建立，Esc = 關閉，星標 = 收藏
+Favorites|收藏
+FAVORITES AND RECENT|收藏與最近
+Recent|最近
+Results|結果
+Search nodes...|搜尋節點...
+No node matches.|沒有匹配的節點。
+New node under: %s|在 %s 下新建節點
+In .nscn files: [%s] Name|在 .nscn 檔案中：[%s] 名稱
+New folder here...|在此新建資料夾...
+New folder...|新建資料夾...
+New scene here...|在此新建場景...
+New script here...|在此新建腳本...
+New script...|新建腳本...
+Rename|重命名
+Show in the system|在系統中顯示
+New folder|新建資料夾
+New script|新建腳本
+New scene|新建場景
+Rename node|重命名節點
+New script for this node|此節點的新腳本
+Folder name|資料夾名稱
+Script name (.ks is added)|腳本名稱（自動新增 .ks）
+Scene name (.nscn is added)|場景名稱（自動新增 .nscn）
+New name|新名稱
+Node name|節點名稱
+OK|確定
+The simplest node: no position, no drawing. Use it to group other nodes or to hold a script with game logic.|最簡單的節點：沒有位置，也不繪制。用來給其他節點分組，或掛載遊戲邏輯腳本。
+A node with a 2D position, rotation, scale and z-index. Parent of everything that lives in the 2D world.|帶有 2D 位置、旋轉、縮放和 Z 索引的節點。是 2D 世界中一切內容的父節點。
+Draws a PNG image at its position. Set 'texture' in the inspector or drop an image from the Files panel.|在自身位置繪制 PNG 圖片。在檢查器中設定「texture」，或從「檔案」面板拖入圖片。
+A sprite that plays frame animations (sheets cut into frames). Great for characters, coins and effects.|播放影格動畫的精靈（切分成影格的圖集）。適合角色、金幣和特效。
+A flat coloured rectangle. Perfect for prototypes, backgrounds, health bars and panels.|純色矩形。適合原型、背景、血條和面板。
+Draws text. Its text is translated automatically if you use language files. Supports TTF fonts.|繪制文字。使用語言檔案時會自動翻譯。支援 TTF 字型。
+A grid of tiles painted with the Paint tool. Can mark tiles as solid for collisions.|用繪制工具繪制的圖塊網格。可將圖塊標記為實心以產生碰撞。
+Decides which part of the 2D world is visible. Follows its parent and can zoom.|決定 2D 世界的哪一部分可見。跟隨父節點，並可縮放。
+The collision box of a body or area. Add it as a child of a StaticBody2D, CharacterBody2D or Area2D.|物體或區域的碰撞盒。作為 StaticBody2D、CharacterBody2D 或 Area2D 的子節點新增。
+A solid object that does not move: floors, walls, platforms. Needs a CollisionShape2D child.|不會移動的實心物體：地面、牆壁、平台。需要 CollisionShape2D 子節點。
+A body you move from a script with move_and_slide(). Walks on slopes, stops at walls.|由腳本通過 move_and_slide() 移動的物體。可在斜坡上行走，遇牆停下。
+A zone that detects bodies entering or leaving (signals body_entered / body_exited). Coins, triggers, hazards.|檢測物體進入或離開的區域（信號 body_entered / body_exited）。金幣、觸發器、危險區。
+Connects two bodies (hinge, spring, rope...) using Box2D joints.|用 Box2D 關節連接兩個物體（鉸鏈、彈簧、繩索等）。
+A node with a 3D position, rotation and scale. Parent of everything in the 3D world.|帶有 3D 位置、旋轉和縮放的節點。是 3D 世界中一切內容的父節點。
+A 3D shape (box, sphere, cylinder, cone...) with a colour. Can be solid for physics.|帶顏色的 3D 形狀（方塊、球體、圓柱、圓錐等）。可設為實心參與物理。
+A 3D character controller: walks, jumps and slides along floors and walls using Jolt physics.|3D 角色控制器：基于 Jolt 物理行走、跳躍，並沿地面和牆壁滑動。
+A 3D zone that detects when something enters it (signal 'touched').|檢測是否有東西進入的 3D 區域（信號「touched」）。
+The point of view of the 3D world: position, direction and field of view.|3D 世界的視角：位置、方向和視野。
+The main light of the scene: direction, colour and strength.|場景的主光源：方向、顏色和強度。
+A gradient sky with ambient light and optional fog.|帶環境光和可選霧效的漸變天空。
+An on-screen button for phones. It triggers an input action like a keyboard key.|手機上的螢幕按鈕。像鍵盤按鍵一樣觸發輸入動作。
+A virtual joystick for phones. It drives four input actions (left/right/up/down).|手機上的虛擬搖桿。驅動四個輸入動作（左/右/上/下）。
+Search everywhere...|搜尋全部...
+Command palette...|命令面板...
+File, node, > command, @ node, : line, # text|檔案、節點、> 命令、@ 節點、: 行、# 文字
+No results.|無結果。
+Go to line %d|轉到第 %d 行
+open|已開啟
+recent|最近
+Find in script|在腳本中尋找
+Show 2D view|顯示 2D 檢視
+Show 3D view|顯示 3D 檢視
+Script editor|腳本編輯器
+Export Windows|匯出 Windows 版
+Export Linux|匯出 Linux 版
+Export Android|匯出 Android 版
+Copied %d node(s)|已複製 %d 個節點
+Nothing to paste: copy nodes first (Ctrl+C)|沒有可貼上的內容：請先複製節點 (Ctrl+C)
+Unlock: it can be picked and moved again|解鎖：可再次選取和移動
+Lock: it cannot be picked or moved in the viewport|鎖定：無法在視口中選取或移動
+Snap %d px|吸附 %d 像素
+Snap off (Ctrl = 8)|吸附關閉 (Ctrl = 8)
+Filter output...|篩選輸出...
+All messages|所有訊息
+Warnings+|警告及以上
+Errors only|僅錯誤
+Copy the output|複製輸出
+Output copied|輸出已複製
+No messages match the filter.|沒有符合篩選條件的訊息。
+Close %s before deleting it|刪除前請先關閉 %s
+Close the scene before renaming it|重命名前請先關閉場景
+Created folder %s|已建立資料夾 %s
+Created script %s|已建立腳本 %s
+ERROR: cannot create %s|錯誤：無法建立 %s
+ERROR: cannot delete %s|錯誤：無法刪除 %s
+ERROR: cannot rename %s|錯誤：無法重命名 %s
+Pasted %d node(s) under '%s'|已將 %d 個節點貼上到「%s」下
+Renamed %s to %s (scripts and scenes that mention the old path are not updated)|已將 %s 重命名為 %s（引用舊路徑的腳本和場景不會更新）
+Renamed '%s' to '%s'|已將「%s」重命名為「%s」
+The open scene cannot be deleted|無法刪除已開啟的場景
+Play the game from its main scene (F5)|從主場景執行遊戲 (F5)
+Play only the open scene (F6)|僅執行開啟的場景 (F6)
+Play the game from its main scene|從主場景執行遊戲
+Play only the open scene|僅執行開啟的場景
+Choose a scene to play|選擇要執行的場景
+PLAY A SCENE|執行場景
+main|主場景
+This project has no scenes yet.|此專案還沒有場景。
+Open this node's script|開啟此節點的腳本
+Attach a new script to the selected node|為所選節點附加新腳本
+Attach a new script|附加新腳本
+Save the translations (Ctrl+S)|儲存翻譯 (Ctrl+S)
+Save the script (Ctrl+S)|儲存腳本 (Ctrl+S)
+Save the scene (Ctrl+S)|儲存場景 (Ctrl+S)
+Frame the selection or the game window (F)|適應所選內容或遊戲視窗 (F)
+Code size %d%%|程式碼字號 %d%%
+Cut|剪切
+Copy|複製
+Paste|貼上
+Select all|全選
+Find...|尋找...
+Find and replace...|尋找並取代...
+Go to line...|轉到行...
+Comment / uncomment|切換注釋
+Duplicate line|複製行
+Indent|增加縮進
+Unindent|減少縮進
+EDITING|編輯
+Click a number to type it|點擊數字即可輸入
+Double-click a number to type it|雙擊數字即可輸入
+Search projects...|搜尋專案...
+New project|新建專案
+Start an empty project in a folder you choose|在你選擇的資料夾中建立空專案
+Open a folder...|開啟資料夾...
+Pick a folder that already has a project.nuvia|選擇已有 project.nuvia 的資料夾
+Choose a project folder|選擇專案資料夾
+Where should the project folder go?|專案資料夾放在哪裡？
+No projects yet. Create one, or open a folder that has a project.nuvia.|還沒有專案。請新建一個，或開啟包含 project.nuvia 的資料夾。
+No project selected|未選擇專案
+Click a project in the list.|請在列表中點擊一個專案。
+Open it in the editor (or double-click it)|在編輯器中開啟（或雙擊）
+Keep it at the top of the list|保持在列表頂部
+Stop keeping it at the top|不再保持在頂部
+Remove from the list|從列表中移除
+Its files are not touched|不會觸碰其檔案
+Delete from disk|從磁碟刪除
+Erases the project folder|擦除專案資料夾
+Sure? Click again|確定嗎？再點一次
+This erases the whole folder. It cannot be undone.|這會擦除整個資料夾，無法復原。
+Where to create it|建立位置
+Create project|建立專案
+Give it a name first|請先起個名字
+Choose from a list...|從列表中選擇...
+(none)|（無）
+(up one level)|（上一級）
+This computer|此電腦
+Nuvia project|Nuvia 專案
+this node|此節點
+Choose|選擇
+No matching files in this project.|此專案中沒有匹配的檔案。
+Double-click a file, or select it and press Choose.|雙擊檔案，或選中後點擊「選擇」。
+Double-click a node, or select it and press Choose.|雙擊節點，或選中後點擊「選擇」。
+Open a folder, then press Choose to use it.|開啟一個資料夾，然後點擊「選擇」來使用它。
+Choose an image|選擇圖片
+Choose a tileset image|選擇圖塊集圖片
+Choose a font|選擇字型
+Choose a script|選擇腳本
+Choose the body that moves|選擇會移動的物體
+Choose what it hangs from|選擇它所懸掛的物件
+Choose the first scene of the game|選擇遊戲的第一個場景
+Choose the game icon|選擇遊戲圖示
+(Pick with the button, type + Enter, or click an image in Files)|（用按鈕選擇、輸入後按 Enter，或點擊「檔案」中的圖片）
+LANGUAGE FILES|語言檔案
+New language file...|新建語言檔案...
+New language file|新建語言檔案
+File name (.nlf is added)|檔案名（自動新增 .nlf）
+No translation file yet.|還沒有翻譯檔案。
+SCRIPTS|腳本
+Filter scripts...|篩選腳本...
+OUTLINE|大綱
+Open a script to see its functions.|開啟腳本以查看其函式。
+Reset panel sizes|重設面板大小
+Drop: $path   (Ctrl: @ready var   Ctrl+Shift: @export var)|放下：$path   (Ctrl: @ready var   Ctrl+Shift: @export var)
+Added @export var %s|已新增 @export var %s
+Added @ready var %s|已新增 @ready var %s
+Script variables|腳本變量
+(default)|（預設）
+(default) - tick to override|（預設）- 勾選以覆蓋
+Back to the script's default|還原為腳本的預設值
+CODE FONT|程式碼字型
+JetBrains Mono Regular|JetBrains Mono Regular
+JetBrains Mono Medium (heavier)|JetBrains Mono Medium（更粗）
+Detach|分離
+Select the whole value when editing|編輯時選中整個值
+2D gravity (px/s²)|2D 重力 (px/s²)
+Include a small example (script and player)|包含一個小示例（腳本和玩家）
+Fallback fonts (.ttf, comma separated)|備用字型（.ttf，逗號分隔）
+Check texts|檢查文字
+Export CSV|匯出 CSV
+Export CSV (;)|匯出 CSV (;)
+Export JSON|匯出 JSON
+Import...|匯入...
+Copy table|複製表格
+Paste cells|貼上單元格
+xx (pseudo)|xx（偽本地化）
+xx (pseudo) *|xx（偽本地化）*
+Exported %s|已匯出 %s
+Exported texts to %s|已將文字匯出到 %s
+Table copied (paste it in Excel or Sheets)|表格已複製（可貼上到 Excel 或表格中）
+Select a cell first|請先選擇一個單元格
+Pasted %d cells|已貼上 %d 個單元格
+Undone|已復原
+%d texts found in scenes and scripts; the table has %d.|在場景和腳本中找到 %d 條文字；表格中有 %d 條。
+WITHOUT A ROW IN THE TABLE (%d)|表格中沒有對應行 (%d)
+... and %d more|... 另有 %d 條
+Add %d texts to the table|將 %d 條文字新增到表格
+Added %d texts found in the project|已新增專案中找到的 %d 條文字
+IN THE TABLE BUT NOT FOUND IN SCENES OR SCRIPTS (%d)|表格中有但場景或腳本中未找到 (%d)
+A script that builds the key at run time (tr(name)) cannot be seen here: check before deleting.|在執行時拼接鍵的腳本 (tr(name)) 在這裡無法檢測到：刪除前請先確認。
+Click again to delete them|再次點擊以刪除
+Delete %d unused texts|刪除 %d 條未使用的文字
+Deleted %d unused texts|已刪除 %d 條未使用的文字
+EMPTY TEXTS BY LANGUAGE|各語言的空文字
+Every language is complete.|所有語言均已完整。
+Check again|重新檢查
+Close|關閉
+Import preview|匯入預覽
+Cannot import|無法匯入
+%d new texts, %d new translations, %d changed. Empty cells never overwrite anything.|新文字 %d 條，新翻譯 %d 條，變更 %d 條。空單元格不會覆蓋任何內容。
+Imported %d changes from %s|已匯入 %d 項變更，來源：%s
+the file is empty|檔案為空
+cannot read the file|無法讀取檔案
+note|備註
+General|常規
+Display|顯示
+Input|輸入
+Globals|全局
+Export|匯出
+GAME|遊戲
+PHYSICS|物理
+INPUT ACTIONS|輸入動作
+GLOBALS (AUTOLOAD)|全局（AUTOLOAD）
+Each action lists the keys that trigger it (names like Space, Left, A, Left Shift). Use Input.is_action_pressed("name"). The ui_* actions come with defaults.|每個動作列出觸發它的按鍵（名稱如 Space、Left、A、Left Shift）。使用 Input.is_action_pressed("name")。ui_* 動作自帶預設值。
+Add keyboard key|新增按鍵
+Press a button...|請按下按鍵...
+New action|新建動作
+Scripts or scenes created when the game starts, in this order. They stay alive when the scene changes and any script can use them by name, e.g. Score.points. Pick names of your own.|遊戲啟動時按此順序建立的腳本或場景。切換場景後它們仍然保留，任何腳本都可以按名稱使用，例如 Score.points。請使用你自己的名稱。
+Script or scene|腳本或場景
+Choose a script or scene|選擇腳本或場景
+Add global|新增全局項
+Input action %d needs a name without spaces|輸入動作 %d 需要不含空格的名稱
+Input action '%s' appears twice|輸入動作「%s」重複出現
+'%s' is not a key name (action %s)|「%s」不是按鍵名稱（動作 %s）
+Global %d needs a name made of letters, digits and _|全局項 %d 需要由字母、數字和 _ 組成的名稱
+'%s' is already used by the engine|「%s」已被引擎使用
+Global '%s' appears twice|全局項「%s」重複出現
+Global '%s' needs a script or scene|全局項「%s」需要腳本或場景
+Konsole|Konsole
+KONSOLE (DEVELOPER CONSOLE)|KONSOLE（開發者控制台）
+In development runs (Play, nuvia run) and debug exports the Konsole opens with the ` key (or F12). In a normal export it is OFF and cannot be turned on. Choose On only if you want your players to have a console that runs the commands your game registers (Konsole.register).|在開發執行（Play、nuvia run）和偵錯匯出中，Konsole 用 ` 鍵（或 F12）開啟。在正常匯出中它是關閉的，且無法開啟。只有當你希望玩家擁有一個可執行遊戲所注冊命令 (Konsole.register) 的控制台時，才選擇 On。
+Konsole in release|發布版中的 Konsole
+Open with (release)|開啟方式（發布版）
+New password|新密碼
+A password is set. Type a new one to change it. Only a hash is saved.|已設定密碼。輸入新密碼即可變更。只儲存哈希值。
+No password: anyone who knows the key combination can open it. Default combination: ctrl+shift+f10.|無密碼：任何知道組合鍵的人都能開啟。預設組合鍵：ctrl+shift+f10。
+Remove password|移除密碼
+Live|即時
+Play the game (F5) to see its node tree here and edit positions while it runs. Changes affect the running game only.|執行遊戲 (F5) 即可在此查看節點樹，並在執行時編輯位置。變更只影響正在執行的遊戲。
+Waiting for the game...|正在等待遊戲...
+Reload scripts|重新載入腳本
+Pick a node to edit its position.|選擇一個節點以編輯其位置。
+Export XLSX|匯出 XLSX
+Export PO|匯出 PO
+Exported %d .po files + .pot to export/|已將 %d 個 .po 檔案和 .pot 匯出到 export/
+Exported %d .po files to export/|已將 %d 個 .po 檔案匯出到 export/
+Choose a .csv, .json, .xlsx or .po to import|選擇要匯入的 .csv、.json、.xlsx 或 .po
+WIDER THAN THEIR BOX, OR 140%% OF THE ORIGINAL (%d): may not fit|超出其文字框，或達到原文的 140%% (%d)：可能放不下
+Y AXIS|Y 軸
+Y axis|Y 軸
+Down: y grows towards the bottom of the screen (like most 2D engines). Up: y grows upwards, the origin is the bottom-left corner and positive rotation is counterclockwise. Changing it moves every node: choose it when the project starts.|向下：y 向螢幕下方增長（與大多數 2D 引擎相同）。向上：y 向上增長，原點在左下角，正旋轉為逆時針。變更會移動所有節點：請在專案開始時選擇。
+down|向下
+up|向上
+Color|顏色
+%d nodes selected: edits apply to all|已選擇 %d 個節點：修改將應用于全部
+Search in files...|在檔案中搜尋...
+Used in|使用位置
+not found in any script or scene|在任何腳本或場景中都未找到
+Only not reviewed|僅未審核
+Reviewed (click to undo)|已審核（點擊復原）
+Mark as reviewed|標記為已審核

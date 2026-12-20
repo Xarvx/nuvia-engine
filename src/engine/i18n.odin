@@ -276,7 +276,7 @@ i18n: I18n
 LANGUAGE_NAMES :: [?][2]string{
 	{"en", "English"}, {"es", "Español"}, {"pt", "Português"}, {"fr", "Français"}, {"de", "Deutsch"}, {"it", "Italiano"},
 	{"nl", "Nederlands"}, {"pl", "Polski"}, {"ru", "Русский"}, {"uk", "Українська"}, {"tr", "Türkçe"}, {"ca", "Català"},
-	{"ja", "日本語"}, {"zh", "中文"}, {"ko", "한국어"}, {"ar", "العربية"}, {"sv", "Svenska"}, {"cs", "Čeština"},
+	{"ja", "日本語"}, {"zh", "中文"}, {"zh-TW", "繁體中文"}, {"ko", "한국어"}, {"ar", "العربية"}, {"sv", "Svenska"}, {"cs", "Čeština"},
 }
 
 language_name :: proc(code: string) -> string {

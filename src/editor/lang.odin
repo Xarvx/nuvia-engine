@@ -42,6 +42,9 @@ lang_apply :: proc() {
 			for c in lang.table.languages { if c == l { code = c; break } }
 			if code != "en" { break }
 		}
+		if code == "zh" { // Hong Kong and Macau read traditional characters too
+			for l in list { if l == "zh-HK" || l == "zh-MO" || l == "zh-hant" { code = "zh-TW"; break } }
+		}
 	}
 	if lang.code != code { cjk_reset() } // the CJK font order depends on the language
 	lang.code = code

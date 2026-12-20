@@ -39,7 +39,7 @@ cjk: struct {
 	missing_noted: bool,
 }
 
-CJK_FILES :: [?]string{"NotoSansJP.ttf", "NotoSansKR.ttf", "NotoSansSC.ttf"}
+CJK_FILES :: [?]string{"NotoSansJP.ttf", "NotoSansKR.ttf", "NotoSansSC.ttf", "NotoSansTC.ttf"}
 
 cjk_fonts_dir :: proc() -> string {
 	exe, err := os.get_executable_path(context.temp_allocator)
@@ -63,6 +63,7 @@ cjk_load :: proc() {
 	case "ja": first = "NotoSansJP.ttf"
 	case "ko": first = "NotoSansKR.ttf"
 	case "zh": first = "NotoSansSC.ttf"
+	case "zh-TW": first = "NotoSansTC.ttf"
 	}
 	order := make([dynamic]string, context.temp_allocator)
 	if first != "" { append(&order, first) }
@@ -144,7 +145,7 @@ cjk_glyph :: proc(c: ^Cjk_Cache, r: rune) -> (Cjk_Glyph, bool) {
 }
 
 // Languages that need the CJK files: shows a hint in the console when they are missing.
-cjk_language :: proc(code: string) -> bool { return code == "ja" || code == "ko" || code == "zh" }
+cjk_language :: proc(code: string) -> bool { return code == "ja" || code == "ko" || code == "zh" || code == "zh-TW" }
 
 cjk_installed :: proc() -> bool {
 	if !cjk.loaded { cjk_load() }
