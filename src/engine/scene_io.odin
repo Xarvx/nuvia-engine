@@ -220,6 +220,9 @@ save_project :: proc(p: Project) -> bool {
 	fmt.sbprintf(&sb, "max_fps = %d\n", p.max_fps)
 	for def in p.inputs { fmt.sbprintf(&sb, "input.%s = %s\n", def.name, strings.join(def.keys, ", ", context.temp_allocator)) }
 	for a in p.autoloads { fmt.sbprintf(&sb, "autoload.%s = %s\n", a.name, a.path) }
+	if p.konsole != "" { fmt.sbprintf(&sb, "konsole = %s\n", p.konsole) }
+	if p.konsole_key != "" { fmt.sbprintf(&sb, "konsole_key = \"%s\"\n", p.konsole_key) }
+	if p.konsole_pass != "" { fmt.sbprintf(&sb, "konsole_pass = \"%s\"\n", p.konsole_pass) }
 	fmt.sbprintf(&sb, "format = %d\n", PROJECT_FORMAT)
 	return write_file(fmt.tprintf("%s/project.nuvia", vfs.root), transmute([]byte)strings.to_string(sb))
 }

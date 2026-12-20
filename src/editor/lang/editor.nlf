@@ -3313,3 +3313,57 @@ es = La global '%s' necesita un script o una escena
 pt = A global '%s' precisa de um script ou cena
 fr = La globale '%s' a besoin d'un script ou d'une scène
 de = Globale '%s' braucht ein Skript oder eine Szene
+
+[Konsole]
+es = Konsole
+pt = Konsole
+fr = Konsole
+de = Konsole
+
+[KONSOLE (DEVELOPER CONSOLE)]
+es = KONSOLE (CONSOLA DE DESARROLLO)
+pt = KONSOLE (CONSOLA DE DESENVOLVIMENTO)
+fr = KONSOLE (CONSOLE DE DÉVELOPPEMENT)
+de = KONSOLE (ENTWICKLERKONSOLE)
+
+[In development runs (Play, nuvia run) and debug exports the Konsole opens with the ` key (or F12). In a normal export it is OFF and cannot be turned on. Choose On only if you want your players to have a console that runs the commands your game registers (Konsole.register).]
+es = En ejecuciones de desarrollo (Jugar, nuvia run) y exportaciones debug la Konsole se abre con la tecla ` (o F12). En una exportación normal está APAGADA y no se puede encender. Elige Activada solo si quieres que tus jugadores tengan una consola que ejecute los comandos que registra tu juego (Konsole.register).
+pt = Em execuções de desenvolvimento (Jogar, nuvia run) e exportações debug a Konsole abre com a tecla ` (ou F12). Numa exportação normal fica DESLIGADA e não pode ser ligada. Escolha Ligada só se quiser que seus jogadores tenham um console que execute os comandos que seu jogo registra (Konsole.register).
+fr = En exécution de développement (Jouer, nuvia run) et exports debug, la Konsole s'ouvre avec la touche ` (ou F12). Dans un export normal elle est DÉSACTIVÉE et ne peut pas être activée. Choisissez Activée seulement si vous voulez que vos joueurs aient une console exécutant les commandes enregistrées par votre jeu (Konsole.register).
+de = In Entwicklungsläufen (Spielen, nuvia run) und Debug-Exporten öffnet sich die Konsole mit der Taste ` (oder F12). In einem normalen Export ist sie AUS und nicht aktivierbar. Wähle An nur, wenn deine Spieler eine Konsole für die vom Spiel registrierten Befehle (Konsole.register) bekommen sollen.
+
+[Konsole in release]
+es = Konsole en release
+pt = Konsole em release
+fr = Konsole en release
+de = Konsole im Release
+
+[Open with (release)]
+es = Abrir con (release)
+pt = Abrir com (release)
+fr = Ouvrir avec (release)
+de = Öffnen mit (Release)
+
+[New password]
+es = Contraseña nueva
+pt = Nova senha
+fr = Nouveau mot de passe
+de = Neues Passwort
+
+[A password is set. Type a new one to change it. Only a hash is saved.]
+es = Hay una contraseña. Escribe otra para cambiarla. Solo se guarda un hash.
+pt = Há uma senha. Digite outra para mudá-la. Só um hash é salvo.
+fr = Un mot de passe est défini. Tapez-en un autre pour le changer. Seul un hash est enregistré.
+de = Ein Passwort ist gesetzt. Gib ein neues ein, um es zu ändern. Nur ein Hash wird gespeichert.
+
+[No password: anyone who knows the key combination can open it. Default combination: ctrl+shift+f10.]
+es = Sin contraseña: cualquiera que conozca la combinación puede abrirla. Combinación por defecto: ctrl+shift+f10.
+pt = Sem senha: qualquer um que conheça a combinação pode abri-la. Combinação padrão: ctrl+shift+f10.
+fr = Sans mot de passe : quiconque connaît la combinaison peut l'ouvrir. Combinaison par défaut : ctrl+shift+f10.
+de = Ohne Passwort: wer die Tastenkombination kennt, kann sie öffnen. Standard: ctrl+shift+f10.
+
+[Remove password]
+es = Quitar contraseña
+pt = Remover senha
+fr = Retirer le mot de passe
+de = Passwort entfernen

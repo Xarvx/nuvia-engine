@@ -33,12 +33,16 @@ Settings :: struct {
 	keys_prev: [SDL.NUM_SCANCODES]u8,
 	globals:   [dynamic]Global_Row,
 	problem:   string,
+	kon:       int, // 0 auto (debug only), 1 on (also in release), 2 off
+	kkey:      [32]u8, kkey_len: int,
+	kpass:     [64]u8, kpass_len: int, // typed here, hashed on Apply and cleared: only the hash is saved
+	kpass_hash: string,
 }
 
 Action_Row :: struct { name: [48]u8, name_len: int, keys: [96]u8, keys_len: int, builtin: bool }
 Global_Row :: struct { name: [48]u8, name_len: int, path: [128]u8, path_len: int }
 
-SECTIONS :: [?]string{"General", "Display", "Physics", "Input", "Languages", "Globals", "Export"}
+SECTIONS :: [?]string{"General", "Display", "Physics", "Input", "Languages", "Globals", "Konsole", "Export"}
 
 ORIENTATIONS :: [?]string{"auto", "landscape", "portrait"}
 RENDERERS    :: [?]string{"auto", "software", "gl"}
@@ -95,6 +99,10 @@ settings_open :: proc() {
 		append(&s.globals, r)
 	}
 	s.capture, s.capture_on, s.problem = -1, false, ""
+	s.kon = p.konsole == "on" ? 1 : (p.konsole == "off" ? 2 : 0)
+	set_buf(s.kkey[:], &s.kkey_len, p.konsole_key)
+	s.kpass_len = 0
+	s.kpass_hash = p.konsole_pass
 	s.open = true
 }
 
@@ -147,6 +155,10 @@ settings_apply :: proc() -> bool {
 		gl := make([dynamic]engine.Autoload)
 		for &r in s.globals { append(&gl, engine.Autoload{strings.clone(string(r.name[:r.name_len])), strings.clone(string(r.path[:r.path_len]))}) }
 		g.project.autoloads = gl[:]
+		g.project.konsole = s.kon == 1 ? "on" : (s.kon == 2 ? "off" : "")
+		g.project.konsole_key = strings.clone(strings.trim_space(string(s.kkey[:s.kkey_len])))
+		if s.kpass_len > 0 { s.kpass_hash = strings.clone(engine.konsole_hash(string(s.kpass[:s.kpass_len]))); s.kpass_len = 0 }
+		g.project.konsole_pass = s.kpass_hash
 	}
 	o := ORIENTATIONS
 	r := RENDERERS
@@ -311,7 +323,23 @@ settings_section :: proc(ctx: ^mu.Context, s: ^Settings) {
 		if del >= 0 { ordered_remove(&s.globals, del) }
 		mu.layout_row(ctx, {160, -1}, 30)
 		if .SUBMIT in mu.button(ctx, T("Add global")) { gr: Global_Row; append(&s.globals, gr) }
-	case 6: // Export
+	case 6: // Konsole
+		section_header(ctx, T("KONSOLE (DEVELOPER CONSOLE)"))
+		mu.layout_row(ctx, {-1}, 66)
+		mu.text(ctx, T("In development runs (Play, nuvia run) and debug exports the Konsole opens with the ` key (or F12). In a normal export it is OFF and cannot be turned on. Choose On only if you want your players to have a console that runs the commands your game registers (Konsole.register)."))
+		kon := [?]string{"auto", "on", "off"}
+		choice_row(ctx, T("Konsole in release"), kon[:], &s.kon)
+		if s.kon == 1 {
+			text_row(ctx, T("Open with (release)"), s.kkey[:], &s.kkey_len)
+			text_row(ctx, T("New password"), s.kpass[:], &s.kpass_len)
+			mu.layout_row(ctx, {-1}, 44)
+			mu.text(ctx, s.kpass_hash != "" ? T("A password is set. Type a new one to change it. Only a hash is saved.") : T("No password: anyone who knows the key combination can open it. Default combination: ctrl+shift+f10."))
+			if s.kpass_hash != "" {
+				mu.layout_row(ctx, {200, -1}, 28)
+				if .SUBMIT in mu.button(ctx, T("Remove password")) { s.kpass_hash = "" }
+			}
+		}
+	case 7: // Export
 		section_header(ctx, T("EXPORT"))
 		picker_field(ctx, T("Icon (png)"), s.icon[:], &s.icon_len, .File, T("Choose the game icon"), []string{".png"}, label_w = 150)
 		text_row(ctx, T("Android package"), s.pkg[:], &s.pkg_len)

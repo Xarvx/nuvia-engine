@@ -33,6 +33,7 @@ gc_roots :: proc() {
 	for f in fluxes { ks.gc_mark_value(&f.native) }
 	physics3d_trace()
 	physics2d_trace()
+	konsole_trace()
 }
 
 vec2_of :: proc(v: ks.Value) -> (Vec2, bool) {
@@ -705,6 +706,7 @@ nuvia_get :: proc(self: ^ks.Native, name: string) -> (ks.Value, bool) {
 register_bindings :: proc() {
 	it := &g.interp
 	ks.set_global(it, "Nuvia", &nuvia_native)
+	ks.set_global(it, "Konsole", &konsole_native)
 	input_native.vt = &input_vtable
 	ks.set_global(it, "Input", &input_native)
 	ks.set_global(it, "Game", &game_native)

@@ -1,0 +1,10 @@
+[Node2D] Main
+    script = "main.ks"
+
+    [Label] Info
+        text = "Press ` (or F12) to open the Konsole"
+        translate = false
+        position = Vec2(120, 40)
+
+    [Node2D] Hero
+        position = Vec2(100, 200)

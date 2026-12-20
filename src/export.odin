@@ -28,7 +28,7 @@ export_targets := []Export_Target{
 	{"android", "android_arm64",  "libmain.so",   "%s.apk"},
 }
 
-export_project :: proc(platform, project_dir, out_dir, self_exe: string, install := false) -> bool {
+export_project :: proc(platform, project_dir, out_dir, self_exe: string, install := false, debug := false) -> bool {
 	target: Export_Target
 	found := false
 	for t in export_targets { if t.id == platform { target = t; found = true } }
@@ -42,7 +42,9 @@ export_project :: proc(platform, project_dir, out_dir, self_exe: string, install
 	// Refuse to export projects with broken scripts: fail at export time, not at the player's.
 	if !check_path(project_dir) { fmt.eprintln("export aborted: fix the script errors above"); return false }
 
-	pack, pok := engine.pack_directory(project_dir)
+	// Release builds ship with the console off unless the developer chose `konsole = on`; --debug ships the full developer console.
+	konsole_value := debug ? "debug" : (project.konsole == "on" ? "on" : "off")
+	pack, pok := engine.pack_directory(project_dir, konsole_value)
 	if !pok { fmt.eprintln("export aborted: could not pack project"); return false }
 	os.make_directory_all(out_dir)
 

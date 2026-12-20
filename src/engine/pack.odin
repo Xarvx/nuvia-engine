@@ -8,7 +8,22 @@ import "core:strings"
 
 // Builds an .npk pack from every file under `project_dir` (skipping dot-folders and `export/`).
 // Layout: "NPK1" u32 count | entries{u16 pathlen, path, u64 offset, u64 size}... | data
-pack_directory :: proc(project_dir: string) -> (pack: []byte, ok: bool) {
+// project.nuvia text with its `konsole` line replaced by `konsole = <value>` (what the exporter packs; see konsole.odin).
+project_text_with_konsole :: proc(text, value: string) -> string {
+	sb := strings.builder_make()
+	src := text
+	for line in strings.split_lines_iterator(&src) {
+		eq := strings.index_byte(line, '=')
+		if eq >= 0 && strings.trim_space(line[:eq]) == "konsole" { continue }
+		strings.write_string(&sb, line)
+		strings.write_byte(&sb, '\n')
+	}
+	fmt.sbprintf(&sb, "konsole = %s\n", value)
+	return strings.to_string(sb)
+}
+
+// `konsole`: when not empty, the packed project.nuvia gets `konsole = <konsole>` (off | on | debug): the ONLY thing the runtime reads.
+pack_directory :: proc(project_dir: string, konsole := "") -> (pack: []byte, ok: bool) {
 	Item :: struct { rel: string, full: string }
 	items: [dynamic]Item
 	defer delete(items)
@@ -45,6 +60,11 @@ pack_directory :: proc(project_dir: string) -> (pack: []byte, ok: bool) {
 	for it in items {
 		data, rok := read_file(it.full)
 		if !rok { fmt.eprintfln("pack: cannot read %s", it.full); return nil, false }
+		if konsole != "" && it.rel == "project.nuvia" {
+			rewritten := project_text_with_konsole(string(data), konsole)
+			delete(data)
+			data = transmute([]byte)rewritten
+		}
 		append(&blobs, data)
 		endian.put_u16(buf[pos:], .Little, u16(len(it.rel)))
 		pos += 2

@@ -50,3 +50,7 @@ Solo se probó en un móvil de gama muy alta. Lo que se hizo para no depender de
 - **Linux / macOS:** compilar en ese sistema (Odin no enlaza cruzado desde Windows sin sysroot): `sh <odin>/vendor/stb/src/build_stb.sh && odin build src -o:speed -out:nuvia` y copiar a `build/templates/linux_x86_64/` o `macos_arm64/` junto a `libSDL2` si no es del sistema (en macOS el `sdl2` de Homebrew es ahora `sdl2-compat` y exige SDL3: el CI compila SDL2 2.32.8 real). Para Physics3D, `sh tools/jolt/build_posix.sh` y `-define:NUVIA_JOLT=true`; para Box2D en Linux, `bash <odin>/vendor/box2d/build_box2d.sh`. El repositorio de plantillas lo automatiza con un workflow.
 
 Detalles del APK: el `.so` va sin comprimir y alineado a 16 KB (requisito de Android 15+); `extractNativeLibs=false`; la firma es v2/v3 (`apksigner --alignment-preserved`). La clave de debug se crea sola en `~/.nuvia/debug.keystore`; para publicar en Play Store firma el `.apk` tú con tu propia clave.
+
+## Konsole en las exportaciones
+
+`nuvia export <plataforma>` (release) empaqueta `konsole = off`; `--debug` empaqueta `konsole = debug` (consola completa, no publicar). Detalles y seguridad en `docs/KONSOLE.md`.

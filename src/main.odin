@@ -71,15 +71,16 @@ main :: proc() {
 		if !templates_install(args[2], filepath.dir(exe)) { os.exit(1) }
 	case "export":
 		if len(args) < 2 { fmt.eprintln("usage: nuvia export <windows|linux|android> [dir] [-o out]"); os.exit(2) }
-		dir, out, install := ".", "", false
+		dir, out, install, debug := ".", "", false, false
 		rest := args[2:]
 		for i := 0; i < len(rest); i += 1 {
 			if rest[i] == "-o" && i + 1 < len(rest) { out = rest[i + 1]; i += 1 }
 			else if rest[i] == "--install" { install = true }
+			else if rest[i] == "--debug" { debug = true }
 			else { dir = rest[i] }
 		}
 		if out == "" { out = fmt.tprintf("%s/export/%s", dir, args[1]) }
-		if !export_project(args[1], dir, out, exe, install) { os.exit(1) }
+		if !export_project(args[1], dir, out, exe, install, debug) { os.exit(1) }
 	case:
 		fmt.eprintfln("unknown command '%s'", args[0])
 		fmt.printf(USAGE, engine.ENGINE_VERSION)

@@ -36,6 +36,9 @@ Project :: struct {
 	no_antialias: bool,   // project.nuvia: antialias = false turns the 3D edge smoothing off
 	inputs:       []Input_Def, // project.nuvia: input.<action> = Key, Key (replaces/extends the built-in ui_* actions)
 	autoloads:    []Autoload,  // project.nuvia: autoload.<Name> = path.ks|path.nscn (created at start, live across scenes, global by <Name>)
+	konsole:      string, // project.nuvia: konsole = on | off (docs/KONSOLE.md). The exporter writes off | on | debug into the pack
+	konsole_key:  string, // combo that opens the console of a release build with konsole = on (default ctrl+shift+f10)
+	konsole_pass: string, // sha256 (konsole_hash) of its optional password
 	format:       int,    // project.nuvia: format = N (files written by older/newer editors; 0 = none)
 	max_fps:      int,    // frame cap (0 = unlimited, i.e. vsync only). Default: 60 on Android, 0 elsewhere
 }
@@ -151,6 +154,9 @@ parse_project :: proc(source: string) -> Project {
 			list := make([dynamic]string)
 			for part in strings.split(val, ",", context.temp_allocator) { if t := strings.trim_space(part); t != "" { append(&list, strings.clone(t)) } }
 			p.font_fallback = list[:]
+		case "konsole":      p.konsole = strings.to_lower(val, context.temp_allocator); p.konsole = strings.clone(p.konsole)
+		case "konsole_key":  p.konsole_key = strings.clone(val)
+		case "konsole_pass": p.konsole_pass = strings.clone(val)
 		case "format":       p.format = strconv.parse_int(val) or_else 0
 		case "antialias":    p.no_antialias = val == "false" || val == "0" || val == "off"
 		case "max_fps":      p.max_fps = max(strconv.parse_int(val) or_else 0, 0)
@@ -167,7 +173,7 @@ init :: proc(headless := false, editor := false, no_project := false) -> bool {
 	g.headless = headless
 	g.edit_mode = editor
 	ks.interp_init(&g.interp)
-	g.interp.on_print = proc(msg: string) { fmt.println(msg) }
+	g.interp.on_print = proc(msg: string) { fmt.println(msg); konsole_log(msg) }
 	g.interp.gc_roots = gc_roots
 	register_bindings()
 
@@ -185,6 +191,7 @@ init :: proc(headless := false, editor := false, no_project := false) -> bool {
 	g.backend = parse_backend(g.project.renderer)
 	i18n_init(g.project)
 	actions_setup(g.project)
+	konsole_init()
 
 	if !headless {
 		if SDL.Init({.VIDEO, .EVENTS}) != 0 {
@@ -532,6 +539,7 @@ poll_events :: proc() {
 	}
 	e: SDL.Event
 	for SDL.PollEvent(&e) {
+		if konsole_event(&e) { continue }
 		#partial switch e.type {
 		case .QUIT: g.running = false
 		case .APP_DIDENTERBACKGROUND: g.paused = true; audio_pause(true)
@@ -560,7 +568,8 @@ poll_events :: proc() {
 		}
 	}
 	state := SDL.GetKeyboardState(nil)
-	for i in 0 ..< int(SDL.NUM_SCANCODES) { g.input.keys_now[i] = state[i] != 0 }
+	for i in 0 ..< int(SDL.NUM_SCANCODES) { g.input.keys_now[i] = state[i] != 0 && !kon.open }
+	if kon.open { g.input.mouse_down = false }
 }
 
 // CPU time of one frame (step + render, excluding vsync waits). Logged every 5 s on Android, or with NUVIA_PERF=1:
@@ -744,6 +753,7 @@ render :: proc() {
 		view = Transform2D{x = {z, 0}, y = {0, z}, o = g.view_size * 0.5 - ct.o * z}
 	}
 	render_world(view, TRANSFORM_IDENTITY) // controls are screen-space: the camera does not move them
+	konsole_draw()
 	SDL.RenderPresent(g.renderer)
 }
 
