@@ -37,7 +37,18 @@ virt_rotate :: proc() {
 // Keyboard (1.0) or virtual (0..1) strength of an action.
 action_strength :: proc(name: string) -> f32 {
 	s := virt_find(g.input.virt_now[:], name)
-	if action_state_keys(name, &g.input.keys_now) { s = max(s, 1) }
+	if action_state_keys(name, &g.input.keys_now) {
+		analog := f32(0) // a stick or trigger bound to the action gives its own strength; any other held key gives 1
+		digital := false
+		for a in actions {
+			if a.name != name { continue }
+			for k in a.keys {
+				if !g.input.keys_now[k] { continue }
+				if is_axis_code(k) { analog = max(analog, pad_axis[int(k) - PSEUDO_AXIS]) } else { digital = true }
+			}
+		}
+		s = max(s, digital || name == "click" ? 1 : analog)
+	}
 	return s
 }
 

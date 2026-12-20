@@ -200,6 +200,7 @@ init :: proc(headless := false, editor := false, no_project := false) -> bool {
 			fmt.eprintln("SDL_Init failed:", SDL.GetError())
 			return false
 		}
+		pads_init()
 		SDL.SetHint(SDL.HINT_RENDER_SCALE_QUALITY, "0") // nearest: crisp pixel art
 		// Touch is handled by the engine itself (input_finger: finger 0 also drives the mouse), so SDL must not
 		// synthesize mouse events from fingers as well (that would double every tap).
@@ -444,7 +445,7 @@ actions_setup :: proc(p: Project) {
 	for def in p.inputs {
 		keys := make([dynamic]SDL.Scancode)
 		for k in def.keys {
-			if sc := SDL.GetScancodeFromName(strings.clone_to_cstring(k, context.temp_allocator)); sc != .UNKNOWN { append(&keys, sc) }
+			if sc := input_code(k); sc != .UNKNOWN { append(&keys, sc) }
 		}
 		found := false
 		for &a in actions { if a.name == def.name { a.keys = keys[:]; found = true } }
@@ -457,7 +458,7 @@ default_action_keys :: proc(name: string) -> []string {
 	for a in DEFAULT_ACTIONS {
 		if a.name == name {
 			out := make([dynamic]string, context.temp_allocator)
-			for k in a.keys { append(&out, string(SDL.GetScancodeName(k))) }
+			for k in a.keys { append(&out, input_code_name(k)) }
 			return out[:]
 		}
 	}
@@ -560,6 +561,8 @@ poll_events :: proc() {
 					fmt.printfln("[language] %s", next)
 				}
 			}
+		case .CONTROLLERDEVICEADDED:   pad_added(e.cdevice.which)
+		case .CONTROLLERDEVICEREMOVED: pad_removed(e.cdevice.which)
 		case .MOUSEBUTTONDOWN: if e.button.button == SDL.BUTTON_LEFT { g.input.mouse_down = true }
 		case .MOUSEBUTTONUP:   if e.button.button == SDL.BUTTON_LEFT { g.input.mouse_down = false }
 		case .MOUSEMOTION:
@@ -571,6 +574,7 @@ poll_events :: proc() {
 	}
 	state := SDL.GetKeyboardState(nil)
 	for i in 0 ..< int(SDL.NUM_SCANCODES) { g.input.keys_now[i] = state[i] != 0 && !kon.open }
+	pads_poll(&g.input.keys_now, kon.open)
 	if kon.open { g.input.mouse_down = false }
 }
 

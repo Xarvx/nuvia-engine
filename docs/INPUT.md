@@ -49,3 +49,25 @@ Cada acción es un nombre con una lista de teclas (`Space, Z`). Los nombres de t
 `autoload.Score = score.ks` (o una `.nscn`) en `project.nuvia`, o Ajustes ▸ Globales. Se crean al arrancar, en ese orden, cuelgan de la raíz y **no se destruyen al cambiar de escena** (`Game.change_scene`). Cualquier script las usa por su nombre: `Score.points += 1`, `Score.add(5)`. El nombre lo eliges tú (letras, dígitos y `_`); no puede coincidir con los de Nuvia (`Input`, `Game`, `Audio`, `Sprite2D`...). Ejemplo: `examples/globals`.
 
 `project.nuvia` guarda `format = 1`; un editor antiguo no sabrá leer lo que añadan versiones futuras, y ese número permitirá migrar.
+
+## Mouse buttons and gamepads as actions
+
+The keys of an action (`input.<name> = ...` in `project.nuvia`, or Project settings > Input) can also be mouse buttons and
+gamepad buttons or sticks, mixed with keyboard keys:
+
+```
+input.jump = Space, Pad A
+input.fire = Mouse Left, Pad RT
+input.move_left = Left, Pad LStick Left, Pad Left
+```
+
+| Names | |
+|---|---|
+| `Mouse Left`, `Mouse Right`, `Mouse Middle`, `Mouse X1`, `Mouse X2` | mouse buttons (touch also presses `Mouse Left`) |
+| `Pad A` `B` `X` `Y` `Back` `Guide` `Start` `LS` `RS` `LB` `RB` `Up` `Down` `Left` `Right` | gamepad buttons (`Pad LS`/`RS` = press the sticks) |
+| `Pad LStick Left/Right/Up/Down`, `Pad RStick ...`, `Pad LT`, `Pad RT` | analog: `Input.get_axis` / `get_vector` use the real value (deadzone 0.25); `is_action_pressed` is true past the deadzone |
+
+Controllers are opened when they are plugged in (SDL GameController, so the common Xbox/PlayStation/Switch pads are mapped
+the same way). Verified: the names parse and show in the editor, the code compiles and the examples run; **no real gamepad
+was tested** (the sticks/buttons polling is unverified on hardware). The editor's "press a key" capture still only takes
+keyboard keys: type mouse/pad names in the field.

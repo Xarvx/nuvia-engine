@@ -12,3 +12,5 @@ func _process(delta):
         print("autoload survived the scene change: ", Score.points)
     if Input.is_action_just_pressed("jump"):
         Score.add(1)
+    if Input.is_action_just_pressed("fire"):
+        print("fire! strength ", Input.get_axis("ui_cancel", "fire"))

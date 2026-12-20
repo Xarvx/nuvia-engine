@@ -125,3 +125,15 @@ po_russian_plural_forms :: proc(t: ^testing.T) {
 	testing.expect_value(t, cells[1].form, "few")
 	testing.expect_value(t, cells[2].text, "{n} монет")
 }
+
+@(test)
+test_input_codes :: proc(t: ^testing.T) {
+	testing.expect(t, int(engine.input_code("Mouse Left")) == engine.PSEUDO_MOUSE)
+	testing.expect(t, int(engine.input_code("mouse right")) == engine.PSEUDO_MOUSE + 1)
+	testing.expect(t, int(engine.input_code("Pad A")) == engine.PSEUDO_PAD)
+	testing.expect(t, int(engine.input_code("Pad RStick Down")) == engine.PSEUDO_AXIS + 7)
+	testing.expect(t, engine.input_code("Space") != .UNKNOWN) // keyboard names still work
+	testing.expect(t, engine.input_code("Pad Nope") == .UNKNOWN)
+	testing.expect_value(t, engine.input_code_name(engine.input_code("Pad LB")), "Pad LB")
+	testing.expect_value(t, engine.input_code_name(engine.input_code("Space")), "Space")
+}

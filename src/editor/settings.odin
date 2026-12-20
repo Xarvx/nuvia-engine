@@ -136,7 +136,7 @@ settings_check :: proc() -> string {
 		for &r2, j in s.actions { if j < i && string(r2.name[:r2.name_len]) == n { return fmt.tprintf(T("Input action '%s' appears twice"), n) } }
 		for k in strings.split(string(r.keys[:r.keys_len]), ",", context.temp_allocator) {
 			t := strings.trim_space(k)
-			if t != "" && SDL.GetScancodeFromName(strings.clone_to_cstring(t, context.temp_allocator)) == .UNKNOWN { return fmt.tprintf(T("'%s' is not a key name (action %s)"), t, n) }
+			if t != "" && engine.input_code(t) == .UNKNOWN { return fmt.tprintf(T("'%s' is not a key name (action %s)"), t, n) }
 		}
 	}
 	for &r, i in s.globals {
