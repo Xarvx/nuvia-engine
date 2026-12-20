@@ -189,3 +189,7 @@ The box above the section list filters every setting by its label (in the editor
 ## Colour picker
 
 Colour properties show a swatch and a hex field (`#RRGGBB` or `#RRGGBBAA`). Clicking the swatch opens a picker: saturation/value square, hue bar, alpha bar and the RGBA sliders. Edits are live and join the undo history. Self-test hook: `NUVIA_EDITOR_COLORPICK=<node name>`. Dragging in the picker was not exercised with a real mouse (only the drawing and the hex field are verified).
+
+## Dragging properties into the script
+
+Drag the name of a property in the Inspector (Position, Rotation, Scale, Z index, Size, Color, Name...) onto the code: it writes the code that reads it. In the script of the selected node you get `position`; in another node's script `$Player.position`; with Ctrl it also declares `@ready var player = $Player` and writes `player.position`. Only properties the node really has (and scripts can see) start a drag; labels that are checkboxes or buttons are not draggable yet. A real mouse drag was not exercised: the drop code and the label hit-areas were checked with a self-test (`NUVIA_EDITOR_PROPDROP=Node:prop[:ctrl]`).

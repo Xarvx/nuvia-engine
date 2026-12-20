@@ -574,3 +574,4 @@ Y axis|Y 轴
 Down: y grows towards the bottom of the screen (like most 2D engines). Up: y grows upwards, the origin is the bottom-left corner and positive rotation is counterclockwise. Changing it moves every node: choose it when the project starts.|向下：y 向屏幕下方增长（与大多数 2D 引擎相同）。向上：y 向上增长，原点在左下角，正旋转为逆时针。更改会移动所有节点：请在项目开始时选择。
 down|向下
 up|向上
+Color|颜色

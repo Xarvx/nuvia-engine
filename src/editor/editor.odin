@@ -116,6 +116,7 @@ Editor :: struct {
 	tree_rects:      [dynamic]Tree_Rect, // filled while building the UI (this frame)
 	tree_rects_prev: [dynamic]Tree_Rect, // last frame: used for hit-testing
 	dnd_node:   ^Node,
+	chip_pos:   [2]i32, // drag chip (property drag, propdrag.odin)
 	dnd_active: bool,
 	dnd_start:  [2]i32,
 	fit_pending: bool,
@@ -222,6 +223,15 @@ run :: proc(exe_path, project_dir: string) {
 		if n_frames == 5 { if nm := os.get_env("NUVIA_EDITOR_COLORPICK", context.temp_allocator); nm != "" && scene_root() != nil { // self-test: select a node and open its colour picker
 			if n := engine.node_get(scene_root(), nm); n != nil { ed.selected = n; cp_selftest = true }
 		} }
+		if n_frames == 8 { if pdv := os.get_env("NUVIA_EDITOR_PROPDROP", context.temp_allocator); pdv != "" && ed.doc != nil { // self-test "Node:prop[:ctrl]": drop a property at the middle of the code
+			parts := strings.split(pdv, ":", context.temp_allocator)
+			if n := engine.node_get(scene_root(), parts[0]); n != nil && len(parts) > 1 {
+				ed.selected = n
+				cr := code_rect()
+				script_drop_prop(n, parts[1], cr.x + 200, cr.y + 40, len(parts) > 2)
+				fmt.printfln("property rects seen: %d", len(pd.rects_prev))
+			}
+		} }
 		if n_frames == 5 { if sq := os.get_env("NUVIA_EDITOR_SEARCH", context.temp_allocator); sq != "" { search_open(sq) } }
 		if n_frames == 5 && os.get_env("NUVIA_EDITOR_NODEMENU", context.temp_allocator) != "" { ed.open_node_menu = true }
 		if switch_list != nil && n_frames > 5 { ed.test_click = switch_list[n_frames % len(switch_list)] }
@@ -320,6 +330,7 @@ frame :: proc() {
 	layout_cursor(mx, my, w, h)
 	ed.rclick = false
 	mu.end(ctx)
+	prop_dnd()
 	commit_if_idle()
 
 	SDL.SetRenderDrawColor(engine.g.renderer, 30, 30, 36, 255)
@@ -329,6 +340,7 @@ frame :: proc() {
 	ui_render(&ed.ui)
 	layout_draw(w, h)
 	ui_tip_end(&ed.ui, w, h)
+	draw_drag_chip(&ed.ui)
 	if ed.card_on { draw_card(&ed.ui, ed.card_pos.x, ed.card_pos.y, ed.card, w, h) }
 	ed.lmb_latch = false
 	apply_cursor()
@@ -790,6 +802,7 @@ open_script :: proc(path: string) {
 swap_tree_rects :: proc() {
 	ed.tree_rects, ed.tree_rects_prev = ed.tree_rects_prev, ed.tree_rects
 	clear(&ed.tree_rects)
+	swap_prop_rects()
 }
 
 is_descendant :: proc(n, ancestor: ^Node) -> bool {

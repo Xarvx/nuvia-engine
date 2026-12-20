@@ -77,7 +77,7 @@ color_row :: proc(ctx: ^mu.Context, label: string, c: ^engine.Color) -> bool {
 	changed := false
 	mu.push_id(ctx, label)
 	mu.layout_row(ctx, {LABEL_W, 44, -1}, 0)
-	mu.label(ctx, label)
+	prop_label(ctx, label)
 	// swatch
 	id := mu.get_id(ctx, "swatch")
 	r := mu.layout_next(ctx)

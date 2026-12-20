@@ -800,7 +800,7 @@ sync_buffers :: proc(n: ^Node) {
 
 edit_text :: proc(ctx: ^mu.Context, label: string, buf: []u8, len_: ^int) -> mu.Result_Set {
 	mu.layout_row(ctx, {LABEL_W, -1}, 0)
-	mu.label(ctx, label)
+	prop_label(ctx, label)
 	return tbox(ctx, buf, len_)
 }
 
@@ -862,7 +862,7 @@ edit_vec2 :: proc(ctx: ^mu.Context, label: string, v: ^Vec2, step: f32) -> bool 
 	w: [3]i32
 	field_widths(ctx, 2, w[:])
 	mu.layout_row(ctx, w[:], 0)
-	mu.label(ctx, label)
+	prop_label(ctx, label)
 	a := .CHANGE in num(ctx, &v.x, step, "%.1f")
 	b := .CHANGE in num(ctx, &v.y, step, "%.1f")
 	return a || b
@@ -872,7 +872,7 @@ edit_vec3 :: proc(ctx: ^mu.Context, label: string, v: ^[3]f32, step: f32, fmt_s 
 	w: [4]i32
 	field_widths(ctx, 3, w[:])
 	mu.layout_row(ctx, w[:], 0)
-	mu.label(ctx, label)
+	prop_label(ctx, label)
 	a := .CHANGE in num(ctx, &v.x, step, fmt_s)
 	b := .CHANGE in num(ctx, &v.y, step, fmt_s)
 	c := .CHANGE in num(ctx, &v.z, step, fmt_s)
@@ -881,7 +881,7 @@ edit_vec3 :: proc(ctx: ^mu.Context, label: string, v: ^[3]f32, step: f32, fmt_s 
 
 edit_float :: proc(ctx: ^mu.Context, label: string, v: ^f32, step: f32, fmt_s := "%.2f") -> bool {
 	mu.layout_row(ctx, {LABEL_W, -1}, 0)
-	mu.label(ctx, label)
+	prop_label(ctx, label)
 	return .CHANGE in num(ctx, v, step, fmt_s)
 }
 
@@ -915,6 +915,8 @@ edit_color :: proc(ctx: ^mu.Context, label: string, c: ^engine.Color) -> bool {
 }
 
 inspector_panel :: proc(ctx: ^mu.Context) {
+	in_inspector = true
+	defer in_inspector = false
 	n := ed.selected
 	if n == nil { mu.label(ctx, T("Nothing selected")); return }
 	if ed.synced_for != n { sync_buffers(n) }
@@ -996,7 +998,7 @@ inspector_panel :: proc(ctx: ^mu.Context) {
 				changed = true
 			}
 			changed |= edit_vec3(ctx, T("Size"), &n.size3, 0.05)
-			changed |= edit_color(ctx, "Color", &n.color)
+			changed |= edit_color(ctx, T("Color"), &n.color)
 			mu.layout_row(ctx, {LABEL_W, -1}, 0)
 			mu.label(ctx, T("Body"))
 			if .SUBMIT in mu.button(ctx, fmt.tprintf(T("%s  (click: next)"), engine.BODY_NAMES[n.body])) {
@@ -1045,7 +1047,7 @@ inspector_panel :: proc(ctx: ^mu.Context) {
 			c := edit_float(ctx, T("Energy"), &n.energy, 0.02)
 			b := f32(n.bands)
 			if edit_float(ctx, T("Bands"), &b, 0.1, "%.0f") { n.bands = clamp(int(b), 0, 16); c = true }
-			c |= edit_color(ctx, "Color", &n.color)
+			c |= edit_color(ctx, T("Color"), &n.color)
 			mu.layout_row(ctx, {-1}, 0)
 			mu.label(ctx, T("The sun shines along its -Z. Bands 0 = smooth, 3-5 = soft toon."))
 			if c { mark_changed() }
@@ -1061,7 +1063,7 @@ inspector_panel :: proc(ctx: ^mu.Context) {
 	case .ColorRect:
 		if .ACTIVE in mu.header(ctx, "ColorRect", {.EXPANDED}) {
 			c1 := edit_vec2(ctx, T("Size"), &n.size, 1)
-			c2 := edit_color(ctx, "Color", &n.color)
+			c2 := edit_color(ctx, T("Color"), &n.color)
 			if c1 || c2 { mark_changed() }
 		}
 	case .Sprite2D:
@@ -1166,7 +1168,7 @@ inspector_panel :: proc(ctx: ^mu.Context) {
 				n.action = strings.clone(string(ed.font_buf[:ed.font_len]))
 				mark_changed(true)
 			}
-			if edit_color(ctx, "Color", &n.color) { c = true }
+			if edit_color(ctx, T("Color"), &n.color) { c = true }
 			mu.layout_row(ctx, {-1}, 0)
 			mu.label(ctx, T("Screen-space control. Action: Enter to apply"))
 			if c { mark_changed() }
@@ -1180,7 +1182,7 @@ inspector_panel :: proc(ctx: ^mu.Context) {
 				n.action = strings.clone(string(ed.font_buf[:ed.font_len]))
 				mark_changed(true)
 			}
-			if edit_color(ctx, "Color", &n.color) { c = true }
+			if edit_color(ctx, T("Color"), &n.color) { c = true }
 			mu.layout_row(ctx, {-1}, 0)
 			mu.label(ctx, T("Actions: left,right,up,down + Enter"))
 			if c { mark_changed() }
@@ -1213,7 +1215,7 @@ inspector_panel :: proc(ctx: ^mu.Context) {
 			tl := !n.no_translate
 			if .CHANGE in mu.checkbox(ctx, "", &tl) { n.no_translate = !tl; c1 = true }
 			c2 := edit_vec2(ctx, T("Box size"), &n.size, 1)
-			c3 := edit_color(ctx, "Color", &n.color)
+			c3 := edit_color(ctx, T("Color"), &n.color)
 			if c1 || c2 || c3 { mark_changed() }
 		}
 	}
