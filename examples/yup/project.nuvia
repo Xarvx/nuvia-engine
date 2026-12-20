@@ -1,0 +1,10 @@
+name = "Y axis up"
+main_scene = "main.nscn"
+width = 960
+height = 540
+version = "1.0"
+version_code = 1
+render_scale = 0.50
+max_fps = 0
+y_axis = up
+format = 1

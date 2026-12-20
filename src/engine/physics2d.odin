@@ -242,10 +242,10 @@ set_gpose :: proc(n: ^Node, pos: Vec2, rot: f32) {
 	if n.parent != nil && is_2d(n.parent) {
 		pt := node_global_transform(n.parent)
 		prot := math.atan2(pt.x.y, pt.x.x)
-		n.position = transform_xform(transform_inverse(pt), pos)
-		n.rotation = rot - prot
+		n.position = local_flip(transform_xform(transform_inverse(pt), pos), true)
+		n.rotation = angle_flip(rot - prot)
 	} else {
-		n.position, n.rotation = pos, rot
+		n.position, n.rotation = local_flip(pos, false), angle_flip(rot)
 	}
 }
 
@@ -270,11 +270,11 @@ add_child_boxes :: proc(body: b2.BodyId, n: ^Node, friction, bounce: f32) -> (co
 		_, _, cs := gpose(c)
 		half := Vec2{abs(c.size.x) * cs.x, abs(c.size.y) * cs.y} * 0.5
 		if half.x <= 0 || half.y <= 0 { continue }
-		off := Vec2{c.position.x * bscale.x, c.position.y * bscale.y}
-		poly := b2.MakeOffsetBox(half.x, half.y, off, b2.MakeRot(c.rotation))
+		off := dir_flip(Vec2{c.position.x * bscale.x, c.position.y * bscale.y})
+		poly := b2.MakeOffsetBox(half.x, half.y, off, b2.MakeRot(angle_flip(c.rotation)))
 		_ = b2.CreatePolygonShape(body, shape_def(n, 1, friction, bounce), poly)
 		count += 1
-		sig[0] += 1; sig[1] += half.x; sig[2] += half.y; sig[3] += off.x; sig[4] += off.y; sig[5] += c.rotation
+		sig[0] += 1; sig[1] += half.x; sig[2] += half.y; sig[3] += off.x; sig[4] += off.y; sig[5] += angle_flip(c.rotation)
 	}
 	return
 }
@@ -387,7 +387,7 @@ rec_sig_now :: proc(n: ^Node) -> [8]f32 {
 			_, _, cs := gpose(c)
 			half := Vec2{abs(c.size.x) * cs.x, abs(c.size.y) * cs.y} * 0.5
 			if half.x <= 0 || half.y <= 0 { continue }
-			sig[0] += 1; sig[1] += half.x; sig[2] += half.y; sig[3] += c.position.x * bs.x; sig[4] += c.position.y * bs.y; sig[5] += c.rotation
+			sig[0] += 1; sig[1] += half.x; sig[2] += half.y; sig[3] += c.position.x * bs.x; sig[4] += dir_flip(c.position * bs).y; sig[5] += angle_flip(c.rotation)
 		}
 		return sig
 	case .TileMap:

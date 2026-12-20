@@ -183,14 +183,14 @@ viewport_input :: proc(over_vp: bool, mx, my: i32) {
 			if st := snap_step(); st > 0 { target = {math.round(target.x / st) * st, math.round(target.y / st) * st} }
 			cur := engine.node_global_transform(ed.selected).o
 			if cur != target && ed.selected.kind != .Node {
-				engine.node_set_prop(&ed.selected.native, "global_position", ks.Vec2(target))
+				engine.node_set_prop(&ed.selected.native, "global_position", ks.Vec2(engine.world_flip(target))) // the property is in the user's axis
 				mark_changed()
 			}
 		} else { ed.drag = .None }
 	case .Rotate:
 		if left && ed.selected != nil && engine.is_2d(ed.selected) {
 			d := world - engine.node_global_transform(ed.selected).o
-			rot := ed.tool_b + (math.atan2(d.y, d.x) - ed.tool_a)
+			rot := ed.tool_b + engine.angle_flip(math.atan2(d.y, d.x) - ed.tool_a) // upward axis: counterclockwise is positive
 			if .LSHIFT in SDL.GetModState() || snap_step() > 0 { step := f32(math.PI / 12); rot = math.round(rot / step) * step } // 15 deg snap
 			if rot != ed.selected.rotation { ed.selected.rotation = rot; mark_changed() }
 		} else { ed.drag = .None }
@@ -289,7 +289,7 @@ draw_hud :: proc() {
 	draw_icon(r, IC_MAGNET, {chip.x + 5, chip.y + 3, 16, 16}, base > 0 ? C_ACCENT : C_TEXT_DIM)
 	draw_text(ui, .Small, chip.x + 26, chip.y + 3, label, base > 0 ? C_TEXT : C_TEXT_DIM)
 	if point_in(ed.viewport, mx, my) && !hot {
-		w := screen_to_world({f32(mx), f32(my)})
+		w := engine.world_flip(screen_to_world({f32(mx), f32(my)}))
 		txt := fmt.tprintf("%.0f, %.0f   %d%%", w.x, w.y, int(ed.cam_zoom * 100 + 0.5))
 		fill_rect(r, chip.x + chip.w + 6, chip.y, 150, chip.h, {24, 27, 36, 215})
 		draw_text(ui, .Small, chip.x + chip.w + 14, chip.y + 3, txt, C_TEXT_DIM)

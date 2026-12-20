@@ -92,7 +92,7 @@ node_get_prop :: proc(self: ^ks.Native, name: string) -> (ks.Value, bool) {
 	case "layer": return i64(n.layer), true
 	case "mask": return i64(n.mask), true
 	case "position": return ks.Vec2(n.position), true
-	case "global_position": return ks.Vec2(node_global_transform(n).o), true
+	case "global_position": return ks.Vec2(world_flip(node_global_transform(n).o)), true
 	case "rotation": return f64(n.rotation), true
 	case "rotation_degrees": return f64(n.rotation * 180 / 3.14159265), true
 	case "scale": return ks.Vec2(n.scale), true
@@ -101,7 +101,7 @@ node_get_prop :: proc(self: ^ks.Native, name: string) -> (ks.Value, bool) {
 	case "color", "modulate": return color_value(n.color), true
 	case "centered": return n.centered, true
 	case "zoom": return f64(n.zoom), true
-	case "velocity": return ks.Vec2(n.velocity), true
+	case "velocity": return ks.Vec2(dir_flip(n.velocity)), true
 	case "tile_size": return ks.Vec2(n.tile_size), true
 	case "solid_tiles": return n.solid_tiles, true
 	case "map_offset": return ks.Vec2(n.map_offset), true
@@ -186,18 +186,19 @@ node_set_prop :: proc(self: ^ks.Native, name: string, v: ks.Value) -> bool {
 	case "mask": if m, ok := layers_of(v); ok { n.mask = m; return true }
 	case "position": if p, ok := vec2_of(v); ok { n.position = p; return true }
 	case "global_position":
-		if p, ok := vec2_of(v); ok {
+		if p0, ok := vec2_of(v); ok {
+			p := world_flip(p0) // the engine works y-down
 			if n.parent != nil && is_2d(n.parent) {
 				pt := node_global_transform(n.parent)
 				// invert translation-only (rotation/scale of parents handled via inverse basis)
 				det := pt.x.x * pt.y.y - pt.y.x * pt.x.y
 				if det != 0 {
 					d := p - pt.o
-					n.position = {(d.x * pt.y.y - d.y * pt.y.x) / det, (d.y * pt.x.x - d.x * pt.x.y) / det}
+					n.position = local_flip({(d.x * pt.y.y - d.y * pt.y.x) / det, (d.y * pt.x.x - d.x * pt.x.y) / det}, true)
 					return true
 				}
 			}
-			n.position = p
+			n.position = local_flip(p, false)
 			return true
 		}
 	case "rotation": if f, ok := ks.to_f64(v); ok { n.rotation = f32(f); return true }
@@ -208,7 +209,7 @@ node_set_prop :: proc(self: ^ks.Native, name: string, v: ks.Value) -> bool {
 	case "color", "modulate": if c, ok := color_of(v); ok { n.color = c; return true }
 	case "centered": if b, ok := v.(bool); ok { n.centered = b; return true }
 	case "zoom": if f, ok := ks.to_f64(v); ok { n.zoom = f32(f); return true }
-	case "velocity": if p, ok := vec2_of(v); ok { n.velocity = p; return true }
+	case "velocity": if p, ok := vec2_of(v); ok { n.velocity = dir_flip(p); return true }
 	case "tile_size": if p, ok := vec2_of(v); ok && p.x >= 1 && p.y >= 1 { n.tile_size = p; return true }
 	case "solid_tiles": if s, ok := v.(string); ok { tm_set_solid(n, s); return true }
 	case "map_offset": if p, ok := vec2_of(v); ok { n.map_offset = p; return true }
@@ -266,7 +267,7 @@ node_call :: proc(it: ^ks.Interp, self: ^ks.Native, name: string, args: []ks.Val
 	case "look_at":
 		if len(args) == 1 {
 			if p, ok := vec2_of(args[0]); ok {
-				d := p - node_global_transform(n).o
+				d := p - world_flip(node_global_transform(n).o) // both in the user's space
 				n.rotation = atan2_f32(d.y, d.x)
 				return nil, true
 			}
@@ -308,20 +309,21 @@ node_call :: proc(it: ^ks.Interp, self: ^ks.Native, name: string, args: []ks.Val
 		if n.kind == .TileMap { tm_clear(n); return nil, true }
 	case "local_to_map": // local position -> cell (as a Vec2 of whole numbers)
 		if n.kind == .TileMap && len(args) == 1 {
-			if p, ok := vec2_of(args[0]); ok { c := tm_local_to_map(n, p); return ks.Vec2{f32(c.x), f32(c.y)}, true }
+			if p, ok := vec2_of(args[0]); ok { c := tm_local_to_map(n, dir_flip(p)); return ks.Vec2{f32(c.x), f32(c.y)}, true }
 		}
 	case "world_to_map": // world position -> cell (translation + scale only)
 		if n.kind == .TileMap && len(args) == 1 {
 			if p, ok := vec2_of(args[0]); ok {
 				t := node_global_transform(n)
 				sx, sy := max(abs(t.x.x), 0.0001), max(abs(t.y.y), 0.0001)
-				c := tm_local_to_map(n, {(p.x - t.o.x) / sx, (p.y - t.o.y) / sy})
+				pw := world_flip(p)
+				c := tm_local_to_map(n, {(pw.x - t.o.x) / sx, (pw.y - t.o.y) / sy})
 				return ks.Vec2{f32(c.x), f32(c.y)}, true
 			}
 		}
 	case "map_to_local": // cell -> local position of the cell's centre
 		if n.kind == .TileMap && len(args) == 1 {
-			if p, ok := vec2_of(args[0]); ok { return ks.Vec2{(p.x + 0.5) * n.tile_size.x, (p.y + 0.5) * n.tile_size.y}, true }
+			if p, ok := vec2_of(args[0]); ok { return ks.Vec2(dir_flip(Vec2{(p.x + 0.5) * n.tile_size.x, (p.y + 0.5) * n.tile_size.y})), true }
 		}
 	case "play":
 		if n.kind == .AnimatedSprite2D {
@@ -358,8 +360,8 @@ input_vtable := ks.Native_VTable{get = input_get, set = input_set, call = input_
 
 input_get :: proc(self: ^ks.Native, name: string) -> (ks.Value, bool) {
 	switch name {
-	case "mouse_position": return ks.Vec2(g.input.mouse_pos), true
-	case "mouse_delta": return ks.Vec2(g.input.mouse_delta), true
+	case "mouse_position": return ks.Vec2(world_flip(g.input.mouse_pos)), true
+	case "mouse_delta": return ks.Vec2(dir_flip(g.input.mouse_delta)), true
 	case "mouse_mode": return g.input.mouse_mode == "" ? "visible" : g.input.mouse_mode, true
 	case "touch_count":
 		c := 0
@@ -404,7 +406,7 @@ input_call :: proc(it: ^ks.Interp, self: ^ks.Native, name: string, args: []ks.Va
 		case "is_touch_just_pressed":  return t.active && t.pressed, true
 		case "is_touch_just_released": return t.active && t.released, true
 		}
-		return ks.Vec2(t.pos), true
+		return ks.Vec2(world_flip(t.pos)), true
 	case "inject_touch": // test utility: pushes a REAL SDL finger event (id, x, y, "down"|"move"|"up")
 		if len(args) == 4 && g.window != nil {
 			id, ok1 := args[0].(i64)
@@ -432,6 +434,7 @@ input_call :: proc(it: ^ks.Interp, self: ^ks.Native, name: string, args: []ks.Va
 			s :: proc(v: ks.Value) -> string { return v.(string) or_else "" }
 			x := action_strength(s(args[1])) - action_strength(s(args[0]))
 			y := action_strength(s(args[3])) - action_strength(s(args[2]))
+			if y_up() { y = -y } // get_vector(left, right, up, down): up is +y in an upward axis
 			v := ks.Vec2{x, y}
 			if l := linalg_len(Vec2(v)); l > 1 { v /= l }
 			return v, true
@@ -448,29 +451,30 @@ physics2d_vtable := ks.Native_VTable{get = physics2d_get, set = physics2d_set, c
 physics2d_get :: proc(self: ^ks.Native, name: string) -> (ks.Value, bool) {
 	switch name {
 	case "available": return PHYSICS2D_AVAILABLE, true
-	case "gravity": return ks.Vec2(physics2d_gravity()), true
+	case "gravity": return ks.Vec2(dir_flip(physics2d_gravity())), true
 	}
 	return nil, false
 }
 
 physics2d_set :: proc(self: ^ks.Native, name: string, v: ks.Value) -> bool {
-	if name == "gravity" { if p, ok := vec2_of(v); ok { physics2d_set_gravity(p); return true } }
+	if name == "gravity" { if p, ok := vec2_of(v); ok { physics2d_set_gravity(dir_flip(p)); return true } }
 	return false
 }
 
 // Physics2D.raycast(from, to, mask = all) -> null, or {position, normal, distance, node}
 physics2d_call :: proc(it: ^ks.Interp, self: ^ks.Native, name: string, args: []ks.Value) -> (ks.Value, bool) {
 	if name == "raycast" && (len(args) == 2 || len(args) == 3) {
-		a, ok1 := vec2_of(args[0])
-		b, ok2 := vec2_of(args[1])
+		a0, ok1 := vec2_of(args[0])
+		b0, ok2 := vec2_of(args[1])
 		if !ok1 || !ok2 { return nil, true }
+		a, b := world_flip(a0), world_flip(b0)
 		mask := ALL_LAYERS
 		if len(args) == 3 { m, ok := layers_of(args[2]); if !ok { return nil, true }; mask = m }
 		pos, normal, node, hit := physics2d_raycast(a, b, mask)
 		if !hit { return nil, true }
 		d := ks.new_dict()
-		ks.dict_set(d, "position", ks.Vec2(pos))
-		ks.dict_set(d, "normal", ks.Vec2(normal))
+		ks.dict_set(d, "position", ks.Vec2(world_flip(pos)))
+		ks.dict_set(d, "normal", ks.Vec2(dir_flip(normal)))
 		ks.dict_set(d, "distance", f64(linalg_len(pos - a)))
 		if node != nil { ks.dict_set(d, "node", &node.native) } else { ks.dict_set(d, "node", nil) }
 		return d, true

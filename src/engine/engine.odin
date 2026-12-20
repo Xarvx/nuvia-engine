@@ -36,6 +36,7 @@ Project :: struct {
 	no_antialias: bool,   // project.nuvia: antialias = false turns the 3D edge smoothing off
 	inputs:       []Input_Def, // project.nuvia: input.<action> = Key, Key (replaces/extends the built-in ui_* actions)
 	autoloads:    []Autoload,  // project.nuvia: autoload.<Name> = path.ks|path.nscn (created at start, live across scenes, global by <Name>)
+	y_up:         bool,   // project.nuvia: y_axis = up (default down). See node.odin y_up()
 	konsole:      string, // project.nuvia: konsole = on | off (docs/KONSOLE.md). The exporter writes off | on | debug into the pack
 	konsole_key:  string, // combo that opens the console of a release build with konsole = on (default ctrl+shift+f10)
 	konsole_pass: string, // sha256 (konsole_hash) of its optional password
@@ -154,6 +155,7 @@ parse_project :: proc(source: string) -> Project {
 			list := make([dynamic]string)
 			for part in strings.split(val, ",", context.temp_allocator) { if t := strings.trim_space(part); t != "" { append(&list, strings.clone(t)) } }
 			p.font_fallback = list[:]
+		case "y_axis":       p.y_up = strings.to_lower(val, context.temp_allocator) == "up"
 		case "konsole":      p.konsole = strings.to_lower(val, context.temp_allocator); p.konsole = strings.clone(p.konsole)
 		case "konsole_key":  p.konsole_key = strings.clone(val)
 		case "konsole_pass": p.konsole_pass = strings.clone(val)
@@ -787,10 +789,11 @@ render_world :: proc(view: Transform2D, ui_view: Maybe(Transform2D) = nil) {
 			size = n.size
 		}
 		if n.kind == .ColorRect && n.shape == .Sphere { // a "circle" ColorRect draws as a disc
-			draw_disc(t, size * 0.5, max(size.x, size.y) * 0.5, n.color)
+			draw_disc(t, y_up() ? Vec2{size.x * 0.5, -size.y * 0.5} : size * 0.5, max(size.x, size.y) * 0.5, n.color)
 			continue
 		}
 		off := is_sprite(n) && n.centered ? -size * 0.5 : Vec2{0, 0}
+		if y_up() && !(is_sprite(n) && n.centered) { off.y -= size.y } // with an upward axis a rectangle grows up from its position
 		draw_quad(t, off, size, n.color, tex, uv)
 	}
 	draw_controls(ui_view.? or_else view)

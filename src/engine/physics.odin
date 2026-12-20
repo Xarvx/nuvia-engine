@@ -60,8 +60,8 @@ collect_body_nodes :: proc(n: ^Node, out: ^[dynamic]^Node) {
 }
 
 shift_global :: proc(n: ^Node, d: Vec2) {
-	p := node_global_transform(n).o + d
-	node_set_prop(&n.native, "global_position", ks.Vec2(p))
+	p := node_global_transform(n).o + d // internal (y-down) space; global_position takes the user's
+	node_set_prop(&n.native, "global_position", ks.Vec2(world_flip(p)))
 }
 
 // Emits body_entered / body_exited for areas whose overlap set changed since the last physics step.

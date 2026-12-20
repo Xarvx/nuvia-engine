@@ -3427,3 +3427,33 @@ es = MÁS LARGOS QUE EL 140%% DEL TEXTO DE RESERVA (%d): puede que no quepan
 pt = MAIS LONGOS QUE 140%% DO TEXTO DE RESERVA (%d): podem não caber
 fr = PLUS LONGS QUE 140 %% DU TEXTE DE REPLI (%d) : peuvent ne pas tenir
 de = LÄNGER ALS 140 %% DES ERSATZTEXTS (%d): passt evtl. nicht
+
+[Y AXIS]
+es = EJE Y
+pt = EIXO Y
+fr = AXE Y
+de = Y-ACHSE
+
+[Y axis]
+es = Eje Y
+pt = Eixo Y
+fr = Axe Y
+de = Y-Achse
+
+[Down: y grows towards the bottom of the screen (like most 2D engines). Up: y grows upwards, the origin is the bottom-left corner and positive rotation is counterclockwise. Changing it moves every node: choose it when the project starts.]
+es = Abajo: y crece hacia el borde inferior de la pantalla (como en la mayoría de motores 2D). Arriba: y crece hacia arriba, el origen es la esquina inferior izquierda y la rotación positiva es antihoraria. Cambiarlo mueve todos los nodos: elígelo al empezar el proyecto.
+pt = Baixo: y cresce para a borda inferior da tela (como na maioria dos motores 2D). Cima: y cresce para cima, a origem é o canto inferior esquerdo e a rotação positiva é anti-horária. Mudar isso move todos os nós: escolha ao começar o projeto.
+fr = Bas : y croît vers le bas de l'écran (comme la plupart des moteurs 2D). Haut : y croît vers le haut, l'origine est le coin inférieur gauche et la rotation positive est antihoraire. Le changer déplace tous les nœuds : choisissez-le au début du projet.
+de = Unten: y wächst zum unteren Bildschirmrand (wie in den meisten 2D-Engines). Oben: y wächst nach oben, der Ursprung ist die untere linke Ecke und positive Drehung ist gegen den Uhrzeigersinn. Eine Änderung verschiebt alle Knoten: am Projektanfang wählen.
+
+[down]
+es = abajo
+pt = baixo
+fr = bas
+de = unten
+
+[up]
+es = arriba
+pt = cima
+fr = haut
+de = oben

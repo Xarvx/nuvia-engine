@@ -299,7 +299,27 @@ node_destroy :: proc(n: ^Node) {
 	// native accessor checks `freed`). The GC finalizes it (node_finalize) once nothing references it.
 }
 
+// Y axis (project.nuvia `y_axis = up`, docs/Y_AXIS.md). Node data (position, velocity, rotation, scene files, the inspector) is in
+// the USER's coordinates. Inside the engine every transform is y-down (what the renderer and Box2D use): node_local_transform
+// converts, and the few places that hand data back to the user convert the other way.
+//   up mode: x right, y UP, origin = bottom-left corner of the screen for top-level nodes, positive rotation = counterclockwise.
+y_up :: proc() -> bool { return g != nil && g.project.y_up }
+
+// user -> internal / internal -> user for a point in world space (a global position). Its own inverse.
+world_flip :: proc(p: Vec2) -> Vec2 { return y_up() ? Vec2{p.x, f32(g.project.height) - p.y} : p }
+// the same for a direction or a speed (no origin)
+dir_flip :: proc(v: Vec2) -> Vec2 { return y_up() ? Vec2{v.x, -v.y} : v }
+// an angle
+angle_flip :: proc(a: f32) -> f32 { return y_up() ? -a : a }
+
+// A local position in user coordinates <-> in internal ones, for a child of a 2D node (`under_2d`) or a top-level node.
+local_flip :: proc(p: Vec2, under_2d: bool) -> Vec2 {
+	if !y_up() { return p }
+	return under_2d ? Vec2{p.x, -p.y} : world_flip(p)
+}
+
 node_local_transform :: proc(n: ^Node) -> Transform2D {
+	if y_up() { return transform_from(local_flip(n.position, n.parent != nil && is_2d(n.parent)), -n.rotation, n.scale) }
 	return transform_from(n.position, n.rotation, n.scale)
 }
 

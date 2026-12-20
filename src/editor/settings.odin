@@ -33,6 +33,7 @@ Settings :: struct {
 	keys_prev: [SDL.NUM_SCANCODES]u8,
 	globals:   [dynamic]Global_Row,
 	problem:   string,
+	yaxis:     int, // 0 down, 1 up
 	kon:       int, // 0 auto (debug only), 1 on (also in release), 2 off
 	kkey:      [32]u8, kkey_len: int,
 	kpass:     [64]u8, kpass_len: int, // typed here, hashed on Apply and cleared: only the hash is saved
@@ -99,6 +100,7 @@ settings_open :: proc() {
 		append(&s.globals, r)
 	}
 	s.capture, s.capture_on, s.problem = -1, false, ""
+	s.yaxis = p.y_up ? 1 : 0
 	s.kon = p.konsole == "on" ? 1 : (p.konsole == "off" ? 2 : 0)
 	set_buf(s.kkey[:], &s.kkey_len, p.konsole_key)
 	s.kpass_len = 0
@@ -155,6 +157,8 @@ settings_apply :: proc() -> bool {
 		gl := make([dynamic]engine.Autoload)
 		for &r in s.globals { append(&gl, engine.Autoload{strings.clone(string(r.name[:r.name_len])), strings.clone(string(r.path[:r.path_len]))}) }
 		g.project.autoloads = gl[:]
+		g.project.y_up = s.yaxis == 1
+		g.view_size = {f32(g.project.width), f32(g.project.height)}
 		g.project.konsole = s.kon == 1 ? "on" : (s.kon == 2 ? "off" : "")
 		g.project.konsole_key = strings.clone(strings.trim_space(string(s.kkey[:s.kkey_len])))
 		if s.kpass_len > 0 { s.kpass_hash = strings.clone(engine.konsole_hash(string(s.kpass[:s.kpass_len]))); s.kpass_len = 0 }
@@ -257,6 +261,11 @@ settings_section :: proc(ctx: ^mu.Context, s: ^Settings) {
 		num(ctx, &s.width, 1, "%.0f")
 		num(ctx, &s.height, 1, "%.0f")
 		choice_row(ctx, T("Orientation"), o[:], &s.orient)
+		section_header(ctx, T("Y AXIS"))
+		ya := [?]string{"down", "up"}
+		choice_row(ctx, T("Y axis"), ya[:], &s.yaxis)
+		mu.layout_row(ctx, {-1}, 66)
+		mu.text(ctx, T("Down: y grows towards the bottom of the screen (like most 2D engines). Up: y grows upwards, the origin is the bottom-left corner and positive rotation is counterclockwise. Changing it moves every node: choose it when the project starts."))
 		section_header(ctx, T("PERFORMANCE / RENDER"))
 		mu.layout_row(ctx, {150, 120}, 26)
 		mu.label(ctx, T("Max FPS (0=off)"))
