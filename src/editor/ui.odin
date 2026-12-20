@@ -25,9 +25,14 @@ code_medium: bool // code font weight: false = Regular, true = Medium (heavier, 
 FIRST_CHAR :: 32
 NUM_CHARS  :: 224 // Latin-1
 
+CYR_FIRST :: 0x400 // Cyrillic block (U+0400-U+04FF): baked into a second atlas so the editor can be shown in Russian
+CYR_NUM   :: 256
+
 UI_Font :: struct {
 	tex:    ^SDL.Texture,
 	chars:  [NUM_CHARS]tt.bakedchar,
+	cyr_tex: ^SDL.Texture,
+	cyr:    [CYR_NUM]tt.bakedchar,
 	ascent: f32, // physical pixels (baked at size * scale)
 	height: i32, // logical pixels
 }
@@ -76,23 +81,33 @@ bake_font :: proc(ui: ^UI, id: Font_Id, data: []byte, px_logical: f32, gamma: f3
 	tt.GetScaledFontVMetrics(raw_data(data), 0, px, &asc, &desc, &gap)
 	f.ascent = asc
 	f.height = i32(math.ceil((asc - desc + gap) / ui.scale))
+	f.tex = bake_atlas(ui, data, px, gamma, FIRST_CHAR, NUM_CHARS, f.chars[:])
+	if f.cyr_tex != nil { SDL.DestroyTexture(f.cyr_tex); f.cyr_tex = nil }
+	f.cyr_tex = bake_atlas(ui, data, px, gamma, CYR_FIRST, CYR_NUM, f.cyr[:])
+}
+
+// Bakes `num` glyphs from code point `first` into an atlas texture (white with a coverage alpha). nil if the font has none of them.
+bake_atlas :: proc(ui: ^UI, data: []byte, px, gamma: f32, first, num: int, chars: []tt.bakedchar) -> ^SDL.Texture {
 	dim: i32 = 256
 	pixels: []byte
+	ok := false
 	for dim <= 2048 {
 		pixels = make([]byte, int(dim * dim), context.temp_allocator)
-		if tt.BakeFontBitmap(raw_data(data), 0, px, raw_data(pixels), dim, dim, FIRST_CHAR, NUM_CHARS, &f.chars[0]) > 0 { break }
+		if tt.BakeFontBitmap(raw_data(data), 0, px, raw_data(pixels), dim, dim, i32(first), i32(num), &chars[0]) > 0 { ok = true; break }
 		dim *= 2
 	}
+	if !ok { return nil }
 	rgba := make([]byte, int(dim * dim) * 4, context.temp_allocator)
 	for i in 0 ..< int(dim * dim) { // plain 1:1 coverage looks thin on a dark background: a gamma curve (<1) thickens the strokes
 		a := math.pow(f32(pixels[i]) / 255, gamma)
 		rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2], rgba[i * 4 + 3] = 255, 255, 255, u8(clamp(a * 255 + 0.5, 0, 255)) }
 	surf := SDL.CreateRGBSurfaceWithFormatFrom(raw_data(rgba), dim, dim, 32, dim * 4, u32(SDL.PixelFormatEnum.RGBA32))
 	SDL.SetHint(SDL.HINT_RENDER_SCALE_QUALITY, "1")
-	f.tex = SDL.CreateTextureFromSurface(ui.renderer, surf)
+	tex := SDL.CreateTextureFromSurface(ui.renderer, surf)
 	SDL.SetHint(SDL.HINT_RENDER_SCALE_QUALITY, "0")
-	SDL.SetTextureBlendMode(f.tex, .BLEND)
+	SDL.SetTextureBlendMode(tex, .BLEND)
 	SDL.FreeSurface(surf)
+	return tex
 }
 
 CODE_GLYPH_SCALE :: 1.07
@@ -253,9 +268,15 @@ glyph_index :: proc(r: rune) -> int {
 	return int(r) - FIRST_CHAR
 }
 
+// The baked glyph for a rune and the atlas it lives in.
+glyph_of :: proc(f: ^UI_Font, r: rune) -> (tt.bakedchar, ^SDL.Texture) {
+	if r >= CYR_FIRST && r < CYR_FIRST + CYR_NUM && f.cyr_tex != nil { return f.cyr[int(r) - CYR_FIRST], f.cyr_tex }
+	return f.chars[glyph_index(r)], f.tex
+}
+
 text_width :: proc(ui: ^UI, f: ^UI_Font, s: string) -> i32 {
 	w: f32
-	for r in s { w += f.chars[glyph_index(r)].xadvance }
+	for r in s { ch, _ := glyph_of(f, r); w += ch.xadvance }
 	return i32(math.ceil(w / ui.scale))
 }
 
@@ -265,15 +286,19 @@ draw_text :: proc(ui: ^UI, id: Font_Id, x, y: i32, s: string, c: [4]u8) -> i32 {
 	sc := ui.scale
 	SDL.SetTextureColorMod(f.tex, c[0], c[1], c[2])
 	SDL.SetTextureAlphaMod(f.tex, c[3])
+	if f.cyr_tex != nil {
+		SDL.SetTextureColorMod(f.cyr_tex, c[0], c[1], c[2])
+		SDL.SetTextureAlphaMod(f.cyr_tex, c[3])
+	}
 	pen := f32(x) * sc
 	base := f32(y) * sc + math.round(f.ascent)
 	for r in s {
-		ch := f.chars[glyph_index(r)]
+		ch, tex := glyph_of(f, r)
 		w, h := i32(ch.x1 - ch.x0), i32(ch.y1 - ch.y0)
 		if w > 0 && h > 0 {
 			src := SDL.Rect{i32(ch.x0), i32(ch.y0), w, h}
 			dst := SDL.FRect{math.round(pen + ch.xoff) / sc, math.round(base + ch.yoff) / sc, f32(w) / sc, f32(h) / sc}
-			SDL.RenderCopyF(ui.renderer, f.tex, &src, &dst)
+			SDL.RenderCopyF(ui.renderer, tex, &src, &dst)
 		}
 		pen += ch.xadvance
 	}

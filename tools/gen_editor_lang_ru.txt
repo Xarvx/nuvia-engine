@@ -1,0 +1,575 @@
+Error|Ошибка
+Warning|Предупреждение
+Tip|Совет
+Note|Заметка
+cannot read %s|не удаётся прочитать %s
+Saved %s|Сохранено: %s
+ERROR: could not save %s|ОШИБКА: не удалось сохранить %s
+Open a script from Files or the Inspector (Script > Edit).|Откройте скрипт из «Файлов» или инспектора (Скрипт > Изменить).
+checking soon...|проверка скоро...
+No problems|Проблем нет
+Replaced %d occurrences|Заменено вхождений: %d
+no results|нет результатов
+%d found|найдено: %d
+Replace|Заменить
+Replace all|Заменить все
+unsaved changes|несохранённые изменения
+Opened %s|Открыто: %s
+%s already exists|%s уже существует
+Main scene = %s|Главная сцена = %s
+Edited %s|Изменено: %s
+undo failed: %s|не удалось отменить: %s
+Undo|Отменить
+Redo|Повторить
+Added %s under '%s'|Добавлено %s в «%s»
+Deleted %s|Удалено: %s
+Duplicated %s|Продублировано: %s
+Reordered %s|Порядок изменён: %s
+%s is now a child of '%s'|%s теперь потомок «%s»
+%s moved out of '%s'|%s вынесен из «%s»
+cannot open %s|не удаётся открыть %s
+cannot create log file|не удаётся создать файл журнала
+cannot start the game|не удаётся запустить игру
+Playing %s|Запуск: %s
+Game stopped|Игра остановлена
+Game paused|Игра на паузе
+Game resumed|Игра продолжена
+cannot create export log|не удаётся создать журнал экспорта
+cannot start the exporter|не удаётся запустить экспорт
+Exported for %s (see Output)|Экспорт для %s выполнен (см. Вывод)
+Export for %s FAILED (see Output)|Экспорт для %s НЕ УДАЛСЯ (см. Вывод)
+Dragged %s %s %s|Перетащено: %s %s %s
+Nothing yet. Adding, deleting, moving, rotating or renaming nodes shows up here.|Пока пусто. Здесь появятся добавление, удаление, перемещение, поворот и переименование узлов.
+Moved %s along %s to (%.2f, %.2f, %.2f)|%s перемещён по оси %s в (%.2f, %.2f, %.2f)
+Rotated %s around %s to (%.1f, %.1f, %.1f) deg|%s повёрнут вокруг оси %s на (%.1f, %.1f, %.1f)°
+Scaled %s along %s to (%.2f, %.2f, %.2f)|%s масштабирован по оси %s до (%.2f, %.2f, %.2f)
+Core|Основа
+Visual|Визуальные
+Physics|Физика
+Touch controls|Сенсорное управление
+File|Файл
+Edit|Правка
+Node|Узел
+Run|Запуск
+Project|Проект
+View|Вид
+Play scene (F5)|Запустить сцену (F5)
+Resume|Продолжить
+Pause|Пауза
+Stop|Стоп
+Paused|На паузе
+Running|Работает
+New scene...|Новая сцена...
+Save|Сохранить
+Back to the project list|Назад к списку проектов
+EXPORT (needs templates: nuvia templates install)|ЭКСПОРТ (нужны шаблоны: nuvia templates install)
+Export for %s|Экспорт для %s
+Quit|Выход
+Duplicate|Дублировать
+Delete node|Удалить узел
+Del|Del
+Move up|Выше
+Move down|Ниже
+Make child of previous|Сделать потомком предыдущего
+Move out of parent|Вынести из родителя
+Play scene|Запустить сцену
+Project settings...|Настройки проекта...
+Make this the game's first scene|Сделать первой сценой игры
+Rescan the project's files|Пересканировать файлы проекта
+UI SIZE|РАЗМЕР ИНТЕРФЕЙСА
+   (current)|   (текущий)
+Bigger|Больше
+Smaller|Меньше
+Reset to 100%|Сбросить до 100%
+LANGUAGE|ЯЗЫК
+Automatic (device language)|Автоматически (язык устройства)
+Scene file name:|Имя файла сцены:
+Create|Создать
+Unsaved changes in this scene.|В этой сцене есть несохранённые изменения.
+Discard|Отбросить
+Cancel|Отмена
+No scene open|Нет открытой сцены
+Add node|Добавить узел
+Duplicate (Ctrl+D)|Дублировать (Ctrl+D)
+Delete (Del)|Удалить (Del)
+Filter nodes...|Фильтр узлов...
+Hide in the editor and the game|Скрыть в редакторе и в игре
+Show|Показать
+Showed|Показан
+Hid|Скрыт
+Open %s|Открыть %s
+Refresh file list|Обновить список файлов
+Collapse all folders|Свернуть все папки
+%d files|файлов: %d
+Select a Sprite2D first to assign %s|Сначала выберите Sprite2D, чтобы назначить %s
+Select a Label first to assign %s|Сначала выберите Label, чтобы назначить %s
+Output|Вывод
+Problems %d|Проблемы %d
+Events %d|События %d
+Clear|Очистить
+Open a script to see its problems.|Откройте скрипт, чтобы увидеть его проблемы.
+No problems found in the open script.|В открытом скрипте проблем не найдено.
+Play (F5) runs the game from its main scene (F6: only the open scene); its output appears here.|Запуск (F5) стартует игру с главной сцены (F6: только открытая сцена); вывод появится здесь.
+Nothing selected|Ничего не выбрано
+Name|Имя
+Type|Тип
+Visible|Видимость
+Transform|Трансформация
+Position|Позиция
+Rotation|Поворот
+%.1f deg|%.1f°
+Scale|Масштаб
+Z index|Индекс Z
+Physics 2D|Физика 2D
+Body|Тело
+%s  (click: next)|%s  (клик: далее)
+Shape|Форма
+circle  (click: box)|круг  (клик: прямоугольник)
+box  (click: circle)|прямоугольник  (клик: круг)
+Mass|Масса
+Friction|Трение
+Bounce|Упругость
+Collision layers|Слои столкновений
+Layer (what I am)|Слой (кто я)
+Mask (what I detect)|Маска (что я замечаю)
+Mask (what I hit)|Маска (во что я упираюсь)
+Transform 3D|Трансформация 3D
+Size|Размер
+Radius|Радиус
+Height|Высота
+Gravity|Гравитация
+Max slope|Макс. уклон
+%.0f deg|%.0f°
+Near|Ближняя
+Far|Дальняя
+Energy|Энергия
+Bands|Ступени
+The sun shines along its -Z. Bands 0 = smooth, 3-5 = soft toon.|Солнце светит вдоль своей оси -Z. Ступени 0 = плавно, 3–5 = мягкий мультяшный стиль.
+Top|Верх
+Bottom|Низ
+Ambient|Окружающий свет
+Fog|Туман
+Texture|Текстура
+texture not found: %s|текстура не найдена: %s
+(Enter to apply, or click an image in Files)|(Enter — применить, или щёлкните изображение в «Файлах»)
+Centered|По центру
+Modulate|Модуляция цвета
+Tileset|Набор тайлов
+Tile size|Размер тайла
+Solid ids|Твёрдые id
+Paint tile|Рисуемый тайл
+Paint tool (B): click = place, Shift+click = erase|Кисть (B): клик — поставить, Shift+клик — стереть
+Tiles: %d   Tileset columns: %d|Тайлов: %d   Столбцов в наборе: %d
+H frames|Кадров по горизонтали
+V frames|Кадров по вертикали
+Frame|Кадр
+Anims|Анимации
+(name:from-to, ... then Enter)|(имя:от-до, ... затем Enter)
+Body a|Тело A
+Body b|Тело B
+a moves, b = what it hangs from (empty = world). Enter applies|A движется, B — то, на чём оно висит (пусто = мир). Enter — применить
+Collide|Сталкиваются
+Limit|Предел
+Motor|Мотор
+Motor max|Макс. мотора
+Length|Длина
+Hertz|Герцы
+Damping|Затухание
+Text|Текст
+Action|Действие
+Screen-space control. Action: Enter to apply|Элемент экранного интерфейса. Действие: Enter — применить
+Deadzone|Мёртвая зона
+Actions|Действия
+Actions: left,right,up,down + Enter|Действия: left,right,up,down + Enter
+Zoom|Масштаб вида
+Font|Шрифт
+Font size|Размер шрифта
+Align|Выравнивание
+Left|Слева
+Center|По центру
+Right|Справа
+Box size|Размер рамки
+Translate|Переводить
+Script|Скрипт
+Path|Путь
+Set|Задать
+Ext|Внеш.
+script not found: %s (use Create)|скрипт не найден: %s (нажмите «Создать»)
+script attached: %s|скрипт подключён: %s
+cannot create %s|не удаётся создать %s
+Hand: only moves the view, never edits (Q)|Рука: только двигает вид, ничего не меняет (Q)
+Move (W)|Перемещение (W)
+Rotate (E)|Поворот (E)
+Scale (R)|Масштаб (R)
+Paint tiles (B)|Рисовать тайлы (B)
+Fit view (F)|Показать целиком (F)
+Hand: left-drag orbits, Shift+drag pans; never edits (Q)|Рука: перетаскивание левой кнопкой — облёт, Shift+перетаскивание — сдвиг; ничего не меняет (Q)
+Move along an axis (W)|Перемещение по оси (W)
+Rotate around an axis (E)|Поворот вокруг оси (E)
+Scale along an axis (R)|Масштаб по оси (R)
+Reset camera (F)|Сбросить камеру (F)
+Save (Ctrl+S)|Сохранить (Ctrl+S)
+Project settings saved (project.nuvia)|Настройки проекта сохранены (project.nuvia)
+Project settings saved|Настройки проекта сохранены
+ERROR: could not write project.nuvia|ОШИБКА: не удалось записать project.nuvia
+Project settings|Настройки проекта
+Saved in project.nuvia. Drag the number fields, or double-click to type.|Хранится в project.nuvia. Тяните числовые поля или дважды щёлкните, чтобы ввести значение.
+Main scene|Главная сцена
+WINDOW / GAME SIZE|ОКНО / РАЗМЕР ИГРЫ
+Width x Height|Ширина × высота
+Orientation|Ориентация
+PERFORMANCE / RENDER|ПРОИЗВОДИТЕЛЬНОСТЬ / РЕНДЕР
+Max FPS (0=off)|Макс. FPS (0 = без лимита)
+3D renderer|3D-рендерер
+3D resolution|3D-разрешение
+3D smooth edges|Сглаживание краёв 3D
+Icon (png)|Иконка (png)
+Android package|Пакет Android
+Version|Версия
+Version code|Код версии
+LANGUAGES|ЯЗЫКИ
+Translation files|Файлы переводов
+Default language|Язык по умолчанию
+Fallback language|Запасной язык
+Apply|Применить
+Apply & close|Применить и закрыть
+UI scale %d%%|Масштаб интерфейса %d%%
+Moved %s to (%.0f, %.0f)|%s перемещён в (%.0f, %.0f)
+Rotated %s to %.1f deg|%s повёрнут на %.1f°
+Scaled %s to (%.2f, %.2f)|%s масштабирован до (%.2f, %.2f)
+never opened|ни разу не открывался
+just now|только что
+%d min ago|%d мин назад
+%d h ago|%d ч назад
+%d days ago|дн. назад: %d
+%d months ago|мес. назад: %d
+Welcome|Добро пожаловать
+version %s  -  pick a project or create one|версия %s  —  выберите проект или создайте новый
+Open path|Открыть путь
+Open|Открыть
+That folder has no project.nuvia|В этой папке нет project.nuvia
+New|Новый
+Give the project a name|Дайте проекту имя
+Could not run the project creator|Не удалось запустить создание проекта
+Could not create the project (does the folder already exist?)|Не удалось создать проект (возможно, папка уже существует)
+in|в
+Search|Поиск
+No projects yet. Create one above, or open a folder that has a project.nuvia.|Проектов пока нет. Создайте проект выше или откройте папку с project.nuvia.
+No project matches the search.|Ни один проект не подходит под поиск.
+folder missing|папка не найдена
+Unpin|Открепить
+Pin|Закрепить
+Remove|Убрать
+Removed '%s' from the list (its files were not touched)|«%s» убран из списка (файлы не тронуты)
+Delete|Удалить
+Deleted '%s' from disk|«%s» удалён с диска
+Click Delete again to erase the whole project folder from disk. This cannot be undone.|Нажмите «Удалить» ещё раз, чтобы стереть всю папку проекта с диска. Это нельзя отменить.
+Could not start the editor|Не удалось запустить редактор
+SCENE|СЦЕНА
+FILES|ФАЙЛЫ
+INSPECTOR|ИНСПЕКТОР
+CONSOLE|КОНСОЛЬ
+EXPORT|ЭКСПОРТ
+into|внутрь
+before|перед
+after|после
+%d of %d|%d из %d
+A .nlf file is a table of texts: one block per text, one line per language. It is plain text.|Файл .nlf — это таблица текстов: один блок на текст, одна строка на язык. Это обычный текст.
+Add key|Добавить ключ
+Add language|Добавить язык
+Added language '%s'|Добавлен язык «%s»
+Added text '%s'|Добавлен текст «%s»
+Click a cell to edit it. Empty cells are tinted red.|Щёлкните ячейку, чтобы изменить её. Пустые ячейки подсвечены красным.
+Create lang/game.nlf|Создать lang/game.nlf
+Created %s|Создано: %s
+Delete text|Удалить текст
+Key|Ключ
+Languages|Языки
+No text matches.|Подходящих текстов нет.
+No texts yet. Type a key above and press Add key.|Текстов пока нет. Введите ключ выше и нажмите «Добавить ключ».
+Plural forms|Формы множественного числа
+Preview language|Язык предпросмотра
+Reload|Перезагрузить
+Renamed text '%s'|Текст «%s» переименован
+Search keys and texts...|Поиск по ключам и текстам...
+Show only missing|Только недостающие
+This project has no translation file yet.|В этом проекте ещё нет файла переводов.
+Sure?|Уверены?
+Add child node...|Добавить дочерний узел...
+New node...|Новый узел...
+Add to favorites|В избранное
+Remove from favorites|Убрать из избранного
+Attach new script...|Подключить новый скрипт...
+Detach script|Отключить скрипт
+Create node|Создать узел
+Delete folder|Удалить папку
+Delete %s? This cannot be undone.|Удалить %s? Это нельзя отменить.
+Delete folder %s and its %d files? This cannot be undone.|Удалить папку %s и её файлы (%d)? Это нельзя отменить.
+Enter = create, Esc = close, star = favorite|Enter — создать, Esc — закрыть, звезда — в избранное
+Favorites|Избранное
+FAVORITES AND RECENT|ИЗБРАННОЕ И НЕДАВНИЕ
+Recent|Недавние
+Results|Результаты
+Search nodes...|Поиск узлов...
+No node matches.|Подходящих узлов нет.
+New node under: %s|Новый узел в: %s
+In .nscn files: [%s] Name|В файлах .nscn: [%s] Имя
+New folder here...|Новая папка здесь...
+New folder...|Новая папка...
+New scene here...|Новая сцена здесь...
+New script here...|Новый скрипт здесь...
+New script...|Новый скрипт...
+Rename|Переименовать
+Show in the system|Показать в системе
+New folder|Новая папка
+New script|Новый скрипт
+New scene|Новая сцена
+Rename node|Переименовать узел
+New script for this node|Новый скрипт для этого узла
+Folder name|Имя папки
+Script name (.ks is added)|Имя скрипта (.ks добавится само)
+Scene name (.nscn is added)|Имя сцены (.nscn добавится само)
+New name|Новое имя
+Node name|Имя узла
+OK|OK
+The simplest node: no position, no drawing. Use it to group other nodes or to hold a script with game logic.|Простейший узел: без позиции и без отрисовки. Нужен, чтобы группировать другие узлы или хранить скрипт с игровой логикой.
+A node with a 2D position, rotation, scale and z-index. Parent of everything that lives in the 2D world.|Узел с 2D-позицией, поворотом, масштабом и индексом Z. Родитель всего, что живёт в 2D-мире.
+Draws a PNG image at its position. Set 'texture' in the inspector or drop an image from the Files panel.|Рисует PNG-изображение в своей позиции. Задайте «texture» в инспекторе или перетащите картинку из панели «Файлы».
+A sprite that plays frame animations (sheets cut into frames). Great for characters, coins and effects.|Спрайт с покадровой анимацией (листы, нарезанные на кадры). Отлично подходит для персонажей, монет и эффектов.
+A flat coloured rectangle. Perfect for prototypes, backgrounds, health bars and panels.|Плоский цветной прямоугольник. Идеален для прототипов, фонов, полосок здоровья и панелей.
+Draws text. Its text is translated automatically if you use language files. Supports TTF fonts.|Рисует текст. Текст переводится автоматически, если есть языковые файлы. Поддерживает шрифты TTF.
+A grid of tiles painted with the Paint tool. Can mark tiles as solid for collisions.|Сетка тайлов, нарисованная кистью. Тайлы можно сделать твёрдыми для столкновений.
+Decides which part of the 2D world is visible. Follows its parent and can zoom.|Определяет, какая часть 2D-мира видна. Следует за родителем и умеет приближать.
+The collision box of a body or area. Add it as a child of a StaticBody2D, CharacterBody2D or Area2D.|Коллизионная рамка тела или области. Добавьте её потомком StaticBody2D, CharacterBody2D или Area2D.
+A solid object that does not move: floors, walls, platforms. Needs a CollisionShape2D child.|Твёрдый неподвижный объект: пол, стены, платформы. Нужен потомок CollisionShape2D.
+A body you move from a script with move_and_slide(). Walks on slopes, stops at walls.|Тело, которое двигается из скрипта через move_and_slide(). Ходит по склонам, упирается в стены.
+A zone that detects bodies entering or leaving (signals body_entered / body_exited). Coins, triggers, hazards.|Зона, замечающая входящие и выходящие тела (сигналы body_entered / body_exited). Монеты, триггеры, опасности.
+Connects two bodies (hinge, spring, rope...) using Box2D joints.|Соединяет два тела (шарнир, пружина, верёвка...) с помощью соединений Box2D.
+A node with a 3D position, rotation and scale. Parent of everything in the 3D world.|Узел с 3D-позицией, поворотом и масштабом. Родитель всего в 3D-мире.
+A 3D shape (box, sphere, cylinder, cone...) with a colour. Can be solid for physics.|3D-фигура (куб, шар, цилиндр, конус...) с цветом. Может быть твёрдой для физики.
+A 3D character controller: walks, jumps and slides along floors and walls using Jolt physics.|3D-контроллер персонажа: ходит, прыгает и скользит вдоль полов и стен на физике Jolt.
+A 3D zone that detects when something enters it (signal 'touched').|3D-зона, замечающая, когда в неё что-то входит (сигнал «touched»).
+The point of view of the 3D world: position, direction and field of view.|Точка обзора 3D-мира: позиция, направление и поле зрения.
+The main light of the scene: direction, colour and strength.|Главный свет сцены: направление, цвет и сила.
+A gradient sky with ambient light and optional fog.|Градиентное небо с окружающим светом и туманом по желанию.
+An on-screen button for phones. It triggers an input action like a keyboard key.|Экранная кнопка для телефонов. Вызывает действие ввода, как клавиша на клавиатуре.
+A virtual joystick for phones. It drives four input actions (left/right/up/down).|Виртуальный джойстик для телефонов. Управляет четырьмя действиями ввода (влево/вправо/вверх/вниз).
+Search everywhere...|Искать везде...
+Command palette...|Палитра команд...
+File, node, > command, @ node, : line|Файл, узел, > команда, @ узел, : строка
+No results.|Нет результатов.
+Go to line %d|Перейти к строке %d
+open|открыто
+recent|недавнее
+Find in script|Найти в скрипте
+Show 2D view|Показать 2D-вид
+Show 3D view|Показать 3D-вид
+Script editor|Редактор скриптов
+Export Windows|Экспорт Windows
+Export Linux|Экспорт Linux
+Export Android|Экспорт Android
+Copied %d node(s)|Скопировано узлов: %d
+Nothing to paste: copy nodes first (Ctrl+C)|Нечего вставлять: сначала скопируйте узлы (Ctrl+C)
+Unlock: it can be picked and moved again|Разблокировать: его снова можно выбирать и двигать
+Lock: it cannot be picked or moved in the viewport|Заблокировать: его нельзя выбирать и двигать в окне просмотра
+Snap %d px|Привязка %d пикс.
+Snap off (Ctrl = 8)|Привязка выкл. (Ctrl = 8)
+Filter output...|Фильтр вывода...
+All messages|Все сообщения
+Warnings+|Предупреждения+
+Errors only|Только ошибки
+Copy the output|Копировать вывод
+Output copied|Вывод скопирован
+No messages match the filter.|Нет сообщений, подходящих под фильтр.
+Close %s before deleting it|Закройте %s перед удалением
+Close the scene before renaming it|Закройте сцену перед переименованием
+Created folder %s|Создана папка %s
+Created script %s|Создан скрипт %s
+ERROR: cannot create %s|ОШИБКА: не удаётся создать %s
+ERROR: cannot delete %s|ОШИБКА: не удаётся удалить %s
+ERROR: cannot rename %s|ОШИБКА: не удаётся переименовать %s
+Pasted %d node(s) under '%s'|Вставлено узлов: %d в «%s»
+Renamed %s to %s (scripts and scenes that mention the old path are not updated)|%s переименован в %s (скрипты и сцены, упоминающие старый путь, не обновляются)
+Renamed '%s' to '%s'|«%s» переименован в «%s»
+The open scene cannot be deleted|Открытую сцену нельзя удалить
+Play the game from its main scene (F5)|Запустить игру с главной сцены (F5)
+Play only the open scene (F6)|Запустить только открытую сцену (F6)
+Play the game from its main scene|Запустить игру с главной сцены
+Play only the open scene|Запустить только открытую сцену
+Choose a scene to play|Выберите сцену для запуска
+PLAY A SCENE|ЗАПУСК СЦЕНЫ
+main|главная
+This project has no scenes yet.|В этом проекте пока нет сцен.
+Open this node's script|Открыть скрипт этого узла
+Attach a new script to the selected node|Подключить новый скрипт к выбранному узлу
+Attach a new script|Подключить новый скрипт
+Save the translations (Ctrl+S)|Сохранить переводы (Ctrl+S)
+Save the script (Ctrl+S)|Сохранить скрипт (Ctrl+S)
+Save the scene (Ctrl+S)|Сохранить сцену (Ctrl+S)
+Frame the selection or the game window (F)|Показать выделение или окно игры (F)
+Code size %d%%|Размер кода %d%%
+Cut|Вырезать
+Copy|Копировать
+Paste|Вставить
+Select all|Выделить всё
+Find...|Найти...
+Find and replace...|Найти и заменить...
+Go to line...|Перейти к строке...
+Comment / uncomment|Закомментировать / раскомментировать
+Duplicate line|Дублировать строку
+Indent|Увеличить отступ
+Unindent|Уменьшить отступ
+EDITING|РЕДАКТИРОВАНИЕ
+Click a number to type it|Щёлкните число, чтобы ввести его
+Double-click a number to type it|Дважды щёлкните число, чтобы ввести его
+Search projects...|Поиск проектов...
+New project|Новый проект
+Start an empty project in a folder you choose|Начать пустой проект в выбранной папке
+Open a folder...|Открыть папку...
+Pick a folder that already has a project.nuvia|Выберите папку, где уже есть project.nuvia
+Choose a project folder|Выберите папку проекта
+Where should the project folder go?|Где создать папку проекта?
+No projects yet. Create one, or open a folder that has a project.nuvia.|Проектов пока нет. Создайте проект или откройте папку с project.nuvia.
+No project selected|Проект не выбран
+Click a project in the list.|Щёлкните проект в списке.
+Open it in the editor (or double-click it)|Открыть в редакторе (или двойной щелчок)
+Keep it at the top of the list|Держать в начале списка
+Stop keeping it at the top|Больше не держать в начале
+Remove from the list|Убрать из списка
+Its files are not touched|Файлы не затрагиваются
+Delete from disk|Удалить с диска
+Erases the project folder|Стирает папку проекта
+Sure? Click again|Уверены? Щёлкните ещё раз
+This erases the whole folder. It cannot be undone.|Это сотрёт всю папку. Отменить нельзя.
+Where to create it|Где создать
+Create project|Создать проект
+Give it a name first|Сначала дайте имя
+Choose from a list...|Выбрать из списка...
+(none)|(нет)
+(up one level)|(на уровень выше)
+This computer|Этот компьютер
+Nuvia project|Проект Nuvia
+this node|этот узел
+Choose|Выбрать
+No matching files in this project.|В этом проекте нет подходящих файлов.
+Double-click a file, or select it and press Choose.|Дважды щёлкните файл или выберите его и нажмите «Выбрать».
+Double-click a node, or select it and press Choose.|Дважды щёлкните узел или выберите его и нажмите «Выбрать».
+Open a folder, then press Choose to use it.|Откройте папку, затем нажмите «Выбрать», чтобы использовать её.
+Choose an image|Выберите изображение
+Choose a tileset image|Выберите изображение набора тайлов
+Choose a font|Выберите шрифт
+Choose a script|Выберите скрипт
+Choose the body that moves|Выберите движущееся тело
+Choose what it hangs from|Выберите, на чём оно висит
+Choose the first scene of the game|Выберите первую сцену игры
+Choose the game icon|Выберите иконку игры
+(Pick with the button, type + Enter, or click an image in Files)|(Выберите кнопкой, введите текст и нажмите Enter или щёлкните изображение в «Файлах»)
+LANGUAGE FILES|ЯЗЫКОВЫЕ ФАЙЛЫ
+New language file...|Новый языковой файл...
+New language file|Новый языковой файл
+File name (.nlf is added)|Имя файла (.nlf добавится само)
+No translation file yet.|Файла переводов пока нет.
+SCRIPTS|СКРИПТЫ
+Filter scripts...|Фильтр скриптов...
+OUTLINE|СТРУКТУРА
+Open a script to see its functions.|Откройте скрипт, чтобы увидеть его функции.
+Reset panel sizes|Сбросить размеры панелей
+Drop: $path   (Ctrl: @ready var   Ctrl+Shift: @export var)|Отпустите: $path   (Ctrl: @ready var   Ctrl+Shift: @export var)
+Added @export var %s|Добавлена @export var %s
+Added @ready var %s|Добавлена @ready var %s
+Script variables|Переменные скрипта
+(default)|(по умолчанию)
+(default) - tick to override|(по умолчанию) — отметьте, чтобы переопределить
+Back to the script's default|Вернуть значение скрипта по умолчанию
+CODE FONT|ШРИФТ КОДА
+JetBrains Mono Regular|JetBrains Mono Regular
+JetBrains Mono Medium (heavier)|JetBrains Mono Medium (плотнее)
+Detach|Отключить
+Select the whole value when editing|Выделять всё значение при редактировании
+2D gravity (px/s²)|2D-гравитация (пикс/с²)
+Include a small example (script and player)|Добавить небольшой пример (скрипт и игрок)
+Fallback fonts (.ttf, comma separated)|Запасные шрифты (.ttf, через запятую)
+Check texts|Проверить тексты
+Export CSV|Экспорт CSV
+Export CSV (;)|Экспорт CSV (;)
+Export JSON|Экспорт JSON
+Import...|Импорт...
+Copy table|Копировать таблицу
+Paste cells|Вставить ячейки
+xx (pseudo)|xx (псевдо)
+xx (pseudo) *|xx (псевдо) *
+Exported %s|Экспортировано: %s
+Exported texts to %s|Тексты экспортированы в %s
+Table copied (paste it in Excel or Sheets)|Таблица скопирована (вставьте её в Excel или Таблицы)
+Select a cell first|Сначала выберите ячейку
+Pasted %d cells|Вставлено ячеек: %d
+Undone|Отменено
+%d texts found in scenes and scripts; the table has %d.|Текстов в сценах и скриптах: %d; в таблице: %d.
+WITHOUT A ROW IN THE TABLE (%d)|БЕЗ СТРОКИ В ТАБЛИЦЕ (%d)
+... and %d more|... и ещё %d
+Add %d texts to the table|Добавить в таблицу текстов: %d
+Added %d texts found in the project|Добавлено текстов, найденных в проекте: %d
+IN THE TABLE BUT NOT FOUND IN SCENES OR SCRIPTS (%d)|ЕСТЬ В ТАБЛИЦЕ, НО НЕ НАЙДЕНЫ В СЦЕНАХ И СКРИПТАХ (%d)
+A script that builds the key at run time (tr(name)) cannot be seen here: check before deleting.|Скрипт, который собирает ключ во время работы (tr(name)), здесь не виден: проверьте перед удалением.
+Click again to delete them|Щёлкните ещё раз, чтобы удалить
+Delete %d unused texts|Удалить неиспользуемые тексты: %d
+Deleted %d unused texts|Удалено неиспользуемых текстов: %d
+EMPTY TEXTS BY LANGUAGE|ПУСТЫЕ ТЕКСТЫ ПО ЯЗЫКАМ
+Every language is complete.|Все языки заполнены.
+Check again|Проверить снова
+Close|Закрыть
+Import preview|Предпросмотр импорта
+Cannot import|Не удаётся импортировать
+%d new texts, %d new translations, %d changed. Empty cells never overwrite anything.|Новых текстов: %d, новых переводов: %d, изменено: %d. Пустые ячейки ничего не перезаписывают.
+Imported %d changes from %s|Импортировано изменений: %d из %s
+the file is empty|файл пуст
+cannot read the file|не удаётся прочитать файл
+note|заметка
+General|Общие
+Display|Экран
+Input|Ввод
+Globals|Глобальные
+Export|Экспорт
+GAME|ИГРА
+PHYSICS|ФИЗИКА
+INPUT ACTIONS|ДЕЙСТВИЯ ВВОДА
+GLOBALS (AUTOLOAD)|ГЛОБАЛЬНЫЕ (AUTOLOAD)
+Each action lists the keys that trigger it (names like Space, Left, A, Left Shift). Use Input.is_action_pressed("name"). The ui_* actions come with defaults.|У каждого действия указаны клавиши, которые его вызывают (названия вроде Space, Left, A, Left Shift). Используйте Input.is_action_pressed("имя"). Действия ui_* уже настроены по умолчанию.
+Press a key...|Нажмите клавишу...
+New action|Новое действие
+Scripts or scenes created when the game starts, in this order. They stay alive when the scene changes and any script can use them by name, e.g. Score.points. Pick names of your own.|Скрипты или сцены, создаваемые при старте игры в таком порядке. Они живут при смене сцены, и любой скрипт может обратиться к ним по имени, например Score.points. Выберите свои имена.
+Script or scene|Скрипт или сцена
+Choose a script or scene|Выберите скрипт или сцену
+Add global|Добавить глобальный
+Input action %d needs a name without spaces|Действию ввода %d нужно имя без пробелов
+Input action '%s' appears twice|Действие ввода «%s» встречается дважды
+'%s' is not a key name (action %s)|«%s» — не название клавиши (действие %s)
+Global %d needs a name made of letters, digits and _|Глобальному %d нужно имя из букв, цифр и _
+'%s' is already used by the engine|«%s» уже занято движком
+Global '%s' appears twice|Глобальный «%s» встречается дважды
+Global '%s' needs a script or scene|Глобальному «%s» нужен скрипт или сцена
+Konsole|Konsole
+KONSOLE (DEVELOPER CONSOLE)|KONSOLE (КОНСОЛЬ РАЗРАБОТЧИКА)
+In development runs (Play, nuvia run) and debug exports the Konsole opens with the ` key (or F12). In a normal export it is OFF and cannot be turned on. Choose On only if you want your players to have a console that runs the commands your game registers (Konsole.register).|При запуске для разработки (Play, nuvia run) и в отладочных экспортах Konsole открывается клавишей ` (или F12). В обычном экспорте она ВЫКЛЮЧЕНА и включить её нельзя. Выбирайте «on» только если хотите дать игрокам консоль, выполняющую команды, которые регистрирует ваша игра (Konsole.register).
+Konsole in release|Konsole в релизе
+Open with (release)|Открытие (релиз)
+New password|Новый пароль
+A password is set. Type a new one to change it. Only a hash is saved.|Пароль задан. Введите новый, чтобы изменить его. Сохраняется только хеш.
+No password: anyone who knows the key combination can open it. Default combination: ctrl+shift+f10.|Пароля нет: открыть консоль сможет любой, кто знает комбинацию клавиш. Комбинация по умолчанию: ctrl+shift+f10.
+Remove password|Убрать пароль
+Live|Вживую
+Play the game (F5) to see its node tree here and edit positions while it runs. Changes affect the running game only.|Запустите игру (F5), чтобы увидеть здесь её дерево узлов и менять позиции во время работы. Изменения касаются только запущенной игры.
+Waiting for the game...|Ожидание игры...
+Reload scripts|Перезагрузить скрипты
+Pick a node to edit its position.|Выберите узел, чтобы изменить его позицию.
+Export XLSX|Экспорт XLSX
+Export PO|Экспорт PO
+Exported %d .po files + .pot to export/|Экспортировано файлов .po: %d + .pot в export/
+Exported %d .po files to export/|Экспортировано файлов .po: %d в export/
+Choose a .csv, .json, .xlsx or .po to import|Выберите .csv, .json, .xlsx или .po для импорта
+LONGER THAN 140%% OF THE FALLBACK TEXT (%d): may not fit|ДЛИННЕЕ 140%% ЗАПАСНОГО ТЕКСТА (%d): может не поместиться
+Y AXIS|ОСЬ Y
+Y axis|Ось Y
+Down: y grows towards the bottom of the screen (like most 2D engines). Up: y grows upwards, the origin is the bottom-left corner and positive rotation is counterclockwise. Changing it moves every node: choose it when the project starts.|Вниз: y растёт к нижнему краю экрана (как в большинстве 2D-движков). Вверх: y растёт вверх, начало координат — левый нижний угол, а положительный поворот идёт против часовой стрелки. Смена перемещает все узлы: выбирайте при старте проекта.
+down|вниз
+up|вверх

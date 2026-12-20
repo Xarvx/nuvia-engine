@@ -1,5 +1,6 @@
 package editor
 
+import "core:os"
 import "core:strings"
 import "../engine"
 
@@ -26,6 +27,7 @@ lang_init :: proc() {
 	lang.index = make(map[string]^engine.Nlf_Entry)
 	for &e in lang.table.entries { lang.index[e.key] = &e }
 	if lang.want == "" { lang.want = "auto" }
+	if f := os.get_env("NUVIA_EDITOR_LANG", context.temp_allocator); f != "" { lang.want = strings.clone(f) } // self-test hook (does not save)
 	lang_apply()
 }
 
