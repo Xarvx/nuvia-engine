@@ -154,3 +154,16 @@ El editor no ejecuta scripts: **Play** lanza el juego en otro proceso (`nuvia ru
 ## Limitaciones actuales
 
 UI en inglés; sin tests automáticos de UI (se probó con ratón simulado y capturas: variables `NUVIA_EDITOR_SHOT[_FRAMES]`, `NUVIA_EDITOR_SCRIPT`, `NUVIA_EDITOR_MOUSE`, `NUVIA_EDITOR_SWITCH=a.ks,b.ks` (clics simulados en Archivos), `NUVIA_EDITOR_KEYS="texto{ctrl+f}"` (teclas simuladas), `NUVIA_EDITOR_G3TEST`, `NUVIA_EDITOR_SETTINGS`, `NUVIA_EDITOR_NODEMENU` guardan una captura de la ventana del editor y salen); el editor de código no tiene plegado de bloques, ni multi-cursor. El diagnóstico es heurístico: puede avisar de cosas que en runtime funcionan (propiedades dinámicas) o no detectar errores de tipo.
+
+## Revisión de comodidad II (v0.2.x)
+
+- **Barras entre paneles**: ahora sí se arrastran (los eventos del ratón llegaban en píxeles y las barras trabajan en unidades de UI; con escala distinta de 1 no coincidían).
+- **Campos**: al empezar a editar un texto o número se selecciona todo su valor (*Ver ▸ Edición* lo desactiva).
+- **Diálogos** (renombrar, crear, borrar): el fondo se oscurece y llevan marco de acento.
+- **Nombres repetidos**: varios nodos hermanos pueden llamarse igual; el editor solo numera los nodos recién creados. `get_node("X")` devuelve el primero.
+- **Soltar un nodo en el script con Ctrl**: solo declara la variable (no deja el nombre suelto en una línea nueva si soltaste sobre una línea vacía).
+- **Autocompletado**: tras una variable (p. ej. `player.`) ofrece lo que tienen los nodos, no las funciones de `Input`/`Game`; `get_axis`/`get_vector` completan acciones.
+- **Proyecto limpio**: *Nuevo proyecto* tiene la casilla "Incluir un ejemplo pequeño" (apagada = escena vacía). CLI: `nuvia new <dir> [nombre] [--empty]`.
+- **Gravedad 2D del proyecto**: *Proyecto ▸ Ajustes* (`gravity` en `project.nuvia`, 980 por defecto); los scripts pueden cambiarla con `Physics2D.gravity`.
+- **Ratón en scripts**: `Input.mouse_delta` y `Input.mouse_mode = "visible" | "hidden" | "confined" | "captured"`.
+- Plan de mejoras del editor (localización, alfabetos, consola, edición en vivo, ajustes): `docs/EDITOR_PLAN.md`.

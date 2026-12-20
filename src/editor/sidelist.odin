@@ -61,7 +61,7 @@ side_list_window :: proc(ctx: ^mu.Context, h: i32) {
 	// ---- Script tab: every script of the project, then the outline of the open one
 	if side_header(ctx, T("SCRIPTS"), T("New script...")) { open_name_dialog(.New_Script, dir = "") }
 	mu.layout_row(ctx, {-1}, 28)
-	mu.textbox(ctx, ed.side_filter[:], &ed.side_filter_len)
+	tbox(ctx, ed.side_filter[:], &ed.side_filter_len)
 	if ed.side_filter_len == 0 && ctx.focus_id == 0 {
 		fr := ctx.last_rect
 		mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Sans]), T("Filter scripts..."), {fr.x + 8, fr.y + 5}, mu_col(C_TEXT_DIM))

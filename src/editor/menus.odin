@@ -182,22 +182,41 @@ dlg_hint :: proc(op: Dlg_Op) -> string {
 	return ""
 }
 
+// A dimmed layer behind the dialog that is open, and an accent frame around the dialog, so it cannot be missed.
+modal_dim :: proc(ctx: ^mu.Context, w, h: i32, on: bool) -> (just_opened: bool) {
+	@(static) was: bool
+	dim := mu.get_container(ctx, "ModalDim")
+	just_opened = on && !was
+	was = on
+	dim.open = b32(on)
+	if !on { return }
+	dim.rect = {0, 0, w, h}
+	if just_opened { mu.bring_to_front(ctx, dim) }
+	if mu.begin_window(ctx, "ModalDim", dim.rect, {.NO_FRAME, .NO_TITLE, .NO_SCROLL, .NO_RESIZE}) {
+		mu.draw_rect(ctx, mu.Rect{0, 0, w, h}, mu.Color{0, 0, 0, 120})
+		mu.end_window(ctx)
+	}
+	return
+}
+
 dialogs :: proc(ctx: ^mu.Context, w, h: i32) {
+	opened := modal_dim(ctx, w, h, mn.dlg_op != .None || mn.conf_open)
 	// ---- name dialog
 	if mn.dlg_op != .None {
 		title := T(dlg_title(mn.dlg_op))
 		cnt := mu.get_container(ctx, title)
-		if cnt.rect.w == 0 || mn.dlg_focus { cnt.rect = {(w - 330) / 2, 150, 330, 120}; cnt.open = true }
+		if cnt.rect.w == 0 || mn.dlg_focus || opened { cnt.rect = {(w - 330) / 2, 150, 330, 120}; cnt.open = true; mu.bring_to_front(ctx, cnt) }
 		if mu.begin_window(ctx, title, cnt.rect, {.NO_RESIZE, .NO_SCROLL}) {
 			mu.layout_row(ctx, {-1}, 22)
 			mu.label(ctx, T(dlg_hint(mn.dlg_op)))
 			mu.layout_row(ctx, {-1}, 28)
 			if mn.dlg_focus && ctx.mouse_pressed_bits == {} { mu.set_focus(ctx, mu.get_id(ctx, uintptr(raw_data(mn.dlg_buf[:])))); mn.dlg_focus = false } // not on the click frame: it would unfocus at once
-			res := mu.textbox(ctx, mn.dlg_buf[:], &mn.dlg_len)
+			res := tbox(ctx, mn.dlg_buf[:], &mn.dlg_len)
 			mu.layout_row(ctx, {110, 110, -1}, 28)
 			ok := .SUBMIT in res
 			if .SUBMIT in mu.button(ctx, T("OK")) { ok = true }
 			cancel := .SUBMIT in mu.button(ctx, T("Cancel"))
+			mu.draw_box(ctx, mu.Rect{0, 0, cnt.rect.w, cnt.rect.h}, mu.Color{C_ACCENT[0], C_ACCENT[1], C_ACCENT[2], 255})
 			if ok { dialog_apply(string(mn.dlg_buf[:mn.dlg_len])); mn.dlg_op = .None; cnt.open = false }
 			if cancel { mn.dlg_op = .None; cnt.open = false }
 			mu.end_window(ctx)
@@ -207,7 +226,7 @@ dialogs :: proc(ctx: ^mu.Context, w, h: i32) {
 	// ---- confirm dialog
 	if mn.conf_open {
 		cnt := mu.get_container(ctx, T("Delete"))
-		if cnt.rect.w == 0 || !cnt.open { cnt.rect = {(w - 360) / 2, 150, 360, 130}; cnt.open = true }
+		if cnt.rect.w == 0 || !cnt.open || opened { cnt.rect = {(w - 360) / 2, 150, 360, 130}; cnt.open = true; mu.bring_to_front(ctx, cnt) }
 		if mu.begin_window(ctx, T("Delete"), cnt.rect, {.NO_RESIZE, .NO_SCROLL}) {
 			mu.layout_row(ctx, {-1}, 44)
 			mu.text(ctx, mn.conf_text)
@@ -477,7 +496,7 @@ node_picker :: proc(ctx: ^mu.Context, w, h: i32) {
 		mu.label(ctx, fmt.tprintf(T("New node under: %s"), parent != nil ? parent.name : "-"))
 		mu.layout_row(ctx, {-1}, 28)
 		if mn.pick_focus && ctx.mouse_pressed_bits == {} { mu.set_focus(ctx, mu.get_id(ctx, uintptr(raw_data(mn.pick_buf[:])))); mn.pick_focus = false }
-		mu.textbox(ctx, mn.pick_buf[:], &mn.pick_len)
+		tbox(ctx, mn.pick_buf[:], &mn.pick_len)
 		if mn.pick_len == 0 && ctx.focus_id == 0 {
 			rr := ctx.last_rect
 			mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Small]), T("Search nodes..."), {rr.x + 8, rr.y + 8}, mu_col(C_TEXT_DIM))
@@ -564,6 +583,7 @@ menus_prefs_load :: proc(key, value: string) {
 	case "favorites": kinds_from_csv(value, &mn.favorites)
 	case "recent":    kinds_from_csv(value, &mn.recents)
 	case "lay_left", "lay_right", "lay_console", "lay_split": layout_prefs_load(key, value)
+	case "field_select": ed.select_off = value == "off"
 	case "field_edit": ed.edit_double_click = value == "double"
 	case "code_font": code_medium = value == "medium"
 	case "code_cell": if v, ok := strconv.parse_int(value); ok { code_zoom_to(v) }
@@ -571,7 +591,7 @@ menus_prefs_load :: proc(key, value: string) {
 }
 
 menus_prefs_text :: proc() -> string {
-	return fmt.tprintf("favorites = %s\nrecent = %s\ncode_cell = %d\ncode_font = %s\nfield_edit = %s\nlay_left = %d\nlay_right = %d\nlay_console = %d\nlay_split = %d\n", kinds_to_csv(mn.favorites[:]), kinds_to_csv(mn.recents[:]), cell_w, code_medium ? "medium" : "regular", ed.edit_double_click ? "double" : "single", lay.left_w, lay.right_w, lay.console_h, lay.left_split)
+	return fmt.tprintf("favorites = %s\nrecent = %s\ncode_cell = %d\ncode_font = %s\nfield_edit = %s\nfield_select = %s\nlay_left = %d\nlay_right = %d\nlay_console = %d\nlay_split = %d\n", kinds_to_csv(mn.favorites[:]), kinds_to_csv(mn.recents[:]), cell_w, code_medium ? "medium" : "regular", ed.edit_double_click ? "double" : "single", ed.select_off ? "off" : "on", lay.left_w, lay.right_w, lay.console_h, lay.left_split)
 }
 
 _ :: strconv

@@ -323,6 +323,7 @@ toolbar :: proc(ctx: ^mu.Context, w: i32) {
 		if menu_item(ctx, code_medium ? IC_CHECK_OK : mu.Icon.NONE, T("JetBrains Mono Medium (heavier)"), "", true, "menu_view") { code_medium = true; bake_fonts(&ed.ui); save_prefs() }
 		menu_sep(ctx)
 		menu_header(ctx, T("EDITING"))
+		if menu_item(ctx, !ed.select_off ? IC_CHECK_OK : mu.Icon.NONE, T("Select the whole value when editing"), "", true, "menu_view") { ed.select_off = !ed.select_off; save_prefs() }
 		if menu_item(ctx, !ed.edit_double_click ? IC_CHECK_OK : mu.Icon.NONE, T("Click a number to type it"), "", true, "menu_view") { ed.edit_double_click = false; save_prefs() }
 		if menu_item(ctx, ed.edit_double_click ? IC_CHECK_OK : mu.Icon.NONE, T("Double-click a number to type it"), "", true, "menu_view") { ed.edit_double_click = true; save_prefs() }
 		menu_sep(ctx)
@@ -340,7 +341,7 @@ toolbar :: proc(ctx: ^mu.Context, w: i32) {
 	if mu.begin_popup(ctx, "new_scene") {
 		mu.layout_row(ctx, {220}, 0)
 		mu.label(ctx, T("Scene file name:"))
-		mu.textbox(ctx, ed.newscene_buf[:], &ed.newscene_len)
+		tbox(ctx, ed.newscene_buf[:], &ed.newscene_len)
 		if .SUBMIT in mu.button(ctx, T("Create")) {
 			create_scene(string(ed.newscene_buf[:ed.newscene_len]))
 			ed.newscene_len = 0
@@ -404,7 +405,7 @@ scene_panel :: proc(ctx: ^mu.Context) {
 	if icon_button(ctx, IC_DOWN, T("Move down")) { reorder_selected(1) }
 	if icon_button(ctx, IC_SCENE, T("Make this the game's first scene")) { set_main_scene() }
 	mu.layout_row(ctx, {-1}, 26)
-	mu.textbox(ctx, ed.tree_filter[:], &ed.tree_filter_len)
+	tbox(ctx, ed.tree_filter[:], &ed.tree_filter_len)
 	if ed.tree_filter_len == 0 && ctx.focus_id == 0 {
 		r := ctx.last_rect
 		mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Small]), T("Filter nodes..."), {r.x + 8, r.y + 6}, mu_col(C_TEXT_DIM))
@@ -646,7 +647,7 @@ console_panel :: proc(ctx: ^mu.Context) {
 	if console_tab(ctx, fmt.tprintf(T("Problems %d"), nprob), ed.console_tab == 1) { ed.console_tab = 1 }
 	if console_tab(ctx, fmt.tprintf(T("Events %d"), len(ed.events)), ed.console_tab == 2) { ed.console_tab = 2 }
 	if ed.console_tab == 0 {
-		mu.textbox(ctx, ed.log_filter[:], &ed.log_filter_len)
+		tbox(ctx, ed.log_filter[:], &ed.log_filter_len)
 		if ed.log_filter_len == 0 && ctx.focus_id == 0 {
 			rr := ctx.last_rect
 			mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Small]), T("Filter output..."), {rr.x + 8, rr.y + 6}, mu_col(C_TEXT_DIM))
@@ -797,7 +798,18 @@ sync_buffers :: proc(n: ^Node) {
 edit_text :: proc(ctx: ^mu.Context, label: string, buf: []u8, len_: ^int) -> mu.Result_Set {
 	mu.layout_row(ctx, {LABEL_W, -1}, 0)
 	mu.label(ctx, label)
-	return mu.textbox(ctx, buf, len_)
+	return tbox(ctx, buf, len_)
+}
+
+// Text field. When it just got the focus its whole text is selected (so typing replaces it); disable in View > Editing.
+tbox :: proc(ctx: ^mu.Context, buf: []u8, len_: ^int) -> mu.Result_Set {
+	@(static) last_focus: mu.Id
+	id := mu.get_id(ctx, uintptr(raw_data(buf)))
+	res := mu.textbox(ctx, buf, len_)
+	if ctx.focus_id == id {
+		if last_focus != id { last_focus = id; if !ed.select_off && len_^ > 0 { ctx.textbox_state.selection = {len_^, 0} } }
+	} else if last_focus == id { last_focus = 0 }
+	return res
 }
 
 // Number field: drag sideways to change, double-click to type a value.
@@ -806,6 +818,7 @@ num :: proc(ctx: ^mu.Context, v: ^f32, step: f32, fmt_s: string) -> mu.Result_Se
 	@(static) last_ms: u64
 	@(static) press_id: mu.Id
 	@(static) press_pos: mu.Vec2
+	@(static) num_editing: mu.Id
 	id := mu.get_id(ctx, uintptr(v))
 	forced := false
 	fake_press := false
@@ -823,6 +836,9 @@ num :: proc(ctx: ^mu.Context, v: ^f32, step: f32, fmt_s: string) -> mu.Result_Se
 		}
 	}
 	res := mu.number(ctx, v, step, fmt_s)
+	if ctx.number_edit_id == id {
+		if num_editing != id { num_editing = id; if !ed.select_off { ctx.textbox_state.selection = {ctx.number_edit_len, 0} } }
+	} else if num_editing == id { num_editing = 0 }
 	if forced { ctx.key_down_bits -= {.SHIFT} }
 	if fake_press { ctx.mouse_pressed_bits = {} }
 	if ctx.hover_id == id && ctx.number_edit_id != id { ed.cursor = .SizeWE }
@@ -1222,7 +1238,7 @@ inspector_panel :: proc(ctx: ^mu.Context) {
 		create := .SUBMIT in mu.button(ctx, T("Create"))
 		open := .SUBMIT in mu.button(ctx, T("Edit"))
 		ext := .SUBMIT in mu.button(ctx, T("Ext"))
-		clear_ := .SUBMIT in mu.button(ctx, T("Clear"))
+		clear_ := .SUBMIT in mu.button(ctx, T("Detach"))
 		path := string(ed.script_buf[:ed.script_len])
 		if set || submit { attach(n, path) }
 		if create { create_script(n, path) }
@@ -1267,7 +1283,7 @@ script_exports_ui :: proc(ctx: ^mu.Context, n: ^Node) {
 				mu.layout_next(ctx)
 			}
 		} else {
-			res := mu.textbox(ctx, ed.exp_buf[i][:], &ed.exp_len[i])
+			res := tbox(ctx, ed.exp_buf[i][:], &ed.exp_len[i])
 			if ed.exp_len[i] == 0 && ctx.focus_id == 0 {
 				rc := ctx.last_rect
 				mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Small]), T("(default)"), {rc.x + 8, rc.y + 7}, mu_col(C_TEXT_DIM))

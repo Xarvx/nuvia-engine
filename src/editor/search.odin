@@ -234,7 +234,7 @@ search_window :: proc(ctx: ^mu.Context, w, h: i32) {
 	if mu.begin_window(ctx, title, cnt.rect, {.NO_RESIZE, .NO_SCROLL, .NO_TITLE}) {
 		mu.layout_row(ctx, {-1}, 30)
 		if sr.focus && ctx.mouse_pressed_bits == {} { mu.set_focus(ctx, mu.get_id(ctx, uintptr(raw_data(sr.buf[:])))); sr.focus = false }
-		mu.textbox(ctx, sr.buf[:], &sr.len)
+		tbox(ctx, sr.buf[:], &sr.len)
 		if sr.len == 0 {
 			rr := ctx.last_rect
 			mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Small]), T("File, node, > command, @ node, : line"), {rr.x + 8, rr.y + 9}, mu_col(C_TEXT_DIM))

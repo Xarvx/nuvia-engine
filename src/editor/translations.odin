@@ -175,13 +175,13 @@ translations_panel :: proc(ctx: ^mu.Context, r: mu.Rect) {
 	mu.checkbox(ctx, "", &tr.only_missing)
 
 	mu.layout_row(ctx, {240, 10, 180, 120, 10, 60, 140, -1}, 28)
-	mu.textbox(ctx, tr.filter[:], &tr.filter_len)
+	tbox(ctx, tr.filter[:], &tr.filter_len)
 	if tr.filter_len == 0 && ctx.focus_id == 0 {
 		rc := ctx.last_rect
 		mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Small]), T("Search keys and texts..."), {rc.x + 8, rc.y + 7}, mu_col(C_TEXT_DIM))
 	}
 	mu.layout_next(ctx)
-	mu.textbox(ctx, tr.new_key[:], &tr.new_key_len)
+	tbox(ctx, tr.new_key[:], &tr.new_key_len)
 	if .SUBMIT in mu.button(ctx, T("Add key")) && tr.new_key_len > 0 {
 		key := string(tr.new_key[:tr.new_key_len])
 		if engine.nlf_find(t, key) != nil { set_status("%s already exists", key) } else {
@@ -191,7 +191,7 @@ translations_panel :: proc(ctx: ^mu.Context, r: mu.Rect) {
 		}
 	}
 	mu.layout_next(ctx)
-	mu.textbox(ctx, tr.new_lang[:], &tr.new_lang_len)
+	tbox(ctx, tr.new_lang[:], &tr.new_lang_len)
 	if .SUBMIT in mu.button(ctx, T("Add language")) && tr.new_lang_len > 0 {
 		engine.nlf_add_language(t, strings.to_lower(string(tr.new_lang[:tr.new_lang_len]), context.temp_allocator))
 		tr.dirty, tr.new_lang_len = true, 0
@@ -236,19 +236,19 @@ translations_panel :: proc(ctx: ^mu.Context, r: mu.Rect) {
 		mu.layout_row(ctx, {120, -1}, 56)
 		mu.label(ctx, fmt.tprintf("%s%s", lang, row.suffix))
 		ctx.style.font = mu.Font(&ed.ui.fonts[.Mono])
-		if .CHANGE in mu.textbox(ctx, tr.edit[:], &tr.edit_len) {
+		if .CHANGE in tbox(ctx, tr.edit[:], &tr.edit_len) {
 			engine.nlf_set(t, e.key, fmt.tprintf("%s%s", lang, row.suffix), string(tr.edit[:tr.edit_len]))
 			tr.dirty = true
 		}
 		ctx.style.font = mu.Font(&ed.ui.fonts[.Sans])
 		mu.layout_row(ctx, {120, 300, 70, 140, 120, -1}, 28)
 		mu.label(ctx, T("Key"))
-		if .SUBMIT in mu.textbox(ctx, tr.rename[:], &tr.rename_len) {
+		if .SUBMIT in tbox(ctx, tr.rename[:], &tr.rename_len) {
 			nk := string(tr.rename[:tr.rename_len])
 			if engine.nlf_rename(t, e.key, nk) { tr.dirty = true; log_event(.Change, "Renamed text '%s'", nk) } else { set_status("%s already exists", nk) }
 		}
 		mu.label(ctx, T("Note"))
-		if .CHANGE in mu.textbox(ctx, tr.note[:], &tr.note_len) { e.note = strings.clone(string(tr.note[:tr.note_len])); tr.dirty = true }
+		if .CHANGE in tbox(ctx, tr.note[:], &tr.note_len) { e.note = strings.clone(string(tr.note[:tr.note_len])); tr.dirty = true }
 		if .SUBMIT in mu.button(ctx, T("Plural forms")) {
 			// plain -> one + other, for every language that has a plain text
 			for l in t.languages {

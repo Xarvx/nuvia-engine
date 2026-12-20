@@ -215,15 +215,21 @@ node_finalize :: proc(self: ^ks.Native) {
 node_add_child :: proc(parent, child: ^Node) {
 	if child.parent != nil { node_remove_child(child.parent, child) }
 	child.parent = parent
-	// unique sibling names (Godot-style auto rename)
+	append(&parent.children, child) // names may repeat among siblings; get_node("X") returns the first one
+	if parent.in_tree { node_enter_tree(child) }
+}
+
+// Gives `child` a name no sibling uses (Sprite2D, Sprite2D2, ...). The editor does it for newly created nodes only.
+node_unique_name :: proc(parent, child: ^Node) {
 	base := child.name
 	idx := 2
-	for node_find_child(parent, child.name) != nil {
+	for {
+		clash := false
+		for c in parent.children { if c != child && c.name == child.name { clash = true; break } }
+		if !clash { break }
 		child.name = fmt.aprintf("%s%d", base, idx)
 		idx += 1
 	}
-	append(&parent.children, child)
-	if parent.in_tree { node_enter_tree(child) }
 }
 
 node_remove_child :: proc(parent, child: ^Node) {

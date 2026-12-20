@@ -209,6 +209,7 @@ save_project :: proc(p: Project) -> bool {
 	if p.package_name != "" { fmt.sbprintf(&sb, "package = \"%s\"\n", p.package_name) }
 	if p.orientation != "" { fmt.sbprintf(&sb, "orientation = \"%s\"\n", p.orientation) }
 	fmt.sbprintf(&sb, "version = \"%s\"\nversion_code = %d\n", p.version == "" ? "1.0" : p.version, max(p.version_code, 1))
+	if p.gravity != 980 { fmt.sbprintf(&sb, "gravity = %.2f\n", p.gravity) }
 	fmt.sbprintf(&sb, "render_scale = %.2f\n", p.render_scale)
 	if p.renderer != "" { fmt.sbprintf(&sb, "renderer = \"%s\"\n", p.renderer) }
 	if p.translations != "" { fmt.sbprintf(&sb, "translations = \"%s\"\n", p.translations) }

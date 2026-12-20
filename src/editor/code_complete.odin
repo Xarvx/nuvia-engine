@@ -94,7 +94,7 @@ string_arg_candidates :: proc(d: ^Doc, fname, recv: string, set: ^map[string]boo
 		for p in ed.files { for e in exts { if strings.has_suffix(p, e) { set[p] = true; break } } }
 	}
 	switch {
-	case strings.contains(f, "action"):
+	case strings.contains(f, "action") || f == "get_axis" || f == "get_vector":
 		for a in ([]string{"ui_left", "ui_right", "ui_up", "ui_down", "ui_accept", "ui_cancel", "click"}) { set[a] = true }
 		if root := scene_root(); root != nil { collect_actions(root, set) }
 	case f == "change_scene" || f == "instantiate" || f == "load_scene" || f == "preload":
@@ -227,6 +227,7 @@ script_drop_node :: proc(n: ^Node, mx, my: i32, ctrl, shift: bool) {
 	x, y := doc_pos_from_mouse(d, code_rect(), mx, my)
 	clear(&d.carets)
 	place_cursor(d, x, y, false)
+	blank := strings.trim_space(string(d.lines[clamp(y, 0, len(d.lines) - 1)][:])) == "" // dropped on an empty line: only declare, do not leave the name alone there
 	insert := ""
 	switch {
 	case ctrl && shift:
@@ -247,7 +248,7 @@ script_drop_node :: proc(n: ^Node, mx, my: i32, ctrl, shift: bool) {
 	d.cy = clamp(d.cy, 0, len(d.lines) - 1)
 	d.cx = clamp(d.cx, 0, len(d.lines[d.cy]))
 	d.ax, d.ay = d.cx, d.cy
-	doc_insert(d, insert)
+	if !(blank && (ctrl || shift)) { doc_insert(d, insert) }
 	ed.code_focus = true
 	d.reveal = true
 }

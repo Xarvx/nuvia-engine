@@ -59,7 +59,10 @@ main :: proc() {
 		engine.run()
 	case "new":
 		if len(args) < 2 { fmt.eprintln("usage: nuvia new <dir> [name]"); os.exit(2) }
-		if !new_project(args[1], len(args) > 2 ? args[2] : filepath.base(args[1])) { os.exit(1) }
+		empty := false
+		for a in args[1:] { if a == "--empty" { empty = true } }
+		pname := len(args) > 2 && args[2] != "--empty" ? args[2] : filepath.base(args[1])
+		if !new_project(args[1], pname, empty) { os.exit(1) }
 	case "check":
 		if len(args) < 2 { fmt.eprintln("usage: nuvia check <file.ks | dir>"); os.exit(2) }
 		if !check_path(args[1]) { os.exit(1) }
@@ -105,20 +108,25 @@ check_path :: proc(path: string) -> bool {
 	return ok_all
 }
 
-new_project :: proc(dir, name: string) -> bool {
+// `empty`: only project.nuvia and a main scene with one empty Node2D (no example script, no player).
+new_project :: proc(dir, name: string, empty := false) -> bool {
 	if os.exists(fmt.tprintf("%s/project.nuvia", dir)) { fmt.eprintln("project already exists there"); return false }
 	os.make_directory_all(dir)
 	files := [][2]string{
 		{"project.nuvia", fmt.tprintf("name = \"%s\"\nmain_scene = \"main.nscn\"\nwidth = 1280\nheight = 720\n", name)},
-		{"main.nscn", STARTER_SCENE},
+		{"main.nscn", empty ? EMPTY_SCENE : STARTER_SCENE},
 		{"main.ks", STARTER_SCRIPT},
 	}
+	if empty { files = files[:2] }
 	for f in files {
 		if !engine.write_file(fmt.tprintf("%s/%s", dir, f[0]), transmute([]byte)f[1]) { fmt.eprintfln("cannot write %s", f[0]); return false }
 	}
 	fmt.printfln("Created project '%s' in %s\nRun it with: nuvia run %s", name, dir, dir)
 	return true
 }
+
+EMPTY_SCENE :: `[Node2D] Main
+`
 
 STARTER_SCENE :: `[Node2D] Main
     script = "main.ks"

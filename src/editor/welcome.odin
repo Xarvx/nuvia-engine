@@ -36,7 +36,8 @@ Welcome :: struct {
 	message:   string,
 	done:      bool,
 	selected:  string, // path of the project picked in the list
-	new_mode:  bool,   // the right column shows the new-project form
+	new_mode:  bool,
+	new_example: bool, // include the example (a script and a square) in a new project; off = clean project   // the right column shows the new-project form
 	click_ms:  u64,
 }
 
@@ -211,7 +212,7 @@ wl_create :: proc() {
 	parent := strings.trim_space(string(wl.new_parent[:wl.new_parent_len]))
 	if name == "" { wl.message = T("Give the project a name"); return }
 	dir := fmt.tprintf("%s/%s", parent, name)
-	p, err := os.process_start(os.Process_Desc{command = []string{ed.exe_path, "new", dir, name}})
+	p, err := os.process_start(os.Process_Desc{command = wl.new_example ? []string{ed.exe_path, "new", dir, name} : []string{ed.exe_path, "new", dir, name, "--empty"}})
 	if err != nil { wl.message = T("Could not run the project creator"); return }
 	_, _ = os.process_wait(p)
 	if os.exists(fmt.tprintf("%s/project.nuvia", dir)) { open_project(dir) } else { wl.message = T("Could not create the project (does the folder already exist?)") }
@@ -242,7 +243,7 @@ welcome_ui :: proc(ctx: ^mu.Context, cw: i32) {
 	mu.layout_row(ctx, {-side - 12, side}, -1)
 	mu.begin_panel(ctx, "wl_left")
 	mu.layout_row(ctx, {-1}, 32)
-	mu.textbox(ctx, wl.search[:], &wl.search_len)
+	tbox(ctx, wl.search[:], &wl.search_len)
 	if wl.search_len == 0 && ctx.focus_id == 0 {
 		sr := ctx.last_rect
 		mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Sans]), T("Search projects..."), {sr.x + 8, sr.y + 7}, mu_col(C_TEXT_DIM))
@@ -303,12 +304,14 @@ welcome_ui :: proc(ctx: ^mu.Context, cw: i32) {
 		mu.layout_row(ctx, {-1}, 24)
 		mu.label(ctx, T("Name"))
 		mu.layout_row(ctx, {-1}, 32)
-		mu.textbox(ctx, wl.new_name[:], &wl.new_len)
+		tbox(ctx, wl.new_name[:], &wl.new_len)
 		mu.layout_row(ctx, {-1}, 24)
 		mu.label(ctx, T("Where to create it"))
 		mu.layout_row(ctx, {-40, 34}, 32)
-		mu.textbox(ctx, wl.new_parent[:], &wl.new_parent_len)
+		tbox(ctx, wl.new_parent[:], &wl.new_parent_len)
 		if icon_button(ctx, IC_FOLDER_OPEN, T("Choose from a list..."), false, C_TEXT) { pick_folder("welcome_parent", T("Where should the project folder go?"), string(wl.new_parent[:wl.new_parent_len])) }
+		mu.layout_row(ctx, {-1}, 30)
+		mu.checkbox(ctx, T("Include a small example (script and player)"), &wl.new_example)
 		mu.layout_row(ctx, {-1}, 8)
 		mu.layout_next(ctx)
 		mu.layout_row(ctx, {-1}, 54)

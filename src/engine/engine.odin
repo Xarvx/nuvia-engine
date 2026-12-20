@@ -26,6 +26,7 @@ Project :: struct {
 	orientation:  string, // landscape | portrait | auto (default: from width/height)
 	version:      string, // user-visible version, default "1.0"
 	version_code: int,    // Android versionCode, default 1
+	gravity:      f32,    // 2D gravity (px/s^2, down); project.nuvia: gravity = 980. Scripts can change it with Physics2D.gravity
 	render_scale: f32,    // 3D internal resolution (0.25..1, default 0.5: soft and cheap)
 	translations:    string, // project.nuvia: translations = a.nlf, b.nlf (docs/I18N.md)
 	locale:          string, // project.nuvia: locale = auto | es | ...  (default auto: the device language if the game has it)
@@ -56,6 +57,8 @@ Input_State :: struct {
 	mouse_pos:  Vec2,       // logical (viewport) coordinates
 	mouse_down: bool,
 	mouse_prev: bool,
+	mouse_delta: Vec2,      // movement since the last frame (works while the mouse is captured)
+	mouse_mode: string,     // visible | hidden | confined | captured
 	virt_now:   [dynamic]Virt_Action, // actions held by on-screen controls this frame
 	virt_prev:  [dynamic]Virt_Action,
 	touches:    [MAX_TOUCHES]Touch,
@@ -102,7 +105,7 @@ g: ^Engine
 
 parse_project :: proc(source: string) -> Project {
 	text := source
-	p := Project{name = "Nuvia Game", main_scene = "main.nscn", width = 1280, height = 720, version = "1.0", version_code = 1, max_fps = DEFAULT_MAX_FPS, render_scale = 0.5}
+	p := Project{name = "Nuvia Game", main_scene = "main.nscn", width = 1280, height = 720, version = "1.0", version_code = 1, max_fps = DEFAULT_MAX_FPS, render_scale = 0.5, gravity = 980}
 	for line in strings.split_lines_iterator(&text) {
 		l := strings.trim_space(line)
 		if l == "" || l[0] == '#' || l[0] == ';' { continue }
@@ -120,6 +123,7 @@ parse_project :: proc(source: string) -> Project {
 		case "orientation":  p.orientation = strings.clone(val)
 		case "version":      p.version = strings.clone(val)
 		case "version_code": p.version_code = strconv.parse_int(val) or_else 1
+		case "gravity":      p.gravity = strconv.parse_f32(val) or_else 980
 		case "render_scale": p.render_scale = clamp(strconv.parse_f32(val) or_else 0.5, 0.25, 1)
 		case "renderer":     p.renderer = strings.clone(val)
 		case "translations": p.translations = strings.clone(val)
@@ -152,6 +156,7 @@ init :: proc(headless := false, editor := false, no_project := false) -> bool {
 	g.project = parse_project(ptext)
 	g.view_size = {f32(g.project.width), f32(g.project.height)}
 	g.render_scale = g.project.render_scale
+	p2.gravity = {0, g.project.gravity}
 	g.antialias = !g.project.no_antialias
 	g.backend = parse_backend(g.project.renderer)
 	i18n_init(g.project)
@@ -432,6 +437,7 @@ input_finger :: proc(kind: SDL.EventType, id: i64, nx, ny: f32) {
 poll_events :: proc() {
 	g.input.keys_prev = g.input.keys_now
 	g.input.mouse_prev = g.input.mouse_down
+	g.input.mouse_delta = {}
 	virt_rotate()
 	for &t in g.input.touches {
 		t.pressed, t.released = false, false
@@ -446,7 +452,9 @@ poll_events :: proc() {
 		case .APP_TERMINATING: g.running = false
 		case .MOUSEBUTTONDOWN: if e.button.button == SDL.BUTTON_LEFT { g.input.mouse_down = true }
 		case .MOUSEBUTTONUP:   if e.button.button == SDL.BUTTON_LEFT { g.input.mouse_down = false }
-		case .MOUSEMOTION:     g.input.mouse_pos = {f32(e.motion.x), f32(e.motion.y)}
+		case .MOUSEMOTION:
+			g.input.mouse_pos = {f32(e.motion.x), f32(e.motion.y)}
+			g.input.mouse_delta += {f32(e.motion.xrel), f32(e.motion.yrel)}
 		case .FINGERDOWN, .FINGERUP, .FINGERMOTION:
 			input_finger(e.type, i64(e.tfinger.fingerId), e.tfinger.x, e.tfinger.y)
 		}

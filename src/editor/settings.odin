@@ -22,6 +22,7 @@ Settings :: struct {
 	renderer:  int, // 0 auto, 1 software
 	width, height, version_code, max_fps: f32,
 	render_scale: f32,
+	gravity: f32,
 	aa:        bool,
 }
 
@@ -51,6 +52,7 @@ settings_open :: proc() {
 	s.width, s.height = f32(p.width), f32(p.height)
 	s.version_code, s.max_fps = f32(p.version_code), f32(p.max_fps)
 	s.render_scale = p.render_scale
+	s.gravity = p.gravity
 	s.aa = !p.no_antialias
 	s.open = true
 }
@@ -74,6 +76,7 @@ settings_apply :: proc() {
 	g.project.width, g.project.height = max(int(s.width), 16), max(int(s.height), 16)
 	g.project.version_code, g.project.max_fps = max(int(s.version_code), 1), max(int(s.max_fps), 0)
 	g.project.render_scale = clamp(s.render_scale, 0.25, 1)
+	g.project.gravity = s.gravity
 	g.project.no_antialias = !s.aa
 	g.view_size = {f32(g.project.width), f32(g.project.height)}
 	if engine.save_project(g.project) {
@@ -105,7 +108,7 @@ choice_row :: proc(ctx: ^mu.Context, label: string, names: []string, cur: ^int) 
 text_row :: proc(ctx: ^mu.Context, label: string, buf: []u8, n: ^int) {
 	mu.layout_row(ctx, {150, -1}, 26)
 	mu.label(ctx, label)
-	mu.textbox(ctx, buf, n)
+	tbox(ctx, buf, n)
 }
 
 settings_window :: proc(ctx: ^mu.Context, w, h: i32) {
@@ -136,6 +139,9 @@ settings_window :: proc(ctx: ^mu.Context, w, h: i32) {
 		mu.layout_row(ctx, {150, 120}, 26)
 		mu.label(ctx, T("3D resolution"))
 		num(ctx, &s.render_scale, 0.005, "%.2f")
+		mu.layout_row(ctx, {150, 120}, 26)
+		mu.label(ctx, T("2D gravity (px/s²)"))
+		num(ctx, &s.gravity, 5, "%.0f")
 		mu.layout_row(ctx, {150, -1}, 26)
 		mu.label(ctx, T("3D smooth edges"))
 		mu.checkbox(ctx, "", &s.aa)

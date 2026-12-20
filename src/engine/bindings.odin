@@ -353,17 +353,35 @@ class_call :: proc(it: ^ks.Interp, self: ^ks.Native, name: string, args: []ks.Va
 // ---------------- Input ----------------
 
 input_native := ks.Native{class_name = "Input", vt = &input_vtable}
-input_vtable := ks.Native_VTable{get = input_get, call = input_call}
+input_vtable := ks.Native_VTable{get = input_get, set = input_set, call = input_call}
 
 input_get :: proc(self: ^ks.Native, name: string) -> (ks.Value, bool) {
 	switch name {
 	case "mouse_position": return ks.Vec2(g.input.mouse_pos), true
+	case "mouse_delta": return ks.Vec2(g.input.mouse_delta), true
+	case "mouse_mode": return g.input.mouse_mode == "" ? "visible" : g.input.mouse_mode, true
 	case "touch_count":
 		c := 0
 		for t in g.input.touches { if t.active && t.down { c += 1 } }
 		return i64(c), true
 	}
 	return nil, false
+}
+
+// Input.mouse_mode = "visible" | "hidden" | "confined" (stays inside the window) | "captured" (hidden, endless movement: use mouse_delta)
+input_set :: proc(self: ^ks.Native, name: string, v: ks.Value) -> bool {
+	if name != "mouse_mode" { return false }
+	mode, ok := v.(string)
+	if !ok { return false }
+	switch mode {
+	case "visible", "hidden", "confined", "captured":
+	case: return false
+	}
+	g.input.mouse_mode = strings.clone(mode)
+	SDL.ShowCursor(mode == "visible" || mode == "confined" ? 1 : 0)
+	SDL.SetWindowGrab(g.window, mode == "confined" || mode == "captured")
+	SDL.SetRelativeMouseMode(mode == "captured" ? true : false)
+	return true
 }
 
 input_call :: proc(it: ^ks.Interp, self: ^ks.Native, name: string, args: []ks.Value) -> (ks.Value, bool) {

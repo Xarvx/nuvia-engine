@@ -490,7 +490,8 @@ ac_update :: proc(d: ^Doc, force := false) {
 		for e in doc_all() {
 			if dot := strings.index_byte(e.name, '.'); dot >= 0 && e.name[:dot] == recv { add_candidate(&set, e.name[dot + 1:], prefix); found = true }
 		}
-		if !found { for e in doc_all() { if dot := strings.index_byte(e.name, '.'); dot >= 0 { add_candidate(&set, e.name[dot + 1:], prefix) } } }
+		// a variable (e.g. a node): offer what nodes have (never the Input / Audio / Game functions, those need their own name)
+		if !found { for e in doc_all() { if !strings.contains_rune(e.name, '.') { add_candidate(&set, e.name, prefix) } } }
 		for l in d.lines { // functions / vars declared in this script (self.x)
 			t := strings.trim_space(string(l[:]))
 			for kw in ([]string{"func ", "var ", "const ", "signal "}) {

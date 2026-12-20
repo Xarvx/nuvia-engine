@@ -146,7 +146,7 @@ picker_window :: proc(ctx: ^mu.Context, w, h: i32) {
 		mu.draw_icon(ctx, IC_SEARCH, {ctx.last_rect.x + 4, ctx.last_rect.y + 6, 16, 16}, mu_col(C_TEXT_DIM))
 		mu.layout_next(ctx)
 		if pk.focus { mu.set_focus(ctx, ctx.last_id); pk.focus = false }
-		mu.textbox(ctx, pk.filter[:], &pk.filter_len)
+		tbox(ctx, pk.filter[:], &pk.filter_len)
 		q := strings.to_lower(string(pk.filter[:pk.filter_len]), context.temp_allocator)
 
 		bottom: i32 = 44
@@ -250,7 +250,7 @@ picker_window :: proc(ctx: ^mu.Context, w, h: i32) {
 picker_field :: proc(ctx: ^mu.Context, label: string, buf: []u8, len_: ^int, mode: Pick_Mode, title: string, exts: []string, from: ^Node = nil, label_w: i32 = LABEL_W) -> mu.Result_Set {
 	mu.layout_row(ctx, {label_w, -40, 30}, 26)
 	mu.label(ctx, label)
-	res := mu.textbox(ctx, buf, len_)
+	res := tbox(ctx, buf, len_)
 	token := fmt.tprintf("%v", ctx.last_id)
 	if icon_button(ctx, mode == .Node ? IC_NODE : (mode == .Folder ? IC_FOLDER_OPEN : IC_FOLDER_OPEN), T("Choose from a list..."), false, C_TEXT) {
 		cur := string(buf[:len_^])

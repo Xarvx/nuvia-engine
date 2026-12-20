@@ -499,6 +499,10 @@ Back to the script's default|Volver al valor del script|Voltar ao valor do scrip
 CODE FONT|FUENTE DEL CÓDIGO|FONTE DO CÓDIGO|POLICE DU CODE|CODESCHRIFT
 JetBrains Mono Regular|JetBrains Mono Regular|JetBrains Mono Regular|JetBrains Mono Regular|JetBrains Mono Regular
 JetBrains Mono Medium (heavier)|JetBrains Mono Medium (más gruesa)|JetBrains Mono Medium (mais grossa)|JetBrains Mono Medium (plus épaisse)|JetBrains Mono Medium (kräftiger)
+Detach|Quitar|Remover|Détacher|Lösen
+Select the whole value when editing|Seleccionar todo el valor al editar|Selecionar todo o valor ao editar|Sélectionner toute la valeur à l'édition|Beim Bearbeiten den ganzen Wert markieren
+2D gravity (px/s²)|Gravedad 2D (px/s²)|Gravidade 2D (px/s²)|Gravité 2D (px/s²)|2D-Schwerkraft (px/s²)
+Include a small example (script and player)|Incluir un ejemplo pequeño (script y jugador)|Incluir um pequeno exemplo (script e jogador)|Inclure un petit exemple (script et joueur)|Kleines Beispiel einbeziehen (Skript und Spieler)
 '''
 LANGS = ["es", "pt", "fr", "de"]
 NAMES = {"en": "English", "es": "Español", "pt": "Português", "fr": "Français", "de": "Deutsch"}

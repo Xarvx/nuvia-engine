@@ -54,17 +54,18 @@ splitter_at :: proc(mx, my, w, h: i32) -> Splitter {
 
 // Returns true when the event was used (the UI must not see it).
 layout_event :: proc(e: ^SDL.Event, w, h: i32) -> bool {
+	sc := ed.ui.scale // events come in window pixels, the layout is in UI units
 	#partial switch e.type {
 	case .MOUSEBUTTONDOWN:
 		if e.button.button == SDL.BUTTON_LEFT {
-			if s := splitter_at(e.button.x, e.button.y, w, h); s != .None && !popup_open() {
+			if s := splitter_at(i32(f32(e.button.x) / sc), i32(f32(e.button.y) / sc), w, h); s != .None && !popup_open() {
 				lay_drag = s
 				return true
 			}
 		}
 	case .MOUSEMOTION:
 		if lay_drag != .None {
-			mx, my := e.motion.x, e.motion.y
+			mx, my := i32(f32(e.motion.x) / sc), i32(f32(e.motion.y) / sc)
 			switch lay_drag {
 			case .Left:       lay.left_w = clamp(mx, 160, max(w / 2 - 40, 160))
 			case .Right:      lay.right_w = clamp(w - mx, 200, max(w / 2 - 40, 200))

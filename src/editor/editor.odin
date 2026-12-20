@@ -89,6 +89,7 @@ Editor :: struct {
 	exp_buf: [MAX_EXPORTS][128]u8, exp_len: [MAX_EXPORTS]int, // @export variables of the selected node's script
 	scene_tabs: [dynamic]string, // scenes shown as chips next to the section tabs (most recent last)
 	side_filter: [64]u8, side_filter_len: int,
+	select_off: bool, // typing in a field replaces its whole value (the cursor does not land at the end)
 	edit_double_click: bool, // number fields: false = one click types the value (drag changes it), true = double click
 	snap_idx: int,      // index into SNAP_VALUES (0 = off)
 	status:     string,
@@ -554,6 +555,7 @@ add_node :: proc(kind: engine.Node_Kind) {
 	if parent == nil { parent = scene_root() }
 	if parent == nil { return }
 	n := engine.node_new(kind)
+	engine.node_unique_name(parent, n)
 	engine.node_add_child(parent, n)
 	ed.selected = n
 	log_event(.Add, "Added %s under '%s'", node_label(n), parent.name)
