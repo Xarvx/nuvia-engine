@@ -101,10 +101,6 @@ node_get_prop :: proc(self: ^ks.Native, name: string) -> (ks.Value, bool) {
 	case "centered": return n.centered, true
 	case "zoom": return f64(n.zoom), true
 	case "velocity": return ks.Vec2(n.velocity), true
-	// also readable without parentheses (`if is_on_floor:`), like the methods of the same name
-	case "is_on_floor":   if n.kind == .CharacterBody2D { return n.on_floor, true }
-	case "is_on_wall":    if n.kind == .CharacterBody2D { return n.on_wall, true }
-	case "is_on_ceiling": if n.kind == .CharacterBody2D { return n.on_ceiling, true }
 	case "tile_size": return ks.Vec2(n.tile_size), true
 	case "solid_tiles": return n.solid_tiles, true
 	case "map_offset": return ks.Vec2(n.map_offset), true
