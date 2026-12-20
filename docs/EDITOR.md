@@ -181,3 +181,7 @@ nuvia fonts install ja|ko|zh|all     # downloads them into <nuvia dir>/fonts/
 ```
 
 Without them those characters show as `?` (the editor prints a note to stderr). Self-test hook: `NUVIA_EDITOR_LANG=ja`.
+
+## Project settings search
+
+The box above the section list filters every setting by its label (in the editor language or in English) and shows the section it lives in; clicking a result opens that section. Self-test hook: `NUVIA_EDITOR_SETTINGS_QUERY=text`.

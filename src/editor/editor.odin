@@ -216,6 +216,7 @@ run :: proc(exe_path, project_dir: string) {
 		if n_frames == 3 && os.get_env("NUVIA_EDITOR_MULTITEST", context.temp_allocator) != "" { multi_selftest(); ed.quit = true }
 		if n_frames == 10 && os.get_env("NUVIA_EDITOR_G3TEST", context.temp_allocator) != "" { ed.tab = .Scene; ed.view3d = true; g3_selftest() }
 		if n_frames == 5 && os.get_env("NUVIA_EDITOR_SETTINGS", context.temp_allocator) != "" { settings_open(); ed.settings.section = strconv.parse_int(os.get_env("NUVIA_EDITOR_SETTINGS", context.temp_allocator)) or_else 0 }
+		if n_frames == 6 { if q := os.get_env("NUVIA_EDITOR_SETTINGS_QUERY", context.temp_allocator); q != "" { ed.settings.query_len = copy(ed.settings.query[:], q) } } // self-test: type in the search box
 		if n_frames == 5 && os.get_env("NUVIA_EDITOR_SETTINGS_APPLY", context.temp_allocator) != "" { settings_apply() } // self-test: save the settings as they are
 		if n_frames == 4 && os.get_env("NUVIA_EDITOR_LOGTEST", context.temp_allocator) != "" { ed.log_text = strings.clone("Nuvia ready. Use arrows/WASD.\nwarning: texture missing: coin.png\nmain.ks:9: error: cannot add Vec2 and String\nplayer.ks:3: runtime error: division by zero\nframe 300 ok\n") }
 		if n_frames == 5 { if sq := os.get_env("NUVIA_EDITOR_SEARCH", context.temp_allocator); sq != "" { search_open(sq) } }

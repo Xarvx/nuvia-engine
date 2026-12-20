@@ -27,6 +27,7 @@ Settings :: struct {
 	gravity: f32,
 	aa:        bool,
 	section:   int,
+	query:     [48]u8, query_len: int, // search box above the section list
 	actions:   [dynamic]Action_Row,
 	capture:   int, // action row waiting for a key press (-1: none); capture_on tells if it is active
 	capture_on: bool,
@@ -42,6 +43,19 @@ Settings :: struct {
 
 Action_Row :: struct { name: [48]u8, name_len: int, keys: [96]u8, keys_len: int, builtin: bool }
 Global_Row :: struct { name: [48]u8, name_len: int, path: [128]u8, path_len: int }
+
+// Every setting by the label it shows, with the section it lives in (the search box lists the ones that match).
+Setting_Entry :: struct { label: string, section: int }
+SETTING_INDEX :: [?]Setting_Entry{
+	{"Name", 0}, {"Main scene", 0},
+	{"Width x Height", 1}, {"Orientation", 1}, {"Y axis", 1}, {"Max FPS (0=off)", 1}, {"3D renderer", 1}, {"3D resolution", 1}, {"3D smooth edges", 1},
+	{"2D gravity (px/s²)", 2},
+	{"INPUT ACTIONS", 3}, {"Add keyboard key", 3}, {"New action", 3},
+	{"Translation files", 4}, {"Default language", 4}, {"Fallback language", 4}, {"Fallback fonts (.ttf, comma separated)", 4},
+	{"GLOBALS (AUTOLOAD)", 5}, {"Add global", 5},
+	{"Konsole in release", 6}, {"Open with (release)", 6}, {"New password", 6}, {"Remove password", 6},
+	{"Icon (png)", 7}, {"Android package", 7}, {"Version", 7}, {"Version code", 7},
+}
 
 SECTIONS :: [?]string{"General", "Display", "Physics", "Input", "Languages", "Globals", "Konsole", "Export"}
 
@@ -365,10 +379,32 @@ settings_window :: proc(ctx: ^mu.Context, w, h: i32) {
 	cnt := mu.get_container(ctx, T("Project settings"))
 	if cnt.rect.w == 0 { cnt.rect = {(w - 760) / 2, 60, 760, min(h - 90, 660)}; cnt.open = true }
 	if mu.begin_window(ctx, T("Project settings"), cnt.rect, {.NO_RESIZE}) {
-		mu.layout_row(ctx, {150, -1}, -76)
+		mu.layout_row(ctx, {190, -1}, -76)
 		mu.begin_panel(ctx, "settings_sections")
+		mu.layout_row(ctx, {-1}, 28)
+		tbox(ctx, s.query[:], &s.query_len)
 		names := SECTIONS
+		if s.query_len > 0 { // search: the settings whose label matches, in the current language or in English
+			q := strings.to_lower(string(s.query[:s.query_len]), context.temp_allocator)
+			found := 0
+			for e, k in SETTING_INDEX {
+				shown := T(e.label)
+				if !strings.contains(strings.to_lower(shown, context.temp_allocator), q) && !strings.contains(strings.to_lower(e.label, context.temp_allocator), q) { continue }
+				found += 1
+				mu.layout_row(ctx, {-1}, 40)
+				id := mu.get_id(ctx, uintptr(k + 1000))
+				rc := mu.layout_next(ctx)
+				mu.update_control(ctx, id, rc, {})
+				hov := ctx.hover_id == id
+				mu_fill_round(ctx, rc, 4, mu_col(s.section == e.section ? C_ACCENT_BG : (hov ? [4]u8{44, 49, 62, 255} : [4]u8{0, 0, 0, 0})))
+				mu.draw_control_text(ctx, shown, {rc.x, rc.y, rc.w, 22}, .TEXT, {})
+				mu.draw_control_text(ctx, T(names[e.section]), {rc.x, rc.y + 18, rc.w, 20}, .TEXT, {})
+				if ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id { s.section = e.section }
+			}
+			if found == 0 { mu.layout_row(ctx, {-1}, 26); mu.label(ctx, T("No results.")) }
+		}
 		for n, i in names {
+			if s.query_len > 0 { break }
 			mu.layout_row(ctx, {-1}, 30)
 			id := mu.get_id(ctx, n)
 			rc := mu.layout_next(ctx)
