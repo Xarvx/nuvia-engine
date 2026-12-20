@@ -123,6 +123,8 @@ Input.is_mouse_button_pressed|Input.is_mouse_button_pressed(button) -> bool|True
 Input.mouse_position|Input.mouse_position -> Vec2|Pointer position in game coordinates (first finger on touch screens).|look_at(Input.mouse_position)
 Input.get_axis|Input.get_axis(negative, positive) -> float|-1..1 from two actions.|var dir = Input.get_axis("ui_left", "ui_right")
 Input.get_vector|Input.get_vector(left, right, up, down) -> Vec2|Direction from four actions; joystick strength is kept.|velocity = Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down") * 120
+Physics2D.gravity|Physics2D.gravity -> Vec2|World gravity in pixels/s² (default (0, 980); the project default is set in Project settings).|Physics2D.gravity = Vec2(0, 500)
+Physics2D.raycast|Physics2D.raycast(from, to) -> null or {position, normal, distance, node}|First solid hit on the segment, or null.|var hit = Physics2D.raycast(a, b)
 Input.mouse_delta|Input.mouse_delta -> Vec2|Mouse movement since the last frame (also while the mouse is captured).|camera.rotation += Input.mouse_delta.x * 0.1
 Input.mouse_mode|Input.mouse_mode = "visible" | "hidden" | "confined" | "captured"|Cursor mode: hidden, kept inside the window, or captured (endless movement, read it with mouse_delta).|Input.mouse_mode = "captured"
 Input.touch_count|Input.touch_count -> int|Number of fingers on the screen.|if Input.touch_count >= 2: zoom_out()

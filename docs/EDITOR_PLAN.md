@@ -261,3 +261,9 @@ Orden recomendado: 0 -> 1 -> 2 -> 3 -> 4 (se puede intercambiar 3 y 4). Cada fas
 8. **Idiomas del editor**: ¿añadir ja/zh/ko/ru a la UI del editor (requiere Fase 1) o primero solo el motor?
 9. Prioridad entre **extracción automática (B1)** y **importar CSV/XLSX (B3/B4)** si hay que elegir una sola cosa para el primer entregable de localización.
 10. ¿Hay presupuesto para integrar una dependencia de shaping y para la descarga de fuentes en línea (requiere permiso en cada descarga)?
+
+## Decisiones aprobadas (usuario)
+
+- Plan aprobado en general.
+- Singleton de globales: no usar nombres comunes (`Globals`, `Config`) para no bloquear palabras que el desarrollador querrá usar. Se propone `Nuvia` (p. ej. `Nuvia.version`, `Nuvia.locale`) para datos del motor; las variables globales del proyecto irán por autoloads con nombre elegido por el desarrollador.
+- La gravedad vive en `Physics2D.gravity` (y su valor por defecto del proyecto en Ajustes), no en un singleton aparte.

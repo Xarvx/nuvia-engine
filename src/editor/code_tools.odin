@@ -463,6 +463,9 @@ add_candidate :: proc(set: ^map[string]bool, s: string, prefix: string) {
 	set[s] = true
 }
 
+// Global objects: after `Name.` only their own members are offered.
+SINGLETONS :: [?]string{"Input", "Game", "Flux", "Audio", "Locale", "Physics2D", "Physics3D"}
+
 ac_update :: proc(d: ^Doc, force := false) {
 	if has_sel(d) { ac_close(); return }
 	ed.ac.arg = false
@@ -487,11 +490,13 @@ ac_update :: proc(d: ^Doc, force := false) {
 		for rs > 0 && is_ident_char(line[rs - 1]) { rs -= 1 }
 		recv = string(line[rs:re])
 		found := false
+		singleton := false
+		for k in SINGLETONS { if k == recv { singleton = true } }
 		for e in doc_all() {
 			if dot := strings.index_byte(e.name, '.'); dot >= 0 && e.name[:dot] == recv { add_candidate(&set, e.name[dot + 1:], prefix); found = true }
 		}
 		// a variable (e.g. a node): offer what nodes have (never the Input / Audio / Game functions, those need their own name)
-		if !found { for e in doc_all() { if !strings.contains_rune(e.name, '.') { add_candidate(&set, e.name, prefix) } } }
+		if !found && !singleton { for e in doc_all() { if !strings.contains_rune(e.name, '.') { add_candidate(&set, e.name, prefix) } } }
 		for l in d.lines { // functions / vars declared in this script (self.x)
 			t := strings.trim_space(string(l[:]))
 			for kw in ([]string{"func ", "var ", "const ", "signal "}) {
@@ -499,7 +504,7 @@ ac_update :: proc(d: ^Doc, force := false) {
 					rest := t[len(kw):]
 					n := 0
 					for n < len(rest) && is_ident_char(rest[n]) { n += 1 }
-					if recv == "self" || !found { add_candidate(&set, rest[:n], prefix) }
+					if recv == "self" { add_candidate(&set, rest[:n], prefix) }
 				}
 			}
 		}

@@ -801,6 +801,7 @@ code_mouse :: proc(d: ^Doc, over: bool, mx, my: i32) {
 			} else if clicks == 2 {
 				clear(&d.carets)
 				select_word_at(d, x, y)
+				d.dragging = false // dragging after the double click would shrink the word to the mouse position
 			} else if clicks >= 3 {
 				clear(&d.carets)
 				select_line_at(d, y)
