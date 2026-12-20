@@ -2020,69 +2020,135 @@ de = OK
 
 [The simplest node: no position, no drawing. Use it to group other nodes or to hold a script with game logic.]
 es = El nodo más simple: sin posición ni dibujo. Sirve para agrupar otros nodos o para llevar un script con la lógica del juego.
+pt = O nó mais simples: sem posição nem desenho. Serve para agrupar outros nós ou guardar um script com a lógica do jogo.
+fr = Le nœud le plus simple : sans position ni dessin. Il sert à regrouper d'autres nœuds ou à porter un script de logique de jeu.
+de = Der einfachste Knoten: ohne Position und Zeichnung. Zum Gruppieren anderer Knoten oder für ein Skript mit Spiellogik.
 
 [A node with a 2D position, rotation, scale and z-index. Parent of everything that lives in the 2D world.]
 es = Un nodo con posición, rotación, escala e índice Z en 2D. Padre de todo lo que vive en el mundo 2D.
+pt = Um nó com posição, rotação, escala e índice Z em 2D. Pai de tudo o que vive no mundo 2D.
+fr = Un nœud avec position, rotation, échelle et indice Z en 2D. Parent de tout ce qui vit dans le monde 2D.
+de = Ein Knoten mit 2D-Position, Drehung, Skalierung und Z-Index. Elternknoten von allem in der 2D-Welt.
 
 [Draws a PNG image at its position. Set 'texture' in the inspector or drop an image from the Files panel.]
 es = Dibuja una imagen PNG en su posición. Pon la 'texture' en el inspector o elige una imagen en el panel de Archivos.
+pt = Desenha uma imagem PNG na sua posição. Defina a 'texture' no inspetor ou escolha uma imagem no painel de Arquivos.
+fr = Dessine une image PNG à sa position. Définissez 'texture' dans l'inspecteur ou choisissez une image dans le panneau Fichiers.
+de = Zeichnet ein PNG-Bild an seiner Position. 'texture' im Inspektor setzen oder ein Bild im Dateien-Panel wählen.
 
 [A sprite that plays frame animations (sheets cut into frames). Great for characters, coins and effects.]
 es = Un sprite que reproduce animaciones por cuadros (hojas cortadas en frames). Ideal para personajes, monedas y efectos.
+pt = Um sprite que reproduz animações por quadros (folhas cortadas em frames). Ótimo para personagens, moedas e efeitos.
+fr = Un sprite qui joue des animations image par image (feuilles découpées). Idéal pour personnages, pièces et effets.
+de = Ein Sprite, der Bildanimationen abspielt (in Frames geschnittene Sheets). Ideal für Figuren, Münzen und Effekte.
 
 [A flat coloured rectangle. Perfect for prototypes, backgrounds, health bars and panels.]
 es = Un rectángulo de color plano. Perfecto para prototipos, fondos, barras de vida y paneles.
+pt = Um retângulo de cor plana. Perfeito para protótipos, fundos, barras de vida e painéis.
+fr = Un rectangle de couleur unie. Parfait pour prototypes, arrière-plans, barres de vie et panneaux.
+de = Ein einfarbiges Rechteck. Perfekt für Prototypen, Hintergründe, Lebensbalken und Panels.
 
 [Draws text. Its text is translated automatically if you use language files. Supports TTF fonts.]
 es = Dibuja texto. Se traduce solo si usas archivos de idioma. Admite fuentes TTF.
+pt = Desenha texto. É traduzido sozinho se você usar arquivos de idioma. Aceita fontes TTF.
+fr = Affiche du texte. Il est traduit automatiquement si vous utilisez des fichiers de langue. Polices TTF prises en charge.
+de = Zeichnet Text. Wird automatisch übersetzt, wenn Sprachdateien verwendet werden. Unterstützt TTF-Schriften.
 
 [A grid of tiles painted with the Paint tool. Can mark tiles as solid for collisions.]
 es = Una cuadrícula de baldosas pintadas con la herramienta Pintar. Puede marcar baldosas como sólidas para colisiones.
+pt = Uma grade de blocos pintados com a ferramenta Pintar. Pode marcar blocos como sólidos para colisões.
+fr = Une grille de tuiles peintes avec l'outil Peindre. Peut marquer des tuiles comme solides pour les collisions.
+de = Ein Raster aus Kacheln, gemalt mit dem Malwerkzeug. Kacheln können für Kollisionen fest sein.
 
 [Decides which part of the 2D world is visible. Follows its parent and can zoom.]
 es = Decide qué parte del mundo 2D se ve. Sigue a su padre y puede hacer zoom.
+pt = Decide qual parte do mundo 2D é visível. Segue o pai e pode dar zoom.
+fr = Décide quelle partie du monde 2D est visible. Suit son parent et peut zoomer.
+de = Bestimmt, welcher Teil der 2D-Welt sichtbar ist. Folgt seinem Elternknoten und kann zoomen.
 
 [The collision box of a body or area. Add it as a child of a StaticBody2D, CharacterBody2D or Area2D.]
 es = La caja de colisión de un cuerpo o zona. Añádela como hija de un StaticBody2D, CharacterBody2D o Area2D.
+pt = A caixa de colisão de um corpo ou área. Adicione-a como filha de um StaticBody2D, CharacterBody2D ou Area2D.
+fr = La boîte de collision d'un corps ou d'une zone. Ajoutez-la comme enfant d'un StaticBody2D, CharacterBody2D ou Area2D.
+de = Die Kollisionsbox eines Körpers oder Bereichs. Als Kind eines StaticBody2D, CharacterBody2D oder Area2D hinzufügen.
 
 [A solid object that does not move: floors, walls, platforms. Needs a CollisionShape2D child.]
 es = Un objeto sólido que no se mueve: suelos, paredes, plataformas. Necesita un hijo CollisionShape2D.
+pt = Um objeto sólido que não se move: chãos, paredes, plataformas. Precisa de um filho CollisionShape2D.
+fr = Un objet solide immobile : sols, murs, plateformes. Nécessite un enfant CollisionShape2D.
+de = Ein fester Gegenstand, der sich nicht bewegt: Böden, Wände, Plattformen. Braucht ein CollisionShape2D-Kind.
 
 [A body you move from a script with move_and_slide(). Walks on slopes, stops at walls.]
 es = Un cuerpo que mueves desde un script con move_and_slide(). Sube rampas y se detiene en las paredes.
+pt = Um corpo que você move por script com move_and_slide(). Sobe rampas e para nas paredes.
+fr = Un corps que vous déplacez par script avec move_and_slide(). Monte les pentes, s'arrête aux murs.
+de = Ein Körper, den du per Skript mit move_and_slide() bewegst. Läuft Rampen hoch, stoppt an Wänden.
 
 [A zone that detects bodies entering or leaving (signals body_entered / body_exited). Coins, triggers, hazards.]
 es = Una zona que detecta cuerpos al entrar o salir (señales body_entered / body_exited). Monedas, disparadores, peligros.
+pt = Uma zona que detecta corpos entrando ou saindo (sinais body_entered / body_exited). Moedas, gatilhos, perigos.
+fr = Une zone qui détecte les corps qui entrent ou sortent (signaux body_entered / body_exited). Pièces, déclencheurs, dangers.
+de = Ein Bereich, der eintretende oder austretende Körper erkennt (Signale body_entered / body_exited). Münzen, Auslöser, Gefahren.
 
 [Connects two bodies (hinge, spring, rope...) using Box2D joints.]
 es = Une dos cuerpos (bisagra, muelle, cuerda...) con juntas de Box2D.
+pt = Une dois corpos (dobradiça, mola, corda...) com juntas do Box2D.
+fr = Relie deux corps (charnière, ressort, corde...) avec des joints Box2D.
+de = Verbindet zwei Körper (Scharnier, Feder, Seil ...) mit Box2D-Gelenken.
 
 [A node with a 3D position, rotation and scale. Parent of everything in the 3D world.]
 es = Un nodo con posición, rotación y escala en 3D. Padre de todo lo del mundo 3D.
+pt = Um nó com posição, rotação e escala em 3D. Pai de tudo no mundo 3D.
+fr = Un nœud avec position, rotation et échelle en 3D. Parent de tout dans le monde 3D.
+de = Ein Knoten mit 3D-Position, Drehung und Skalierung. Elternknoten von allem in der 3D-Welt.
 
 [A 3D shape (box, sphere, cylinder, cone...) with a colour. Can be solid for physics.]
 es = Una forma 3D (caja, esfera, cilindro, cono...) con color. Puede ser sólida para la física.
+pt = Uma forma 3D (caixa, esfera, cilindro, cone...) com cor. Pode ser sólida para a física.
+fr = Une forme 3D (cube, sphère, cylindre, cône...) colorée. Peut être solide pour la physique.
+de = Eine 3D-Form (Quader, Kugel, Zylinder, Kegel ...) mit Farbe. Kann für die Physik fest sein.
 
 [A 3D character controller: walks, jumps and slides along floors and walls using Jolt physics.]
 es = Un controlador de personaje 3D: camina, salta y se desliza por suelos y paredes con la física Jolt.
+pt = Um controlador de personagem 3D: anda, pula e desliza por chãos e paredes com a física Jolt.
+fr = Un contrôleur de personnage 3D : marche, saute et glisse sur sols et murs grâce à la physique Jolt.
+de = Ein 3D-Figurencontroller: läuft, springt und gleitet mit Jolt-Physik an Böden und Wänden entlang.
 
 [A 3D zone that detects when something enters it (signal 'touched').]
 es = Una zona 3D que detecta cuando algo entra en ella (señal 'touched').
+pt = Uma zona 3D que detecta quando algo entra nela (sinal 'touched').
+fr = Une zone 3D qui détecte quand quelque chose y entre (signal 'touched').
+de = Ein 3D-Bereich, der erkennt, wenn etwas eintritt (Signal 'touched').
 
 [The point of view of the 3D world: position, direction and field of view.]
 es = El punto de vista del mundo 3D: posición, dirección y campo de visión.
+pt = O ponto de vista do mundo 3D: posição, direção e campo de visão.
+fr = Le point de vue du monde 3D : position, direction et champ de vision.
+de = Der Blickpunkt der 3D-Welt: Position, Richtung und Sichtfeld.
 
 [The main light of the scene: direction, colour and strength.]
 es = La luz principal de la escena: dirección, color e intensidad.
+pt = A luz principal da cena: direção, cor e intensidade.
+fr = La lumière principale de la scène : direction, couleur et intensité.
+de = Das Hauptlicht der Szene: Richtung, Farbe und Stärke.
 
 [A gradient sky with ambient light and optional fog.]
 es = Un cielo con degradado, luz ambiental y niebla opcional.
+pt = Um céu em degradê com luz ambiente e névoa opcional.
+fr = Un ciel dégradé avec lumière ambiante et brouillard optionnel.
+de = Ein Farbverlauf-Himmel mit Umgebungslicht und optionalem Nebel.
 
 [An on-screen button for phones. It triggers an input action like a keyboard key.]
 es = Un botón en pantalla para móviles. Activa una acción de entrada como una tecla del teclado.
+pt = Um botão na tela para celulares. Dispara uma ação de entrada como uma tecla do teclado.
+fr = Un bouton à l'écran pour téléphones. Déclenche une action d'entrée comme une touche du clavier.
+de = Eine Bildschirmtaste für Handys. Löst eine Eingabeaktion aus wie eine Tastaturtaste.
 
 [A virtual joystick for phones. It drives four input actions (left/right/up/down).]
 es = Un joystick virtual para móviles. Maneja cuatro acciones de entrada (izquierda/derecha/arriba/abajo).
+pt = Um joystick virtual para celulares. Controla quatro ações de entrada (esquerda/direita/cima/baixo).
+fr = Un joystick virtuel pour téléphones. Pilote quatre actions d'entrée (gauche/droite/haut/bas).
+de = Ein virtueller Joystick für Handys. Steuert vier Eingabeaktionen (links/rechts/oben/unten).
 
 [Search everywhere...]
 es = Buscar en todo...
@@ -2245,3 +2311,69 @@ es = Ningún mensaje coincide con el filtro.
 pt = Nenhuma mensagem corresponde ao filtro.
 fr = Aucun message ne correspond au filtre.
 de = Keine Meldung passt zum Filter.
+
+[Close %s before deleting it]
+es = Cierra %s antes de borrarlo
+pt = Feche %s antes de excluir
+fr = Fermez %s avant de le supprimer
+de = Schließe %s vor dem Löschen
+
+[Close the scene before renaming it]
+es = Cierra la escena antes de renombrarla
+pt = Feche a cena antes de renomeá-la
+fr = Fermez la scène avant de la renommer
+de = Schließe die Szene vor dem Umbenennen
+
+[Created folder %s]
+es = Carpeta %s creada
+pt = Pasta %s criada
+fr = Dossier %s créé
+de = Ordner %s erstellt
+
+[Created script %s]
+es = Script %s creado
+pt = Script %s criado
+fr = Script %s créé
+de = Skript %s erstellt
+
+[ERROR: cannot create %s]
+es = ERROR: no se puede crear %s
+pt = ERRO: não é possível criar %s
+fr = ERREUR : impossible de créer %s
+de = FEHLER: %s kann nicht erstellt werden
+
+[ERROR: cannot delete %s]
+es = ERROR: no se puede borrar %s
+pt = ERRO: não é possível excluir %s
+fr = ERREUR : impossible de supprimer %s
+de = FEHLER: %s kann nicht gelöscht werden
+
+[ERROR: cannot rename %s]
+es = ERROR: no se puede renombrar %s
+pt = ERRO: não é possível renomear %s
+fr = ERREUR : impossible de renommer %s
+de = FEHLER: %s kann nicht umbenannt werden
+
+[Pasted %d node(s) under '%s']
+es = Pegados %d nodo(s) bajo '%s'
+pt = %d nó(s) colado(s) em '%s'
+fr = %d nœud(s) collé(s) sous '%s'
+de = %d Knoten unter '%s' eingefügt
+
+[Renamed %s to %s (scripts and scenes that mention the old path are not updated)]
+es = %s renombrado a %s (los scripts y escenas que mencionan la ruta antigua no se actualizan)
+pt = %s renomeado para %s (scripts e cenas que citam o caminho antigo não são atualizados)
+fr = %s renommé en %s (les scripts et scènes qui citent l'ancien chemin ne sont pas mis à jour)
+de = %s in %s umbenannt (Skripte und Szenen mit dem alten Pfad werden nicht angepasst)
+
+[Renamed '%s' to '%s']
+es = '%s' renombrado a '%s'
+pt = '%s' renomeado para '%s'
+fr = '%s' renommé en '%s'
+de = '%s' in '%s' umbenannt
+
+[The open scene cannot be deleted]
+es = La escena abierta no se puede borrar
+pt = A cena aberta não pode ser excluída
+fr = La scène ouverte ne peut pas être supprimée
+de = Die geöffnete Szene kann nicht gelöscht werden
