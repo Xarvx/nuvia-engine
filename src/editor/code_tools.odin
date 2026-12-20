@@ -492,6 +492,25 @@ ac_update :: proc(d: ^Doc, force := false) {
 		found := false
 		singleton := false
 		for k in SINGLETONS { if k == recv { singleton = true } }
+		for a in engine.g.project.autoloads { // a project global: offer what its script declares
+			if a.name != recv { continue }
+			singleton, found = true, true
+			if strings.has_suffix(a.path, ".ks") {
+				if data, ok := engine.read_file(project_path(a.path), context.temp_allocator); ok {
+					src := string(data)
+					for line in strings.split_lines_iterator(&src) {
+						for kw in ([]string{"func ", "var ", "const ", "signal "}) {
+							if strings.has_prefix(line, kw) {
+								rest := line[len(kw):]
+								n := 0
+								for n < len(rest) && is_ident_char(rest[n]) { n += 1 }
+								if n > 0 { add_candidate(&set, rest[:n], prefix) }
+							}
+						}
+					}
+				}
+			}
+		}
 		for e in doc_all() {
 			if dot := strings.index_byte(e.name, '.'); dot >= 0 && e.name[:dot] == recv { add_candidate(&set, e.name[dot + 1:], prefix); found = true }
 		}
@@ -512,6 +531,7 @@ ac_update :: proc(d: ^Doc, force := false) {
 		for k in KEYWORDS { add_candidate(&set, k, prefix) }
 		for k in TYPES { add_candidate(&set, k, prefix) }
 		for k in BUILTINS { add_candidate(&set, k, prefix) }
+		for a in engine.g.project.autoloads { add_candidate(&set, a.name, prefix) }
 		for e in doc_all() { if !strings.contains_rune(e.name, '.') { add_candidate(&set, e.name, prefix) } }
 		for l, y in d.lines { // every word already in the script
 			i := 0

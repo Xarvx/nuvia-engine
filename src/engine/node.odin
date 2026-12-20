@@ -60,6 +60,7 @@ Node :: struct {
 	ready:    bool,
 	script_path: string,      // attached .ks (kept even in edit mode, where it is not instantiated)
 	script_vars: map[string]string, // @export values set in the scene: variable name -> KScript expression text
+	autoload: bool,           // project autoload (Globals-style): survives change_scene
 	freed:    bool,           // queue_free'd: removed at end of frame
 
 	// Node2D

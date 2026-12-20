@@ -543,6 +543,34 @@ Imported %d changes from %s|Importados %d cambios desde %s|Importadas %d altera�
 the file is empty|el archivo está vacío|o arquivo está vazio|le fichier est vide|die Datei ist leer
 cannot read the file|no se puede leer el archivo|não é possível ler o arquivo|impossible de lire le fichier|die Datei kann nicht gelesen werden
 note|nota|nota|note|Notiz
+General|General|Geral|Général|Allgemein
+Display|Pantalla|Tela|Affichage|Anzeige
+Physics|Física|Física|Physique|Physik
+Input|Entrada|Entrada|Entrées|Eingabe
+Languages|Idiomas|Idiomas|Langues|Sprachen
+Globals|Globales|Globais|Globales|Globale
+Export|Exportar|Exportar|Exporter|Exportieren
+GAME|JUEGO|JOGO|JEU|SPIEL
+PHYSICS|FÍSICA|FÍSICA|PHYSIQUE|PHYSIK
+INPUT ACTIONS|ACCIONES DE ENTRADA|AÇÕES DE ENTRADA|ACTIONS D'ENTRÉE|EINGABEAKTIONEN
+GLOBALS (AUTOLOAD)|GLOBALES (AUTOLOAD)|GLOBAIS (AUTOLOAD)|GLOBALES (AUTOLOAD)|GLOBALE (AUTOLOAD)
+Each action lists the keys that trigger it (names like Space, Left, A, Left Shift). Use Input.is_action_pressed("name"). The ui_* actions come with defaults.|Cada acción lista las teclas que la activan (nombres como Space, Left, A, Left Shift). Usa Input.is_action_pressed("nombre"). Las acciones ui_* traen valores por defecto.|Cada ação lista as teclas que a ativam (nomes como Space, Left, A, Left Shift). Use Input.is_action_pressed("nome"). As ações ui_* vêm com valores padrão.|Chaque action liste les touches qui la déclenchent (noms comme Space, Left, A, Left Shift). Utilisez Input.is_action_pressed("nom"). Les actions ui_* ont des valeurs par défaut.|Jede Aktion listet die auslösenden Tasten (Namen wie Space, Left, A, Left Shift). Nutze Input.is_action_pressed("name"). Die ui_*-Aktionen haben Standardwerte.
+Press a key...|Pulsa una tecla...|Pressione uma tecla...|Appuyez sur une touche...|Taste drücken...
+Add key|Añadir tecla|Adicionar tecla|Ajouter une touche|Taste hinzufügen
+New action|Nueva acción|Nova ação|Nouvelle action|Neue Aktion
+Scripts or scenes created when the game starts, in this order. They stay alive when the scene changes and any script can use them by name, e.g. Score.points. Pick names of your own.|Scripts o escenas que se crean al iniciar el juego, en este orden. Siguen vivos al cambiar de escena y cualquier script puede usarlos por su nombre, p. ej. Score.points. Elige tus propios nombres.|Scripts ou cenas criados ao iniciar o jogo, nesta ordem. Continuam vivos ao trocar de cena e qualquer script pode usá-los pelo nome, ex.: Score.points. Escolha seus próprios nomes.|Scripts ou scènes créés au démarrage du jeu, dans cet ordre. Ils restent actifs au changement de scène et tout script peut les utiliser par leur nom, ex. Score.points. Choisissez vos propres noms.|Skripte oder Szenen, die beim Spielstart in dieser Reihenfolge erzeugt werden. Sie bleiben beim Szenenwechsel bestehen und jedes Skript kann sie mit Namen nutzen, z. B. Score.points. Wähle eigene Namen.
+Script or scene|Script o escena|Script ou cena|Script ou scène|Skript oder Szene
+Choose a script or scene|Elige un script o una escena|Escolha um script ou cena|Choisissez un script ou une scène|Skript oder Szene wählen
+Move up|Subir|Subir|Monter|Nach oben
+Remove|Quitar|Remover|Retirer|Entfernen
+Add global|Añadir global|Adicionar global|Ajouter une globale|Globale hinzufügen
+Input action %d needs a name without spaces|La acción de entrada %d necesita un nombre sin espacios|A ação de entrada %d precisa de um nome sem espaços|L'action d'entrée %d a besoin d'un nom sans espaces|Eingabeaktion %d braucht einen Namen ohne Leerzeichen
+Input action '%s' appears twice|La acción de entrada '%s' está repetida|A ação de entrada '%s' está repetida|L'action d'entrée '%s' apparaît deux fois|Eingabeaktion '%s' kommt doppelt vor
+'%s' is not a key name (action %s)|'%s' no es el nombre de una tecla (acción %s)|'%s' não é o nome de uma tecla (ação %s)|'%s' n'est pas un nom de touche (action %s)|'%s' ist kein Tastenname (Aktion %s)
+Global %d needs a name made of letters, digits and _|La global %d necesita un nombre de letras, dígitos y _|A global %d precisa de um nome com letras, dígitos e _|La globale %d a besoin d'un nom de lettres, chiffres et _|Globale %d braucht einen Namen aus Buchstaben, Ziffern und _
+'%s' is already used by the engine|'%s' ya lo usa el motor|'%s' já é usado pelo motor|'%s' est déjà utilisé par le moteur|'%s' wird bereits vom Motor verwendet
+Global '%s' appears twice|La global '%s' está repetida|A global '%s' está repetida|La globale '%s' apparaît deux fois|Globale '%s' kommt doppelt vor
+Global '%s' needs a script or scene|La global '%s' necesita un script o una escena|A global '%s' precisa de um script ou cena|La globale '%s' a besoin d'un script ou d'une scène|Globale '%s' braucht ein Skript oder eine Szene
 '''
 LANGS = ["es", "pt", "fr", "de"]
 NAMES = {"en": "English", "es": "Español", "pt": "Português", "fr": "Français", "de": "Deutsch"}

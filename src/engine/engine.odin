@@ -34,8 +34,16 @@ Project :: struct {
 	fallback_locale: string, // project.nuvia: fallback_locale = en (default: first language of the tables)
 	renderer:     string, // 3D backend: auto | software (project.nuvia: renderer)
 	no_antialias: bool,   // project.nuvia: antialias = false turns the 3D edge smoothing off
+	inputs:       []Input_Def, // project.nuvia: input.<action> = Key, Key (replaces/extends the built-in ui_* actions)
+	autoloads:    []Autoload,  // project.nuvia: autoload.<Name> = path.ks|path.nscn (created at start, live across scenes, global by <Name>)
+	format:       int,    // project.nuvia: format = N (files written by older/newer editors; 0 = none)
 	max_fps:      int,    // frame cap (0 = unlimited, i.e. vsync only). Default: 60 on Android, 0 elsewhere
 }
+
+PROJECT_FORMAT :: 1 // bump when project.nuvia changes in a way older editors would misread
+
+Input_Def :: struct { name: string, keys: []string } // keys: SDL scancode names ("Space", "Left", "A", "Left Shift"...)
+Autoload  :: struct { name, path: string }
 
 // Phones refresh at 90/120/144 Hz: rendering that fast burns battery and heats mid-range devices for no gain in a
 // 60 Hz-designed game, so Android defaults to 60. Set `max_fps = 0` (or 120) in project.nuvia to opt out.
@@ -106,6 +114,8 @@ g: ^Engine
 
 parse_project :: proc(source: string) -> Project {
 	text := source
+	inputs := make([dynamic]Input_Def)
+	autoloads := make([dynamic]Autoload)
 	p := Project{name = "Nuvia Game", main_scene = "main.nscn", width = 1280, height = 720, version = "1.0", version_code = 1, max_fps = DEFAULT_MAX_FPS, render_scale = 0.5, gravity = 980}
 	for line in strings.split_lines_iterator(&text) {
 		l := strings.trim_space(line)
@@ -114,6 +124,13 @@ parse_project :: proc(source: string) -> Project {
 		if eq < 0 { continue }
 		key := strings.trim_space(l[:eq])
 		val := strings.trim(strings.trim_space(l[eq + 1:]), "\"")
+		if strings.has_prefix(key, "input.") {
+			keys := make([dynamic]string)
+			for part in strings.split(val, ",", context.temp_allocator) { if t := strings.trim_space(part); t != "" { append(&keys, strings.clone(t)) } }
+			append(&inputs, Input_Def{strings.clone(key[6:]), keys[:]})
+			continue
+		}
+		if strings.has_prefix(key, "autoload.") { append(&autoloads, Autoload{strings.clone(key[9:]), strings.clone(val)}); continue }
 		switch key {
 		case "name":       p.name = strings.clone(val)
 		case "main_scene": p.main_scene = strings.clone(val)
@@ -134,10 +151,12 @@ parse_project :: proc(source: string) -> Project {
 			list := make([dynamic]string)
 			for part in strings.split(val, ",", context.temp_allocator) { if t := strings.trim_space(part); t != "" { append(&list, strings.clone(t)) } }
 			p.font_fallback = list[:]
+		case "format":       p.format = strconv.parse_int(val) or_else 0
 		case "antialias":    p.no_antialias = val == "false" || val == "0" || val == "off"
 		case "max_fps":      p.max_fps = max(strconv.parse_int(val) or_else 0, 0)
 		}
 	}
+	p.inputs, p.autoloads = inputs[:], autoloads[:]
 	return p
 }
 
@@ -165,6 +184,7 @@ init :: proc(headless := false, editor := false, no_project := false) -> bool {
 	g.antialias = !g.project.no_antialias
 	g.backend = parse_backend(g.project.renderer)
 	i18n_init(g.project)
+	actions_setup(g.project)
 
 	if !headless {
 		if SDL.Init({.VIDEO, .EVENTS}) != 0 {
@@ -351,9 +371,42 @@ attach_script :: proc(n: ^Node, path: string) -> string {
 change_scene :: proc(path: string) -> bool {
 	scene, err := load_scene(path)
 	if err != "" { fmt.eprintln("error:", err); return false }
-	for len(g.root.children) > 0 { node_destroy(g.root.children[0]) }
+	for i := len(g.root.children) - 1; i >= 0; i -= 1 { if c := g.root.children[i]; !c.autoload { node_destroy(c) } }
 	node_add_child(g.root, scene)
 	return true
+}
+
+valid_global_name :: proc(s: string) -> bool {
+	if s == "" || (s[0] >= '0' && s[0] <= '9') { return false }
+	for c in transmute([]u8)s { if !(c == '_' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) { return false } }
+	return true
+}
+
+// Names a project must not reuse for an autoload: the engine's own globals, node classes and script keywords.
+reserved_global :: proc(s: string) -> bool {
+	for r in ([]string{"Input", "Game", "Flux", "Audio", "Locale", "Physics2D", "Physics3D", "Nuvia", "Color", "Vec2", "Vec3", "PI", "TAU", "INF", "self", "null", "true", "false"}) { if r == s { return true } }
+	for k in Node_Kind { if NODE_KIND_NAMES[k] == s { return true } }
+	return false
+}
+
+// Creates the project's autoloads (in file order) under the root. Each one is a global named after it: `Score.points`.
+autoloads_start :: proc() {
+	for a in g.project.autoloads {
+		if !valid_global_name(a.name) || reserved_global(a.name) { fmt.eprintfln("error: autoload '%s': the name is not valid or is used by the engine", a.name); continue }
+		n: ^Node
+		if strings.has_suffix(a.path, ".nscn") {
+			scene, err := load_scene(a.path)
+			if err != "" { fmt.eprintfln("error: autoload %s: %s", a.name, err); continue }
+			n = scene
+			n.name = strings.clone(a.name)
+		} else {
+			n = node_new(.Node, a.name)
+			if err := attach_script(n, a.path); err != "" { fmt.eprintfln("error: autoload %s: %s", a.name, err); continue }
+		}
+		n.autoload = true
+		ks.set_global(&g.interp, a.name, &n.native)
+		node_add_child(g.root, n)
+	}
 }
 
 // ---------------- main loop ----------------
@@ -364,13 +417,42 @@ key_down :: proc(name: string) -> bool {
 }
 
 Action_Binding :: struct { name: string, keys: []SDL.Scancode }
-actions := []Action_Binding{
+DEFAULT_ACTIONS :: [?]Action_Binding{
 	{"ui_left",   {.LEFT, .A}},
 	{"ui_right",  {.RIGHT, .D}},
 	{"ui_up",     {.UP, .W}},
 	{"ui_down",   {.DOWN, .S}},
 	{"ui_accept", {.RETURN, .SPACE}},
 	{"ui_cancel", {.ESCAPE}},
+}
+
+actions: [dynamic]Action_Binding
+
+// Built-in ui_* actions, then the project's `input.<name>` lines: the same name replaces the default, a new name adds an action.
+actions_setup :: proc(p: Project) {
+	clear(&actions)
+	for a in DEFAULT_ACTIONS { append(&actions, a) }
+	for def in p.inputs {
+		keys := make([dynamic]SDL.Scancode)
+		for k in def.keys {
+			if sc := SDL.GetScancodeFromName(strings.clone_to_cstring(k, context.temp_allocator)); sc != .UNKNOWN { append(&keys, sc) }
+		}
+		found := false
+		for &a in actions { if a.name == def.name { a.keys = keys[:]; found = true } }
+		if !found { append(&actions, Action_Binding{def.name, keys[:]}) }
+	}
+}
+
+// The default keys of a built-in action (the editor shows them when the project does not override it).
+default_action_keys :: proc(name: string) -> []string {
+	for a in DEFAULT_ACTIONS {
+		if a.name == name {
+			out := make([dynamic]string, context.temp_allocator)
+			for k in a.keys { append(&out, string(SDL.GetScancodeName(k))) }
+			return out[:]
+		}
+	}
+	return nil
 }
 
 action_state :: proc(name: string, table: ^[SDL.NUM_SCANCODES]bool) -> bool {
@@ -566,6 +648,7 @@ step :: proc(dt: f64, accum: ^f64) {
 }
 
 run :: proc() {
+	autoloads_start()
 	if !change_scene(g.project.main_scene) { return }
 	g.running = true
 	freq := f64(SDL.GetPerformanceFrequency())

@@ -1,0 +1,6 @@
+[Node2D] Main
+    script = "main.ks"
+
+    [Label] Info
+        text = "Press Space or Z"
+        position = Vec2(200, 160)

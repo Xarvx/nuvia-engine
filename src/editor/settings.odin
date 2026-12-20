@@ -2,6 +2,7 @@ package editor
 
 import "core:fmt"
 import "core:strings"
+import SDL "vendor:sdl2"
 import mu "vendor:microui"
 import "../engine"
 
@@ -25,7 +26,19 @@ Settings :: struct {
 	render_scale: f32,
 	gravity: f32,
 	aa:        bool,
+	section:   int,
+	actions:   [dynamic]Action_Row,
+	capture:   int, // action row waiting for a key press (-1: none); capture_on tells if it is active
+	capture_on: bool,
+	keys_prev: [SDL.NUM_SCANCODES]u8,
+	globals:   [dynamic]Global_Row,
+	problem:   string,
 }
+
+Action_Row :: struct { name: [48]u8, name_len: int, keys: [96]u8, keys_len: int, builtin: bool }
+Global_Row :: struct { name: [48]u8, name_len: int, path: [128]u8, path_len: int }
+
+SECTIONS :: [?]string{"General", "Display", "Physics", "Input", "Languages", "Globals", "Export"}
 
 ORIENTATIONS :: [?]string{"auto", "landscape", "portrait"}
 RENDERERS    :: [?]string{"auto", "software", "gl"}
@@ -56,12 +69,85 @@ settings_open :: proc() {
 	s.render_scale = p.render_scale
 	s.gravity = p.gravity
 	s.aa = !p.no_antialias
+	clear(&s.actions)
+	clear(&s.globals)
+	for a in engine.DEFAULT_ACTIONS {
+		r: Action_Row
+		keys: []string
+		for def in p.inputs { if def.name == a.name { keys = def.keys } }
+		if keys == nil { keys = engine.default_action_keys(a.name) }
+		set_buf(r.name[:], &r.name_len, a.name)
+		set_buf(r.keys[:], &r.keys_len, strings.join(keys, ", ", context.temp_allocator))
+		r.builtin = true
+		append(&s.actions, r)
+	}
+	for def in p.inputs {
+		if is_builtin_action(def.name) { continue }
+		r: Action_Row
+		set_buf(r.name[:], &r.name_len, def.name)
+		set_buf(r.keys[:], &r.keys_len, strings.join(def.keys, ", ", context.temp_allocator))
+		append(&s.actions, r)
+	}
+	for a in p.autoloads {
+		r: Global_Row
+		set_buf(r.name[:], &r.name_len, a.name)
+		set_buf(r.path[:], &r.path_len, a.path)
+		append(&s.globals, r)
+	}
+	s.capture, s.capture_on, s.problem = -1, false, ""
 	s.open = true
 }
 
-settings_apply :: proc() {
+is_builtin_action :: proc(name: string) -> bool {
+	for a in engine.DEFAULT_ACTIONS { if a.name == name { return true } }
+	return false
+}
+
+// Checks the Input and Globals tables; returns "" when they can be saved.
+settings_check :: proc() -> string {
+	s := &ed.settings
+	for &r, i in s.actions {
+		n := string(r.name[:r.name_len])
+		if n == "" || strings.contains_any(n, " \t=#") { return fmt.tprintf(T("Input action %d needs a name without spaces"), i + 1) }
+		for &r2, j in s.actions { if j < i && string(r2.name[:r2.name_len]) == n { return fmt.tprintf(T("Input action '%s' appears twice"), n) } }
+		for k in strings.split(string(r.keys[:r.keys_len]), ",", context.temp_allocator) {
+			t := strings.trim_space(k)
+			if t != "" && SDL.GetScancodeFromName(strings.clone_to_cstring(t, context.temp_allocator)) == .UNKNOWN { return fmt.tprintf(T("'%s' is not a key name (action %s)"), t, n) }
+		}
+	}
+	for &r, i in s.globals {
+		n := string(r.name[:r.name_len])
+		if !engine.valid_global_name(n) { return fmt.tprintf(T("Global %d needs a name made of letters, digits and _"), i + 1) }
+		if engine.reserved_global(n) { return fmt.tprintf(T("'%s' is already used by the engine"), n) }
+		for &r2, j in s.globals { if j < i && string(r2.name[:r2.name_len]) == n { return fmt.tprintf(T("Global '%s' appears twice"), n) } }
+		if r.path_len == 0 { return fmt.tprintf(T("Global '%s' needs a script or scene"), n) }
+	}
+	return ""
+}
+
+settings_apply :: proc() -> bool {
 	s := &ed.settings
 	g := engine.g
+	s.problem = settings_check()
+	if s.problem != "" { set_status("ERROR: %s", s.problem); return false }
+	{
+		defs := make([dynamic]engine.Input_Def)
+		for &r in s.actions {
+			name := string(r.name[:r.name_len])
+			keys := make([dynamic]string)
+			for k in strings.split(string(r.keys[:r.keys_len]), ",", context.temp_allocator) { if t := strings.trim_space(k); t != "" { append(&keys, strings.clone(t)) } }
+			if r.builtin { // only what differs from the built-in keys
+				d := engine.default_action_keys(name)
+				if strings.join(d, ",", context.temp_allocator) == strings.join(keys[:], ",", context.temp_allocator) { continue }
+			}
+			append(&defs, engine.Input_Def{strings.clone(name), keys[:]})
+		}
+		g.project.inputs = defs[:]
+		engine.actions_setup(g.project)
+		gl := make([dynamic]engine.Autoload)
+		for &r in s.globals { append(&gl, engine.Autoload{strings.clone(string(r.name[:r.name_len])), strings.clone(string(r.path[:r.path_len]))}) }
+		g.project.autoloads = gl[:]
+	}
 	o := ORIENTATIONS
 	r := RENDERERS
 	g.project.name = strings.clone(string(s.name[:s.name_len]))
@@ -92,6 +178,7 @@ settings_apply :: proc() {
 	} else {
 		set_status("ERROR: could not write project.nuvia")
 	}
+	return true
 }
 
 choice_row :: proc(ctx: ^mu.Context, label: string, names: []string, cur: ^int) {
@@ -118,27 +205,47 @@ text_row :: proc(ctx: ^mu.Context, label: string, buf: []u8, n: ^int) {
 	tbox(ctx, buf, n)
 }
 
-settings_window :: proc(ctx: ^mu.Context, w, h: i32) {
-	s := &ed.settings
-	if !s.open { return }
-	cnt := mu.get_container(ctx, T("Project settings"))
-	if cnt.rect.w == 0 { cnt.rect = {(w - 560) / 2, 70, 560, min(h - 110, 640)}; cnt.open = true }
-	if mu.begin_window(ctx, T("Project settings"), cnt.rect, {.NO_RESIZE}) {
-		mu.layout_row(ctx, {-1}, 24)
-		mu.label(ctx, T("Saved in project.nuvia. Drag the number fields, or double-click to type."))
-		o := ORIENTATIONS
-		r := RENDERERS
+// One row of the key capture: while `capture_on`, the first key that goes down is appended to the action's keys.
+capture_key :: proc(s: ^Settings) {
+	state := SDL.GetKeyboardState(nil)
+	for sc in 4 ..< SDL.NUM_SCANCODES {
+		down := state[sc]
+		if down != 0 && s.keys_prev[sc] == 0 && s.capture >= 0 && s.capture < len(s.actions) {
+			name := string(SDL.GetScancodeName(SDL.Scancode(sc)))
+			if name != "" {
+				r := &s.actions[s.capture]
+				cur := string(r.keys[:r.keys_len])
+				set_buf(r.keys[:], &r.keys_len, cur == "" ? name : fmt.tprintf("%s, %s", cur, name))
+			}
+			s.capture_on = false
+		}
+		s.keys_prev[sc] = down
+	}
+}
+
+section_header :: proc(ctx: ^mu.Context, title: string) {
+	mu.layout_row(ctx, {-1}, 26)
+	mu.label(ctx, title)
+}
+
+settings_section :: proc(ctx: ^mu.Context, s: ^Settings) {
+	o := ORIENTATIONS
+	r := RENDERERS
+	switch s.section {
+	case 0: // General
+		section_header(ctx, T("GAME"))
 		text_row(ctx, T("Name"), s.name[:], &s.name_len)
 		picker_field(ctx, T("Main scene"), s.main[:], &s.main_len, .File, T("Choose the first scene of the game"), []string{".nscn"}, label_w = 150)
-		mu.layout_row(ctx, {-1}, 26)
-		mu.label(ctx, T("WINDOW / GAME SIZE"))
+		mu.layout_row(ctx, {-1}, 40)
+		mu.label(ctx, T("Saved in project.nuvia. Drag the number fields, or double-click to type."))
+	case 1: // Display
+		section_header(ctx, T("WINDOW / GAME SIZE"))
 		mu.layout_row(ctx, {150, 120, 120}, 26)
 		mu.label(ctx, T("Width x Height"))
 		num(ctx, &s.width, 1, "%.0f")
 		num(ctx, &s.height, 1, "%.0f")
 		choice_row(ctx, T("Orientation"), o[:], &s.orient)
-		mu.layout_row(ctx, {-1}, 26)
-		mu.label(ctx, T("PERFORMANCE / RENDER"))
+		section_header(ctx, T("PERFORMANCE / RENDER"))
 		mu.layout_row(ctx, {150, 120}, 26)
 		mu.label(ctx, T("Max FPS (0=off)"))
 		num(ctx, &s.max_fps, 1, "%.0f")
@@ -146,34 +253,105 @@ settings_window :: proc(ctx: ^mu.Context, w, h: i32) {
 		mu.layout_row(ctx, {150, 120}, 26)
 		mu.label(ctx, T("3D resolution"))
 		num(ctx, &s.render_scale, 0.005, "%.2f")
-		mu.layout_row(ctx, {150, 120}, 26)
-		mu.label(ctx, T("2D gravity (px/s²)"))
-		num(ctx, &s.gravity, 5, "%.0f")
 		mu.layout_row(ctx, {150, -1}, 26)
 		mu.label(ctx, T("3D smooth edges"))
 		mu.checkbox(ctx, "", &s.aa)
-		mu.layout_row(ctx, {-1}, 26)
-		mu.label(ctx, T("LANGUAGES"))
+	case 2: // Physics
+		section_header(ctx, T("PHYSICS"))
+		mu.layout_row(ctx, {150, 120}, 26)
+		mu.label(ctx, T("2D gravity (px/s²)"))
+		num(ctx, &s.gravity, 5, "%.0f")
+	case 3: // Input
+		section_header(ctx, T("INPUT ACTIONS"))
+		mu.layout_row(ctx, {-1}, 44)
+		mu.text(ctx, T("Each action lists the keys that trigger it (names like Space, Left, A, Left Shift). Use Input.is_action_pressed(\"name\"). The ui_* actions come with defaults."))
+		if s.capture_on { capture_key(s) } else { // keep the key state fresh so a held key does not count when capture starts
+			state := SDL.GetKeyboardState(nil)
+			for sc in 4 ..< SDL.NUM_SCANCODES { s.keys_prev[sc] = state[sc] }
+		}
+		del := -1
+		for &a, i in s.actions {
+			mu.push_id(ctx, uintptr(i))
+			mu.layout_row(ctx, {120, -150, 112, 28}, 26)
+			if a.builtin { mu.label(ctx, string(a.name[:a.name_len])) } else { tbox(ctx, a.name[:], &a.name_len) }
+			tbox(ctx, a.keys[:], &a.keys_len)
+			waiting := s.capture_on && s.capture == i
+			if .SUBMIT in mu.button(ctx, waiting ? T("Press a key...") : T("Add key")) { s.capture, s.capture_on = i, !waiting }
+			if !a.builtin { if .SUBMIT in mu.button(ctx, "x") { del = i } } else { mu.label(ctx, "") }
+			mu.pop_id(ctx)
+		}
+		if del >= 0 { ordered_remove(&s.actions, del); s.capture_on = false }
+		mu.layout_row(ctx, {160, -1}, 30)
+		if .SUBMIT in mu.button(ctx, T("New action")) { a: Action_Row; set_buf(a.name[:], &a.name_len, fmt.tprintf("action%d", len(s.actions) + 1)); append(&s.actions, a) }
+	case 4: // Languages
+		section_header(ctx, T("LANGUAGES"))
 		text_row(ctx, T("Translation files"), s.trans[:], &s.trans_len)
 		text_row(ctx, T("Default language"), s.loc[:], &s.loc_len)
 		text_row(ctx, T("Fallback language"), s.fbk[:], &s.fbk_len)
 		text_row(ctx, T("Fallback fonts (.ttf, comma separated)"), s.ffb[:], &s.ffb_len)
-		mu.layout_row(ctx, {-1}, 26)
-		mu.label(ctx, T("EXPORT"))
+	case 5: // Globals
+		section_header(ctx, T("GLOBALS (AUTOLOAD)"))
+		mu.layout_row(ctx, {-1}, 66)
+		mu.text(ctx, T("Scripts or scenes created when the game starts, in this order. They stay alive when the scene changes and any script can use them by name, e.g. Score.points. Pick names of your own."))
+		del, up := -1, -1
+		for &gr, i in s.globals {
+			mu.push_id(ctx, uintptr(i))
+			mu.layout_row(ctx, {-1}, 4)
+			mu.layout_next(ctx)
+			text_row(ctx, T("Name"), gr.name[:], &gr.name_len)
+			picker_field(ctx, T("Script or scene"), gr.path[:], &gr.path_len, .File, T("Choose a script or scene"), []string{".ks", ".nscn"}, label_w = 150)
+			mu.layout_row(ctx, {150, 90, 90, -1}, 26)
+			mu.label(ctx, "")
+			if i > 0 && .SUBMIT in mu.button(ctx, T("Move up")) { up = i }
+			if !(i > 0) { mu.label(ctx, "") }
+			if .SUBMIT in mu.button(ctx, T("Remove")) { del = i }
+			mu.pop_id(ctx)
+		}
+		if up > 0 { s.globals[up], s.globals[up - 1] = s.globals[up - 1], s.globals[up] }
+		if del >= 0 { ordered_remove(&s.globals, del) }
+		mu.layout_row(ctx, {160, -1}, 30)
+		if .SUBMIT in mu.button(ctx, T("Add global")) { gr: Global_Row; append(&s.globals, gr) }
+	case 6: // Export
+		section_header(ctx, T("EXPORT"))
 		picker_field(ctx, T("Icon (png)"), s.icon[:], &s.icon_len, .File, T("Choose the game icon"), []string{".png"}, label_w = 150)
 		text_row(ctx, T("Android package"), s.pkg[:], &s.pkg_len)
 		text_row(ctx, T("Version"), s.ver[:], &s.ver_len)
 		mu.layout_row(ctx, {150, 120}, 26)
 		mu.label(ctx, T("Version code"))
 		num(ctx, &s.version_code, 0.2, "%.0f")
-		mu.layout_row(ctx, {-1}, 12)
-		mu.layout_next(ctx)
-		mu.layout_row(ctx, {120, 120, -1}, 30)
+	}
+}
+
+settings_window :: proc(ctx: ^mu.Context, w, h: i32) {
+	s := &ed.settings
+	if !s.open { return }
+	cnt := mu.get_container(ctx, T("Project settings"))
+	if cnt.rect.w == 0 { cnt.rect = {(w - 760) / 2, 60, 760, min(h - 90, 660)}; cnt.open = true }
+	if mu.begin_window(ctx, T("Project settings"), cnt.rect, {.NO_RESIZE}) {
+		mu.layout_row(ctx, {150, -1}, -76)
+		mu.begin_panel(ctx, "settings_sections")
+		names := SECTIONS
+		for n, i in names {
+			mu.layout_row(ctx, {-1}, 30)
+			id := mu.get_id(ctx, n)
+			rc := mu.layout_next(ctx)
+			mu.update_control(ctx, id, rc, {})
+			on := s.section == i
+			hov := ctx.hover_id == id
+			mu_fill_round(ctx, rc, 4, mu_col(on ? C_ACCENT_BG : (hov ? [4]u8{44, 49, 62, 255} : [4]u8{0, 0, 0, 0})))
+			mu.draw_control_text(ctx, T(n), rc, .TEXT, {})
+			if ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id { s.section = i }
+		}
+		mu.end_panel(ctx)
+		mu.begin_panel(ctx, "settings_body")
+		settings_section(ctx, s)
+		mu.end_panel(ctx)
+		if s.problem != "" { mu.layout_row(ctx, {-1}, 26); mu.label(ctx, s.problem) } else { mu.layout_row(ctx, {-1}, 8); mu.layout_next(ctx) }
+		mu.layout_row(ctx, {120, 140, 120, -1}, 30)
 		if .SUBMIT in mu.button(ctx, T("Apply")) { settings_apply() }
-		if .SUBMIT in mu.button(ctx, T("Apply & close")) { settings_apply(); s.open = false }
+		if .SUBMIT in mu.button(ctx, T("Apply & close")) { if settings_apply() { s.open = false } }
 		if .SUBMIT in mu.button(ctx, T("Cancel")) { s.open = false }
 		mu.end_window(ctx)
 	}
 	if !cnt.open { s.open = false } else if !s.open { cnt.open = false }
-	_ = fmt.tprint
 }

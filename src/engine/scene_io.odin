@@ -218,5 +218,8 @@ save_project :: proc(p: Project) -> bool {
 	if p.fallback_locale != "" { fmt.sbprintf(&sb, "fallback_locale = \"%s\"\n", p.fallback_locale) }
 	if p.no_antialias { fmt.sbprintf(&sb, "antialias = false\n") }
 	fmt.sbprintf(&sb, "max_fps = %d\n", p.max_fps)
+	for def in p.inputs { fmt.sbprintf(&sb, "input.%s = %s\n", def.name, strings.join(def.keys, ", ", context.temp_allocator)) }
+	for a in p.autoloads { fmt.sbprintf(&sb, "autoload.%s = %s\n", a.name, a.path) }
+	fmt.sbprintf(&sb, "format = %d\n", PROJECT_FORMAT)
 	return write_file(fmt.tprintf("%s/project.nuvia", vfs.root), transmute([]byte)strings.to_string(sb))
 }

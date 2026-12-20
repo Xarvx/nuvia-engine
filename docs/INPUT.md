@@ -39,3 +39,13 @@ Limitaciones: no hay texturas propias (se dibujan círculos/rectángulos planos)
 - **Sin verificar**: pantalla táctil física y Android real (no hay NDK ni dispositivo aquí; ver EXPORT.md), ni con ventana escalada/letterbox más allá de la conversión de SDL.
 - Mando virtual verificado con dos dedos inyectados a la vez (stick + botón), señales `pressed/released`, acciones analógicas y soltar, más una captura de la ventana (y del editor con el Inspector) en Windows. Guardado `.nscn` sin cambios al abrir y guardar.
 - Pendiente: gestos (pellizco, deslizar), joystick flotante, texturas para los controles.
+
+## Acciones propias (Ajustes del proyecto ▸ Entrada)
+
+Cada acción es un nombre con una lista de teclas (`Space, Z`). Los nombres de tecla son los de SDL (`Space`, `Left`, `A`, `Left Shift`, `Return`...); el botón "Añadir clave" escucha la próxima tecla que pulses. Se guardan en `project.nuvia` como `input.jump = Space, Z` y funcionan con `Input.is_action_pressed("jump")`, `is_action_just_pressed`, `get_axis`... El autocompletado las ofrece. Las acciones `ui_*` traen teclas por defecto; si las cambias, solo se guardan las que difieren. Los botones/joysticks táctiles siguen alimentando acciones por nombre, también las propias.
+
+## Globales (autoload)
+
+`autoload.Score = score.ks` (o una `.nscn`) en `project.nuvia`, o Ajustes ▸ Globales. Se crean al arrancar, en ese orden, cuelgan de la raíz y **no se destruyen al cambiar de escena** (`Game.change_scene`). Cualquier script las usa por su nombre: `Score.points += 1`, `Score.add(5)`. El nombre lo eliges tú (letras, dígitos y `_`); no puede coincidir con los de Nuvia (`Input`, `Game`, `Audio`, `Sprite2D`...). Ejemplo: `examples/globals`.
+
+`project.nuvia` guarda `format = 1`; un editor antiguo no sabrá leer lo que añadan versiones futuras, y ese número permitirá migrar.

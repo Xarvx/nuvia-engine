@@ -59,3 +59,17 @@ missing_key_column_is_an_error :: proc(t: ^testing.T) {
 	_, _, err := engine.cells_from_csv("a,b\n1,2\n")
 	testing.expect(t, err != "")
 }
+
+@(test)
+project_inputs_and_autoloads_round_trip :: proc(t: ^testing.T) {
+	p := engine.parse_project("name = \"x\"\ninput.jump = Space, Z\ninput.ui_accept = Return\nautoload.Score = score.ks\nautoload.Hub = hub.nscn\nformat = 1\n")
+	testing.expect_value(t, len(p.inputs), 2)
+	testing.expect_value(t, p.inputs[0].name, "jump")
+	testing.expect_value(t, len(p.inputs[0].keys), 2)
+	testing.expect_value(t, len(p.autoloads), 2)
+	testing.expect_value(t, p.autoloads[1].path, "hub.nscn")
+	testing.expect_value(t, p.format, 1)
+	testing.expect(t, engine.valid_global_name("Score_2"))
+	testing.expect(t, !engine.valid_global_name("2x"))
+	testing.expect(t, engine.reserved_global("Input") && engine.reserved_global("Sprite2D") && !engine.reserved_global("Score"))
+}

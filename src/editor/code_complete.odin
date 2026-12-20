@@ -96,6 +96,7 @@ string_arg_candidates :: proc(d: ^Doc, fname, recv: string, set: ^map[string]boo
 	switch {
 	case strings.contains(f, "action") || f == "get_axis" || f == "get_vector":
 		for a in ([]string{"ui_left", "ui_right", "ui_up", "ui_down", "ui_accept", "ui_cancel", "click"}) { set[a] = true }
+		for def in engine.g.project.inputs { set[def.name] = true }
 		if root := scene_root(); root != nil { collect_actions(root, set) }
 	case f == "change_scene" || f == "instantiate" || f == "load_scene" || f == "preload":
 		files_with(set, {".nscn"})
