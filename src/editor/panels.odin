@@ -42,7 +42,11 @@ build_ui :: proc(w, h: i32) {
 		mu.end_window(ctx)
 	}
 	if panel_window(ctx, "INSPECTOR", {w - right_w, MENU_H, right_w, h - MENU_H}, {}, true) {
+		snap: Multi_Snap
+		multi := len(sel_multi) > 1 && ed.selected != nil
+		if multi { snap = multi_snapshot(ed.selected) }
 		inspector_panel(ctx)
+		if multi { multi_apply(ed.selected, snap) }
 		mu.end_window(ctx)
 	}
 	if panel_window(ctx, "CONSOLE", {left_w, h - console_h, vw, console_h}, {}, true) {
@@ -920,6 +924,7 @@ inspector_panel :: proc(ctx: ^mu.Context) {
 	n := ed.selected
 	if n == nil { mu.label(ctx, T("Nothing selected")); return }
 	if ed.synced_for != n { sync_buffers(n) }
+	if len(sel_multi) > 1 { mu.layout_row(ctx, {-1}, 0); mu.label(ctx, fmt.tprintf(T("%d nodes selected: edits apply to all"), len(sel_multi))) }
 
 	if .ACTIVE in mu.header(ctx, T("Node"), {.EXPANDED}) {
 		if .CHANGE in edit_text(ctx, T("Name"), ed.name_buf[:], &ed.name_len) {

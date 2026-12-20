@@ -575,3 +575,4 @@ Down: y grows towards the bottom of the screen (like most 2D engines). Up: y gro
 down|вниз
 up|вверх
 Color|Цвет
+%d nodes selected: edits apply to all|Выбрано узлов: %d, изменения применяются ко всем

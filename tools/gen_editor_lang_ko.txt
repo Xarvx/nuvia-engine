@@ -575,3 +575,4 @@ Down: y grows towards the bottom of the screen (like most 2D engines). Up: y gro
 down|아래
 up|위
 Color|색상
+%d nodes selected: edits apply to all|노드 %d개 선택됨: 변경 사항이 모두에 적용됩니다

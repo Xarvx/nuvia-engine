@@ -193,3 +193,7 @@ Colour properties show a swatch and a hex field (`#RRGGBB` or `#RRGGBBAA`). Clic
 ## Dragging properties into the script
 
 Drag the name of a property in the Inspector (Position, Rotation, Scale, Z index, Size, Color, Name...) onto the code: it writes the code that reads it. In the script of the selected node you get `position`; in another node's script `$Player.position`; with Ctrl it also declares `@ready var player = $Player` and writes `player.position`. Only properties the node really has (and scripts can see) start a drag; labels that are checkboxes or buttons are not draggable yet. A real mouse drag was not exercised: the drop code and the label hit-areas were checked with a self-test (`NUVIA_EDITOR_PROPDROP=Node:prop[:ctrl]`).
+
+## Editing several nodes at once
+
+With several nodes selected (Ctrl/Shift+click in the tree) the Inspector shows the last one you clicked and a note "N nodes selected". Whatever you change there is copied to all of them: Visible, Position, Rotation, Scale, Z index, Size, Color, layers, body settings, font size, etc. For Vec2/Vec3 only the component you edited is copied (changing X leaves each node's Y alone). Name, script, texture path and text fields are not copied. Self-test: `NUVIA_EDITOR_MULTIEDIT=A,B`. Verified with that hook (position X and Z index copied, Y kept); editing with a real mouse was not exercised.

@@ -5771,3 +5771,13 @@ ru = вверх
 ja = 上
 zh = 向上
 ko = 위
+
+[%d nodes selected: edits apply to all]
+es = %d nodos seleccionados: los cambios se aplican a todos
+pt = %d nós selecionados: as alterações aplicam-se a todos
+fr = %d nœuds sélectionnés : les modifications s'appliquent à tous
+de = %d Knoten ausgewählt: Änderungen gelten für alle
+ru = Выбрано узлов: %d, изменения применяются ко всем
+ja = %d 個のノードを選択中：変更はすべてに適用されます
+zh = 已选择 %d 个节点：修改将应用于全部
+ko = 노드 %d개 선택됨: 변경 사항이 모두에 적용됩니다

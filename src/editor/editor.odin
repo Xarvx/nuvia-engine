@@ -232,6 +232,18 @@ run :: proc(exe_path, project_dir: string) {
 				fmt.printfln("property rects seen: %d", len(pd.rects_prev))
 			}
 		} }
+		if n_frames == 8 { if mt := os.get_env("NUVIA_EDITOR_MULTIEDIT", context.temp_allocator); mt != "" { // "A,B": select both, move A by +10 in x
+			parts := strings.split(mt, ",", context.temp_allocator)
+			a, b := engine.node_get(scene_root(), parts[0]), engine.node_get(scene_root(), parts[1])
+			if a != nil && b != nil {
+				clear(&sel_multi); append(&sel_multi, a, b); ed.selected = a
+				snap := multi_snapshot(a)
+				fmt.printfln("before: a=%v b=%v", a.position, b.position)
+				a.position.x += 10; a.z_index = 7
+				fmt.printfln("touched %d", multi_apply(a, snap))
+				fmt.printfln("after: a=%v b=%v z=%d", a.position, b.position, b.z_index)
+			}
+		} }
 		if n_frames == 5 { if sq := os.get_env("NUVIA_EDITOR_SEARCH", context.temp_allocator); sq != "" { search_open(sq) } }
 		if n_frames == 5 && os.get_env("NUVIA_EDITOR_NODEMENU", context.temp_allocator) != "" { ed.open_node_menu = true }
 		if switch_list != nil && n_frames > 5 { ed.test_click = switch_list[n_frames % len(switch_list)] }
