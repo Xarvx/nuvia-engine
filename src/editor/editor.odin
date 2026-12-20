@@ -51,9 +51,9 @@ Editor :: struct {
 	marq_add:   bool,
 	grab_off:   Vec2, // world offset between mouse and node origin while moving
 
-	// undo/redo as serialised scenes
-	undo:       [dynamic]string,
-	redo:       [dynamic]string,
+	// undo/redo: snap_base is the scene as text now; each step is the small patch that goes back (undo) or forward (redo)
+	undo:       [dynamic]engine.Text_Patch,
+	redo:       [dynamic]engine.Text_Patch,
 	snap_base:  string,
 	changed:    bool,
 	last_change_ms: u64,
@@ -246,6 +246,19 @@ run :: proc(exe_path, project_dir: string) {
 			}
 		} }
 		if n_frames == 8 && ed.tab == .Text { if v := os.get_env("NUVIA_EDITOR_TEXTSEL", context.temp_allocator); v != "" { tr.sel_row, tr.sel_col = strconv.parse_int(v) or_else 0, 0 } }
+		if n_frames == 5 && os.get_env("NUVIA_EDITOR_UNDOTEST", context.temp_allocator) != "" { // self-test: 3 edits, undo x3, redo x3 must give back the same texts
+			texts: [4]string
+			texts[0] = strings.clone(engine.scene_to_string(scene_root()))
+			for i in 1 ..= 3 {
+				engine.node_set_prop(&ed.selected.native, "z_index", i64(i * 7))
+				mark_changed(true); commit_if_idle_now()
+				texts[i] = strings.clone(engine.scene_to_string(scene_root()))
+			}
+			ok := texts[0] != texts[3]
+			for i := 2; i >= 0; i -= 1 { do_undo(); ok = ok && engine.scene_to_string(scene_root()) == texts[i] }
+			for i in 1 ..= 3 { do_redo(); ok = ok && engine.scene_to_string(scene_root()) == texts[i] }
+			fmt.println("UNDOTEST", ok ? "OK" : "FAILED", "undo", len(ed.undo), "redo", len(ed.redo))
+		}
 		if n_frames == 5 { if pv := os.get_env("NUVIA_EDITOR_PLAYDBG", context.temp_allocator); pv != "" { // self-test "script.ks:line": breakpoint there, open it and Play
 			parts := strings.split(pv, ":", context.temp_allocator)
 			if len(parts) == 2 {
@@ -458,7 +471,8 @@ open_scene :: proc(path: string) -> bool {
 	ed.selected = scene
 	ed.dirty = false
 	ed.synced_for = nil
-	clear(&ed.undo); clear(&ed.redo)
+	undo_clear()
+	delete(ed.snap_base)
 	ed.snap_base = engine.scene_to_string(scene)
 	ed.changed = false
 	ed.cam_pos = {}
@@ -534,10 +548,7 @@ commit_if_idle :: proc() {
 	if cur != ed.snap_base {
 		if !ed.ev_specific { log_event(.Change, "Edited %s", node_label(ed.selected)) }
 		ed.ev_specific = false
-		append(&ed.undo, ed.snap_base)
-		if len(ed.undo) > 100 { ordered_remove(&ed.undo, 0) }
-		clear(&ed.redo)
-		ed.snap_base = cur
+		undo_push(cur)
 	}
 	ed.changed = false
 }
@@ -565,24 +576,52 @@ restore_scene :: proc(text: string) {
 	}
 	ed.selected = sel
 	ed.synced_for = nil
+	delete(ed.snap_base)
 	ed.snap_base = strings.clone(text)
 	ed.dirty = true
 	ed.changed = false
 }
 
+UNDO_MAX :: 500
+
+undo_clear :: proc() {
+	for p in ed.undo { engine.text_patch_destroy(p) }
+	for p in ed.redo { engine.text_patch_destroy(p) }
+	clear(&ed.undo); clear(&ed.redo)
+}
+
+// The scene is now `cur`: remember how to go back to snap_base.
+undo_push :: proc(cur: string) {
+	append(&ed.undo, engine.text_patch_between(cur, ed.snap_base))
+	if len(ed.undo) > UNDO_MAX { engine.text_patch_destroy(ed.undo[0]); ordered_remove(&ed.undo, 0) }
+	for p in ed.redo { engine.text_patch_destroy(p) }
+	clear(&ed.redo)
+	delete(ed.snap_base)
+	ed.snap_base = strings.clone(cur)
+}
+
+// Pops a patch from `from`, applies it to the current scene text and leaves the way back in `to`.
+undo_step :: proc(from, to: ^[dynamic]engine.Text_Patch) {
+	p := pop(from)
+	target, ok := engine.text_patch_apply(ed.snap_base, p)
+	if !ok { engine.text_patch_destroy(p); set_status("undo failed: the history does not fit"); return }
+	append(to, engine.text_patch_between(target, ed.snap_base))
+	engine.text_patch_destroy(p)
+	restore_scene(target)
+	delete(target)
+}
+
 do_undo :: proc() {
 	commit_if_idle_now()
 	if len(ed.undo) == 0 { return }
-	append(&ed.redo, ed.snap_base)
-	restore_scene(pop(&ed.undo))
+	undo_step(&ed.undo, &ed.redo)
 	log_event(.Info, "Undo")
 }
 
 do_redo :: proc() {
 	commit_if_idle_now()
 	if len(ed.redo) == 0 { return }
-	append(&ed.undo, ed.snap_base)
-	restore_scene(pop(&ed.redo))
+	undo_step(&ed.redo, &ed.undo)
 	log_event(.Info, "Redo")
 }
 
@@ -592,7 +631,7 @@ commit_if_idle_now :: proc() {
 		root := scene_root()
 		if root != nil {
 			cur := engine.scene_to_string(root)
-			if cur != ed.snap_base { append(&ed.undo, ed.snap_base); clear(&ed.redo); ed.snap_base = cur }
+			if cur != ed.snap_base { undo_push(cur) }
 		}
 		ed.changed = false
 	}

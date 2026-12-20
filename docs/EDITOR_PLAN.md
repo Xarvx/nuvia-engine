@@ -167,7 +167,7 @@ Arquitectura recomendada: **la consola vive en el motor** (no en el editor), as�
 - F4: Memoria: contadores de texturas/atlas/fuentes (importante tras A1) y GC (`gc_objects`). P3, S.
 
 ### G. Undo, atajos, accesibilidad, calidad de vida  -- P2/P3
-- G1: **Undo por comandos o diffs** en lugar de snapshots completos (`ed.undo` guarda escenas serializadas; en escenas grandes cada paso copia todo; límite 100). P3, L, riesgo M. De momento aceptable.
+- G1: **Undo por comandos o diffs** en lugar de snapshots completos (`ed.undo` guarda escenas serializadas; en escenas grandes cada paso copia todo; límite 100). P3, L, riesgo M. **Hecho**: cada paso guarda solo las líneas que cambian (`engine/textdiff.odin`), límite 500.
 - G2: El editor de Idiomas, ajustes y scripts entran al mismo historial de deshacer (hoy solo escena y texto del script). P2, M.
 - G3: **Atajos reconfigurables** (tabla en `layout.odin`/`editor.odin` `Key_Command` -> `~/.nuvia/keys.txt`) y buscador de atajos en la paleta (ya existe paleta con atajos mostrados). P2, M.
 - G4: Plegado de bloques en el código; ir a definición (`F12`), renombrar símbolo, minimapa opcional. P2/P3, M cada una.

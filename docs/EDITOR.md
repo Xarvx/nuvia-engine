@@ -211,3 +211,7 @@ Traditional Chinese (`zh-TW`, "繁體中文") uses `NotoSansTC.ttf` (`nuvia font
 ## Debugger
 
 Breakpoints in the script gutter (click or F9), a **Debug** tab in the console with the call stack and variables, and F8/F10/F11 to continue or step. See [DEBUGGER.md](DEBUGGER.md).
+
+## Undo history
+
+Undo/redo keep, for each step, only the lines of the scene file that changed (`engine/textdiff.odin`), so big scenes cost almost nothing per step and the history holds 500 steps.

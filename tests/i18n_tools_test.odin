@@ -168,3 +168,27 @@ shaping_runs_split_by_script :: proc(t: ^testing.T) {
 	testing.expect(t, !engine.needs_shaping("Hola ñandú مرحبا שלום"))
 	testing.expect_value(t, len(engine.split_runs("plain")), 1)
 }
+
+@(test) text_patch_roundtrip :: proc(t: ^testing.T) {
+	cases := [][2]string{
+		{"a\nb\nc", "a\nB\nc"},
+		{"a\nb\nc", "a\nc"},
+		{"a\nc", "a\nb\nc"},
+		{"a", ""},
+		{"", "a\nb"},
+		{"x\ny\n", "x\ny\nz\n"},
+		{"same", "same"},
+		{"1\n2\n3\n4\n5", "1\nX\n3\nY\n5"},
+		{"a\n\nb", "a\nb"},
+	}
+	for c in cases {
+		p := engine.text_patch_between(c[0], c[1])
+		got, ok := engine.text_patch_apply(c[0], p)
+		testing.expect(t, ok)
+		testing.expect_value(t, got, c[1])
+		back := engine.text_patch_between(c[1], c[0])
+		got2, _ := engine.text_patch_apply(c[1], back)
+		testing.expect_value(t, got2, c[0])
+		engine.text_patch_destroy(p); engine.text_patch_destroy(back); delete(got); delete(got2)
+	}
+}
