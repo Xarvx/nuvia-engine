@@ -58,6 +58,7 @@ build_ui :: proc(w, h: i32) {
 	if ed.tab == .Text { translations_panel(ctx, ed.viewport); text_check_windows(ctx, w, h) }
 	viewport_tools(ctx)
 	settings_window(ctx, w, h)
+	color_picker_window(ctx, w, h)
 	dialogs(ctx, w, h)
 	search_window(ctx, w, h)
 	picker_window(ctx, w, h)
@@ -910,23 +911,7 @@ edit_layers :: proc(ctx: ^mu.Context, label: string, bits: ^u32) -> bool {
 }
 
 edit_color :: proc(ctx: ^mu.Context, label: string, c: ^engine.Color) -> bool {
-	changed := false
-	names := [4]string{"R", "G", "B", "A"}
-	mu.push_id(ctx, label)
-	for i in 0 ..< 4 {
-		v := c[i] * 255
-		mu.layout_row(ctx, {LABEL_W, -1}, 0)
-		mu.label(ctx, i == 0 ? label : "")
-		mu.push_id(ctx, names[i])
-		if .CHANGE in mu.slider(ctx, &v, 0, 255, 1, "%.0f") { c[i] = v / 255; changed = true }
-		mu.pop_id(ctx)
-	}
-	mu.layout_row(ctx, {LABEL_W, -1}, 12)
-	mu.label(ctx, "")
-	r := mu.layout_next(ctx)
-	mu.draw_rect(ctx, r, mu.Color{u8(c.r * 255), u8(c.g * 255), u8(c.b * 255), 255})
-	mu.pop_id(ctx)
-	return changed
+	return color_row(ctx, label, c)
 }
 
 inspector_panel :: proc(ctx: ^mu.Context) {

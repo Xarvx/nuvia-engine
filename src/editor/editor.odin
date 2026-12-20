@@ -219,6 +219,9 @@ run :: proc(exe_path, project_dir: string) {
 		if n_frames == 6 { if q := os.get_env("NUVIA_EDITOR_SETTINGS_QUERY", context.temp_allocator); q != "" { ed.settings.query_len = copy(ed.settings.query[:], q) } } // self-test: type in the search box
 		if n_frames == 5 && os.get_env("NUVIA_EDITOR_SETTINGS_APPLY", context.temp_allocator) != "" { settings_apply() } // self-test: save the settings as they are
 		if n_frames == 4 && os.get_env("NUVIA_EDITOR_LOGTEST", context.temp_allocator) != "" { ed.log_text = strings.clone("Nuvia ready. Use arrows/WASD.\nwarning: texture missing: coin.png\nmain.ks:9: error: cannot add Vec2 and String\nplayer.ks:3: runtime error: division by zero\nframe 300 ok\n") }
+		if n_frames == 5 { if nm := os.get_env("NUVIA_EDITOR_COLORPICK", context.temp_allocator); nm != "" && scene_root() != nil { // self-test: select a node and open its colour picker
+			if n := engine.node_get(scene_root(), nm); n != nil { ed.selected = n; cp_selftest = true }
+		} }
 		if n_frames == 5 { if sq := os.get_env("NUVIA_EDITOR_SEARCH", context.temp_allocator); sq != "" { search_open(sq) } }
 		if n_frames == 5 && os.get_env("NUVIA_EDITOR_NODEMENU", context.temp_allocator) != "" { ed.open_node_menu = true }
 		if switch_list != nil && n_frames > 5 { ed.test_click = switch_list[n_frames % len(switch_list)] }

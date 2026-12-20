@@ -185,3 +185,7 @@ Without them those characters show as `?` (the editor prints a note to stderr). 
 ## Project settings search
 
 The box above the section list filters every setting by its label (in the editor language or in English) and shows the section it lives in; clicking a result opens that section. Self-test hook: `NUVIA_EDITOR_SETTINGS_QUERY=text`.
+
+## Colour picker
+
+Colour properties show a swatch and a hex field (`#RRGGBB` or `#RRGGBBAA`). Clicking the swatch opens a picker: saturation/value square, hue bar, alpha bar and the RGBA sliders. Edits are live and join the undo history. Self-test hook: `NUVIA_EDITOR_COLORPICK=<node name>`. Dragging in the picker was not exercised with a real mouse (only the drawing and the hex field are verified).
