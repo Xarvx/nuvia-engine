@@ -201,3 +201,7 @@ With several nodes selected (Ctrl/Shift+click in the tree) the Inspector shows t
 ## Search in files
 
 `Ctrl+Shift+F` (or Edit > Search in files...) opens the search window in text mode: type `#` and the text (2+ letters, case-insensitive) to list every line of every `.ks`, `.nscn`, `.nlf`, `.nuvia`, `.md` and `.txt` file that contains it (up to 200). Open scripts are searched from their buffer, so unsaved edits count. Enter or a click opens the file and jumps to the line (scripts); scene and text files just open. Verified: the results list (screenshot); the jump itself was not exercised with a real click.
+
+## Breadcrumbs
+
+A thin strip above the viewport. In the 2D/3D tab it shows the path of the selected node (`Main > Ground > Shape`); click a name to select that ancestor. In the Script tab it shows the file and the function around the cursor (`main.ks > func crate`); click the function to jump to its line. Verified by screenshot (script tab, scene tab with the root selected); clicks and a deep node path were not exercised with a real mouse.

@@ -353,6 +353,7 @@ frame :: proc() {
 	SDL.RenderClear(engine.g.renderer)
 	if ed.tab == .Scene && ed.is3d { draw_viewport3d() } else if ed.tab == .Scene { draw_viewport() } else if ed.tab == .Script { draw_code() } else { fill_rect(engine.g.renderer, ed.viewport.x, ed.viewport.y, ed.viewport.w, ed.viewport.h, C_BG_DEEP) }
 	if ed.tab == .Scene { draw_marquee() }
+	draw_crumbs()
 	ui_render(&ed.ui)
 	layout_draw(w, h)
 	ui_tip_end(&ed.ui, w, h)
