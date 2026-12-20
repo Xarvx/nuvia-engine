@@ -663,6 +663,7 @@ step :: proc(dt: f64, accum: ^f64) {
 }
 
 run :: proc() {
+	debug_load_breaks() // before any script runs, so a breakpoint in _ready works
 	autoloads_start()
 	if !change_scene(g.project.main_scene) { return }
 	g.running = true

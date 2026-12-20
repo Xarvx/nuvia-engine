@@ -603,6 +603,21 @@ not found in any script or scene|no aparece en ningún script ni escena|não apa
 Only not reviewed|Solo sin revisar|Só por rever|Seulement non relus|Nur ungeprüfte
 Reviewed (click to undo)|Revisado (clic: deshacer)|Revisto (clique: desfazer)|Relu (clic : annuler)|Geprüft (Klick: zurück)
 Mark as reviewed|Marcar como revisado|Marcar como revisto|Marquer comme relu|Als geprüft markieren
+Debug|Depurar|Depurar|Débogage|Debuggen
+Continue|Continuar|Continuar|Continuer|Fortsetzen
+Step over|Paso a paso|Passar por cima|Pas à pas principal|Überspringen
+Step into|Entrar|Entrar|Pas à pas détaillé|Einzelschritt
+Step out|Salir|Sair|Pas à pas sortant|Hinausspringen
+Call stack|Pila de llamadas|Pilha de chamadas|Pile d'appels|Aufrufliste
+Locals|Variables locales|Variáveis locais|Variables locales|Lokale Variablen
+Script variables|Variables del script|Variáveis do script|Variables du script|Skriptvariablen
+(none)|(ninguna)|(nenhuma)|(aucune)|(keine)
+%d breakpoints|%d puntos de ruptura|%d pontos de interrupção|%d points d'arrêt|%d Haltepunkte
+Paused at %s:%d   (F8 continue, F10 over, F11 into, Shift+F11 out)|Pausado en %s:%d   (F8 continuar, F10 paso, F11 entrar, Mayús+F11 salir)|Em pausa em %s:%d   (F8 continuar, F10 passar, F11 entrar, Shift+F11 sair)|En pause à %s:%d   (F8 continuer, F10 pas, F11 entrer, Maj+F11 sortir)|Angehalten bei %s:%d   (F8 weiter, F10 überspringen, F11 hinein, Umschalt+F11 hinaus)
+Running... (it stops at the breakpoints you set)|Ejecutando... (se detiene en los puntos de ruptura que pongas)|A executar... (para nos pontos de interrupção que definir)|En cours... (s'arrête aux points d'arrêt que vous placez)|Läuft... (hält an den gesetzten Haltepunkten an)
+Click the gutter of a script (or press F9) to set a breakpoint, then press Play.|Haz clic en el margen de un script (o pulsa F9) para poner un punto de ruptura y luego pulsa Jugar.|Clique na margem de um script (ou prima F9) para definir um ponto de interrupção e depois prima Jogar.|Cliquez dans la marge d'un script (ou F9) pour placer un point d'arrêt, puis lancez le jeu.|Klicke in den Rand eines Skripts (oder F9) für einen Haltepunkt und starte dann das Spiel.
+Breakpoint at %s:%d|Punto de ruptura en %s:%d|Ponto de interrupção em %s:%d|Point d'arrêt à %s:%d|Haltepunkt bei %s:%d
+Breakpoint removed at %s:%d|Punto de ruptura quitado en %s:%d|Ponto de interrupção removido em %s:%d|Point d'arrêt retiré à %s:%d|Haltepunkt entfernt bei %s:%d
 '''
 import os, sys
 LANGS = ["es", "pt", "fr", "de"]

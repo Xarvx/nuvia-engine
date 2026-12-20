@@ -582,3 +582,18 @@ not found in any script or scene|在任何脚本或场景中都未找到
 Only not reviewed|仅未审核
 Reviewed (click to undo)|已审核（点击撤销）
 Mark as reviewed|标记为已审核
+Debug|调试
+Continue|继续
+Step over|单步跳过
+Step into|单步进入
+Step out|单步跳出
+Call stack|调用栈
+Locals|局部变量
+Script variables|脚本变量
+(none)|（无）
+%d breakpoints|%d 个断点
+Paused at %s:%d   (F8 continue, F10 over, F11 into, Shift+F11 out)|已暂停于 %s:%d   (F8 继续, F10 跳过, F11 进入, Shift+F11 跳出)
+Running... (it stops at the breakpoints you set)|运行中...（将在您设置的断点处停止）
+Click the gutter of a script (or press F9) to set a breakpoint, then press Play.|点击脚本左侧边栏（或按 F9）设置断点，然后运行游戏。
+Breakpoint at %s:%d|断点 %s:%d
+Breakpoint removed at %s:%d|已移除断点 %s:%d

@@ -83,6 +83,7 @@ konsole_init :: proc() {
 		kon.combo_mods, kon.combo_key = parse_combo(g.project.konsole_key == "" ? "ctrl+shift+f10" : g.project.konsole_key)
 		if kon.combo_key == .UNKNOWN { kon.mode = .Off } // an unreadable combo means no way to open it: stay closed
 	}
+	debug_install()
 	if kon.mode != .Off { konsole_log(fmt.tprintf("Konsole (%s). Type help.", kon.mode == .Debug ? "debug" : "limited")) }
 }
 

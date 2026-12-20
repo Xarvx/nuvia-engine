@@ -582,3 +582,18 @@ not found in any script or scene|не найдено ни в одном скри
 Only not reviewed|Только непроверенные
 Reviewed (click to undo)|Проверено (клик: отменить)
 Mark as reviewed|Отметить как проверенное
+Debug|Отладка
+Continue|Продолжить
+Step over|Шаг с обходом
+Step into|Шаг с заходом
+Step out|Шаг с выходом
+Call stack|Стек вызовов
+Locals|Локальные переменные
+Script variables|Переменные скрипта
+(none)|(нет)
+%d breakpoints|Точек останова: %d
+Paused at %s:%d   (F8 continue, F10 over, F11 into, Shift+F11 out)|Пауза в %s:%d   (F8 продолжить, F10 обход, F11 заход, Shift+F11 выход)
+Running... (it stops at the breakpoints you set)|Выполняется... (остановится на ваших точках останова)
+Click the gutter of a script (or press F9) to set a breakpoint, then press Play.|Щёлкните по полю слева от скрипта (или F9), чтобы поставить точку останова, затем запустите игру.
+Breakpoint at %s:%d|Точка останова: %s:%d
+Breakpoint removed at %s:%d|Точка останова снята: %s:%d

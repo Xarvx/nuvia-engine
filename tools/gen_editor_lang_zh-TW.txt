@@ -582,3 +582,18 @@ not found in any script or scene|在任何腳本或場景中都未找到
 Only not reviewed|僅未審核
 Reviewed (click to undo)|已審核（點擊復原）
 Mark as reviewed|標記為已審核
+Debug|偵錯
+Continue|繼續
+Step over|逐步執行（不進入）
+Step into|逐步執行（進入）
+Step out|逐步執行（跳出）
+Call stack|呼叫堆疊
+Locals|區域變數
+Script variables|腳本變數
+(none)|（無）
+%d breakpoints|%d 個中斷點
+Paused at %s:%d   (F8 continue, F10 over, F11 into, Shift+F11 out)|已暫停於 %s:%d   (F8 繼續, F10 不進入, F11 進入, Shift+F11 跳出)
+Running... (it stops at the breakpoints you set)|執行中...（將在您設定的中斷點停止）
+Click the gutter of a script (or press F9) to set a breakpoint, then press Play.|點擊腳本左側邊欄（或按 F9）設定中斷點，然後執行遊戲。
+Breakpoint at %s:%d|中斷點 %s:%d
+Breakpoint removed at %s:%d|已移除中斷點 %s:%d

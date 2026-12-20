@@ -582,3 +582,18 @@ not found in any script or scene|어떤 스크립트나 씬에서도 찾을 수 
 Only not reviewed|미검토만
 Reviewed (click to undo)|검토됨(클릭: 취소)
 Mark as reviewed|검토됨으로 표시
+Debug|디버그
+Continue|계속
+Step over|단계 건너뛰기
+Step into|단계 들어가기
+Step out|단계 나가기
+Call stack|호출 스택
+Locals|지역 변수
+Script variables|스크립트 변수
+(none)|(없음)
+%d breakpoints|중단점 %d개
+Paused at %s:%d   (F8 continue, F10 over, F11 into, Shift+F11 out)|%s:%d 에서 일시 중지됨   (F8 계속, F10 건너뛰기, F11 들어가기, Shift+F11 나가기)
+Running... (it stops at the breakpoints you set)|실행 중... (설정한 중단점에서 멈춥니다)
+Click the gutter of a script (or press F9) to set a breakpoint, then press Play.|스크립트의 여백을 클릭(또는 F9)해 중단점을 설정한 뒤 재생하세요.
+Breakpoint at %s:%d|중단점 %s:%d
+Breakpoint removed at %s:%d|중단점 제거됨 %s:%d

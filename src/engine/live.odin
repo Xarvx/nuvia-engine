@@ -52,6 +52,7 @@ live_update :: proc() {
 		write_file(fmt.tprintf("%s/live_tree", dir), transmute([]byte)tree)
 	}
 	live_reload_changed()
+	debug_load_breaks()
 }
 
 // ---------------- hot reload ----------------

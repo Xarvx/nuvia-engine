@@ -582,3 +582,18 @@ not found in any script or scene|どのスクリプトやシーンにも見つ�
 Only not reviewed|未確認のみ
 Reviewed (click to undo)|確認済み（クリックで解除）
 Mark as reviewed|確認済みにする
+Debug|デバッグ
+Continue|続行
+Step over|ステップオーバー
+Step into|ステップイン
+Step out|ステップアウト
+Call stack|コールスタック
+Locals|ローカル変数
+Script variables|スクリプト変数
+(none)|（なし）
+%d breakpoints|ブレークポイント %d 個
+Paused at %s:%d   (F8 continue, F10 over, F11 into, Shift+F11 out)|%s:%d で一時停止中   (F8 続行, F10 オーバー, F11 イン, Shift+F11 アウト)
+Running... (it stops at the breakpoints you set)|実行中...（設定したブレークポイントで停止します）
+Click the gutter of a script (or press F9) to set a breakpoint, then press Play.|スクリプトの余白をクリック（または F9）してブレークポイントを設定し、再生してください。
+Breakpoint at %s:%d|ブレークポイント %s:%d
+Breakpoint removed at %s:%d|ブレークポイントを解除 %s:%d

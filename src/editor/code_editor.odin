@@ -785,6 +785,8 @@ code_mouse :: proc(d: ^Doc, over: bool, mx, my: i32) {
 		d.sb_drag = true
 	} else if left && !prev_left && over && code_overlay_click(d, ta, mx, my) {
 		ed.code_focus = true // clicked a tab, the find bar or the completion list
+	} else if left && !prev_left && over && mx >= r.x && mx < r.x + i32(gutter_w) && my >= ta.y && my < ta.y + ta.h {
+		dbg_toggle(d.path, d.top + int(my - ta.y) / line_h) // click on the gutter: breakpoint
 	} else if left && !prev_left {
 		if over && point_in(ta, mx, my) {
 			ed.code_focus = true
@@ -971,6 +973,7 @@ draw_code :: proc() {
 		sev := -1
 		for dg in d.diags { if dg.line == y { sev = sev < 0 ? int(dg.sev) : min(sev, int(dg.sev)) } }
 		c := y == d.cy ? C_TEXT : [4]u8{92, 99, 116, 255}
+		if dbg_has(d.path, y) { fill_round(rend, r.x + i32(gutter_w) - 14, ta.y + i32(i * line_h) + (i32(line_h) - 10) / 2, 10, 10, 5, {226, 70, 70, 255}) }
 		if sev >= 0 {
 			ic := sev == 0 ? IC_ERROR : (sev == 1 ? IC_WARNING : IC_INFO)
 			ccol := sev == 0 ? C_ERR : (sev == 1 ? C_WARN : C_ACCENT)
@@ -980,6 +983,9 @@ draw_code :: proc() {
 		ui_text_mono(ui, r.x + 20, ta.y + i32(i * line_h), num, c)
 	}
 	SDL.RenderSetClipRect(rend, nil)
+	if dbg.paused && dbg.path == d.path && dbg.line >= d.top && dbg.line <= d.top + visible_lines { // the line the game is stopped at
+		fill_rect(rend, r.x, ta.y + i32((dbg.line - d.top) * line_h), r.w, i32(line_h), {232, 188, 80, 50})
+	}
 
 	draw_autocomplete(d, SDL.Rect{ta.x, ta.y, ta.w, ta.h})
 	draw_find_bar(d, SDL.Rect{ta.x, ta.y, ta.w, ta.h})

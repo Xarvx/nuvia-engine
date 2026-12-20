@@ -5290,7 +5290,7 @@ de = Skript-Variablen
 ru = Переменные скрипта
 ja = スクリプト変数
 zh = 脚本变量
-zh-TW = 腳本變量
+zh-TW = 腳本變數
 ko = 스크립트 변수
 
 [(default)]
@@ -6425,3 +6425,146 @@ ja = 確認済みにする
 zh = 标记为已审核
 zh-TW = 標記為已審核
 ko = 검토됨으로 표시
+
+[Debug]
+es = Depurar
+pt = Depurar
+fr = Débogage
+de = Debuggen
+ru = Отладка
+ja = デバッグ
+zh = 调试
+zh-TW = 偵錯
+ko = 디버그
+
+[Continue]
+es = Continuar
+pt = Continuar
+fr = Continuer
+de = Fortsetzen
+ru = Продолжить
+ja = 続行
+zh = 继续
+zh-TW = 繼續
+ko = 계속
+
+[Step over]
+es = Paso a paso
+pt = Passar por cima
+fr = Pas à pas principal
+de = Überspringen
+ru = Шаг с обходом
+ja = ステップオーバー
+zh = 单步跳过
+zh-TW = 逐步執行（不進入）
+ko = 단계 건너뛰기
+
+[Step into]
+es = Entrar
+pt = Entrar
+fr = Pas à pas détaillé
+de = Einzelschritt
+ru = Шаг с заходом
+ja = ステップイン
+zh = 单步进入
+zh-TW = 逐步執行（進入）
+ko = 단계 들어가기
+
+[Step out]
+es = Salir
+pt = Sair
+fr = Pas à pas sortant
+de = Hinausspringen
+ru = Шаг с выходом
+ja = ステップアウト
+zh = 单步跳出
+zh-TW = 逐步執行（跳出）
+ko = 단계 나가기
+
+[Call stack]
+es = Pila de llamadas
+pt = Pilha de chamadas
+fr = Pile d'appels
+de = Aufrufliste
+ru = Стек вызовов
+ja = コールスタック
+zh = 调用栈
+zh-TW = 呼叫堆疊
+ko = 호출 스택
+
+[Locals]
+es = Variables locales
+pt = Variáveis locais
+fr = Variables locales
+de = Lokale Variablen
+ru = Локальные переменные
+ja = ローカル変数
+zh = 局部变量
+zh-TW = 區域變數
+ko = 지역 변수
+
+[%d breakpoints]
+es = %d puntos de ruptura
+pt = %d pontos de interrupção
+fr = %d points d'arrêt
+de = %d Haltepunkte
+ru = Точек останова: %d
+ja = ブレークポイント %d 個
+zh = %d 个断点
+zh-TW = %d 個中斷點
+ko = 중단점 %d개
+
+[Paused at %s:%d   (F8 continue, F10 over, F11 into, Shift+F11 out)]
+es = Pausado en %s:%d   (F8 continuar, F10 paso, F11 entrar, Mayús+F11 salir)
+pt = Em pausa em %s:%d   (F8 continuar, F10 passar, F11 entrar, Shift+F11 sair)
+fr = En pause à %s:%d   (F8 continuer, F10 pas, F11 entrer, Maj+F11 sortir)
+de = Angehalten bei %s:%d   (F8 weiter, F10 überspringen, F11 hinein, Umschalt+F11 hinaus)
+ru = Пауза в %s:%d   (F8 продолжить, F10 обход, F11 заход, Shift+F11 выход)
+ja = %s:%d で一時停止中   (F8 続行, F10 オーバー, F11 イン, Shift+F11 アウト)
+zh = 已暂停于 %s:%d   (F8 继续, F10 跳过, F11 进入, Shift+F11 跳出)
+zh-TW = 已暫停於 %s:%d   (F8 繼續, F10 不進入, F11 進入, Shift+F11 跳出)
+ko = %s:%d 에서 일시 중지됨   (F8 계속, F10 건너뛰기, F11 들어가기, Shift+F11 나가기)
+
+[Running... (it stops at the breakpoints you set)]
+es = Ejecutando... (se detiene en los puntos de ruptura que pongas)
+pt = A executar... (para nos pontos de interrupção que definir)
+fr = En cours... (s'arrête aux points d'arrêt que vous placez)
+de = Läuft... (hält an den gesetzten Haltepunkten an)
+ru = Выполняется... (остановится на ваших точках останова)
+ja = 実行中...（設定したブレークポイントで停止します）
+zh = 运行中...（将在您设置的断点处停止）
+zh-TW = 執行中...（將在您設定的中斷點停止）
+ko = 실행 중... (설정한 중단점에서 멈춥니다)
+
+[Click the gutter of a script (or press F9) to set a breakpoint, then press Play.]
+es = Haz clic en el margen de un script (o pulsa F9) para poner un punto de ruptura y luego pulsa Jugar.
+pt = Clique na margem de um script (ou prima F9) para definir um ponto de interrupção e depois prima Jogar.
+fr = Cliquez dans la marge d'un script (ou F9) pour placer un point d'arrêt, puis lancez le jeu.
+de = Klicke in den Rand eines Skripts (oder F9) für einen Haltepunkt und starte dann das Spiel.
+ru = Щёлкните по полю слева от скрипта (или F9), чтобы поставить точку останова, затем запустите игру.
+ja = スクリプトの余白をクリック（または F9）してブレークポイントを設定し、再生してください。
+zh = 点击脚本左侧边栏（或按 F9）设置断点，然后运行游戏。
+zh-TW = 點擊腳本左側邊欄（或按 F9）設定中斷點，然後執行遊戲。
+ko = 스크립트의 여백을 클릭(또는 F9)해 중단점을 설정한 뒤 재생하세요.
+
+[Breakpoint at %s:%d]
+es = Punto de ruptura en %s:%d
+pt = Ponto de interrupção em %s:%d
+fr = Point d'arrêt à %s:%d
+de = Haltepunkt bei %s:%d
+ru = Точка останова: %s:%d
+ja = ブレークポイント %s:%d
+zh = 断点 %s:%d
+zh-TW = 中斷點 %s:%d
+ko = 중단점 %s:%d
+
+[Breakpoint removed at %s:%d]
+es = Punto de ruptura quitado en %s:%d
+pt = Ponto de interrupção removido em %s:%d
+fr = Point d'arrêt retiré à %s:%d
+de = Haltepunkt entfernt bei %s:%d
+ru = Точка останова снята: %s:%d
+ja = ブレークポイントを解除 %s:%d
+zh = 已移除断点 %s:%d
+zh-TW = 已移除中斷點 %s:%d
+ko = 중단점 제거됨 %s:%d

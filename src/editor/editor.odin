@@ -161,6 +161,7 @@ run :: proc(exe_path, project_dir: string) {
 	if os.get_env("NUVIA_EDITOR_SHOT", context.temp_allocator) == "" { recent_touch(project_dir) } // self-tests do not pollute the list
 
 	ed = Editor{exe_path = exe_path, project_dir = project_dir, cam_zoom = 1, tool = .Move}
+	dbg_load_breaks()
 	load_prefs()
 	lang_init()
 	if v := os.get_env("NUVIA_EDITOR_UISCALE", context.temp_allocator); v != "" { ed.ui.want = strconv.parse_f32(v) or_else 1 }
@@ -245,6 +246,12 @@ run :: proc(exe_path, project_dir: string) {
 			}
 		} }
 		if n_frames == 8 && ed.tab == .Text { if v := os.get_env("NUVIA_EDITOR_TEXTSEL", context.temp_allocator); v != "" { tr.sel_row, tr.sel_col = strconv.parse_int(v) or_else 0, 0 } }
+		if n_frames == 5 { if pv := os.get_env("NUVIA_EDITOR_PLAYDBG", context.temp_allocator); pv != "" { // self-test "script.ks:line": breakpoint there, open it and Play
+			parts := strings.split(pv, ":", context.temp_allocator)
+			if len(parts) == 2 {
+				open_script(parts[0]); dbg_set(strings.clone(parts[0]), (strconv.parse_int(parts[1]) or_else 1) - 1, true); dbg_save_breaks(); play(main = true)
+			}
+		} }
 		if n_frames == 5 { if sq := os.get_env("NUVIA_EDITOR_SEARCH", context.temp_allocator); sq != "" { search_open(sq) } }
 		if n_frames == 5 && os.get_env("NUVIA_EDITOR_NODEMENU", context.temp_allocator) != "" { ed.open_node_menu = true }
 		if switch_list != nil && n_frames > 5 { ed.test_click = switch_list[n_frames % len(switch_list)] }
@@ -321,7 +328,7 @@ frame :: proc() {
 			if script_tab && ed.code_focus { // the code editor owns the keyboard
 				#partial switch e.type {
 				case .KEYDOWN:
-					if e.key.keysym.sym == .F5 { play() } else { doc_key(ed.doc, &e) }
+					if e.key.keysym.sym == .F5 { play() } else if !dbg_key(e.key.keysym.sym, .LSHIFT in e.key.keysym.mod || .RSHIFT in e.key.keysym.mod) { doc_key(ed.doc, &e) }
 				case .TEXTINPUT:
 					doc_text_input(ed.doc, string(cstring(&e.text.text[0])))
 				}
@@ -350,6 +357,7 @@ frame :: proc() {
 	ed.rclick = false
 	mu.end(ctx)
 	prop_dnd()
+	dbg_poll()
 	commit_if_idle()
 
 	SDL.SetRenderDrawColor(engine.g.renderer, 30, 30, 36, 255)
@@ -405,6 +413,7 @@ shortcut :: proc(e: ^SDL.Event) {
 	case .F2: if !typing && ed.selected != nil && ed.tab == .Scene { open_name_dialog(.Rename_Node, n = ed.selected, initial = ed.selected.name) }
 	case .DELETE: if !typing { delete_selected() }
 	case .F5: play(main = true)
+	case .F8, .F9, .F10, .F11: dbg_key(e.key.keysym.sym, shift)
 	case .F6: play()
 	case .F: if !typing { fit_selection() }
 	case .Q: if !typing { ed.tool = .Hand }
@@ -737,6 +746,8 @@ play :: proc(scene := "", main := false) {
 	ed.playing = true
 	ed.paused = false
 	live_clear()
+	dbg_reset()
+	dbg_save_breaks()
 	engine.remove_file(fmt.tprintf("%s/.nuvia/live_cmd", ed.project_dir))
 	write_control("run")
 	delete(ed.log_text)
@@ -783,6 +794,7 @@ export_platform :: proc(platform: string) {
 finish_play :: proc() {
 	ed.playing = false
 	ed.paused = false
+	dbg_reset()
 	if ed.log_file != nil { os.close(ed.log_file); ed.log_file = nil }
 	read_log()
 	ed.log_text = strings.concatenate({ed.log_text, "\n-- game finished --\n"})

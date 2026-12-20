@@ -16,6 +16,9 @@ Slot :: struct {
 Frame :: struct {
 	scopes: [dynamic]map[string]Slot,
 	self:   ^Instance,
+	fn:     ^Func_Decl, // debugger: what runs in this frame, its script and the line being executed
+	script: ^Script,
+	line:   int,
 }
 
 Flow :: enum { Normal, Break, Continue, Return }
@@ -35,6 +38,7 @@ Interp :: struct {
 	on_error: proc(msg: string),
 	// GC: the host marks its own roots here with gc_mark_value (engine: node tree, tweens)
 	gc_roots: proc(),
+	dbg:      Debug, // breakpoints and stepping (debug.odin); inactive unless the host sets `dbg.pause`
 }
 
 interp_init :: proc(it: ^Interp) {
@@ -268,6 +272,8 @@ call_func :: proc(it: ^Interp, fn: ^Func_Decl, self: ^Instance, args: []Value) -
 	}
 	it.depth += 1
 	frame := push_frame(it, self)
+	frame.fn = fn
+	if self != nil { frame.script = self.script }
 	for prm, i in fn.params {
 		v: Value
 		if i < len(args) {
@@ -318,6 +324,7 @@ tick :: proc(it: ^Interp, line: int) -> bool {
 }
 
 exec :: proc(it: ^Interp, s: Stmt) -> Flow {
+	if it.dbg.active { debug_hook(it, s) }
 	f := cur_frame(it)
 	switch st in s {
 	case ^Var_Decl:

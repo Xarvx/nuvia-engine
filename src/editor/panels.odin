@@ -649,11 +649,12 @@ file_clicked :: proc(f: string) {
 console_panel :: proc(ctx: ^mu.Context) {
 	nprob := 0
 	if ed.doc != nil { nprob = len(ed.doc.diags) }
-	mu.layout_row(ctx, {90, 130, 110, 90, -176, 104, 28, 28}, 26)
+	mu.layout_row(ctx, {90, 130, 110, 90, 90, -176, 104, 28, 28}, 26)
 	if console_tab(ctx, T("Output"), ed.console_tab == 0) { ed.console_tab = 0 }
 	if console_tab(ctx, fmt.tprintf(T("Problems %d"), nprob), ed.console_tab == 1) { ed.console_tab = 1 }
 	if console_tab(ctx, fmt.tprintf(T("Events %d"), len(ed.events)), ed.console_tab == 2) { ed.console_tab = 2 }
 	if console_tab(ctx, T("Live"), ed.console_tab == 3) { ed.console_tab = 3 }
+	if console_tab(ctx, dbg.paused ? fmt.tprintf("%s *", T("Debug")) : T("Debug"), ed.console_tab == DEBUG_TAB) { ed.console_tab = DEBUG_TAB }
 	if ed.console_tab == 0 {
 		tbox(ctx, ed.log_filter[:], &ed.log_filter_len)
 		if ed.log_filter_len == 0 && ctx.focus_id == 0 {
@@ -668,6 +669,7 @@ console_panel :: proc(ctx: ^mu.Context) {
 
 	if ed.console_tab == 2 { events_panel(ctx); return }
 	if ed.console_tab == 3 { live_panel(ctx); return }
+	if ed.console_tab == DEBUG_TAB { debug_panel(ctx); return }
 
 	if ed.console_tab == 1 {
 		mu.layout_row(ctx, {-1}, 22)
