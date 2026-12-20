@@ -367,6 +367,11 @@ plural_category :: proc(lang: string, n: f64) -> string {
 		if i == 1 { return "one" }
 		if m10 >= 2 && m10 <= 4 && !(m100 >= 12 && m100 <= 14) { return "few" }
 		return "many"
+	case "he":
+		if !whole { return "other" }
+		if i == 1 { return "one" }
+		if i == 2 { return "two" }
+		return "other"
 	case "ar":
 		if !whole { return "other" }
 		switch {

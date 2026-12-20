@@ -5,6 +5,7 @@ import "core:strings"
 import SDL "vendor:sdl2"
 import easy "vendor:stb/easy_font"
 import tt "vendor:stb/truetype"
+import "../uni"
 
 // Text rendering.
 //  - Built-in font: stb_easy_font (ASCII only, no font file needed; accents are drawn as small marks over the base letter).
@@ -265,6 +266,11 @@ dyn_glyph :: proc(f: ^Font, r: rune) -> (^Dyn_Glyph, bool) {
 	if fi < 0 { return nil, false }
 	face := &f.faces[fi]
 	sc := tt.ScaleForPixelHeight(&face.info, f.size)
+	if fi > 0 { // fallback faces: same em size as the main font (their ascent+descent differ a lot: Arabic would look tiny)
+		main := &f.faces[0].info
+		em_px := tt.ScaleForPixelHeight(main, f.size) / tt.ScaleForMappingEmToPixels(main, 1)
+		sc = em_px * tt.ScaleForMappingEmToPixels(&face.info, 1)
+	}
 	adv, lsb: i32
 	tt.GetCodepointHMetrics(&face.info, r, &adv, &lsb)
 	x0, y0, x1, y1: i32
@@ -310,7 +316,7 @@ line_width :: proc(f: ^Font, line: string) -> f32 {
 		return f32(easy.width(string(buf))) * builtin_scale(f.size)
 	}
 	w: f32
-	for r in line {
+	for r in uni.visual(line) {
 		idx := int(r) - FIRST_CHAR
 		if idx < 0 || idx >= NUM_CHARS {
 			if gl, ok := dyn_glyph(f, r); ok { w += gl.advance; continue }
@@ -379,11 +385,15 @@ layout_text :: proc(f: ^Font, text: string, align: Text_Align, box_w: f32) -> Te
 		} else {
 			x := off_x
 			y := top + f.ascent
-			for r in l {
+			prev_x, prev_adv: f32 // the previous letter: combining marks (Arabic tashkeel) are centred on it
+			for r in uni.visual(l) {
 				idx := int(r) - FIRST_CHAR
 				if idx < 0 || idx >= NUM_CHARS {
 					if gl, ok := dyn_glyph(f, r); ok {
-						if gl.tex != nil { append(&out.glyphs, Glyph{p0 = {x + gl.off0.x, y + gl.off0.y}, p1 = {x + gl.off1.x, y + gl.off1.y}, uv0 = gl.uv0, uv1 = gl.uv1, tex = gl.tex}) }
+						dx: f32
+						if uni.is_mark(r) && gl.advance < 0.5 { dx = (prev_x + prev_adv * 0.5) - (x + (gl.off0.x + gl.off1.x) * 0.5) }
+						if gl.tex != nil { append(&out.glyphs, Glyph{p0 = {x + dx + gl.off0.x, y + gl.off0.y}, p1 = {x + dx + gl.off1.x, y + gl.off1.y}, uv0 = gl.uv0, uv1 = gl.uv1, tex = gl.tex}) }
+						if !uni.is_mark(r) { prev_x, prev_adv = x, gl.advance }
 						x += gl.advance
 						continue
 					}

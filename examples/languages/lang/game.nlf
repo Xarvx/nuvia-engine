@@ -1,11 +1,15 @@
 # Nuvia Language File - edit with any text editor (docs/I18N.md)
 nlf = 1
-languages = en, es, pt, fr, de
+languages = en, es, pt, fr, de, ja, ru, ar, he
 name.en = English
 name.es = Español
 name.pt = Português
 name.fr = Français
 name.de = Deutsch
+name.ja = 日本語
+name.ru = Русский
+name.ar = العربية
+name.he = עברית
 
 [menu.title]
 note = Big title of the demo
@@ -14,6 +18,10 @@ es = Demostración de idiomas
 pt = Demonstração de idiomas
 fr = Démonstration des langues
 de = Sprachen-Demo
+ja = 言語デモ
+ru = Демонстрация языков
+ar = عرض اللغات
+he = הדגמת שפות
 
 [menu.hint]
 note = Tells the player how to switch language
@@ -22,6 +30,10 @@ es = Pulsa IZQUIERDA / DERECHA para cambiar de idioma
 pt = Pressione ESQUERDA / DIREITA para mudar o idioma
 fr = Appuyez sur GAUCHE / DROITE pour changer de langue
 de = Drücke LINKS / RECHTS, um die Sprache zu wechseln
+ja = 左右キーで言語を切り替え
+ru = Нажмите ВЛЕВО / ВПРАВО, чтобы сменить язык
+ar = اضغط يسارًا أو يمينًا لتغيير اللغة
+he = לחצו שמאלה או ימינה כדי להחליף שפה
 
 [menu.language]
 en = Language: {name}
@@ -29,6 +41,10 @@ es = Idioma: {name}
 pt = Idioma: {name}
 fr = Langue : {name}
 de = Sprache: {name}
+ja = 言語: {name}
+ru = Язык: {name}
+ar = اللغة: {name}
+he = שפה: {name}
 
 [shop.coins]
 note = {n} is the amount; plural forms depend on the language
@@ -42,6 +58,20 @@ fr.one = {n} pièce
 fr.other = {n} pièces
 de.one = {n} Münze
 de.other = {n} Münzen
+ja.other = {n} コイン
+ru.one = {n} монета
+ru.few = {n} монеты
+ru.many = {n} монет
+ru.other = {n} монеты
+ar.zero = لا عملات
+ar.one = عملة واحدة
+ar.two = عملتان
+ar.few = {n} عملات
+ar.many = {n} عملة
+ar.other = {n} عملة
+he.one = מטבע אחד
+he.two = שני מטבעות
+he.other = {n} מטבעות
 
 [story.welcome]
 note = Multi-line text
@@ -55,3 +85,11 @@ fr = """Bienvenue, {0} !
 Votre aventure commence ici."""
 de = """Willkommen, {0}!
 Dein Abenteuer beginnt hier."""
+ja = """ようこそ、{0}さん！
+冒険はここから始まります。"""
+ru = """Добро пожаловать, {0}!
+Ваше приключение начинается здесь."""
+ar = """مرحبًا، {0}!
+مغامرتك تبدأ هنا."""
+he = """ברוך הבא, {0}!
+ההרפתקה שלך מתחילה כאן."""
