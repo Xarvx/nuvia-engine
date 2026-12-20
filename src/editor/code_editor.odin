@@ -2,6 +2,7 @@ package editor
 
 import "core:fmt"
 import "core:strings"
+import "core:unicode/utf8"
 import mu "vendor:microui"
 import SDL "vendor:sdl2"
 import "../engine"
@@ -911,7 +912,8 @@ draw_code :: proc() {
 			if line[k] & 0xC0 == 0x80 { continue }
 			if col >= d.left && col < d.left + visible_cols + 1 && line[k] != ' ' {
 				c := tok_colors[len(line) <= len(toks) ? toks[k] : .Normal]
-				ui_glyph(ui, line[k], ta.x + i32((col - d.left) * cell_w), py, {c[0], c[1], c[2], 255})
+				r, _ := utf8.decode_rune(line[k:])
+				ui_glyph_rune(ui, r, ta.x + i32((col - d.left) * cell_w), py, {c[0], c[1], c[2], 255})
 			}
 			col += 1
 		}

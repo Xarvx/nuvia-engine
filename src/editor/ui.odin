@@ -337,13 +337,29 @@ ui_glyph :: proc(ui: ^UI, ch: u8, x, y: i32, c: [4]u8) {
 	SDL.RenderCopyF(ui.renderer, f.tex, &src, &dst)
 }
 
+// The same for any character (Latin-1 accents, Cyrillic, CJK...). Characters wider than a cell are squeezed into it so that
+// the cursor and selection maths (one cell per character) stay valid.
+ui_glyph_rune :: proc(ui: ^UI, r: rune, x, y: i32, c: [4]u8) {
+	if r < 0x80 { ui_glyph(ui, u8(r), x, y, c); return }
+	f := &ui.fonts[.Mono]
+	sc := ui.scale
+	g, tex := glyph_of(f, r)
+	w, h := i32(g.x1 - g.x0), i32(g.y1 - g.y0)
+	if w <= 0 || h <= 0 || tex == nil { return }
+	SDL.SetTextureColorMod(tex, c[0], c[1], c[2])
+	SDL.SetTextureAlphaMod(tex, c[3])
+	src := SDL.Rect{i32(g.x0), i32(g.y0), w, h}
+	k := f32(1)
+	if g.xadvance > f32(cell_w) * sc * 1.05 { k = f32(cell_w) * sc / g.xadvance } // wide glyph: scale down to one cell
+	dst := SDL.FRect{(math.round(f32(x) * sc) + g.xoff * k) / sc, (math.round(f32(y) * sc) + f.ascent + g.yoff * k) / sc, f32(w) * k / sc, f32(h) * k / sc}
+	SDL.RenderCopyF(ui.renderer, tex, &src, &dst)
+}
+
 ui_text_mono :: proc(ui: ^UI, x, y: i32, s: string, c: [4]u8) {
 	px := x
 	for ch in s {
-		if ch & 0xC0 != 0x80 {
-			ui_glyph(ui, u8(min(int(ch), 255)), px, y, c)
-			px += i32(cell_w)
-		}
+		ui_glyph_rune(ui, ch, px, y, c)
+		px += i32(cell_w)
 	}
 }
 

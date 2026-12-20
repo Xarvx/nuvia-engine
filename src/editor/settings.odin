@@ -297,7 +297,7 @@ settings_section :: proc(ctx: ^mu.Context, s: ^Settings) {
 			if a.builtin { mu.label(ctx, string(a.name[:a.name_len])) } else { tbox(ctx, a.name[:], &a.name_len) }
 			tbox(ctx, a.keys[:], &a.keys_len)
 			waiting := s.capture_on && s.capture == i
-			if .SUBMIT in mu.button(ctx, waiting ? T("Press a key...") : T("Add key")) { s.capture, s.capture_on = i, !waiting }
+			if .SUBMIT in mu.button(ctx, waiting ? T("Press a key...") : T("Add keyboard key")) { s.capture, s.capture_on = i, !waiting }
 			if !a.builtin { if .SUBMIT in mu.button(ctx, "x") { del = i } } else { mu.label(ctx, "") }
 			mu.pop_id(ctx)
 		}

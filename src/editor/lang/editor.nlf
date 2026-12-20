@@ -5392,6 +5392,16 @@ ja = キーを押してください...
 zh = 请按一个键...
 ko = 키를 누르세요...
 
+[Add keyboard key]
+es = Añadir tecla
+pt = Adicionar tecla
+fr = Ajouter une touche
+de = Taste hinzufügen
+ru = Добавить клавишу
+ja = キーを割り当て
+zh = 添加按键
+ko = 키 추가
+
 [New action]
 es = Nueva acción
 pt = Nova ação
