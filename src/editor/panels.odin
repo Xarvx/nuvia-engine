@@ -54,6 +54,7 @@ build_ui :: proc(w, h: i32) {
 	if ed.tab == .Text { translations_panel(ctx, ed.viewport) }
 	settings_window(ctx, w, h)
 	dialogs(ctx, w, h)
+	search_window(ctx, w, h)
 }
 
 // Fixed-position window (the editor layout is not draggable). `bold_title` draws the title in the bold face.
@@ -221,6 +222,8 @@ toolbar :: proc(ctx: ^mu.Context, w: i32) {
 	}
 	if mu.begin_popup(ctx, "menu_edit") {
 		mu.layout_row(ctx, {230}, 26)
+		if menu_item(ctx, IC_SEARCH, T("Search everywhere..."), "Ctrl+P", true, "menu_edit") { search_open() }
+		if menu_item(ctx, IC_SEARCH, T("Command palette..."), "Ctrl+Shift+P", true, "menu_edit") { search_open(">") }
 		if menu_item(ctx, IC_UNDO, T("Undo"), "Ctrl+Z", true, "menu_edit") { do_undo() }
 		if menu_item(ctx, IC_REDO, T("Redo"), "Ctrl+Y", true, "menu_edit") { do_redo() }
 		menu_sep(ctx)
@@ -529,8 +532,8 @@ file_row :: proc(ctx: ^mu.Context, path, name: string, depth: int, is_dir: bool)
 
 file_clicked :: proc(f: string) {
 	switch {
-	case strings.has_suffix(f, ".nscn"): request_open(f)
-	case strings.has_suffix(f, ".ks"):   open_script(f)
+	case strings.has_suffix(f, ".nscn"): request_open(f); search_note_file(f)
+	case strings.has_suffix(f, ".ks"):   open_script(f); search_note_file(f)
 	case strings.has_suffix(f, ".png"), strings.has_suffix(f, ".jpg"), strings.has_suffix(f, ".jpeg"), strings.has_suffix(f, ".bmp"):
 		n := ed.selected
 		if n != nil && (engine.is_sprite(n) || n.kind == .TileMap) {

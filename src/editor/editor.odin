@@ -195,6 +195,7 @@ run :: proc(exe_path, project_dir: string) {
 		if n_frames == 3 && os.get_env("NUVIA_EDITOR_MULTITEST", context.temp_allocator) != "" { multi_selftest(); ed.quit = true }
 		if n_frames == 10 && os.get_env("NUVIA_EDITOR_G3TEST", context.temp_allocator) != "" { ed.tab = .Scene; ed.view3d = true; g3_selftest() }
 		if n_frames == 5 && os.get_env("NUVIA_EDITOR_SETTINGS", context.temp_allocator) != "" { settings_open() }
+		if n_frames == 5 { if sq := os.get_env("NUVIA_EDITOR_SEARCH", context.temp_allocator); sq != "" { search_open(sq) } }
 		if n_frames == 5 && os.get_env("NUVIA_EDITOR_NODEMENU", context.temp_allocator) != "" { ed.open_node_menu = true }
 		if switch_list != nil && n_frames > 5 { ed.test_click = switch_list[n_frames % len(switch_list)] }
 		frame()
@@ -248,6 +249,10 @@ frame :: proc() {
 				case .MINUS, .KP_MINUS: ui_zoom_step(-1); continue
 				case .NUM0, .KP_0: ui_set_want(1); continue
 				}
+			}
+			if e.type == .KEYDOWN && e.key.keysym.sym == .P && (.LCTRL in e.key.keysym.mod || .RCTRL in e.key.keysym.mod) && ed.tab != .Text { // global search works everywhere
+				search_open((.LSHIFT in e.key.keysym.mod || .RSHIFT in e.key.keysym.mod) ? ">" : "")
+				continue
 			}
 			if script_tab && ed.code_focus { // the code editor owns the keyboard
 				#partial switch e.type {
@@ -312,6 +317,7 @@ shortcut :: proc(e: ^SDL.Event) {
 	mod := e.key.keysym.mod
 	ctrl := .LCTRL in mod || .RCTRL in mod
 	shift := .LSHIFT in mod || .RSHIFT in mod
+	if search_key(e.key.keysym.sym) { return }
 	if picker_key(e.key.keysym.sym) { return }
 	typing := ctx.focus_id != 0 || ed.tab == .Text // the Languages tab has no node shortcuts
 	#partial switch e.key.keysym.sym {

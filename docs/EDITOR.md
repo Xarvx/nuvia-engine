@@ -105,6 +105,10 @@ El árbol de escena tiene **filtro** (escribe parte del nombre), **plegado** de 
 
 Pestaña **Events** de la consola: nodo añadido/borrado/duplicado/reordenado/movido, arrastres de mover/rotar/escalar, ediciones del inspector, deshacer/rehacer, guardados, play/stop.
 
+## Buscador global
+
+`Ctrl+P` (o Editar > Buscar en todo) abre un buscador único, difuso (las letras pueden estar separadas: `plks` encuentra `player.ks`). Sin escribir muestra los scripts abiertos y los archivos recientes. Con texto busca archivos y nodos de la escena (y comandos cuyo nombre contenga lo escrito). Prefijos: `>` solo comandos (`Ctrl+Shift+P`, la paleta: guardar, deshacer, jugar, exportar, zoom de la interfaz...), `@` solo nodos, `:N` salta a la línea N del script abierto. `↑/↓` o `Tab` mueven, `Enter` o clic abren, `Esc` cierra. Funciona desde cualquier pestaña, también con el foco en el código.
+
 ## Menús contextuales y selector de nodos
 
 - **Clic derecho en un nodo** del árbol: añadir hijo, renombrar (`F2`), duplicar, borrar, mover, sacar del padre, adjuntar un script nuevo o abrir/quitar el que tiene. En el hueco vacío del árbol, lo mismo para el nodo seleccionado.

@@ -2083,3 +2083,87 @@ es = Un botón en pantalla para móviles. Activa una acción de entrada como una
 
 [A virtual joystick for phones. It drives four input actions (left/right/up/down).]
 es = Un joystick virtual para móviles. Maneja cuatro acciones de entrada (izquierda/derecha/arriba/abajo).
+
+[Search everywhere...]
+es = Buscar en todo...
+pt = Pesquisar em tudo...
+fr = Tout rechercher...
+de = Überall suchen...
+
+[Command palette...]
+es = Paleta de comandos...
+pt = Paleta de comandos...
+fr = Palette de commandes...
+de = Befehlspalette...
+
+[File, node, > command, @ node, : line]
+es = Archivo, nodo, > comando, @ nodo, : línea
+pt = Arquivo, nó, > comando, @ nó, : linha
+fr = Fichier, nœud, > commande, @ nœud, : ligne
+de = Datei, Knoten, > Befehl, @ Knoten, : Zeile
+
+[No results.]
+es = Sin resultados.
+pt = Sem resultados.
+fr = Aucun résultat.
+de = Keine Ergebnisse.
+
+[Go to line %d]
+es = Ir a la línea %d
+pt = Ir para a linha %d
+fr = Aller à la ligne %d
+de = Gehe zu Zeile %d
+
+[open]
+es = abierto
+pt = aberto
+fr = ouvert
+de = offen
+
+[recent]
+es = reciente
+pt = recente
+fr = récent
+de = zuletzt
+
+[Find in script]
+es = Buscar en el script
+pt = Buscar no script
+fr = Chercher dans le script
+de = Im Skript suchen
+
+[Show 2D view]
+es = Ver vista 2D
+pt = Ver vista 2D
+fr = Afficher la vue 2D
+de = 2D-Ansicht zeigen
+
+[Show 3D view]
+es = Ver vista 3D
+pt = Ver vista 3D
+fr = Afficher la vue 3D
+de = 3D-Ansicht zeigen
+
+[Script editor]
+es = Editor de scripts
+pt = Editor de scripts
+fr = Éditeur de scripts
+de = Skript-Editor
+
+[Export Windows]
+es = Exportar Windows
+pt = Exportar Windows
+fr = Exporter Windows
+de = Windows exportieren
+
+[Export Linux]
+es = Exportar Linux
+pt = Exportar Linux
+fr = Exporter Linux
+de = Linux exportieren
+
+[Export Android]
+es = Exportar Android
+pt = Exportar Android
+fr = Exporter Android
+de = Android exportieren

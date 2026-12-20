@@ -369,6 +369,21 @@ The main light of the scene: direction, colour and strength.|La luz principal de
 A gradient sky with ambient light and optional fog.|Un cielo con degradado, luz ambiental y niebla opcional.
 An on-screen button for phones. It triggers an input action like a keyboard key.|Un botón en pantalla para móviles. Activa una acción de entrada como una tecla del teclado.
 A virtual joystick for phones. It drives four input actions (left/right/up/down).|Un joystick virtual para móviles. Maneja cuatro acciones de entrada (izquierda/derecha/arriba/abajo).
+Search|Buscar|Pesquisar|Rechercher|Suchen
+Search everywhere...|Buscar en todo...|Pesquisar em tudo...|Tout rechercher...|Überall suchen...
+Command palette...|Paleta de comandos...|Paleta de comandos...|Palette de commandes...|Befehlspalette...
+File, node, > command, @ node, : line|Archivo, nodo, > comando, @ nodo, : línea|Arquivo, nó, > comando, @ nó, : linha|Fichier, nœud, > commande, @ nœud, : ligne|Datei, Knoten, > Befehl, @ Knoten, : Zeile
+No results.|Sin resultados.|Sem resultados.|Aucun résultat.|Keine Ergebnisse.
+Go to line %d|Ir a la línea %d|Ir para a linha %d|Aller à la ligne %d|Gehe zu Zeile %d
+open|abierto|aberto|ouvert|offen
+recent|reciente|recente|récent|zuletzt
+Find in script|Buscar en el script|Buscar no script|Chercher dans le script|Im Skript suchen
+Show 2D view|Ver vista 2D|Ver vista 2D|Afficher la vue 2D|2D-Ansicht zeigen
+Show 3D view|Ver vista 3D|Ver vista 3D|Afficher la vue 3D|3D-Ansicht zeigen
+Script editor|Editor de scripts|Editor de scripts|Éditeur de scripts|Skript-Editor
+Export Windows|Exportar Windows|Exportar Windows|Exporter Windows|Windows exportieren
+Export Linux|Exportar Linux|Exportar Linux|Exporter Linux|Linux exportieren
+Export Android|Exportar Android|Exportar Android|Exporter Android|Android exportieren
 '''
 LANGS = ["es", "pt", "fr", "de"]
 NAMES = {"en": "English", "es": "Español", "pt": "Português", "fr": "Français", "de": "Deutsch"}
