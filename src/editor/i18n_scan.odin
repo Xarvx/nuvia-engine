@@ -7,6 +7,7 @@ package editor
 import "core:fmt"
 import "core:os"
 import "core:slice"
+import "core:strconv"
 import "core:strings"
 import "core:unicode/utf8"
 import mu "vendor:microui"
@@ -16,13 +17,17 @@ import "../uni"
 
 Used_Text :: struct { key, loc: string, from_scene: bool }
 
+// A text drawn by a scene node: used to measure translations at the real font and size.
+Label_Use :: struct { key, loc, font: string, font_size: int, box_w: f32 }
+
 Report :: struct {
 	open:     bool,
 	used:     [dynamic]Used_Text,
 	missing:  [dynamic]Used_Text,
 	unused:   [dynamic]string,
 	empty:    [dynamic]string, // "es: 3 empty"
-	longer:   [dynamic]string, // "key [de]: 31 vs 18 characters"
+	longer:   [dynamic]string, // "key [de]: 212 px vs 140 px (box 180)"
+	labels:   [dynamic]Label_Use, // every Label/TouchButton text in the scenes, with the font it is drawn with
 	arm_del:  bool,
 }
 
@@ -92,14 +97,18 @@ scan_script :: proc(rel: string, out: ^[dynamic]Used_Text) {
 	}
 }
 
-scan_scene :: proc(rel: string, out: ^[dynamic]Used_Text) {
+scan_scene :: proc(rel: string, out: ^[dynamic]Used_Text, labels: ^[dynamic]Label_Use = nil) {
 	data, ok := engine.read_file(project_path(rel), context.temp_allocator)
 	if !ok { return }
 	kind := ""
 	text, text_line := "", 0
 	no_tr := false
-	flush :: proc(rel, kind, text: string, line: int, no_tr: bool, out: ^[dynamic]Used_Text) {
-		if (kind == "Label" || kind == "TouchButton") && text != "" && !no_tr { add_used(out, text, fmt.tprintf("%s:%d", rel, line), true) }
+	font, font_size, box_w := "", 16, f32(0)
+	flush :: proc(rel, kind, text: string, line: int, no_tr: bool, out: ^[dynamic]Used_Text, labels: ^[dynamic]Label_Use, font: string, font_size: int, box_w: f32) {
+		if (kind == "Label" || kind == "TouchButton") && text != "" && !no_tr {
+			add_used(out, text, fmt.tprintf("%s:%d", rel, line), true)
+			if labels != nil { append(labels, Label_Use{strings.clone(text), strings.clone(fmt.tprintf("%s:%d", rel, line)), strings.clone(font), font_size, box_w}) }
+		}
 	}
 	ln := 0
 	src := string(data)
@@ -107,8 +116,9 @@ scan_scene :: proc(rel: string, out: ^[dynamic]Used_Text) {
 		ln += 1
 		t := strings.trim_space(line)
 		if strings.has_prefix(t, "[") {
-			flush(rel, kind, text, text_line, no_tr, out)
+			flush(rel, kind, text, text_line, no_tr, out, labels, font, font_size, box_w)
 			kind, text, no_tr = "", "", false
+			font, font_size, box_w = "", 16, 0
 			if cl := strings.index_byte(t, ']'); cl > 1 { kind = t[1:cl] }
 			continue
 		}
@@ -117,16 +127,29 @@ scan_scene :: proc(rel: string, out: ^[dynamic]Used_Text) {
 		name, val := strings.trim_space(t[:eq]), strings.trim_space(t[eq + 1:])
 		if name == "text" { if s, _, ok2 := unquote_at(val, 0); ok2 { text, text_line = s, ln } }
 		if name == "translate" && (val == "false" || val == "0") { no_tr = true }
+		if name == "font" { if s, _, ok2 := unquote_at(val, 0); ok2 { font = s } }
+		if name == "font_size" { font_size = strconv.parse_int(val) or_else 16 }
+		if name == "size" && strings.has_prefix(val, "Vec2(") { // Vec2(w, h): the box a Label aligns its text in
+			inner := strings.trim_suffix(val[5:], ")")
+			if c := strings.index_byte(inner, ','); c > 0 { box_w = strconv.parse_f32(strings.trim_space(inner[:c])) or_else 0 }
+		}
 	}
-	flush(rel, kind, text, text_line, no_tr, out)
+	flush(rel, kind, text, text_line, no_tr, out, labels, font, font_size, box_w)
+}
+
+// Width in pixels of the widest line of `text` in a game font.
+text_px :: proc(f: ^engine.Font, text: string) -> f32 {
+	w: f32
+	for line in strings.split(text, "\n", context.temp_allocator) { w = max(w, engine.line_width(f, line)) }
+	return w
 }
 
 // Compares the project with the open table.
 report_build :: proc() {
-	clear(&rep.used); clear(&rep.missing); clear(&rep.unused); clear(&rep.empty); clear(&rep.longer)
+	clear(&rep.used); clear(&rep.missing); clear(&rep.unused); clear(&rep.empty); clear(&rep.longer); clear(&rep.labels)
 	rep.arm_del = false
 	for f in ed.files {
-		if strings.has_suffix(f, ".ks") { scan_script(f, &rep.used) } else if strings.has_suffix(f, ".nscn") { scan_scene(f, &rep.used) }
+		if strings.has_suffix(f, ".ks") { scan_script(f, &rep.used) } else if strings.has_suffix(f, ".nscn") { scan_scene(f, &rep.used, &rep.labels) }
 	}
 	t := tr.table
 	if t == nil { return }
@@ -148,9 +171,33 @@ report_build :: proc() {
 		}
 		if n > 0 { append(&rep.empty, fmt.aprintf("%s: %d empty", l, n)) }
 	}
-	// Translations much longer than the fallback text: the ones that tend to overflow a Label or a button
+	// Translations that do not fit: measured at the real font and size of every Label (what the player would see). A Label with
+	// a box (size.x) overflows when the text becomes wider than the box; one without grows, so it is compared with the original.
 	base_lang := engine.g.project.fallback_locale != "" ? engine.g.project.fallback_locale : (len(t.languages) > 0 ? t.languages[0] : "")
+	screen_w := f32(engine.g.project.width)
+	for lb in rep.labels {
+		e := engine.nlf_find(t, lb.key)
+		if e == nil { continue }
+		base := e.values[base_lang] or_else lb.key
+		font := engine.get_font(lb.font, lb.font_size)
+		bw := text_px(font, base)
+		for l in t.languages {
+			if l == base_lang { continue }
+			v := e.values[l] or_else ""
+			if v == "" { continue }
+			w := text_px(font, v)
+			why := ""
+			if lb.box_w > 0 { if w > lb.box_w && bw <= lb.box_w { why = fmt.aprintf("%.0f px, box %.0f", w, lb.box_w) } }
+			else if w > screen_w * 0.9 && bw <= screen_w * 0.9 { why = fmt.aprintf("%.0f px, screen %.0f", w, screen_w) }
+			else if w > bw * 1.4 && w - bw > 24 { why = fmt.aprintf("%.0f px vs %.0f px", w, bw) }
+			if why != "" { append(&rep.longer, fmt.aprintf("%s [%s]: %s", short(e.key, 24), l, why)) }
+		}
+	}
+	// texts only used from scripts: no font known, compared by characters
+	in_labels := make(map[string]bool, context.temp_allocator)
+	for lb in rep.labels { in_labels[lb.key] = true }
 	for &e in t.entries {
+		if e.key in in_labels { continue }
 		base, ok := e.values[base_lang]
 		bn := utf8.rune_count_in_string(base)
 		if !ok || bn < 8 { continue }
@@ -158,7 +205,7 @@ report_build :: proc() {
 			if l == base_lang || l == "ja" || l == "zh" || l == "ko" { continue } // CJK text is shorter by nature
 			v := e.values[l] or_else ""
 			n := utf8.rune_count_in_string(v)
-			if f32(n) > f32(bn) * 1.4 { append(&rep.longer, fmt.aprintf("%s [%s]: %d vs %d", short(e.key, 28), l, n, bn)) }
+			if f32(n) > f32(bn) * 1.4 { append(&rep.longer, fmt.aprintf("%s [%s]: %d vs %d chars", short(e.key, 24), l, n, bn)) }
 		}
 	}
 	rep.open = true
@@ -360,7 +407,7 @@ text_check_windows :: proc(ctx: ^mu.Context, w, h: i32) {
 			for s in rep.empty { mu.layout_row(ctx, {-1}, 22); mu.label(ctx, s) }
 			if len(rep.longer) > 0 {
 				mu.layout_row(ctx, {-1}, 26)
-				mu.label(ctx, fmt.tprintf(T("LONGER THAN 140%% OF THE FALLBACK TEXT (%d): may not fit"), len(rep.longer)))
+				mu.label(ctx, fmt.tprintf(T("WIDER THAN THEIR BOX, OR 140%% OF THE ORIGINAL (%d): may not fit"), len(rep.longer)))
 				for s, i in rep.longer { if i >= 6 { break }; mu.layout_row(ctx, {-1}, 22); mu.label(ctx, s) }
 				if len(rep.longer) > 6 { mu.layout_row(ctx, {-1}, 22); mu.label(ctx, fmt.tprintf(T("... and %d more"), len(rep.longer) - 6)) }
 			}

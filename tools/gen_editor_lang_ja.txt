@@ -568,7 +568,7 @@ Export PO|PO をエクスポート
 Exported %d .po files + .pot to export/|%d 個の .po ファイルと .pot を export/ にエクスポートしました
 Exported %d .po files to export/|%d 個の .po ファイルを export/ にエクスポートしました
 Choose a .csv, .json, .xlsx or .po to import|インポートする .csv、.json、.xlsx、.po を選択
-LONGER THAN 140%% OF THE FALLBACK TEXT (%d): may not fit|フォールバックテキストの 140%% を超える長さ (%d): 収まらない可能性があります
+WIDER THAN THEIR BOX, OR 140%% OF THE ORIGINAL (%d): may not fit|ボックスより広い、または元の 140%% 超 (%d): 収まらない可能性があります
 Y AXIS|Y 軸
 Y axis|Y 軸
 Down: y grows towards the bottom of the screen (like most 2D engines). Up: y grows upwards, the origin is the bottom-left corner and positive rotation is counterclockwise. Changing it moves every node: choose it when the project starts.|下: y は画面の下方向に増えます（多くの 2D エンジンと同じ）。上: y は上方向に増え、原点は左下隅、正の回転は反時計回りです。変更するとすべてのノードが動きます。プロジェクトの開始時に選んでください。

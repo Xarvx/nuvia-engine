@@ -5712,15 +5712,15 @@ ja = インポートする .csv、.json、.xlsx、.po を選択
 zh = 选择要导入的 .csv、.json、.xlsx 或 .po
 ko = 가져올 .csv, .json, .xlsx 또는 .po 선택
 
-[LONGER THAN 140%% OF THE FALLBACK TEXT (%d): may not fit]
-es = MÁS LARGOS QUE EL 140%% DEL TEXTO DE RESERVA (%d): puede que no quepan
-pt = MAIS LONGOS QUE 140%% DO TEXTO DE RESERVA (%d): podem não caber
-fr = PLUS LONGS QUE 140 %% DU TEXTE DE REPLI (%d) : peuvent ne pas tenir
-de = LÄNGER ALS 140 %% DES ERSATZTEXTS (%d): passt evtl. nicht
-ru = ДЛИННЕЕ 140%% ЗАПАСНОГО ТЕКСТА (%d): может не поместиться
-ja = フォールバックテキストの 140%% を超える長さ (%d): 収まらない可能性があります
-zh = 长度超过备用文本的 140%% (%d)：可能放不下
-ko = 대체 텍스트의 140%%보다 깁니다 (%d): 맞지 않을 수 있습니다
+[WIDER THAN THEIR BOX, OR 140%% OF THE ORIGINAL (%d): may not fit]
+es = MÁS ANCHOS QUE SU CAJA, O 140%% DEL ORIGINAL (%d): puede no caber
+pt = MAIS LARGOS QUE A CAIXA, OU 140%% DO ORIGINAL (%d): pode não caber
+fr = PLUS LARGES QUE LEUR BOÎTE, OU 140%% DE L'ORIGINAL (%d) : peut ne pas rentrer
+de = BREITER ALS IHR KASTEN ODER 140%% DES ORIGINALS (%d): passt evtl. nicht
+ru = ШИРЕ СВОЕЙ РАМКИ ИЛИ 140%% ОТ ОРИГИНАЛА (%d): может не поместиться
+ja = ボックスより広い、または元の 140%% 超 (%d): 収まらない可能性があります
+zh = 超出其文本框，或达到原文的 140%% (%d)：可能放不下
+ko = 상자보다 넓거나 원문의 140%% 초과 (%d): 맞지 않을 수 있습니다
 
 [Y AXIS]
 es = EJE Y

@@ -568,7 +568,7 @@ Export PO|Экспорт PO
 Exported %d .po files + .pot to export/|Экспортировано файлов .po: %d + .pot в export/
 Exported %d .po files to export/|Экспортировано файлов .po: %d в export/
 Choose a .csv, .json, .xlsx or .po to import|Выберите .csv, .json, .xlsx или .po для импорта
-LONGER THAN 140%% OF THE FALLBACK TEXT (%d): may not fit|ДЛИННЕЕ 140%% ЗАПАСНОГО ТЕКСТА (%d): может не поместиться
+WIDER THAN THEIR BOX, OR 140%% OF THE ORIGINAL (%d): may not fit|ШИРЕ СВОЕЙ РАМКИ ИЛИ 140%% ОТ ОРИГИНАЛА (%d): может не поместиться
 Y AXIS|ОСЬ Y
 Y axis|Ось Y
 Down: y grows towards the bottom of the screen (like most 2D engines). Up: y grows upwards, the origin is the bottom-left corner and positive rotation is counterclockwise. Changing it moves every node: choose it when the project starts.|Вниз: y растёт к нижнему краю экрана (как в большинстве 2D-движков). Вверх: y растёт вверх, начало координат — левый нижний угол, а положительный поворот идёт против часовой стрелки. Смена перемещает все узлы: выбирайте при старте проекта.
