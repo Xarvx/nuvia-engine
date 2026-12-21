@@ -3,10 +3,26 @@
  Source: https://github.com/harfbuzz/harfbuzz/releases (harfbuzz-<ver>.tar.xz), unpacked so that third_party\harfbuzz\src\harfbuzz.cc exists.
  Uses the single-file build (src\harfbuzz.cc), static CRT (/MT, like the Jolt libraries), no ICU/GLib/FreeType.
 #>
+param(
+    [ValidateSet("MT", "MD")] [string] $Crt = "MT", # MT for the local build (like the Jolt libs there); the template CI links /MD
+    [string] $Work = (Join-Path $env:TEMP "nuvia-harfbuzz")
+)
 $ErrorActionPreference = "Stop"
+$HbVersion = "15.2.0"
+$HbSha256 = "e2ec49090744383cdbe7df808c1cedaafba06a97be8dc4211fe546ba585f12cb"
 $root = Resolve-Path (Join-Path $PSScriptRoot "..\..")
 $src = Join-Path $root "third_party\harfbuzz\src"
-if (-not (Test-Path (Join-Path $src "harfbuzz.cc"))) { throw "third_party\harfbuzz\src\harfbuzz.cc not found (see tools/harfbuzz/README.md)" }
+if (-not (Test-Path (Join-Path $src "harfbuzz.cc"))) {
+    # not there yet (the template CI): download the release and check it against the fixed checksum
+    New-Item -ItemType Directory -Force $Work | Out-Null
+    $tar = Join-Path $Work "harfbuzz-$HbVersion.tar.xz"
+    curl.exe -fsSL --retry 5 -o $tar "https://github.com/harfbuzz/harfbuzz/releases/download/$HbVersion/harfbuzz-$HbVersion.tar.xz"
+    if ((Get-FileHash $tar -Algorithm SHA256).Hash.ToLower() -ne $HbSha256) { throw "harfbuzz tarball checksum mismatch" }
+    tar -xf $tar -C $Work
+    New-Item -ItemType Directory -Force (Join-Path $root "third_party\harfbuzz") | Out-Null
+    Copy-Item (Join-Path $Work "harfbuzz-$HbVersion\src") $src -Recurse
+    Copy-Item (Join-Path $Work "harfbuzz-$HbVersion\COPYING") (Join-Path $root "third_party\harfbuzz\COPYING")
+}
 if (-not (Get-Command cl.exe -ErrorAction SilentlyContinue)) {
     $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
     $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
@@ -17,7 +33,7 @@ $out = Join-Path $root "third_party\harfbuzz\windows"
 New-Item -ItemType Directory -Force $out | Out-Null
 Push-Location $out
 try {
-    cl.exe /nologo /c /O2 /MT /GR- /EHsc /std:c++17 /DNDEBUG /DHB_NO_MT=0 "/I$src" (Join-Path $src "harfbuzz.cc") /Fo:harfbuzz.obj
+    cl.exe /nologo /c /O2 "/$Crt" /GR- /EHsc /std:c++17 /DNDEBUG /DHB_NO_MT=0 "/I$src" (Join-Path $src "harfbuzz.cc") /Fo:harfbuzz.obj
     if ($LASTEXITCODE -ne 0) { throw "cl failed" }
     lib.exe /nologo /out:harfbuzz.lib harfbuzz.obj
     if ($LASTEXITCODE -ne 0) { throw "lib failed" }

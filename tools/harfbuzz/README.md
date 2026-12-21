@@ -8,9 +8,21 @@ de `src/uni`. La librería **no se versiona** (decenas de MB); va en `third_part
 | Plataforma | Archivo en `third_party/harfbuzz/...` | Estado |
 |---|---|---|
 | `windows/` | `harfbuzz.lib` | compilado y verificado (devanagari, tailandés, bengalí con fuentes del sistema) |
-| `linux/`, `macos/`, `android/` | `libharfbuzz.a` | **sin hacer**: el enlace está declarado en `hb.odin`, falta compilarlo (mismo `harfbuzz.cc`, clang `-O2 -fno-exceptions -fno-rtti`) y añadirlo al CI de plantillas |
+| `android/` | `libharfbuzz.a` | compilada con el NDK (`build_android.ps1`) y **enlazada** en `libmain.so` (`hb_shape` presente); sin probar en un dispositivo |
+| `linux/`, `macos/` | `libharfbuzz.a` | `build_posix.sh` (clang++, `harfbuzz.cc`) preparado y usado por el CI de plantillas; **sin ejecutar todavía** (ni aquí ni en CI) |
 
 ## Windows
 1. Descargar `harfbuzz-<versión>.tar.xz` de las releases (probado con 15.2.0) y extraer su carpeta `src` en `third_party/harfbuzz/src`.
 2. `powershell tools\harfbuzz\build_windows.ps1` compila `src\harfbuzz.cc` (un solo archivo, MSVC `/MT`, sin ICU/GLib/FreeType)
    y deja `third_party\harfbuzz\windows\harfbuzz.lib`. Después `.\build.ps1` ya lo usa.
+
+## Android
+`powershell tools\harfbuzz\build_android.ps1` (necesita el NDK; usa `third_party/harfbuzz/src`) deja `third_party/harfbuzz/android/libharfbuzz.a`.
+`tools/android/build_template.ps1` pasa `-define:NUVIA_HARFBUZZ=true` solo si la encuentra.
+
+## Linux / macOS
+`sh tools/harfbuzz/build_posix.sh` descarga la release (con SHA-256 fijo) si falta `src`, y deja `third_party/harfbuzz/<linux|macos>/libharfbuzz.a`.
+
+## CI de plantillas
+El workflow de `Xarvx/nuvia-export-templates` ejecuta estos scripts (`continue-on-error`): si HarfBuzz no compila, el runtime sale igual,
+sin shaping complejo, y no se rompe la plantilla. Windows lo compila con `-Crt MD`, como Jolt.

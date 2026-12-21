@@ -63,4 +63,4 @@ conjuntos de consonantes, matras que se reordenan (la *i* de `कि`), marcas e
 - Hace falta una fuente que cubra la escritura (Noto Sans Devanagari / Thai / Bengali...; en Windows sirven Nirmala UI y Leelawadee UI
   para probar, pero no se pueden redistribuir con el juego). Ponla en `font` o en `font_fallback`.
 - No se usa para texto de derecha a izquierda (árabe/hebreo siguen con `uni`), ni en la interfaz del editor.
-- Estado: **verificado en Windows** (devanagari, tailandés, bengalí, línea mezclada). Linux/macOS/Android sin compilar ni probar.
+- Estado: **verificado en Windows** (devanagari, tailandés, bengalí, línea mezclada). Android: la librería se compila con el NDK y el runtime enlaza (`hb_shape` dentro de `libmain.so`), sin probar en dispositivo. Linux/macOS: script y paso de CI preparados (`tools/harfbuzz/build_posix.sh`), sin ejecutar todavía.
