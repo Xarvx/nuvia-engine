@@ -31,6 +31,8 @@ Project :: struct {
 	translations:    string, // project.nuvia: translations = a.nlf, b.nlf (docs/I18N.md)
 	locale:          string, // project.nuvia: locale = auto | es | ...  (default auto: the device language if the game has it)
 	font_fallback:   []string, // project.nuvia: font_fallback = a.ttf, b.ttf (fonts tried for characters the Label's font lacks: CJK, Cyrillic...)
+	font_lang:       map[string]string,   // project.nuvia: font.<lang> = x.ttf (font_i18n.odin)
+	fallback_lang:   map[string][]string, // project.nuvia: font_fallback.<lang> = a.ttf, b.ttf
 	fallback_locale: string, // project.nuvia: fallback_locale = en (default: first language of the tables)
 	renderer:     string, // 3D backend: auto | software (project.nuvia: renderer)
 	no_antialias: bool,   // project.nuvia: antialias = false turns the 3D edge smoothing off
@@ -133,6 +135,18 @@ parse_project :: proc(source: string) -> Project {
 			keys := make([dynamic]string)
 			for part in strings.split(val, ",", context.temp_allocator) { if t := strings.trim_space(part); t != "" { append(&keys, strings.clone(t)) } }
 			append(&inputs, Input_Def{strings.clone(key[6:]), keys[:]})
+			continue
+		}
+		if strings.has_prefix(key, "font.") {
+			if p.font_lang == nil { p.font_lang = make(map[string]string) }
+			p.font_lang[strings.clone(key[5:])] = strings.clone(val)
+			continue
+		}
+		if strings.has_prefix(key, "font_fallback.") {
+			if p.fallback_lang == nil { p.fallback_lang = make(map[string][]string) }
+			list := make([dynamic]string)
+			for part in strings.split(val, ",", context.temp_allocator) { if t := strings.trim_space(part); t != "" { append(&list, strings.clone(t)) } }
+			p.fallback_lang[strings.clone(key[14:])] = list[:]
 			continue
 		}
 		if strings.has_prefix(key, "autoload.") { append(&autoloads, Autoload{strings.clone(key[9:]), strings.clone(val)}); continue }

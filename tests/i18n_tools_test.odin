@@ -210,3 +210,23 @@ shaping_runs_split_by_script :: proc(t: ^testing.T) {
 	check(t, "ru", "flag.ja.png")     // project fallback language
 	testing.expect_value(t, engine.localized_path("nofile.png"), "nofile.png")
 }
+
+@(test) project_reads_fonts_per_language :: proc(t: ^testing.T) {
+	p := engine.parse_project("name = \"x\"\nfont_fallback = \"a.ttf\"\nfont.ja = \"jp.ttf\"\nfont_fallback.zh-TW = \"tc.ttf, b.ttf\"\n")
+	testing.expect_value(t, p.font_lang["ja"], "jp.ttf")
+	testing.expect_value(t, len(p.fallback_lang["zh-TW"]), 2)
+	testing.expect_value(t, p.fallback_lang["zh-TW"][0], "tc.ttf")
+	testing.expect_value(t, p.font_fallback[0], "a.ttf")
+	engine.g = new(engine.Engine)
+	engine.g.project = p
+	engine.i18n.locale = "zh-TW"; engine.i18n.version += 1
+	list := engine.fallback_fonts()
+	testing.expect_value(t, len(list), 3)
+	testing.expect_value(t, list[0], "tc.ttf")
+	testing.expect_value(t, list[2], "a.ttf")
+	engine.i18n.locale = "ja"; engine.i18n.version += 1
+	testing.expect_value(t, engine.language_font(""), "jp.ttf")
+	testing.expect_value(t, engine.language_font("own.ttf"), "own.ttf")
+	free(engine.g)
+	engine.g = nil
+}

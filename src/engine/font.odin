@@ -36,6 +36,7 @@ Atlas_Page :: struct { tex: ^Texture, x, y, row_h: i32 }
 Font :: struct {
 	faces:    [dynamic]Face,        // [0] = this font, then the project's fallbacks (loaded when first needed)
 	fb_loaded: bool,
+	fb_epoch:  int,                 // which list of fallbacks (per language) the faces were loaded for
 	dyn:      map[rune]Dyn_Glyph,
 	dyn_gid:  map[u64]Dyn_Glyph,    // glyphs by (face, glyph id): the output of the shaper
 	pages:    [dynamic]Atlas_Page,
@@ -62,7 +63,10 @@ fonts: map[string]^Font
 
 builtin_scale :: proc(size: f32) -> f32 { return size / 10 }
 
-get_font :: proc(path: string, size: int) -> ^Font {
+// The font for a Label: `path`, or the current language's font when the Label has none (font_i18n.odin).
+get_font :: proc(path: string, size: int) -> ^Font { return get_font_raw(language_font(path), size) }
+
+get_font_raw :: proc(path: string, size: int) -> ^Font {
 	px := f32(max(size, 4))
 	key := fmt.tprintf("%s@%d", normalize_path(path), size)
 	if f, ok := fonts[key]; ok { return f }
@@ -75,7 +79,7 @@ get_font :: proc(path: string, size: int) -> ^Font {
 		f.ascent = 0
 	} else if !bake_ttf(f, path, px) {
 		free(f)
-		return get_font("", size) // fall back to the built-in font
+		return get_font_raw("", size) // fall back to the built-in font
 	}
 	fonts[strings.clone(key)] = f
 	return f
@@ -225,9 +229,18 @@ add_mark_quads :: proc(out: ^[dynamic]Glyph, m: Mark, x, cw, top, s: f32, lift: 
 
 // Loads the project's fallback fonts once (only when a character outside Latin-1 is needed).
 load_fallbacks :: proc(f: ^Font) {
-	if f.fb_loaded { return }
+	list := fallback_fonts()
+	if f.fb_loaded && f.fb_epoch == fallback_epoch { return }
+	if f.fb_loaded { // the language changed: drop the old fallback faces and everything drawn with them
+		for len(f.faces) > 1 { pop(&f.faces) }
+		clear(&f.dyn)
+		clear(&f.dyn_gid)
+		for &pg in f.pages { pg.x, pg.y, pg.row_h = 0, 0, 0 }
+		f.dyn_full = false
+	}
 	f.fb_loaded = true
-	for p in g.project.font_fallback {
+	f.fb_epoch = fallback_epoch
+	for p in list {
 		data, ok := vfs_read(p)
 		if !ok { fmt.eprintfln("fallback font not found: %s", p); continue }
 		face: Face
@@ -332,8 +345,8 @@ line_width :: proc(f: ^Font, line: string) -> f32 {
 // Lays out `text` (may contain '\n'); `box_w` > 0 aligns lines inside that width.
 // Result lives in the temp allocator.
 layout_text :: proc(f: ^Font, text: string, align: Text_Align, box_w: f32) -> Text_Layout {
-	if f.builtin && len(g.project.font_fallback) > 0 && needs_unicode(text) { // the built-in font is ASCII only: use the first fallback font
-		fb := get_font(g.project.font_fallback[0], int(f.size))
+	if f.builtin && len(fallback_fonts()) > 0 && needs_unicode(text) { // the built-in font is ASCII only: use the first fallback font
+		fb := get_font(fallback_fonts()[0], int(f.size))
 		out := layout_text(fb, text, align, box_w)
 		for &gl in out.glyphs { if gl.tex == nil { gl.tex = fb.tex } } // the caller draws with the built-in font: make each glyph carry its atlas
 		return out

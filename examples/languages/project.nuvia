@@ -5,3 +5,5 @@ height = 540
 translations = "lang/game.nlf"
 locale = "auto"
 font_fallback = "fonts/NotoSans.ttf, fonts/NotoSansJP.ttf, fonts/NotoSansArabic.ttf, fonts/NotoSansHebrew.ttf"
+font.es = "fonts/NotoSans.ttf"
+font_fallback.ja = "fonts/NotoSansJP.ttf"
