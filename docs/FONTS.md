@@ -34,7 +34,6 @@ Sin librerías externas (`src/uni/bidi.odin`, con tests en `tests/bidi_test.odin
 - **Fuentes variables**: stb_truetype solo usa la instancia por defecto. Si la fuente sale demasiado fina, genera una instancia estática (p. ej. con `fontTools.varLib.instancer`).
 - Si una fuente llena sus 8 páginas, el resto de caracteres se muestra como `?` y se avisa una vez en la consola.
 - El texto de la interfaz **del editor** sigue siendo Latin-1.
-- Las fuentes por idioma se escriben a mano en `project.nuvia` (no hay panel para ello todavía).
 - Solo el ejemplo `languages` trae fuentes CJK/árabe/hebreo: tu juego debe incluir las suyas (licencia OFL como Noto, M PLUS, etc.).
 
 ## Fuentes por idioma
@@ -50,6 +49,7 @@ font.es = fonts/NotoSans.ttf                                 # fuente de los Lab
 
 - Se busca el idioma exacto (`zh-TW`), luego sin región (`zh`); después se añade la lista general.
 - `font.<idioma>` solo afecta a los Label **sin** fuente propia.
+- En el editor: **Proyecto > Ajustes del proyecto > Idiomas > Fuentes por idioma** (una fila por idioma: código, fuente y fuentes de respaldo).
 - Al cambiar `Locale.language` los textos se redibujan con la nueva lista (el motor descarta lo dibujado con la anterior). Código: `engine/font_i18n.odin`. Ejemplo: `examples/languages`.
 
 ## Escrituras complejas con HarfBuzz (devanagari, bengalí, tamil, tailandés, laosiano, jemer, birmano, tibetano...)

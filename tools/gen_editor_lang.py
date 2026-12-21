@@ -618,6 +618,15 @@ Running... (it stops at the breakpoints you set)|Ejecutando... (se detiene en lo
 Click the gutter of a script (or press F9) to set a breakpoint, then press Play.|Haz clic en el margen de un script (o pulsa F9) para poner un punto de ruptura y luego pulsa Jugar.|Clique na margem de um script (ou prima F9) para definir um ponto de interrupção e depois prima Jogar.|Cliquez dans la marge d'un script (ou F9) pour placer un point d'arrêt, puis lancez le jeu.|Klicke in den Rand eines Skripts (oder F9) für einen Haltepunkt und starte dann das Spiel.
 Breakpoint at %s:%d|Punto de ruptura en %s:%d|Ponto de interrupção em %s:%d|Point d'arrêt à %s:%d|Haltepunkt bei %s:%d
 Breakpoint removed at %s:%d|Punto de ruptura quitado en %s:%d|Ponto de interrupção removido em %s:%d|Point d'arrêt retiré à %s:%d|Haltepunkt entfernt bei %s:%d
+Language font %d needs a language code (es, ja, zh-TW...)|La fuente de idioma %d necesita un código de idioma (es, ja, zh-TW...)|A fonte de idioma %d precisa de um código de idioma (es, ja, zh-TW...)|La police de langue %d a besoin d'un code de langue (es, ja, zh-TW...)|Die Schrift Nr. %d braucht einen Sprachcode (es, ja, zh-TW...)
+Language '%s' appears twice in the fonts|El idioma '%s' aparece dos veces en las fuentes|O idioma '%s' aparece duas vezes nas fontes|La langue '%s' apparaît deux fois dans les polices|Die Sprache '%s' kommt bei den Schriften doppelt vor
+FONTS PER LANGUAGE|FUENTES POR IDIOMA|FONTES POR IDIOMA|POLICES PAR LANGUE|SCHRIFTEN PRO SPRACHE
+Han characters look different in Japanese and Chinese, so each language can have its own fonts. 'Font' is used by the Labels that do not choose one; 'Fallback fonts' are tried first in that language, then the general list above.|Los caracteres Han se ven distintos en japonés y chino, así que cada idioma puede tener sus fuentes. 'Fuente' la usan los Label que no eligen una; las 'Fuentes de respaldo' se prueban primero en ese idioma, luego la lista general de arriba.|Os caracteres Han parecem diferentes em japonês e chinês, por isso cada idioma pode ter as suas fontes. A 'Fonte' é usada pelos Label que não escolhem uma; as 'Fontes de reserva' são tentadas primeiro nesse idioma, depois a lista geral acima.|Les caractères Han diffèrent en japonais et en chinois : chaque langue peut avoir ses polices. 'Police' sert aux Label qui n'en choisissent pas ; les 'Polices de secours' sont essayées d'abord dans cette langue, puis la liste générale ci-dessus.|Han-Zeichen sehen auf Japanisch und Chinesisch verschieden aus, deshalb kann jede Sprache eigene Schriften haben. 'Schrift' nutzen Labels ohne eigene Wahl; die 'Ersatzschriften' werden in dieser Sprache zuerst probiert, danach die allgemeine Liste oben.
+Language code|Código de idioma|Código do idioma|Code de langue|Sprachcode
+Font|Fuente|Fonte|Police|Schrift
+Choose a font|Elige una fuente|Escolha uma fonte|Choisissez une police|Schrift wählen
+Fallback fonts|Fuentes de respaldo|Fontes de reserva|Polices de secours|Ersatzschriften
+Add language font|Añadir fuente de idioma|Adicionar fonte de idioma|Ajouter une police de langue|Sprachschrift hinzufügen
 '''
 import os, sys
 LANGS = ["es", "pt", "fr", "de"]

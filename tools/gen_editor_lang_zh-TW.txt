@@ -597,3 +597,12 @@ Running... (it stops at the breakpoints you set)|執行中...（將在您設定�
 Click the gutter of a script (or press F9) to set a breakpoint, then press Play.|點擊腳本左側邊欄（或按 F9）設定中斷點，然後執行遊戲。
 Breakpoint at %s:%d|中斷點 %s:%d
 Breakpoint removed at %s:%d|已移除中斷點 %s:%d
+Language font %d needs a language code (es, ja, zh-TW...)|語言字型 %d 需要語言代碼 (es, ja, zh-TW...)
+Language '%s' appears twice in the fonts|字型中語言 '%s' 出現了兩次
+FONTS PER LANGUAGE|依語言設定字型
+Han characters look different in Japanese and Chinese, so each language can have its own fonts. 'Font' is used by the Labels that do not choose one; 'Fallback fonts' are tried first in that language, then the general list above.|漢字在日語和中文中字形不同，因此每種語言可以有自己的字型。「字型」用於未自行選擇字型的 Label；「備用字型」在該語言中優先嘗試，然後才是上面的通用清單。
+Language code|語言代碼
+Font|字型
+Choose a font|選擇字型
+Fallback fonts|備用字型
+Add language font|新增語言字型

@@ -1,6 +1,7 @@
 package editor
 
 import "core:fmt"
+import "core:slice"
 import "core:strings"
 import SDL "vendor:sdl2"
 import mu "vendor:microui"
@@ -36,6 +37,7 @@ Settings :: struct {
 	mouse_prev: u32,
 	cap_rect:  mu.Rect, // the "Press a key..." button (a click on it must not count as Mouse Left)
 	globals:   [dynamic]Global_Row,
+	lang_fonts: [dynamic]Lang_Font_Row,
 	problem:   string,
 	yaxis:     int, // 0 down, 1 up
 	kon:       int, // 0 auto (debug only), 1 on (also in release), 2 off
@@ -45,6 +47,8 @@ Settings :: struct {
 }
 
 Action_Row :: struct { name: [48]u8, name_len: int, keys: [96]u8, keys_len: int, builtin: bool }
+// One language of "Fonts per language": its own default font and the fallback fonts tried first (font.<code>, font_fallback.<code>)
+Lang_Font_Row :: struct { code: [16]u8, code_len: int, font: [128]u8, font_len: int, fallback: [256]u8, fb_len: int }
 Global_Row :: struct { name: [48]u8, name_len: int, path: [128]u8, path_len: int }
 
 // Every setting by the label it shows, with the section it lives in (the search box lists the ones that match).
@@ -54,7 +58,7 @@ SETTING_INDEX :: [?]Setting_Entry{
 	{"Width x Height", 1}, {"Orientation", 1}, {"Y axis", 1}, {"Max FPS (0=off)", 1}, {"3D renderer", 1}, {"3D resolution", 1}, {"3D smooth edges", 1},
 	{"2D gravity (px/s²)", 2},
 	{"INPUT ACTIONS", 3}, {"Add keyboard key", 3}, {"New action", 3},
-	{"Translation files", 4}, {"Default language", 4}, {"Fallback language", 4}, {"Fallback fonts (.ttf, comma separated)", 4},
+	{"Translation files", 4}, {"Default language", 4}, {"Fallback language", 4}, {"Fallback fonts (.ttf, comma separated)", 4}, {"FONTS PER LANGUAGE", 4}, {"Add language font", 4},
 	{"GLOBALS (AUTOLOAD)", 5}, {"Add global", 5},
 	{"Konsole in release", 6}, {"Open with (release)", 6}, {"New password", 6}, {"Remove password", 6},
 	{"Icon (png)", 7}, {"Android package", 7}, {"Version", 7}, {"Version code", 7},
@@ -93,6 +97,20 @@ settings_open :: proc() {
 	s.aa = !p.no_antialias
 	clear(&s.actions)
 	clear(&s.globals)
+	clear(&s.lang_fonts)
+	{ // one row per language that has a font or fallback list
+		codes := make([dynamic]string, context.temp_allocator)
+		for c in p.font_lang { append(&codes, c) }
+		for c in p.fallback_lang { if c not_in p.font_lang { append(&codes, c) } }
+		slice.sort(codes[:])
+		for c in codes {
+			r: Lang_Font_Row
+			set_buf(r.code[:], &r.code_len, c)
+			set_buf(r.font[:], &r.font_len, p.font_lang[c] or_else "")
+			set_buf(r.fallback[:], &r.fb_len, strings.join(p.fallback_lang[c] or_else nil, ", ", context.temp_allocator))
+			append(&s.lang_fonts, r)
+		}
+	}
 	for a in engine.DEFAULT_ACTIONS {
 		r: Action_Row
 		keys: []string
@@ -141,6 +159,11 @@ settings_check :: proc() -> string {
 			t := strings.trim_space(k)
 			if t != "" && engine.input_code(t) == .UNKNOWN { return fmt.tprintf(T("'%s' is not a key name (action %s)"), t, n) }
 		}
+	}
+	for &r, i in s.lang_fonts {
+		c := string(r.code[:r.code_len])
+		if c == "" || strings.contains_any(c, " \t=#") { return fmt.tprintf(T("Language font %d needs a language code (es, ja, zh-TW...)"), i + 1) }
+		for &r2, j in s.lang_fonts { if j < i && string(r2.code[:r2.code_len]) == c { return fmt.tprintf(T("Language '%s' appears twice in the fonts"), c) } }
 	}
 	for &r, i in s.globals {
 		n := string(r.name[:r.name_len])
@@ -195,6 +218,19 @@ settings_apply :: proc() -> bool {
 		list := make([dynamic]string)
 		for part in strings.split(string(s.ffb[:s.ffb_len]), ",", context.temp_allocator) { if t := strings.trim_space(part); t != "" { append(&list, strings.clone(t)) } }
 		g.project.font_fallback = list[:]
+	}
+	{
+		fl := make(map[string]string)
+		fb := make(map[string][]string)
+		for &r in s.lang_fonts {
+			c := strings.clone(string(r.code[:r.code_len]))
+			if r.font_len > 0 { fl[c] = strings.clone(strings.trim_space(string(r.font[:r.font_len]))) }
+			list := make([dynamic]string)
+			for part in strings.split(string(r.fallback[:r.fb_len]), ",", context.temp_allocator) { if t := strings.trim_space(part); t != "" { append(&list, strings.clone(t)) } }
+			if len(list) > 0 { fb[c] = list[:] }
+		}
+		g.project.font_lang, g.project.fallback_lang = fl, fb
+		engine.i18n.version += 1 // the fonts of the current language may have changed
 	}
 	if g.project.locale == "auto" { g.project.locale = "" }
 	g.project.orientation = s.orient == 0 ? "" : strings.clone(o[s.orient])
@@ -353,6 +389,25 @@ settings_section :: proc(ctx: ^mu.Context, s: ^Settings) {
 		text_row(ctx, T("Default language"), s.loc[:], &s.loc_len)
 		text_row(ctx, T("Fallback language"), s.fbk[:], &s.fbk_len)
 		text_row(ctx, T("Fallback fonts (.ttf, comma separated)"), s.ffb[:], &s.ffb_len)
+		section_header(ctx, T("FONTS PER LANGUAGE"))
+		mu.layout_row(ctx, {-1}, 66)
+		mu.text(ctx, T("Han characters look different in Japanese and Chinese, so each language can have its own fonts. 'Font' is used by the Labels that do not choose one; 'Fallback fonts' are tried first in that language, then the general list above."))
+		del_f := -1
+		for &lr, i in s.lang_fonts {
+			mu.push_id(ctx, uintptr(i))
+			mu.layout_row(ctx, {-1}, 4)
+			mu.layout_next(ctx)
+			text_row(ctx, T("Language code"), lr.code[:], &lr.code_len)
+			picker_field(ctx, T("Font"), lr.font[:], &lr.font_len, .File, T("Choose a font"), []string{".ttf"}, label_w = 150)
+			text_row(ctx, T("Fallback fonts"), lr.fallback[:], &lr.fb_len)
+			mu.layout_row(ctx, {150, 90, -1}, 26)
+			mu.label(ctx, "")
+			if .SUBMIT in mu.button(ctx, T("Remove")) { del_f = i }
+			mu.pop_id(ctx)
+		}
+		if del_f >= 0 { ordered_remove(&s.lang_fonts, del_f) }
+		mu.layout_row(ctx, {200, -1}, 30)
+		if .SUBMIT in mu.button(ctx, T("Add language font")) { lr: Lang_Font_Row; append(&s.lang_fonts, lr) }
 	case 5: // Globals
 		section_header(ctx, T("GLOBALS (AUTOLOAD)"))
 		mu.layout_row(ctx, {-1}, 66)

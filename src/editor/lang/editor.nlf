@@ -6568,3 +6568,80 @@ ja = ブレークポイントを解除 %s:%d
 zh = 已移除断点 %s:%d
 zh-TW = 已移除中斷點 %s:%d
 ko = 중단점 제거됨 %s:%d
+
+[Language font %d needs a language code (es, ja, zh-TW...)]
+es = La fuente de idioma %d necesita un código de idioma (es, ja, zh-TW...)
+pt = A fonte de idioma %d precisa de um código de idioma (es, ja, zh-TW...)
+fr = La police de langue %d a besoin d'un code de langue (es, ja, zh-TW...)
+de = Die Schrift Nr. %d braucht einen Sprachcode (es, ja, zh-TW...)
+ru = Шрифту языка %d нужен код языка (es, ja, zh-TW...)
+ja = 言語フォント %d には言語コードが必要です (es, ja, zh-TW...)
+zh = 语言字体 %d 需要语言代码 (es, ja, zh-TW...)
+zh-TW = 語言字型 %d 需要語言代碼 (es, ja, zh-TW...)
+ko = 언어 글꼴 %d에는 언어 코드가 필요합니다 (es, ja, zh-TW...)
+
+[Language '%s' appears twice in the fonts]
+es = El idioma '%s' aparece dos veces en las fuentes
+pt = O idioma '%s' aparece duas vezes nas fontes
+fr = La langue '%s' apparaît deux fois dans les polices
+de = Die Sprache '%s' kommt bei den Schriften doppelt vor
+ru = Язык '%s' указан в шрифтах дважды
+ja = フォント設定で言語 '%s' が重複しています
+zh = 字体中语言 '%s' 出现了两次
+zh-TW = 字型中語言 '%s' 出現了兩次
+ko = 글꼴 설정에 언어 '%s'가 두 번 나옵니다
+
+[FONTS PER LANGUAGE]
+es = FUENTES POR IDIOMA
+pt = FONTES POR IDIOMA
+fr = POLICES PAR LANGUE
+de = SCHRIFTEN PRO SPRACHE
+ru = ШРИФТЫ ПО ЯЗЫКАМ
+ja = 言語ごとのフォント
+zh = 按语言设置字体
+zh-TW = 依語言設定字型
+ko = 언어별 글꼴
+
+[Han characters look different in Japanese and Chinese, so each language can have its own fonts. 'Font' is used by the Labels that do not choose one; 'Fallback fonts' are tried first in that language, then the general list above.]
+es = Los caracteres Han se ven distintos en japonés y chino, así que cada idioma puede tener sus fuentes. 'Fuente' la usan los Label que no eligen una; las 'Fuentes de respaldo' se prueban primero en ese idioma, luego la lista general de arriba.
+pt = Os caracteres Han parecem diferentes em japonês e chinês, por isso cada idioma pode ter as suas fontes. A 'Fonte' é usada pelos Label que não escolhem uma; as 'Fontes de reserva' são tentadas primeiro nesse idioma, depois a lista geral acima.
+fr = Les caractères Han diffèrent en japonais et en chinois : chaque langue peut avoir ses polices. 'Police' sert aux Label qui n'en choisissent pas ; les 'Polices de secours' sont essayées d'abord dans cette langue, puis la liste générale ci-dessus.
+de = Han-Zeichen sehen auf Japanisch und Chinesisch verschieden aus, deshalb kann jede Sprache eigene Schriften haben. 'Schrift' nutzen Labels ohne eigene Wahl; die 'Ersatzschriften' werden in dieser Sprache zuerst probiert, danach die allgemeine Liste oben.
+ru = Иероглифы Han выглядят по-разному в японском и китайском, поэтому у каждого языка могут быть свои шрифты. «Шрифт» используют Label без своего выбора; «Запасные шрифты» пробуются первыми в этом языке, затем общий список выше.
+ja = 漢字は日本語と中国語で字形が異なるため、言語ごとに専用フォントを指定できます。「フォント」は自分で指定していない Label に使われ、「予備フォント」はその言語で最初に試され、次に上の共通リストが使われます。
+zh = 汉字在日语和中文中字形不同，因此每种语言可以有自己的字体。“字体”用于未自行选择字体的 Label；“备用字体”在该语言中优先尝试，然后才是上面的通用列表。
+zh-TW = 漢字在日語和中文中字形不同，因此每種語言可以有自己的字型。「字型」用於未自行選擇字型的 Label；「備用字型」在該語言中優先嘗試，然後才是上面的通用清單。
+ko = 한자는 일본어와 중국어에서 모양이 다르므로 언어마다 전용 글꼴을 지정할 수 있습니다. '글꼴'은 직접 고르지 않은 Label에 쓰이고, '예비 글꼴'은 그 언어에서 먼저 시도한 뒤 위의 공통 목록을 사용합니다.
+
+[Language code]
+es = Código de idioma
+pt = Código do idioma
+fr = Code de langue
+de = Sprachcode
+ru = Код языка
+ja = 言語コード
+zh = 语言代码
+zh-TW = 語言代碼
+ko = 언어 코드
+
+[Fallback fonts]
+es = Fuentes de respaldo
+pt = Fontes de reserva
+fr = Polices de secours
+de = Ersatzschriften
+ru = Запасные шрифты
+ja = 予備フォント
+zh = 备用字体
+zh-TW = 備用字型
+ko = 예비 글꼴
+
+[Add language font]
+es = Añadir fuente de idioma
+pt = Adicionar fonte de idioma
+fr = Ajouter une police de langue
+de = Sprachschrift hinzufügen
+ru = Добавить шрифт языка
+ja = 言語フォントを追加
+zh = 添加语言字体
+zh-TW = 新增語言字型
+ko = 언어 글꼴 추가

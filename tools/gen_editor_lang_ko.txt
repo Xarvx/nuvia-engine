@@ -597,3 +597,12 @@ Running... (it stops at the breakpoints you set)|실행 중... (설정한 중단
 Click the gutter of a script (or press F9) to set a breakpoint, then press Play.|스크립트의 여백을 클릭(또는 F9)해 중단점을 설정한 뒤 재생하세요.
 Breakpoint at %s:%d|중단점 %s:%d
 Breakpoint removed at %s:%d|중단점 제거됨 %s:%d
+Language font %d needs a language code (es, ja, zh-TW...)|언어 글꼴 %d에는 언어 코드가 필요합니다 (es, ja, zh-TW...)
+Language '%s' appears twice in the fonts|글꼴 설정에 언어 '%s'가 두 번 나옵니다
+FONTS PER LANGUAGE|언어별 글꼴
+Han characters look different in Japanese and Chinese, so each language can have its own fonts. 'Font' is used by the Labels that do not choose one; 'Fallback fonts' are tried first in that language, then the general list above.|한자는 일본어와 중국어에서 모양이 다르므로 언어마다 전용 글꼴을 지정할 수 있습니다. '글꼴'은 직접 고르지 않은 Label에 쓰이고, '예비 글꼴'은 그 언어에서 먼저 시도한 뒤 위의 공통 목록을 사용합니다.
+Language code|언어 코드
+Font|글꼴
+Choose a font|글꼴 선택
+Fallback fonts|예비 글꼴
+Add language font|언어 글꼴 추가

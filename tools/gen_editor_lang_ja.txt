@@ -597,3 +597,12 @@ Running... (it stops at the breakpoints you set)|実行中...（設定したブ�
 Click the gutter of a script (or press F9) to set a breakpoint, then press Play.|スクリプトの余白をクリック（または F9）してブレークポイントを設定し、再生してください。
 Breakpoint at %s:%d|ブレークポイント %s:%d
 Breakpoint removed at %s:%d|ブレークポイントを解除 %s:%d
+Language font %d needs a language code (es, ja, zh-TW...)|言語フォント %d には言語コードが必要です (es, ja, zh-TW...)
+Language '%s' appears twice in the fonts|フォント設定で言語 '%s' が重複しています
+FONTS PER LANGUAGE|言語ごとのフォント
+Han characters look different in Japanese and Chinese, so each language can have its own fonts. 'Font' is used by the Labels that do not choose one; 'Fallback fonts' are tried first in that language, then the general list above.|漢字は日本語と中国語で字形が異なるため、言語ごとに専用フォントを指定できます。「フォント」は自分で指定していない Label に使われ、「予備フォント」はその言語で最初に試され、次に上の共通リストが使われます。
+Language code|言語コード
+Font|フォント
+Choose a font|フォントを選択
+Fallback fonts|予備フォント
+Add language font|言語フォントを追加

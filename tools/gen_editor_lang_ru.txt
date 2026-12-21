@@ -597,3 +597,12 @@ Running... (it stops at the breakpoints you set)|Выполняется... (ос
 Click the gutter of a script (or press F9) to set a breakpoint, then press Play.|Щёлкните по полю слева от скрипта (или F9), чтобы поставить точку останова, затем запустите игру.
 Breakpoint at %s:%d|Точка останова: %s:%d
 Breakpoint removed at %s:%d|Точка останова снята: %s:%d
+Language font %d needs a language code (es, ja, zh-TW...)|Шрифту языка %d нужен код языка (es, ja, zh-TW...)
+Language '%s' appears twice in the fonts|Язык '%s' указан в шрифтах дважды
+FONTS PER LANGUAGE|ШРИФТЫ ПО ЯЗЫКАМ
+Han characters look different in Japanese and Chinese, so each language can have its own fonts. 'Font' is used by the Labels that do not choose one; 'Fallback fonts' are tried first in that language, then the general list above.|Иероглифы Han выглядят по-разному в японском и китайском, поэтому у каждого языка могут быть свои шрифты. «Шрифт» используют Label без своего выбора; «Запасные шрифты» пробуются первыми в этом языке, затем общий список выше.
+Language code|Код языка
+Font|Шрифт
+Choose a font|Выберите шрифт
+Fallback fonts|Запасные шрифты
+Add language font|Добавить шрифт языка
