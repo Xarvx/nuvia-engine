@@ -124,8 +124,6 @@ Physics 2D|Физика 2D
 Body|Тело
 %s  (click: next)|%s  (клик: далее)
 Shape|Форма
-circle  (click: box)|круг  (клик: прямоугольник)
-box  (click: circle)|прямоугольник  (клик: круг)
 Mass|Масса
 Friction|Трение
 Bounce|Упругость
@@ -340,14 +338,11 @@ A flat coloured rectangle. Perfect for prototypes, backgrounds, health bars and 
 Draws text. Its text is translated automatically if you use language files. Supports TTF fonts.|Рисует текст. Текст переводится автоматически, если есть языковые файлы. Поддерживает шрифты TTF.
 A grid of tiles painted with the Paint tool. Can mark tiles as solid for collisions.|Сетка тайлов, нарисованная кистью. Тайлы можно сделать твёрдыми для столкновений.
 Decides which part of the 2D world is visible. Follows its parent and can zoom.|Определяет, какая часть 2D-мира видна. Следует за родителем и умеет приближать.
-A solid object that does not move: floors, walls, platforms. Needs a CollisionShape2D child.|Твёрдый неподвижный объект: пол, стены, платформы. Нужен потомок CollisionShape2D.
-A body you move from a script with move_and_slide(). Walks on slopes, stops at walls.|Тело, которое двигается из скрипта через move_and_slide(). Ходит по склонам, упирается в стены.
 A zone that detects bodies entering or leaving (signals body_entered / body_exited). Coins, triggers, hazards.|Зона, замечающая входящие и выходящие тела (сигналы body_entered / body_exited). Монеты, триггеры, опасности.
 Connects two bodies (hinge, spring, rope...) using Box2D joints.|Соединяет два тела (шарнир, пружина, верёвка...) с помощью соединений Box2D.
 A node with a 3D position, rotation and scale. Parent of everything in the 3D world.|Узел с 3D-позицией, поворотом и масштабом. Родитель всего в 3D-мире.
 A 3D shape (box, sphere, cylinder, cone...) with a colour. Can be solid for physics.|3D-фигура (куб, шар, цилиндр, конус...) с цветом. Может быть твёрдой для физики.
 A 3D character controller: walks, jumps and slides along floors and walls using Jolt physics.|3D-контроллер персонажа: ходит, прыгает и скользит вдоль полов и стен на физике Jolt.
-A 3D zone that detects when something enters it (signal 'touched').|3D-зона, замечающая, когда в неё что-то входит (сигнал «touched»).
 The point of view of the 3D world: position, direction and field of view.|Точка обзора 3D-мира: позиция, направление и поле зрения.
 The main light of the scene: direction, colour and strength.|Главный свет сцены: направление, цвет и сила.
 A gradient sky with ambient light and optional fog.|Градиентное небо с окружающим светом и туманом по желанию.
@@ -611,4 +606,6 @@ Break force|Сила разрыва
 COLLISION LAYER NAMES|ИМЕНА СЛОЁВ СТОЛКНОВЕНИЙ
 Scripts can use the name instead of the number: body.layer = "enemies". A layer without a name keeps working by its number.|Скрипты могут использовать имя вместо номера: body.layer = "enemies". Слой без имени работает по своему номеру.
 Layer name '%s' appears twice|Имя слоя '%s' повторяется
-The collision shape of a body or area: a box, a circle or a polygon. Add it as a child of a StaticBody2D, CharacterBody2D or Area2D.|Форма столкновения тела или области: прямоугольник, круг или многоугольник. Добавьте её потомком StaticBody2D, CharacterBody2D или Area2D.
+A flat box, circle or polygon with a colour. Can be solid for physics: floors, slopes, crates, balls.|Плоский прямоугольник, круг или многоугольник с цветом. Может быть твёрдым для физики: полы, склоны, ящики, мячи.
+A 2D character controller: set its velocity and it walks, jumps, climbs slopes and stops at walls.|Управление 2D-персонажем: задайте скорость, и он ходит, прыгает, поднимается по склонам и останавливается у стен.
+A 3D zone that detects bodies entering or leaving (signals body_entered / body_exited).|3D-зона, которая замечает вход и выход тел (сигналы body_entered / body_exited).

@@ -135,9 +135,9 @@ kind_icon :: proc(k: engine.Node_Kind) -> (mu.Icon, [4]u8) {
 	case .ColorRect:        return IC_RECT, {120, 170, 255, 255}
 	case .Label:            return IC_TEXT, {120, 220, 160, 255}
 	case .Camera2D:         return IC_CAMERA, {240, 200, 110, 255}
-	case .CollisionShape2D: return IC_SHAPE, {255, 150, 110, 255}
-	case .StaticBody2D, .CharacterBody2D: return IC_BODY, {255, 150, 110, 255}
-	case .Area2D:           return IC_AREA, {255, 150, 110, 255}
+	case .Shape2D:          return IC_SHAPE, {255, 150, 110, 255}
+	case .Walker2D:         return IC_WALKER, {255, 150, 110, 255}
+	case .Zone2D:           return IC_ZONE, {255, 150, 110, 255}
 	case .TileMap:          return IC_TILES, {120, 170, 255, 255}
 	case .TouchButton:      return IC_TOUCH, {120, 220, 160, 255}
 	case .Joystick:         return IC_STICK, {120, 220, 160, 255}
@@ -156,7 +156,7 @@ kind_icon :: proc(k: engine.Node_Kind) -> (mu.Icon, [4]u8) {
 NODE_MENU :: [?]struct{ title: string, kinds: []engine.Node_Kind }{
 	{"Core", {.Node, .Node2D}},
 	{"Visual", {.Sprite2D, .AnimatedSprite2D, .ColorRect, .Label, .TileMap, .Camera2D}},
-	{"Physics", {.CollisionShape2D, .StaticBody2D, .CharacterBody2D, .Area2D, .Joint2D}},
+	{"Physics", {.Shape2D, .Walker2D, .Zone2D, .Joint2D}},
 	{"3D", {.Node3D, .Mesh3D, .Walker3D, .Zone3D, .Camera3D, .Sun3D, .Sky3D}},
 	{"Touch controls", {.TouchButton, .Joystick}},
 }
@@ -967,6 +967,17 @@ edit_layers :: proc(ctx: ^mu.Context, label: string, bits: ^u32) -> bool {
 	return changed
 }
 
+// "Shape" row of a 2D node: box -> circle -> polygon (polygons only where there are points to edit).
+edit_outline_kind :: proc(ctx: ^mu.Context, n: ^Node) -> bool {
+	mu.layout_row(ctx, {LABEL_W, -1}, 0)
+	mu.label(ctx, T("Shape"))
+	if .SUBMIT not_in mu.button(ctx, fmt.tprintf(T("%s  (click: next)"), engine.OUTLINE_NAMES[n.outline])) { return false }
+	forms := n.kind == .Shape2D || n.kind == .Zone2D ? len(engine.Outline2D) : 2
+	n.outline = engine.Outline2D((int(n.outline) + 1) % forms)
+	if n.outline == .Polygon { outline_seed(n) }
+	return true
+}
+
 edit_color :: proc(ctx: ^mu.Context, label: string, c: ^engine.Color) -> bool {
 	return color_row(ctx, label, c)
 }
@@ -1016,12 +1027,7 @@ inspector_panel :: proc(ctx: ^mu.Context) {
 			changed = true
 		}
 		if n.body != .None {
-			mu.layout_row(ctx, {LABEL_W, -1}, 0)
-			mu.label(ctx, T("Shape"))
-			if .SUBMIT in mu.button(ctx, n.shape == .Sphere ? T("circle  (click: box)") : T("box  (click: circle)")) {
-				n.shape = n.shape == .Sphere ? .Box : .Sphere
-				changed = true
-			}
+			if n.kind != .Shape2D { changed |= edit_outline_kind(ctx, n) } // Shape2D has its own section for that
 			changed |= edit_float(ctx, T("Mass"), &n.mass, 0.05)
 			changed |= edit_float(ctx, T("Friction"), &n.friction, 0.01)
 			changed |= edit_float(ctx, T("Bounce"), &n.bounce, 0.01)
@@ -1029,10 +1035,10 @@ inspector_panel :: proc(ctx: ^mu.Context) {
 		}
 		if changed { mark_changed() }
 	}
-	if (engine.body2d_capable(n) && n.body != .None) || n.kind == .StaticBody2D || n.kind == .CharacterBody2D || n.kind == .TileMap || n.kind == .Area2D {
+	if engine.has_layers2d(n) {
 		if .ACTIVE in mu.header(ctx, T("Collision layers"), {}) {
 			changed := edit_layers(ctx, T("Layer (what I am)"), &n.layer)
-			changed |= edit_layers(ctx, n.kind == .Area2D ? T("Mask (what I detect)") : T("Mask (what I hit)"), &n.mask)
+			changed |= edit_layers(ctx, n.kind == .Zone2D ? T("Mask (what I detect)") : T("Mask (what I hit)"), &n.mask)
 			if changed { mark_changed() }
 		}
 	}
@@ -1082,6 +1088,15 @@ inspector_panel :: proc(ctx: ^mu.Context) {
 			}
 			changed |= edit_vec3(ctx, T("Size"), &n.size3, 0.05)
 			if changed { mark_changed() }
+		}
+	case .Walker2D:
+		if .ACTIVE in mu.header(ctx, "Walker2D", {.EXPANDED}) {
+			c := edit_float(ctx, T("Radius"), &n.radius, 0.5)
+			c |= edit_float(ctx, T("Height"), &n.height, 0.5)
+			c |= edit_float(ctx, T("Gravity"), &n.gravity, 5, "%.0f")
+			c |= edit_float(ctx, T("Max slope"), &n.max_slope, 0.5, T("%.0f deg"))
+			n.radius = max(n.radius, 0.5); n.height = max(n.height, n.radius * 2); n.max_slope = clamp(n.max_slope, 1, 88)
+			if c { mark_changed() }
 		}
 	case .Walker3D:
 		if .ACTIVE in mu.header(ctx, "Walker3D", {.EXPANDED}) {
@@ -1213,20 +1228,14 @@ inspector_panel :: proc(ctx: ^mu.Context) {
 			j.motor_force, j.length, j.hertz, j.damping = max(j.motor_force, 0), max(j.length, 0), max(j.hertz, 0), max(j.damping, 0)
 			if c { mark_changed() }
 		}
-	case .CollisionShape2D:
-		if .ACTIVE in mu.header(ctx, "CollisionShape2D", {.EXPANDED}) {
-			mu.layout_row(ctx, {LABEL_W, -1}, 0)
-			mu.label(ctx, T("Shape"))
-			if .SUBMIT in mu.button(ctx, fmt.tprintf(T("%s  (click: next)"), engine.OUTLINE_NAMES[n.outline])) {
-				n.outline = engine.Outline2D((int(n.outline) + 1) % len(engine.Outline2D))
-				if n.outline == .Polygon { outline_seed(n) }
-				mark_changed(true)
-			}
+	case .Shape2D, .Zone2D:
+		if .ACTIVE in mu.header(ctx, engine.NODE_KIND_NAMES[n.kind], {.EXPANDED}) {
+			if edit_outline_kind(ctx, n) { mark_changed(true) }
 			if n.outline == .Polygon {
 				mu.layout_row(ctx, {-1}, 74)
 				mu.text(ctx, fmt.tprintf(T("%d points. Drag them in the view; Ctrl+click an edge to add one, or a point to remove it."), len(n.points)))
 			} else if edit_vec2(ctx, T("Size"), &n.size, 1) { n.size = {max(n.size.x, 0), max(n.size.y, 0)}; mark_changed() }
-			if edit_color(ctx, T("Color"), &n.color) { mark_changed() }
+			if n.kind == .Shape2D && edit_color(ctx, T("Color"), &n.color) { mark_changed() } // a zone is never drawn
 		}
 	case .TouchButton:
 		if .ACTIVE in mu.header(ctx, "TouchButton", {.EXPANDED}) {

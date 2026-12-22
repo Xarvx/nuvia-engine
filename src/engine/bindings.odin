@@ -88,10 +88,21 @@ node_get_prop :: proc(self: ^ks.Native, name: string) -> (ks.Value, bool) {
 	if !is_2d(n) { return nil, false }
 	if body2d_capable(n) { if v, ok := body2d_get_prop(n, name); ok { return v, true } }
 	if n.kind == .Joint2D { if v, ok := joint2d_get_prop(n, name); ok { return v, true } }
-	if n.kind == .CollisionShape2D {
+	#partial switch n.kind {
+	case .Shape2D, .Zone2D:
 		switch name {
 		case "shape": return OUTLINE_NAMES[n.outline], true
 		case "points": return outline_points_value(n), true
+		}
+	case .Walker2D:
+		switch name {
+		case "velocity": return ks.Vec2(dir_flip(n.velocity)), true
+		case "on_floor": return n.on_floor, true
+		case "on_wall": return n.on_wall, true
+		case "on_ceiling": return n.on_ceiling, true
+		case "height": return f64(n.height), true
+		case "gravity": return f64(n.gravity), true
+		case "max_slope": return f64(n.max_slope), true
 		}
 	}
 	switch name {
@@ -107,7 +118,6 @@ node_get_prop :: proc(self: ^ks.Native, name: string) -> (ks.Value, bool) {
 	case "color", "modulate": return color_value(n.color), true
 	case "centered": return n.centered, true
 	case "zoom": return f64(n.zoom), true
-	case "velocity": return ks.Vec2(dir_flip(n.velocity)), true
 	case "tile_size": return ks.Vec2(n.tile_size), true
 	case "solid_tiles": return n.solid_tiles, true
 	case "map_offset": return ks.Vec2(n.map_offset), true
@@ -127,7 +137,7 @@ node_get_prop :: proc(self: ^ks.Native, name: string) -> (ks.Value, bool) {
 			return n.sig_finished, true
 		}
 	case "body_entered", "body_exited":
-		if n.kind == .Area2D {
+		if n.kind == .Zone2D {
 			if n.sig_entered == nil {
 				n.sig_entered = ks.new_signal("body_entered")
 				n.sig_exited = ks.new_signal("body_exited")
@@ -196,15 +206,21 @@ node_set_prop :: proc(self: ^ks.Native, name: string, v: ks.Value) -> bool {
 	if !is_2d(n) { return false }
 	if body2d_capable(n) && body2d_set_prop(n, name, v) { return true }
 	if n.kind == .Joint2D && joint2d_set_prop(n, name, v) { return true }
-	if n.kind == .CollisionShape2D {
+	#partial switch n.kind {
+	case .Shape2D, .Zone2D:
 		switch name {
-		case "shape":
-			s, ok := v.(string)
-			if !ok { return false }
-			for nm, k in OUTLINE_NAMES { if nm == s { n.outline = k; n.outline_err = false; return true } }
-			return false
+		case "shape": return outline_set_shape(n, v)
 		case "points": return outline_set_points(n, v)
 		}
+	case .Walker2D:
+		switch name {
+		case "velocity": if p, ok := vec2_of(v); ok { n.velocity = dir_flip(p); return true }
+		case "radius": if f, ok := ks.to_f64(v); ok && f >= 0.5 { n.radius = f32(f); return true }
+		case "height": if f, ok := ks.to_f64(v); ok && f >= 1 { n.height = f32(f); return true }
+		case "gravity": if f, ok := ks.to_f64(v); ok { n.gravity = f32(f); return true }
+		case "max_slope": if f, ok := ks.to_f64(v); ok && f > 0 && f < 89 { n.max_slope = f32(f); return true }
+		}
+		if name == "radius" { return false }
 	}
 	switch name {
 	case "layer": if m, ok := layers_of(v); ok { n.layer = m; return true }
@@ -234,7 +250,6 @@ node_set_prop :: proc(self: ^ks.Native, name: string, v: ks.Value) -> bool {
 	case "color", "modulate": if c, ok := color_of(v); ok { n.color = c; return true }
 	case "centered": if b, ok := v.(bool); ok { n.centered = b; return true }
 	case "zoom": if f, ok := ks.to_f64(v); ok { n.zoom = f32(f); return true }
-	case "velocity": if p, ok := vec2_of(v); ok { n.velocity = dir_flip(p); return true }
 	case "tile_size": if p, ok := vec2_of(v); ok && p.x >= 1 && p.y >= 1 { n.tile_size = p; return true }
 	case "solid_tiles": if s, ok := v.(string); ok { tm_set_solid(n, s); return true }
 	case "map_offset": if p, ok := vec2_of(v); ok { n.map_offset = p; return true }
@@ -267,7 +282,7 @@ node_call :: proc(it: ^ks.Interp, self: ^ks.Native, name: string, args: []ks.Val
 	n := cast(^Node)self.data
 	if is_3d(n) { if r, ok := node3d_call(it, n, name, args); ok { return r, true } }
 	if name == "push" && body2d_capable(n) && len(args) == 1 {
-		if p, ok := vec2_of(args[0]); ok { physics2d_push(n, p); return nil, true }
+		if p, ok := vec2_of(args[0]); ok { physics2d_push(n, dir_flip(p)); return nil, true }
 	}
 	switch name {
 	case "get_node":
@@ -297,23 +312,18 @@ node_call :: proc(it: ^ks.Interp, self: ^ks.Native, name: string, args: []ks.Val
 				return nil, true
 			}
 		}
-	case "move_and_slide":
-		if n.kind == .CharacterBody2D { return move_and_slide(n), true }
-	case "is_on_floor":   if n.kind == .CharacterBody2D { return n.on_floor, true }
-	case "is_on_wall":    if n.kind == .CharacterBody2D { return n.on_wall, true }
-	case "is_on_ceiling": if n.kind == .CharacterBody2D { return n.on_ceiling, true }
-	case "get_overlapping_bodies":
-		if n.kind == .Area2D {
-			a := ks.new_array()
-			for b in area_overlapping_bodies(n) { append(&a.items, node_value(b)) }
-			return a, true
-		}
-	case "overlaps_body":
-		if n.kind == .Area2D && len(args) == 1 {
-			if o := node_of(args[0]); o != nil {
-				for b in area_overlapping_bodies(n) { if b == o { return true, true } }
+	case "jump": // Walker2D: jump(speed), only works while standing on something. Returns whether it jumped.
+		if len(args) == 1 && n.kind == .Walker2D {
+			if f, ok := ks.to_f64(args[0]); ok {
+				if n.on_floor { n.velocity.y = -f32(f); n.on_floor = false; return true, true } // up, whatever the axis
 				return false, true
 			}
+		}
+	case "overlapping": // Zone2D: array of the bodies inside right now
+		if len(args) == 0 && n.kind == .Zone2D {
+			a := ks.new_array()
+			for b in zone2d_inside(n) { append(&a.items, node_value(b)) }
+			return a, true
 		}
 	case "set_cell":
 		if n.kind == .TileMap && len(args) == 3 {

@@ -41,17 +41,19 @@ randf_range|randf_range(lo, hi) -> float|Random float between lo and hi.|var wai
 randi_range|randi_range(lo, hi) -> int|Random integer between lo and hi (inclusive).|var dice = randi_range(1, 6)
 layer|layer / mask|2D bodies: layer = what I am, mask = what I collide with (32 layers; int bitmask, a list of layer numbers, or names given in Project settings > Physics). Two bodies collide when each mask holds the other's layer.|enemy.layer = [3]\nenemy.mask = [1, 2]
 Joint2D|Joint2D|Ties two Physics2D bodies: type pin (hinge), spring, rope, slider, weld or wheel. Its position is the anchor; a = body that moves, b = what it hangs from (empty = world), both paths relative to the joint. Props: limit, motor_speed, motor_force, length, hertz, damping, collide, break_force (0 = never breaks); read angle, offset, stretch, force, active, broken. Signal snapped.|var j = Joint2D.new()\nj.type = "rope"\nj.position = Vec2(260, 40)\nj.a = "../Ball"\nadd_child(j)
-CollisionShape2D|CollisionShape2D|Shape of a body or area (direct child of it): shape "box", "circle" (both from size) or "polygon" (points, a list of Vec2; dents are fine, crossing lines are not). color also draws it.|var s = CollisionShape2D.new()\ns.shape = "polygon"\ns.points = [Vec2(0, 0), Vec2(80, 40), Vec2(0, 40)]\nbody.add_child(s)
+Shape2D|Shape2D|A flat shape with a color: shape "box", "circle" (both from size) or "polygon" (points, a list of Vec2; dents are fine, crossing lines are not). Set body = "static", "dynamic" or "kinematic" (+ mass, friction, bounce, velocity) to make it a physics body, like Mesh3D.|var s = Shape2D.new()\ns.shape = "polygon"\ns.points = [Vec2(0, 0), Vec2(80, 40), Vec2(0, 40)]\ns.body = "static"
+Walker2D|Walker2D|2D character (capsule, origin at the feet). Set velocity.x to walk; gravity and floors are handled for you (gravity = 0 for games seen from above). Properties: velocity, on_floor, on_wall, on_ceiling, radius, height, gravity, max_slope; method jump(speed). Same as Walker3D.|hero.velocity.x = Input.get_axis("ui_left", "ui_right") * 220\nif Input.is_action_just_pressed("ui_accept"): hero.jump(520)
+Zone2D|Zone2D|Invisible 2D shape (shape + size, or points). Signals body_entered / body_exited and overlapping() list the dynamic or kinematic bodies and Walker2Ds inside; mask picks the layers it sees.|get_node("Coin").body_entered.connect(self.on_coin)
 snapped|snapped()|Signal of a Joint2D: it was pulled harder than its break_force and let go. joint.broken = false puts it back.|rope.snapped.connect(self.on_snap)
 Zone3D|Zone3D|Invisible 3D volume (shape + size). Signals body_entered / body_exited and overlapping() list the dynamic or kinematic bodies and Walker3Ds inside (approximate: bounding sphere).|get_node("Goal").body_entered.connect(self.reached)
-touched|touched(other)|Signal of a Mesh3D body: it started touching another body. Its pair is untouched(other).|crate.touched.connect(self.on_touch)
-overlapping|overlapping() -> Array|Zone3D: the bodies inside the zone right now.|for b in get_node("Pad").overlapping():\n    print(b.name)
+touched|touched(other)|Signal of a body (Mesh3D, Shape2D, ColorRect, Sprite2D): it started touching another body. Its pair is untouched(other).|crate.touched.connect(self.on_touch)
+overlapping|overlapping() -> Array|Zone2D / Zone3D: the bodies inside the zone right now.|for b in get_node("Pad").overlapping():\n    print(b.name)
 Physics2D|Physics2D|Global for 2D physics (Box2D). gravity (Vec2, pixels/s2), available, raycast(from, to) -> null or {position, normal, distance, node}. Give a ColorRect / Sprite2D body = "static", "dynamic" or "kinematic" to make it solid.|var hit = Physics2D.raycast(a, b)\nif hit != null:\n    print(hit.node.name)
 lock_rotation|lock_rotation|2D dynamic body: never rotates (good for upright characters).|body.lock_rotation = true
 Walker3D|Walker3D|3D character (capsule, origin at the feet). Set velocity x/z to walk; gravity and floors are handled for you. Properties: velocity, on_floor, radius, height, gravity, max_slope. Method jump(speed).|hero.velocity = Vec3(dir.x * 5, hero.velocity.y, dir.y * 5)\nif hero.on_floor:\n    hero.jump(8)
 Physics3D|Physics3D|Global for 3D physics. gravity (Vec3), available, raycast(from, to) -> null or {position, distance, node}. Give a Mesh3D body = "static", "dynamic" or "kinematic" to make it solid.|var hit = Physics3D.raycast(a, b)\nif hit != null:\n    hit.node.push(Vec3(0, 5, 0))
 push|push(impulse)|Kicks a dynamic body (Mesh3D in 3D, ColorRect/Sprite2D in 2D) with an instant impulse.|crate.push(Vec3(0, 6, 0))
-jump|jump(speed)|Walker3D: jumps if standing on something; returns whether it did.|if Input.is_action_just_pressed("ui_accept"):\n    hero.jump(8)
+jump|jump(speed)|Walker2D / Walker3D: jumps if standing on something; returns whether it did. The speed is positive: up.|if Input.is_action_just_pressed("ui_accept"):\n    hero.jump(520)      # 3D: hero.jump(8)
 Vec3|Vec3(x, y, z)|3D vector (same operators as Vec2). Fields x, y, z; methods length(), normalized(), dot(), cross(), distance_to(), lerp(), abs().|var v = Vec3(1, 2, 3)\nprint(v.cross(Vec3(0, 1, 0)))
 Node3D|Node3D|Empty 3D node: a position, rotation (degrees) and scale that its children inherit. +Y is up, a node looks along its -Z.|var pivot = Node3D.new()
 Mesh3D|Mesh3D|A solid primitive: shape "box", "sphere", "plane", "cylinder" or "cone", with size (Vec3) and color. Set body = "static", "dynamic" or "kinematic" (+ mass, friction, bounce, velocity) to make it a physics body.|var m = Mesh3D.new()\nm.shape = "sphere"\nm.color = "#f2cc8f"
@@ -85,7 +87,7 @@ pass|pass|Does nothing; placeholder for an empty block.|func _ready():\n    pass
 self|self|The node this script is attached to.|self.position = Vec2(0, 0)
 _ready|func _ready():|Called once when the node and all its children entered the tree (children first).|func _ready():\n    print("hello")
 _process|func _process(delta):|Called every frame. delta = seconds since the last frame.|func _process(delta):\n    position.x += 100 * delta
-_physics_process|func _physics_process(delta):|Called at a fixed 60 Hz. Use it for movement with collisions.|func _physics_process(delta):\n    move_and_slide()
+_physics_process|func _physics_process(delta):|Called at a fixed 60 Hz. Use it to steer walkers and bodies.|func _physics_process(delta):\n    velocity.x = Input.get_axis("ui_left", "ui_right") * 220
 _exit_tree|func _exit_tree():|Called when the node leaves the tree (freed or removed).|func _exit_tree():\n    print("bye")
 get_node|get_node(path) -> Node|Finds a child node by path ("Player", "UI/Score").|var label = get_node("UI/Score")
 get_parent|get_parent() -> Node|The parent node.|get_parent().queue_free()
@@ -98,14 +100,11 @@ translate|translate(offset)|Moves the node by a Vec2 (2D) or a Vec3 in world axe
 rotate|rotate(radians)|Rotates the node by an angle.|rotate(0.1)
 look_at|look_at(point)|Rotates the node to face a point. In 3D: look_at(target, up = Vec3(0, 1, 0)) points the node's -Z at the target.|look_at(target.global_position)
 is_inside_tree|is_inside_tree() -> bool|True while the node is part of the scene tree.|if is_inside_tree(): fire()
-move_and_slide|move_and_slide()|CharacterBody2D: moves by 'velocity', slides along solids and updates is_on_floor() etc.|velocity.y += 900 * delta\nmove_and_slide()
-is_on_floor|is_on_floor() -> bool|CharacterBody2D: touching the ground after the last move_and_slide.|if is_on_floor() and Input.is_action_just_pressed("jump"):\n    velocity.y = -400
-is_on_wall|is_on_wall() -> bool|CharacterBody2D: touching a wall.|if is_on_wall(): velocity.x = -velocity.x
-is_on_ceiling|is_on_ceiling() -> bool|CharacterBody2D: touching a ceiling.|if is_on_ceiling(): velocity.y = 0
-get_overlapping_bodies|get_overlapping_bodies() -> Array|Area2D: bodies currently overlapping the area.|for b in get_overlapping_bodies(): print(b.name)
-overlaps_body|overlaps_body(body) -> bool|Area2D: true when that body overlaps.|if overlaps_body(player): collect()
-body_entered|signal body_entered(body)|Area2D: emitted when a body enters the area.|body_entered.connect(self.on_enter)
-body_exited|signal body_exited(body)|Area2D: emitted when a body leaves the area.|body_exited.connect(self.on_exit)
+on_floor|on_floor (bool)|Walker2D / Walker3D: standing on something it can walk on (read only).|if hero.on_floor: play("idle")
+on_wall|on_wall (bool)|Walker2D: touching a wall, or a slope steeper than max_slope (read only).|if on_wall: velocity.x = -velocity.x
+on_ceiling|on_ceiling (bool)|Walker2D: its head touches something (read only).|if on_ceiling: print("ouch")
+body_entered|signal body_entered(body)|Zone2D / Zone3D: a body came in.|body_entered.connect(self.on_enter)
+body_exited|signal body_exited(body)|Zone2D / Zone3D: a body left.|body_exited.connect(self.on_exit)
 set_cell|set_cell(cell, tile_id)|TileMap: puts a tile in a cell (cell is a Vec2 of whole numbers).|set_cell(Vec2(3, 2), 1)
 erase_cell|erase_cell(cell)|TileMap: clears a cell.|erase_cell(Vec2(3, 2))
 get_cell|get_cell(cell) -> int|TileMap: tile id of a cell (-1 = empty).|if get_cell(c) == 1: print("wall")
@@ -218,7 +217,7 @@ scale|scale (Vec2)|Scale of a 2D node.|scale = Vec2(2, 2)
 visible|visible (bool)|Hides / shows the node and its children.|visible = false
 modulate|modulate (color [r, g, b, a])|Tint color of a visual node.|modulate = [1, 0.5, 0.5, 1]
 z_index|z_index (int)|Draw order: higher values are drawn on top.|z_index = 10
-velocity|velocity (Vec2)|CharacterBody2D: velocity used by move_and_slide().|velocity = Vec2(100, 0)
+velocity|velocity (Vec2 / Vec3)|Walker2D / Walker3D: where it walks (gravity is added for you). Dynamic bodies: their current speed.|velocity.x = 200
 text|text (String)|Label / TouchButton text.|get_node("Score").text = "Score: " + str(score)
 `
 

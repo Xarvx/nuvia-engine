@@ -1399,28 +1399,6 @@ zh = 形状
 zh-TW = 形狀
 ko = 모양
 
-[circle  (click: box)]
-es = círculo  (clic: caja)
-pt = círculo  (clique: caixa)
-fr = cercle  (clic : boîte)
-de = Kreis  (Klick: Box)
-ru = круг  (клик: прямоугольник)
-ja = 円  （クリックで四角形へ）
-zh = 圆形  （点击改为矩形）
-zh-TW = 圓形  （點擊改為矩形）
-ko = 원  (클릭: 상자)
-
-[box  (click: circle)]
-es = caja  (clic: círculo)
-pt = caixa  (clique: círculo)
-fr = boîte  (clic : cercle)
-de = Box  (Klick: Kreis)
-ru = прямоугольник  (клик: круг)
-ja = 四角形  （クリックで円へ）
-zh = 矩形  （点击改为圆形）
-zh-TW = 矩形  （點擊改為圓形）
-ko = 상자  (클릭: 원)
-
 [Mass]
 es = Masa
 pt = Massa
@@ -3775,28 +3753,6 @@ zh = 决定 2D 世界的哪一部分可见。跟随父节点，并可缩放。
 zh-TW = 決定 2D 世界的哪一部分可見。跟隨父節點，並可縮放。
 ko = 2D 세계의 어느 부분이 보일지 정합니다. 부모를 따라가며 확대할 수 있습니다.
 
-[A solid object that does not move: floors, walls, platforms. Needs a CollisionShape2D child.]
-es = Un objeto sólido que no se mueve: suelos, paredes, plataformas. Necesita un hijo CollisionShape2D.
-pt = Um objeto sólido que não se move: chãos, paredes, plataformas. Precisa de um filho CollisionShape2D.
-fr = Un objet solide immobile : sols, murs, plateformes. Nécessite un enfant CollisionShape2D.
-de = Ein fester Gegenstand, der sich nicht bewegt: Böden, Wände, Plattformen. Braucht ein CollisionShape2D-Kind.
-ru = Твёрдый неподвижный объект: пол, стены, платформы. Нужен потомок CollisionShape2D.
-ja = 動かない固い物体: 床、壁、足場。子に CollisionShape2D が必要です。
-zh = 不会移动的实心物体：地面、墙壁、平台。需要 CollisionShape2D 子节点。
-zh-TW = 不會移動的實心物體：地面、牆壁、平台。需要 CollisionShape2D 子節點。
-ko = 움직이지 않는 단단한 물체: 바닥, 벽, 발판. CollisionShape2D 자식이 필요합니다.
-
-[A body you move from a script with move_and_slide(). Walks on slopes, stops at walls.]
-es = Un cuerpo que mueves desde un script con move_and_slide(). Sube rampas y se detiene en las paredes.
-pt = Um corpo que você move por script com move_and_slide(). Sobe rampas e para nas paredes.
-fr = Un corps que vous déplacez par script avec move_and_slide(). Monte les pentes, s'arrête aux murs.
-de = Ein Körper, den du per Skript mit move_and_slide() bewegst. Läuft Rampen hoch, stoppt an Wänden.
-ru = Тело, которое двигается из скрипта через move_and_slide(). Ходит по склонам, упирается в стены.
-ja = スクリプトから move_and_slide() で動かすボディ。坂を歩き、壁で止まります。
-zh = 由脚本通过 move_and_slide() 移动的物体。可在斜坡上行走，遇墙停下。
-zh-TW = 由腳本通過 move_and_slide() 移動的物體。可在斜坡上行走，遇牆停下。
-ko = 스크립트에서 move_and_slide()로 움직이는 바디. 경사를 걷고 벽에서 멈춥니다.
-
 [A zone that detects bodies entering or leaving (signals body_entered / body_exited). Coins, triggers, hazards.]
 es = Una zona que detecta cuerpos al entrar o salir (señales body_entered / body_exited). Monedas, disparadores, peligros.
 pt = Uma zona que detecta corpos entrando ou saindo (sinais body_entered / body_exited). Moedas, gatilhos, perigos.
@@ -3851,17 +3807,6 @@ ja = 3D キャラクターコントローラー: Jolt 物理で歩き、ジャ�
 zh = 3D 角色控制器：基于 Jolt 物理行走、跳跃，并沿地面和墙壁滑动。
 zh-TW = 3D 角色控制器：基于 Jolt 物理行走、跳躍，並沿地面和牆壁滑動。
 ko = 3D 캐릭터 컨트롤러: Jolt 물리로 걷고, 점프하고, 바닥과 벽을 따라 미끄러집니다.
-
-[A 3D zone that detects when something enters it (signal 'touched').]
-es = Una zona 3D que detecta cuando algo entra en ella (señal 'touched').
-pt = Uma zona 3D que detecta quando algo entra nela (sinal 'touched').
-fr = Une zone 3D qui détecte quand quelque chose y entre (signal 'touched').
-de = Ein 3D-Bereich, der erkennt, wenn etwas eintritt (Signal 'touched').
-ru = 3D-зона, замечающая, когда в неё что-то входит (сигнал «touched»).
-ja = 何かが入ったことを検出する 3D ゾーン（シグナル「touched」）。
-zh = 检测是否有东西进入的 3D 区域（信号“touched”）。
-zh-TW = 檢測是否有東西進入的 3D 區域（信號「touched」）。
-ko = 무언가 들어오는 것을 감지하는 3D 영역 (시그널 'touched').
 
 [The point of view of the 3D world: position, direction and field of view.]
 es = El punto de vista del mundo 3D: posición, dirección y campo de visión.
@@ -6701,13 +6646,35 @@ zh = 层名称 '%s' 重复
 zh-TW = 層名稱 '%s' 重複
 ko = 레이어 이름 '%s'이(가) 중복됩니다
 
-[The collision shape of a body or area: a box, a circle or a polygon. Add it as a child of a StaticBody2D, CharacterBody2D or Area2D.]
-es = La forma de colisión de un cuerpo o zona: caja, círculo o polígono. Añádela como hija de un StaticBody2D, CharacterBody2D o Area2D.
-pt = A forma de colisão de um corpo ou área: caixa, círculo ou polígono. Adicione-a como filha de um StaticBody2D, CharacterBody2D ou Area2D.
-fr = La forme de collision d'un corps ou d'une zone : boîte, cercle ou polygone. Ajoutez-la comme enfant d'un StaticBody2D, CharacterBody2D ou Area2D.
-de = Die Kollisionsform eines Körpers oder Bereichs: Kasten, Kreis oder Polygon. Als Kind von StaticBody2D, CharacterBody2D oder Area2D hinzufügen.
-ru = Форма столкновения тела или области: прямоугольник, круг или многоугольник. Добавьте её потомком StaticBody2D, CharacterBody2D или Area2D.
-ja = ボディやエリアの衝突形状: 箱、円、多角形。StaticBody2D、CharacterBody2D、Area2D の子として追加します。
-zh = 物体或区域的碰撞形状：矩形、圆形或多边形。作为 StaticBody2D、CharacterBody2D 或 Area2D 的子节点添加。
-zh-TW = 物體或區域的碰撞形狀：矩形、圓形或多邊形。作為 StaticBody2D、CharacterBody2D 或 Area2D 的子節點新增。
-ko = 바디나 영역의 충돌 모양: 상자, 원 또는 다각형. StaticBody2D, CharacterBody2D, Area2D의 자식으로 추가하세요.
+[A flat box, circle or polygon with a colour. Can be solid for physics: floors, slopes, crates, balls.]
+es = Una caja, círculo o polígono plano con color. Puede ser sólido para la física: suelos, rampas, cajas, pelotas.
+pt = Uma caixa, círculo ou polígono plano com cor. Pode ser sólido para a física: chãos, rampas, caixas, bolas.
+fr = Une boîte, un cercle ou un polygone plat avec une couleur. Peut être solide pour la physique : sols, pentes, caisses, balles.
+de = Ein flacher Kasten, Kreis oder ein Polygon mit Farbe. Kann für die Physik fest sein: Böden, Rampen, Kisten, Bälle.
+ru = Плоский прямоугольник, круг или многоугольник с цветом. Может быть твёрдым для физики: полы, склоны, ящики, мячи.
+ja = 色のついた平らな箱、円、多角形。物理で固体にできます: 床、坂、木箱、ボール。
+zh = 带颜色的平面矩形、圆形或多边形。可作为物理实体：地面、斜坡、箱子、球。
+zh-TW = 帶顏色的平面矩形、圓形或多邊形。可作為物理實體：地面、斜坡、箱子、球。
+ko = 색이 있는 평면 상자, 원 또는 다각형. 물리에서 고체로 쓸 수 있습니다: 바닥, 경사, 상자, 공.
+
+[A 2D character controller: set its velocity and it walks, jumps, climbs slopes and stops at walls.]
+es = Un controlador de personaje 2D: dale velocidad y camina, salta, sube rampas y se detiene en las paredes.
+pt = Um controlador de personagem 2D: defina a velocidade e ele anda, pula, sobe rampas e para nas paredes.
+fr = Un contrôleur de personnage 2D : donnez-lui une vitesse et il marche, saute, monte les pentes et s'arrête aux murs.
+de = Eine 2D-Figurensteuerung: Geschwindigkeit setzen, und sie läuft, springt, steigt Rampen hinauf und hält an Wänden.
+ru = Управление 2D-персонажем: задайте скорость, и он ходит, прыгает, поднимается по склонам и останавливается у стен.
+ja = 2D キャラクターの操作役。速度を設定すると、歩き、跳び、坂を登り、壁で止まります。
+zh = 2D 角色控制器：设置速度后即可行走、跳跃、爬坡，并在墙边停下。
+zh-TW = 2D 角色控制器：設定速度後即可行走、跳躍、爬坡，並在牆邊停下。
+ko = 2D 캐릭터 컨트롤러: 속도를 정하면 걷고, 뛰고, 경사를 오르고, 벽에서 멈춥니다.
+
+[A 3D zone that detects bodies entering or leaving (signals body_entered / body_exited).]
+es = Una zona 3D que detecta cuerpos que entran o salen (señales body_entered / body_exited).
+pt = Uma zona 3D que detecta corpos entrando ou saindo (sinais body_entered / body_exited).
+fr = Une zone 3D qui détecte les corps qui entrent ou sortent (signaux body_entered / body_exited).
+de = Ein 3D-Bereich, der erkennt, wenn Körper ein- oder austreten (Signale body_entered / body_exited).
+ru = 3D-зона, которая замечает вход и выход тел (сигналы body_entered / body_exited).
+ja = ボディの出入りを検知する 3D ゾーン（シグナル body_entered / body_exited）。
+zh = 检测物体进入或离开的 3D 区域（信号 body_entered / body_exited）。
+zh-TW = 偵測物體進入或離開的 3D 區域（訊號 body_entered / body_exited）。
+ko = 바디가 들어오거나 나가는 것을 감지하는 3D 영역 (시그널 body_entered / body_exited).

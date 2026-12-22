@@ -73,14 +73,19 @@ update_zones :: proc() {
 	for z in zones {
 		now := zone_inside(z, bodies[:])
 		if z.sig_entered == nil && len(z.prev_overlaps) == 0 && len(now) == 0 { continue }
-		prev := make([dynamic]^Node, context.temp_allocator)
-		append(&prev, ..z.prev_overlaps[:])
-		clear(&z.prev_overlaps)
-		append(&z.prev_overlaps, ..now[:])
-		if z.sig_entered == nil { continue } // nobody asked for the signals (overlapping() still works)
-		for b in now { if !zone_has(prev, b) { ks.emit_signal(&g.interp, z.sig_entered, node_value(b)) } }
-		for p in prev { if !zone_has(now, p) && !p.freed { ks.emit_signal(&g.interp, z.sig_exited, node_value(p)) } }
+		zone_emit(z, now)
 	}
+}
+
+// Remembers who is inside (`now`) and tells whoever listens what changed. Shared by Zone2D and Zone3D.
+zone_emit :: proc(z: ^Node, now: [dynamic]^Node) {
+	prev := make([dynamic]^Node, context.temp_allocator)
+	append(&prev, ..z.prev_overlaps[:])
+	clear(&z.prev_overlaps)
+	append(&z.prev_overlaps, ..now[:])
+	if z.sig_entered == nil { return } // nobody asked for the signals (overlapping() still works)
+	for b in now { if !zone_has(prev, b) { ks.emit_signal(&g.interp, z.sig_entered, node_value(b)) } }
+	for p in prev { if !zone_has(now, p) && !p.freed { ks.emit_signal(&g.interp, z.sig_exited, node_value(p)) } }
 }
 
 zone_inside :: proc(z: ^Node, bodies: []^Node) -> [dynamic]^Node {

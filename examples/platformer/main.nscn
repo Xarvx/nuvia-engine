@@ -1,37 +1,29 @@
 [Node2D] Main
     script = "main.ks"
     [Camera2D] Camera
-    [StaticBody2D] Floor
+    [Shape2D] Floor
         position = Vec2(0, 230)
-        [ColorRect] Visual
-            position = Vec2(-480, -20)
-            size = Vec2(960, 40)
-            color = "#2d3142"
-        [CollisionShape2D] Shape
-            size = Vec2(960, 40)
-    [StaticBody2D] Wall
+        size = Vec2(960, 40)
+        color = "#2d3142"
+        body = "static"
+    [Shape2D] Wall
         position = Vec2(200, 150)
-        [ColorRect] Visual
-            position = Vec2(-20, -40)
-            size = Vec2(40, 80)
-            color = "#4f5d75"
-        [CollisionShape2D] Shape
-            size = Vec2(40, 80)
-    [CharacterBody2D] Player
+        size = Vec2(40, 80)
+        color = "#4f5d75"
+        body = "static"
+    [Walker2D] Player
         script = "player.ks"
-        position = Vec2(-100, -100)
+        position = Vec2(-100, -84)
+        height = 32
         [ColorRect] Visual
-            position = Vec2(-16, -16)
+            position = Vec2(-16, -32)
             size = Vec2(32, 32)
             color = "#ef8354"
-        [CollisionShape2D] Shape
-            size = Vec2(32, 32)
-    [Area2D] Coin
+    [Zone2D] Coin
         script = "coin.ks"
         position = Vec2(-100, 175)
+        size = Vec2(16, 16)
         [ColorRect] Visual
             position = Vec2(-8, -8)
             size = Vec2(16, 16)
             color = "#f2cc8f"
-        [CollisionShape2D] Shape
-            size = Vec2(16, 16)

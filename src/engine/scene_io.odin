@@ -49,13 +49,13 @@ write_node :: proc(sb: ^strings.Builder, n: ^Node, depth: int) {
 		if n.scale != def.scale { prop(sb, pad2, "scale", vec(n.scale)) }
 		if n.z_index != def.z_index { prop(sb, pad2, "z_index", fmt.tprintf("%d", n.z_index)) }
 	}
-	if (body2d_capable(n) && n.body != def.body) || n.kind == .StaticBody2D || n.kind == .CharacterBody2D || n.kind == .TileMap || n.kind == .Area2D {
+	if has_layers2d(n) {
 		if n.layer != def.layer { prop(sb, pad2, "layer", fmt.tprintf("%d", n.layer)) }
 		if n.mask != def.mask { prop(sb, pad2, "mask", fmt.tprintf("%d", n.mask)) }
 	}
+	if (body2d_capable(n) || n.kind == .Zone2D) && n.outline != def.outline { prop(sb, pad2, "shape", quote(OUTLINE_NAMES[n.outline])) }
 	if body2d_capable(n) && n.body != def.body {
 		prop(sb, pad2, "body", quote(BODY_NAMES[n.body]))
-		if n.shape != def.shape { prop(sb, pad2, "shape", quote(n.shape == .Sphere ? "circle" : "box")) }
 		if n.mass != def.mass { prop(sb, pad2, "mass", fmt.tprintf("%v", n.mass)) }
 		if n.friction != def.friction { prop(sb, pad2, "friction", fmt.tprintf("%v", n.friction)) }
 		if n.bounce != def.bounce { prop(sb, pad2, "bounce", fmt.tprintf("%v", n.bounce)) }
@@ -75,7 +75,7 @@ write_node :: proc(sb: ^strings.Builder, n: ^Node, depth: int) {
 	case .Zone3D:
 		if n.shape != def.shape { prop(sb, pad2, "shape", quote(SHAPE_NAMES[n.shape])) }
 		if n.size3 != def.size3 { prop(sb, pad2, "size", vec3(n.size3)) }
-	case .Walker3D:
+	case .Walker2D, .Walker3D:
 		if n.radius != def.radius { prop(sb, pad2, "radius", fmt.tprintf("%v", n.radius)) }
 		if n.height != def.height { prop(sb, pad2, "height", fmt.tprintf("%v", n.height)) }
 		if n.gravity != def.gravity { prop(sb, pad2, "gravity", fmt.tprintf("%v", n.gravity)) }
@@ -151,15 +151,14 @@ write_node :: proc(sb: ^strings.Builder, n: ^Node, depth: int) {
 		if j.hertz != dj.hertz { prop(sb, pad2, "hertz", fmt.tprintf("%v", j.hertz)) }
 		if j.damping != dj.damping { prop(sb, pad2, "damping", fmt.tprintf("%v", j.damping)) }
 		if j.break_force != dj.break_force { prop(sb, pad2, "break_force", fmt.tprintf("%v", j.break_force)) }
-	case .CollisionShape2D:
-		if n.outline != def.outline { prop(sb, pad2, "shape", quote(OUTLINE_NAMES[n.outline])) }
+	case .Shape2D, .Zone2D:
 		if n.size != def.size { prop(sb, pad2, "size", vec(n.size)) }
 		if len(n.points) > 0 {
 			list := strings.builder_make(context.temp_allocator)
 			for p, i in n.points { fmt.sbprintf(&list, "%s%s", i > 0 ? ", " : "", vec(p)) }
 			prop(sb, pad2, "points", fmt.tprintf("[%s]", strings.to_string(list)))
 		}
-		if n.color != def.color { prop(sb, pad2, "color", quote(color_to_hex(n.color))) }
+		if n.kind == .Shape2D && n.color != def.color { prop(sb, pad2, "color", quote(color_to_hex(n.color))) }
 	case .Camera2D:
 		if n.zoom != def.zoom { prop(sb, pad2, "zoom", fmt.tprintf("%v", n.zoom)) }
 	case .Label:

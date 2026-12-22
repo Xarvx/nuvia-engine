@@ -12,7 +12,7 @@ MULTI_PROPS :: [?]string{
 	"visible", "locked", "position", "rotation", "scale", "z_index", "size", "color", "layer", "mask",
 	"body", "shape", "mass", "friction", "bounce", "gravity_scale", "lock_rotation", "spin",
 	"centered", "zoom", "tile_size", "hframes", "vframes", "frame", "fps", "playing", "loop",
-	"font_size", "align", "radius", "deadzone",
+	"font_size", "align", "radius", "height", "gravity", "max_slope", "deadzone",
 }
 
 Multi_Snap :: [len(MULTI_PROPS)]ks.Value

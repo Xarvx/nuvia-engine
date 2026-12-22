@@ -8,7 +8,7 @@ Motor de videojuegos **2D y 3D** (el 3D acaba de nacer) escrito en [Odin](https:
 
 ## Qué incluye
 - **KScript**: clases por archivo, `signal`, `match`, tipado verificado en runtime, GC propio ([docs/KSCRIPT.md](docs/KSCRIPT.md), [docs/GC.md](docs/GC.md)).
-- **Nodos y escenas** `.nscn`: Node2D, Sprite2D, AnimatedSprite2D, TileMap, Label, Camera2D, colisiones AABB (Area2D / StaticBody2D / CharacterBody2D), audio, tweens.
+- **Nodos y escenas** `.nscn`: Node2D, Sprite2D, AnimatedSprite2D, TileMap, Label, Camera2D, física 2D con Box2D (Shape2D / Walker2D / Zone2D / Joint2D), audio, tweens.
 - **3D** (primera luz): `Mesh3D`, `Camera3D`, `Sun3D`, `Sky3D`, `Vec3`, vista 3D en el editor, mezclable con UI 2D: [docs/3D.md](docs/3D.md). Cómo pensamos Nuvia: [docs/IDENTITY.md](docs/IDENTITY.md).
 - **Física 2D** con Box2D (ejemplos `physics2d` y `slopes`) (`ColorRect`/`Sprite2D` con `body`, tiles, rampas, rebotes): [docs/PHYSICS.md](docs/PHYSICS.md).
 - **Física 3D** con Jolt: `Mesh3D` con `body`, `Walker3D`, `Physics3D.raycast`: [docs/PHYSICS3D.md](docs/PHYSICS3D.md).

@@ -6,14 +6,11 @@
         size = Vec2(960, 540)
         color = "#1f2235"
         z_index = -10
-    [StaticBody2D] Ground
+    [Shape2D] Ground
         position = Vec2(480, 520)
-        [CollisionShape2D] Shape
-            size = Vec2(960, 40)
-        [ColorRect] Look
-            position = Vec2(-480, -20)
-            size = Vec2(960, 40)
-            color = "#8d99ae"
+        size = Vec2(960, 40)
+        color = "#8d99ae"
+        body = "static"
     [ColorRect] Beam
         position = Vec2(0, 30)
         size = Vec2(960, 14)

@@ -5,14 +5,14 @@ import "core:math"
 import SDL "vendor:sdl2"
 import "../engine"
 
-// Editing the corners of a "polygon" CollisionShape2D in the 2D view: drag a corner to move it, Ctrl+click an edge to
+// Editing the corners of a "polygon" Shape2D or Zone2D in the 2D view: drag a corner to move it, Ctrl+click an edge to
 // add one there, Ctrl+click a corner to remove it. Corners are kept in the user's axes (engine/shapes2d.odin).
 
 CORNER_GRAB :: 9 // pixels
 CORNER_CUT  :: 5 // to remove one, the click has to be on its square: short edges must still take new corners
 
 editable_outline :: proc(n: ^Node) -> bool {
-	return n != nil && n.kind == .CollisionShape2D && n.outline == .Polygon && !n.locked && n.visible && len(n.points) >= 3
+	return n != nil && (n.kind == .Shape2D || n.kind == .Zone2D) && n.outline == .Polygon && !n.locked && n.visible && len(n.points) >= 3
 }
 
 // Turns a shape into a polygon that starts as its box, so there is something to drag.
@@ -106,6 +106,19 @@ draw_outline_overlay :: proc(n: ^Node, t: engine.Transform2D, selected: bool) {
 		SDL.SetRenderDrawColor(r, 255, i == hot ? 230 : 170, i == hot ? 160 : 60, 255)
 		SDL.RenderFillRectF(r, &SDL.FRect{p.x - s, p.y - s, s * 2, s * 2})
 	}
+}
+
+// The capsule a Walker2D collides with: feet on the origin, always upright.
+draw_capsule_overlay :: proc(n: ^Node, feet: Vec2) {
+	HALF :: 12
+	c := engine.walker2d_capsule(n)
+	pt :: proc(c: Vec2, r, a: f32) -> Vec2 { return world_to_screen(c + Vec2{math.cos(a), math.sin(a)} * r) }
+	low, top := feet + c.center1, feet + c.center2
+	first := pt(low, c.radius, 0)
+	prev := first
+	for i in 1 ..= HALF { p := pt(low, c.radius, math.PI * f32(i) / HALF); line(prev, p); prev = p }
+	for i in 0 ..= HALF { p := pt(top, c.radius, math.PI + math.PI * f32(i) / HALF); line(prev, p); prev = p }
+	line(prev, first)
 }
 
 inside_outline :: proc(n: ^Node, p: Vec2) -> bool {

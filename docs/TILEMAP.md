@@ -7,7 +7,7 @@ Rejilla de baldosas tomadas de una hoja de tiles. Un tile `id` es la celda `id` 
     position = Vec2(-160, -80)
     texture = "tiles.png"
     tile_size = Vec2(16, 16)            # 16x16 por defecto
-    solid_tiles = "0,1,2"               # ids que bloquean a los CharacterBody2D
+    solid_tiles = "0,1,2"               # ids sólidos (Walker2D y cuerpos)
     map_offset = Vec2(0, 0)             # celda de la primera fila/columna de `map`
     map = "-1,-1,2|1,1,1"               # filas separadas por '|', celdas por ','
 ```
@@ -26,7 +26,7 @@ Sin `texture` se dibujan cuadrados de color plano por id (útil para prototipar)
 
 ## Colisiones
 
-Los tiles de `solid_tiles` bloquean a `CharacterBody2D.move_and_slide()` igual que un `StaticBody2D` (ver PHYSICS.md). Sólo se tienen en cuenta posición y escala del TileMap (la rotación se ignora, y no se admiten escalas negativas). `Area2D` aún no detecta tiles.
+Los tiles de `solid_tiles` bloquean a los `Walker2D` y a los cuerpos igual que una `Shape2D` con `body = "static"` (ver PHYSICS.md). Sólo se tienen en cuenta posición y escala del TileMap (la rotación se ignora, y no se admiten escalas negativas). Una `Zone2D` no detecta tiles.
 
 ## Editor
 

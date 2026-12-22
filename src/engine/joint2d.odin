@@ -14,7 +14,7 @@ import b2 "vendor:box2d"
 //   weld    glues both bodies together (hertz > 0 = a bit springy)
 //   wheel   like slider with a free-spinning wheel and a suspension spring; motor = rad/s of the wheel
 // `a` is the body that moves, `b` what it hangs from (empty = the world). Both are paths relative to the joint
-// ("Door", "../Crate"); they must be Physics2D bodies (body = static / dynamic / kinematic, StaticBody2D...).
+// ("Door", "../Crate"); they must be Physics2D bodies (body = static / dynamic / kinematic, or a Walker2D).
 
 Joint_Kind :: enum { Pin, Spring, Rope, Slider, Weld, Wheel }
 
@@ -190,7 +190,7 @@ joint_body :: proc(n: ^Node) -> (b2.BodyId, bool) {
 	return {}, false
 }
 
-// centre of a body's shape, in the body's own frame (StaticBody2D / CharacterBody2D: the origin)
+// centre of a body's shape, in the body's own frame (Walker2D: the origin)
 joint_center :: proc(n: ^Node) -> Vec2 {
 	if n != nil && body2d_kind(n) {
 		c, _ := body2d_rect(n)

@@ -4,21 +4,16 @@
         size = Vec2(960, 540)
         color = "#2b2d42"
         z_index = -10
-    [StaticBody2D] Ground
+    [Shape2D] Ground
         position = Vec2(480, 20)
-        [CollisionShape2D] Shape
-            size = Vec2(960, 40)
-        [ColorRect] Look
-            position = Vec2(-480, -20)
-            size = Vec2(960, 40)
-            color = "#8d99ae"
-    [CharacterBody2D] Hero
-        position = Vec2(200, 300)
+        size = Vec2(960, 40)
+        color = "#8d99ae"
+        body = "static"
+    [Walker2D] Hero
+        position = Vec2(200, 276)
         script = "hero.ks"
-        [CollisionShape2D] Shape
-            size = Vec2(32, 48)
         [ColorRect] Look
-            position = Vec2(-16, -24)
+            position = Vec2(-16, 0)
             size = Vec2(32, 48)
             color = "#ef233c"
     [Label] Hint

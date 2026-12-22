@@ -371,15 +371,14 @@ node_info :: proc(k: engine.Node_Kind) -> NODE_INFO {
 	case .Label:            return {"Draws text. Its text is translated automatically if you use language files. Supports TTF fonts.", "text font string ui"}
 	case .TileMap:          return {"A grid of tiles painted with the Paint tool. Can mark tiles as solid for collisions.", "tiles grid level paint map"}
 	case .Camera2D:         return {"Decides which part of the 2D world is visible. Follows its parent and can zoom.", "view follow zoom"}
-	case .CollisionShape2D: return {"The collision shape of a body or area: a box, a circle or a polygon. Add it as a child of a StaticBody2D, CharacterBody2D or Area2D.", "hitbox collider box circle polygon"}
-	case .StaticBody2D:     return {"A solid object that does not move: floors, walls, platforms. Needs a CollisionShape2D child.", "wall floor solid physics"}
-	case .CharacterBody2D:  return {"A body you move from a script with move_and_slide(). Walks on slopes, stops at walls.", "player enemy platformer movement physics"}
-	case .Area2D:           return {"A zone that detects bodies entering or leaving (signals body_entered / body_exited). Coins, triggers, hazards.", "trigger zone sensor coin detect"}
+	case .Shape2D:          return {"A flat box, circle or polygon with a colour. Can be solid for physics: floors, slopes, crates, balls.", "wall floor ramp ground solid box circle polygon collider hitbox physics"}
+	case .Walker2D:         return {"A 2D character controller: set its velocity and it walks, jumps, climbs slopes and stops at walls.", "player enemy character controller platformer movement physics"}
+	case .Zone2D:           return {"A zone that detects bodies entering or leaving (signals body_entered / body_exited). Coins, triggers, hazards.", "trigger area sensor coin detect"}
 	case .Joint2D:          return {"Connects two bodies (hinge, spring, rope...) using Box2D joints.", "hinge spring rope physics connect"}
 	case .Node3D:           return {"A node with a 3D position, rotation and scale. Parent of everything in the 3D world.", "transform position 3d"}
 	case .Mesh3D:           return {"A 3D shape (box, sphere, cylinder, cone...) with a colour. Can be solid for physics.", "cube sphere model shape box 3d"}
 	case .Walker3D:         return {"A 3D character controller: walks, jumps and slides along floors and walls using Jolt physics.", "player character controller physics 3d"}
-	case .Zone3D:           return {"A 3D zone that detects when something enters it (signal 'touched').", "trigger area sensor 3d"}
+	case .Zone3D:           return {"A 3D zone that detects bodies entering or leaving (signals body_entered / body_exited).", "trigger area sensor 3d"}
 	case .Camera3D:         return {"The point of view of the 3D world: position, direction and field of view.", "view fov 3d"}
 	case .Sun3D:            return {"The main light of the scene: direction, colour and strength.", "light lamp shadow 3d"}
 	case .Sky3D:            return {"A gradient sky with ambient light and optional fog.", "background fog horizon 3d"}

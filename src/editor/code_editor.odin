@@ -109,7 +109,7 @@ KEYWORDS := []string{
 }
 TYPES := []string{
 	"int", "float", "bool", "String", "Vec2", "Array", "Dict", "Variant", "Color",
-	"Node", "Node2D", "Sprite2D", "ColorRect", "Camera2D", "Label", "CollisionShape2D", "StaticBody2D", "CharacterBody2D", "Area2D", "AnimatedSprite2D", "TileMap", "TouchButton", "Joystick", "Node3D", "Mesh3D", "Camera3D", "Sun3D", "Sky3D", "Walker3D", "Zone3D", "Joint2D", "Physics3D", "Vec3", "Input", "Game", "Audio", "Flux", "Tween",
+	"Node", "Node2D", "Sprite2D", "ColorRect", "Camera2D", "Label", "Shape2D", "Walker2D", "Zone2D", "AnimatedSprite2D", "TileMap", "TouchButton", "Joystick", "Node3D", "Mesh3D", "Camera3D", "Sun3D", "Sky3D", "Walker3D", "Zone3D", "Joint2D", "Physics2D", "Physics3D", "Vec3", "Input", "Game", "Audio", "Flux", "Tween",
 }
 BUILTINS := []string{
 	"print", "str", "len", "range", "abs", "sign", "min", "max", "clamp", "lerp", "sqrt", "sin", "cos", "tan",

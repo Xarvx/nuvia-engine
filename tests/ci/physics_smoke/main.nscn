@@ -13,10 +13,10 @@
         position = Vec2(10, 0)
         size = Vec2(10, 10)
         body = "dynamic"
-    [StaticBody2D] Ground
+    [Shape2D] Ground
         position = Vec2(0, 100)
-        [CollisionShape2D] Shape
-            size = Vec2(400, 20)
+        size = Vec2(400, 20)
+        body = "static"
     [ColorRect] Ball
         position = Vec2(190, 5)
         size = Vec2(20, 20)

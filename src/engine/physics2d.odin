@@ -4,21 +4,22 @@ import "core:math"
 import ks "../kscript"
 import b2 "vendor:box2d"
 
-// Physics2D on Box2D (vendor:box2d). Same idea as the 3D side: a ColorRect / Sprite2D / AnimatedSprite2D whose `body` is
-// "static", "dynamic" or "kinematic" *is* the body, with its shape taken from its own size ("box") or "circle".
-// Everything else that is solid takes part too, so dynamic bodies collide with it:
-//   StaticBody2D (+ its CollisionShape2D children), TileMap solid tiles  -> static geometry
-//   CharacterBody2D (+ shapes)                                           -> kinematic body that follows the node
+// Physics2D on Box2D (vendor:box2d). Same model and names as the 3D side (physics3d.odin):
+//   Shape2D / ColorRect / Sprite2D / AnimatedSprite2D whose `body` is "static", "dynamic" or "kinematic" *is* the body,
+//     with its form taken from its own shape and size (as Mesh3D).
+//   Walker2D - a capsule standing on its feet that you steer by setting `velocity` (as Walker3D).
+//   Zone2D   - tells you which bodies are inside (as Zone3D; zone2d.odin).
+//   TileMap  - its solid tiles are static geometry.
 // Box2D comes from `vendor:box2d`. Windows and macOS ship its library with Odin; on Linux and Android build it once
 // (tools/box2d/README.md).
-// Character movement (move_and_slide) is Box2D's capsule mover: it casts and slides the character against static
-// geometry, tiles, slopes and bodies, and pushes dynamic bodies it walks into.
+// Walkers use Box2D's capsule mover: it casts and slides them against static geometry, tiles, slopes and bodies, and they
+// push the dynamic bodies they walk into.
 
 PHYSICS2D_AVAILABLE :: true
 
 body2d_kind :: proc(n: ^Node) -> bool {
 	#partial switch n.kind {
-	case .ColorRect, .Sprite2D, .AnimatedSprite2D: return n.body != .None
+	case .ColorRect, .Sprite2D, .AnimatedSprite2D, .Shape2D: return n.body != .None
 	}
 	return false
 }
@@ -28,6 +29,8 @@ body2d_rect :: proc(n: ^Node) -> (center, size: Vec2) {
 	#partial switch n.kind {
 	case .ColorRect:
 		return dir_flip(n.size * 0.5), n.size // drawn upwards from its position with an upward axis
+	case .Shape2D:
+		return {}, n.size
 	case .Sprite2D:
 		s := n.size
 		if s == {} { s = n.texture != nil ? n.texture.size : Vec2{32, 32} }
@@ -39,14 +42,22 @@ body2d_rect :: proc(n: ^Node) -> (center, size: Vec2) {
 	return {}, {32, 32}
 }
 
+// Nodes with `layer` and `mask` that mean something right now (the editor shows them, the scene keeps them).
+has_layers2d :: proc(n: ^Node) -> bool {
+	#partial switch n.kind {
+	case .Walker2D, .Zone2D, .TileMap: return true
+	}
+	return body2d_kind(n)
+}
+
 body2d_capable :: proc(n: ^Node) -> bool {
 	#partial switch n.kind {
-	case .ColorRect, .Sprite2D, .AnimatedSprite2D: return true
+	case .ColorRect, .Sprite2D, .AnimatedSprite2D, .Shape2D: return true
 	}
 	return false
 }
 
-// KScript properties of a 2D body node (ColorRect / Sprite2D / AnimatedSprite2D with `body`).
+// KScript properties of a 2D body node (Shape2D / ColorRect / Sprite2D / AnimatedSprite2D with `body`).
 body2d_get_prop :: proc(n: ^Node, name: string) -> (ks.Value, bool) {
 	switch name {
 	case "body": return BODY_NAMES[n.body], true
@@ -55,9 +66,9 @@ body2d_get_prop :: proc(n: ^Node, name: string) -> (ks.Value, bool) {
 	case "bounce": return f64(n.bounce), true
 	case "gravity_scale": return f64(n.gravity_scale), true
 	case "lock_rotation": return n.lock_rotation, true
-	case "spin": return f64(physics2d_get_spin(n)), true
-	case "shape": return n.shape == .Sphere ? "circle" : "box", true
-	case "velocity": return ks.Vec2(physics2d_get_velocity(n)), true
+	case "spin": return f64(angle_flip(physics2d_get_spin(n))), true
+	case "shape": return OUTLINE_NAMES[n.outline], true
+	case "velocity": return ks.Vec2(dir_flip(physics2d_get_velocity(n))), true
 	case "touched", "untouched":
 		if n.sig_entered == nil { n.sig_entered, n.sig_exited = ks.new_signal("touched"), ks.new_signal("untouched") }
 		return name == "touched" ? n.sig_entered : n.sig_exited, true
@@ -73,9 +84,9 @@ body2d_set_prop :: proc(n: ^Node, name: string, v: ks.Value) -> bool {
 	case "bounce": if f, ok := ks.to_f64(v); ok && f >= 0 { n.bounce = f32(min(f, 1)); return true }
 	case "gravity_scale": if f, ok := ks.to_f64(v); ok { n.gravity_scale = f32(f); return true }
 	case "lock_rotation": if b, ok := v.(bool); ok { n.lock_rotation = b; return true }
-	case "spin": if f, ok := ks.to_f64(v); ok { physics2d_set_spin(n, f32(f)); return true }
-	case "shape": if s, ok := v.(string); ok { if s == "circle" { n.shape = .Sphere; return true } else if s == "box" { n.shape = .Box; return true } }
-	case "velocity": if p, ok := v.(ks.Vec2); ok { physics2d_set_velocity(n, Vec2(p)); return true }
+	case "spin": if f, ok := ks.to_f64(v); ok { physics2d_set_spin(n, angle_flip(f32(f))); return true }
+	case "shape": return outline_set_shape(n, v)
+	case "velocity": if p, ok := v.(ks.Vec2); ok { physics2d_set_velocity(n, dir_flip(Vec2(p))); return true }
 	}
 	return false
 }
@@ -116,22 +127,21 @@ p2_init :: proc() -> bool {
 	return p2.ready
 }
 
-// Any node that needs the Box2D world: bodies, static/character bodies and TileMaps with solid tiles.
+// Any node that needs the Box2D world: bodies, walkers and TileMaps with solid tiles.
 scene_has_bodies2d :: proc(n: ^Node) -> bool {
 	if n.freed { return false }
-	if body2d_kind(n) || n.kind == .StaticBody2D || n.kind == .CharacterBody2D { return true }
+	if body2d_kind(n) || n.kind == .Walker2D { return true }
 	if n.kind == .TileMap && len(n.solid_ids) > 0 { return true }
 	for c in n.children { if scene_has_bodies2d(c) { return true } }
 	return false
 }
 
 // Collision layers: Box2D filters are 64 bits. The low 32 are the user's layers; bit 62 is ours. Every shape except a
-// character's has it in its mask, and the character mover queries with it, so movers ignore other characters (a
-// character is one) while still honouring their own `mask`. Two bodies collide when each one's mask holds the other's layer.
+// walker's has it in its mask, and the mover queries with it, so walkers ignore each other (and themselves) while still honouring their own `mask`. Two bodies collide when each one's mask holds the other's layer.
 MOVER_BIT :: u64(1) << 62
 
 mover_filter :: proc(n: ^Node) -> b2.QueryFilter {
-	return {categoryBits = MOVER_BIT | u64(n.layer), maskBits = u64(n.mask)}
+	return {categoryBits = MOVER_BIT, maskBits = u64(n.mask)}
 }
 
 // Creates the world (if the scene has anything solid) and brings it up to date; called before scripts run each step.
@@ -167,68 +177,93 @@ collect_plane :: proc "c" (shape: b2.ShapeId, plane: ^b2.PlaneResult, user: rawp
 	return true
 }
 
-// Moves `body` by velocity * physics step, sliding along everything solid. Returns true if it hit something.
-// The character is a capsule fitted to its CollisionShape2D boxes (radius = half the shorter side).
-move_and_slide :: proc(body: ^Node) -> bool {
-	body.on_floor, body.on_wall, body.on_ceiling = false, false, false
-	dt := 1 / f32(PHYSICS_FPS)
-	rects := body_rects(body)
-	if !p2.ready || len(rects) == 0 {
-		shift_global(body, body.velocity * dt)
-		return false
-	}
-	lo, hi := rects[0].lo, rects[0].hi
-	for r in rects { lo = {min(lo.x, r.lo.x), min(lo.y, r.lo.y)}; hi = {max(hi.x, r.hi.x), max(hi.y, r.hi.y)} }
-	size := hi - lo
-	start := node_global_transform(body).o
-	off := (lo + hi) * 0.5 - start
-	rad := max(min(size.x, size.y) * 0.5, 0.5)
-	span := max(size.x, size.y) * 0.5 - rad
-	cap: b2.Capsule
-	if size.y >= size.x {
-		cap = {center1 = off + Vec2{0, -span}, center2 = off + Vec2{0, span}, radius = rad}
-	} else {
-		cap = {center1 = off + Vec2{-span, 0}, center2 = off + Vec2{span, 0}, radius = rad}
-	}
-
-	filter := mover_filter(body)
-	target := start + body.velocity * dt
+// Slides the capsule from `start` towards `start + delta`. Returns where it ends and what it touches there.
+walker2d_slide :: proc(start, delta: Vec2, cap: b2.Capsule, filter: b2.QueryFilter, ctx: ^Mover_Ctx) -> Vec2 {
+	target := start + delta
 	origin := start
 	for _ in 0 ..< 5 {
-		ctx: Mover_Ctx
-		b2.World_CollideMover(p2.world, origin, cap, filter, collect_plane, &ctx)
+		ctx.count = 0
+		b2.World_CollideMover(p2.world, origin, cap, filter, collect_plane, ctx)
 		res := b2.SolvePlanes(target - origin, ctx.planes[:ctx.count])
 		frac := b2.World_CastMover(p2.world, origin, cap, res.delta, filter)
 		step := res.delta * frac
 		origin += step
 		if abs(step.x) + abs(step.y) < 0.01 { break }
 	}
+	ctx.count = 0
+	b2.World_CollideMover(p2.world, origin, cap, filter, collect_plane, ctx)
+	return origin
+}
 
-	// final contacts: flags, velocity clipping and pushing bodies we run into
+// Walkable ground at most `reach` px under the capsule: how far down it is.
+walker2d_ground :: proc(origin: Vec2, cap: b2.Capsule, filter: b2.QueryFilter, reach, floor_cos: f32) -> (dist: f32, ok: bool) {
+	frac := b2.World_CastMover(p2.world, origin, cap, {0, reach}, filter)
+	if frac >= 1 { return }
+	ctx: Mover_Ctx // lean on it a little: a capsule that only just touches reports nothing
+	b2.World_CollideMover(p2.world, origin + {0, reach * frac + 0.5}, cap, filter, collect_plane, &ctx)
+	for i in 0 ..< ctx.count { if -ctx.planes[i].plane.normal.y >= floor_cos { return reach * frac, true } }
+	return
+}
+
+// One fixed step of a Walker2D. Mirrors walker_step in physics3d.odin: the script sets `velocity`, gravity and floors are
+// ours. With gravity = 0 nothing pulls it down and it moves freely in both axes (games seen from above).
+walker2d_step :: proc(r: ^Rec2, n: ^Node, dt: f32) {
+	falls := n.gravity > 0
+	was_on_floor := n.on_floor
+	if falls {
+		if was_on_floor { if n.velocity.y > 0 { n.velocity.y = 0 } } else { n.velocity.y += n.gravity * dt }
+	}
+	cap, filter := walker2d_capsule(n), mover_filter(n)
+	floor_cos := math.cos(n.max_slope * math.PI / 180)
+	start := node_global_transform(n).o
 	ctx: Mover_Ctx
-	b2.World_CollideMover(p2.world, origin, cap, filter, collect_plane, &ctx)
-	hit := ctx.count > 0
-	for i in 0 ..< ctx.count {
-		n := ctx.planes[i].plane.normal
-		if n.y < -0.7 { body.on_floor = true } else if n.y > 0.7 { body.on_ceiling = true } else { body.on_wall = true }
-		sb := b2.Shape_GetBody(ctx.shapes[i])
-		if b2.Body_GetType(sb) == .dynamicBody && abs(n.x) > 0.5 {
-			into := -b2.Dot(body.velocity, n) // speed against the surface
-			cur := -b2.Dot(b2.Body_GetLinearVelocity(sb), n)
-			if into > cur {
-				mass := max(b2.Body_GetMass(sb), 0.001)
-				dv := (into - cur) * clamp(4 / mass, 0.1, 1)
-				b2.Body_ApplyLinearImpulseToCenter(sb, -n * dv * mass, true)
-			}
+	origin := walker2d_slide(start, n.velocity * dt, cap, filter, &ctx)
+
+	n.on_floor, n.on_wall, n.on_ceiling = false, false, false
+	touch :: proc(n: ^Node, ctx: ^Mover_Ctx, floor_cos: f32) -> (steep: bool) {
+		for i in 0 ..< ctx.count {
+			ny := ctx.planes[i].plane.normal.y
+			if -ny >= floor_cos { n.on_floor = true } else if ny > 0.7 { n.on_ceiling = true } else { n.on_wall = true; steep |= ny < -0.05 }
+		}
+		return
+	}
+	if touch(n, &ctx, floor_cos) && falls && !n.on_floor && n.velocity.y >= 0 && origin.y < start.y - 0.01 {
+		// walking must not climb what is steeper than max_slope: try again without the push
+		n.on_wall, n.on_ceiling = false, false
+		origin = walker2d_slide(start, {0, n.velocity.y * dt}, cap, filter, &ctx)
+		_ = touch(n, &ctx, floor_cos)
+		n.on_wall = true
+	}
+	if falls && !n.on_floor && n.velocity.y >= 0 { // stay glued to the ground when it goes down (slopes, small steps)
+		reach := was_on_floor ? 2 + abs(origin.x - start.x) * math.tan(n.max_slope * math.PI / 180) : 1.5
+		if d, ok := walker2d_ground(origin, cap, filter, reach, floor_cos); ok {
+			n.on_floor = true
+			if was_on_floor { origin.y += d }
 		}
 	}
-	if !body.on_floor && body.velocity.y >= 0 { // resting exactly on the surface can report no plane: probe a little below
-		if b2.World_CastMover(p2.world, origin, cap, {0, 1.5}, filter) < 1 { body.on_floor, hit = true, true }
+	for i in 0 ..< ctx.count { // push the dynamic bodies it runs into
+		dir := ctx.planes[i].plane.normal
+		sb := b2.Shape_GetBody(ctx.shapes[i])
+		if b2.Body_GetType(sb) != .dynamicBody || (falls && abs(dir.x) <= 0.5) { continue }
+		into := -b2.Dot(n.velocity, dir) // speed against the surface
+		cur := -b2.Dot(b2.Body_GetLinearVelocity(sb), dir)
+		if into > cur {
+			mass := max(b2.Body_GetMass(sb), 0.001)
+			dv := (into - cur) * clamp(4 / mass, 0.1, 1)
+			b2.Body_ApplyLinearImpulseToCenter(sb, -dir * dv * mass, true)
+		}
 	}
-	if ctx.count > 0 { body.velocity = b2.ClipVector(body.velocity, raw_data(ctx.planes[:]), i32(ctx.count)) }
-	if body.on_floor && body.velocity.y > 0 { body.velocity.y = 0 }
-	shift_global(body, origin - start)
-	return hit
+	if ctx.count > 0 {
+		vx := n.velocity.x
+		n.velocity = b2.ClipVector(n.velocity, raw_data(ctx.planes[:]), i32(ctx.count))
+		if n.on_floor && !n.on_wall { n.velocity.x = vx } // a slope you can walk does not slow you down
+	}
+	if falls && n.on_floor && n.velocity.y > 0 { n.velocity.y = 0 }
+
+	_, rot, _ := gpose(n) // the script owns the rotation; the capsule stays upright
+	set_gpose(n, origin, rot)
+	b2.Body_SetTargetTransform(r.body, {p = origin, q = b2.MakeRot(0)}, dt, true)
+	r.pos, r.rot = n.position, n.rotation
 }
 
 // global position, rotation (radians) and scale of a node
@@ -258,7 +293,7 @@ shape_def :: proc(n: ^Node, density, friction, bounce: f32) -> b2.ShapeDef {
 	d.userData = rawptr(n)
 	d.filter.categoryBits = u64(n.layer)
 	d.filter.maskBits = u64(n.mask)
-	if n.kind != .CharacterBody2D { d.filter.maskBits |= MOVER_BIT }
+	if n.kind != .Walker2D { d.filter.maskBits |= MOVER_BIT }
 	return d
 }
 
@@ -269,10 +304,9 @@ make_rec :: proc(r: ^Rec2, n: ^Node) -> bool {
 	bd.rotation = b2.MakeRot(rot)
 	bd.userData = rawptr(n)
 	#partial switch n.kind {
-	case .StaticBody2D:
-		bd.type = .staticBody
-	case .CharacterBody2D:
+	case .Walker2D:
 		bd.type = .kinematicBody
+		bd.rotation = b2.MakeRot(0) // always upright
 	case .TileMap:
 		bd.type = .staticBody
 		bd.position, bd.rotation = {}, b2.MakeRot(0)
@@ -290,10 +324,9 @@ make_rec :: proc(r: ^Rec2, n: ^Node) -> bool {
 	r.layer, r.mask = n.layer, n.mask
 	r.pos, r.rot = n.position, n.rotation
 	#partial switch n.kind {
-	case .StaticBody2D, .CharacterBody2D:
-		count, sig := child_shapes(r.body, n, 0.6, 0, true)
-		r.sig = sig
-		if count == 0 { b2.DestroyBody(r.body); return false }
+	case .Walker2D:
+		_ = b2.CreateCapsuleShape(r.body, shape_def(n, 1, 0.6, 0), walker2d_capsule(n))
+		r.sig = rec_sig_now(n)
 	case .TileMap:
 		r.sig = build_tile_shapes(r.body, n)
 	case:
@@ -301,27 +334,43 @@ make_rec :: proc(r: ^Rec2, n: ^Node) -> bool {
 		half := Vec2{abs(size.x) * sc.x, abs(size.y) * sc.y} * 0.5
 		off := center * sc
 		area: f32
-		if n.shape == .Sphere {
-			area = math.PI * max(half.x, half.y) * max(half.x, half.y)
-		} else {
-			area = max(4 * half.x * half.y, 1)
+		pieces: []Piece2D
+		switch n.outline {
+		case .Circle: area = math.PI * max(half.x, half.y) * max(half.x, half.y)
+		case .Box: area = 4 * half.x * half.y
+		case .Polygon:
+			pieces = outline_pieces(n, {x = {sc.x, 0}, y = {0, sc.y * mirror_of(n)}}, 1)
+			for &p in pieces { area += polygon_area(p.pts[:p.count]) }
 		}
-		density := max(n.mass, 0.001) / max(area, 1)
-		sd := shape_def(n, density, n.friction, n.bounce)
-		if n.shape == .Sphere {
+		sd := shape_def(n, max(n.mass, 0.001) / max(area, 1), n.friction, n.bounce)
+		switch n.outline {
+		case .Circle:
 			_ = b2.CreateCircleShape(r.body, sd, b2.Circle{center = off, radius = max(half.x, half.y)})
-		} else {
+		case .Box:
 			_ = b2.CreatePolygonShape(r.body, sd, b2.MakeOffsetBox(max(half.x, 0.5), max(half.y, 0.5), off, b2.MakeRot(0)))
+		case .Polygon:
+			for &p in pieces {
+				hull := b2.ComputeHull(p.pts[:p.count])
+				if hull.count >= 3 { _ = b2.CreatePolygonShape(r.body, sd, b2.MakePolygon(hull, 0)) }
+			}
 		}
 		r.sig = body_sig2d(n)
 	}
 	return true
 }
 
+// -1 when the node (or a parent) is mirrored: rotation and positive scales alone cannot say it.
+mirror_of :: proc(n: ^Node) -> f32 {
+	t := node_global_transform(n)
+	return cross2(t.x, t.y) < 0 ? -1 : 1
+}
+
 body_sig2d :: proc(n: ^Node) -> [8]f32 {
 	_, size := body2d_rect(n)
 	_, _, sc := gpose(n)
-	return {f32(n.shape), size.x * sc.x, size.y * sc.y, n.mass, n.friction, n.bounce, n.lock_rotation ? 1 : 0, n.gravity_scale}
+	form := f32(int(n.outline))
+	if n.outline == .Polygon { form = (f32(n.outline_rev) + 3) * mirror_of(n) }
+	return {form, size.x * sc.x, size.y * sc.y, n.mass, n.friction, n.bounce, n.lock_rotation ? 1 : 0, n.gravity_scale}
 }
 
 // One box per horizontal run of solid tiles.
@@ -362,9 +411,7 @@ sig_differs :: proc(a, b: [8]f32) -> bool {
 
 rec_sig_now :: proc(n: ^Node) -> [8]f32 {
 	#partial switch n.kind {
-	case .StaticBody2D, .CharacterBody2D:
-		_, sig := child_shapes({}, n, 0, 0, false)
-		return sig
+	case .Walker2D: return {n.radius, n.height, 0, 0, 0, 0, 0, 0}
 	case .TileMap:
 		t := node_global_transform(n)
 		return {f32(0), f32(len(n.tiles)), max(n.tile_size.x, 1) * math.sqrt(t.x.x * t.x.x + t.x.y * t.x.y), max(n.tile_size.y, 1) * math.sqrt(t.y.x * t.y.x + t.y.y * t.y.y), t.o.x, t.o.y, f32(n.tm_rev), f32(len(n.solid_ids))}
@@ -374,7 +421,7 @@ rec_sig_now :: proc(n: ^Node) -> [8]f32 {
 
 sync_node2d :: proc(n: ^Node) {
 	if n.freed { return }
-	tracked := body2d_kind(n) || n.kind == .StaticBody2D || n.kind == .CharacterBody2D || (n.kind == .TileMap && len(n.solid_ids) > 0)
+	tracked := body2d_kind(n) || n.kind == .Walker2D || (n.kind == .TileMap && len(n.solid_ids) > 0)
 	if tracked {
 		r, found := p2.recs[n]
 		if found {
@@ -410,7 +457,7 @@ apply_filter2d :: proc(r: ^Rec2, n: ^Node) {
 		f := b2.Shape_GetFilter(sh)
 		f.categoryBits = u64(n.layer)
 		f.maskBits = u64(n.mask)
-		if n.kind != .CharacterBody2D { f.maskBits |= MOVER_BIT }
+		if n.kind != .Walker2D { f.maskBits |= MOVER_BIT }
 		b2.Shape_SetFilter(sh, f)
 	}
 	b2.Body_SetAwake(r.body, true)
@@ -423,10 +470,11 @@ sync_in2d :: proc(r: ^Rec2, n: ^Node) {
 	pos, rot, _ := gpose(n)
 	#partial switch n.kind {
 	case .TileMap: return
-	case .CharacterBody2D:
-		b2.Body_SetTargetTransform(r.body, {p = pos, q = b2.MakeRot(rot)}, 1.0 / f32(PHYSICS_FPS), true)
-	case .StaticBody2D:
-		if moved { b2.Body_SetTransform(r.body, pos, b2.MakeRot(rot)) }
+	case .Walker2D:
+		if moved { // teleported by a script (its own steps update r.pos)
+			b2.Body_SetTransform(r.body, pos, b2.MakeRot(0))
+			n.velocity.y = 0
+		}
 	case:
 		switch n.body {
 		case .Static: if moved { b2.Body_SetTransform(r.body, pos, b2.MakeRot(rot)) }
@@ -449,6 +497,7 @@ physics2d_step :: proc(dt: f32) {
 	if !p2.ready && !scene_has_bodies2d(root) { return }
 	if !p2_init() { return }
 	p2_sync()
+	for n, r in p2.recs { if n.kind == .Walker2D { walker2d_step(r, n, dt) } }
 	b2.World_Step(p2.world, dt, 4)
 	joint2d_break()
 	// contacts -> touched / untouched
@@ -457,7 +506,7 @@ physics2d_step :: proc(dt: f32) {
 	for i in 0 ..< int(ev.endCount) { emit_touch2d(ev.endEvents[i].shapeIdA, ev.endEvents[i].shapeIdB, false) }
 	// physics -> nodes
 	for n, r in p2.recs {
-		if n.kind == .StaticBody2D || n.kind == .CharacterBody2D || n.kind == .TileMap || n.body != .Dynamic { continue }
+		if n.kind == .Walker2D || n.kind == .TileMap || n.body != .Dynamic { continue }
 		set_gpose(n, b2.Body_GetPosition(r.body), b2.Rot_GetAngle(b2.Body_GetRotation(r.body)))
 		r.pos, r.rot = n.position, n.rotation
 	}

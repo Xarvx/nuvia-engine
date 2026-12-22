@@ -1,12 +1,12 @@
 extends Node2D
-# Circles, polygons (also with dents, like the bowl) and a joint that snaps. Click or tap to drop a ball.
+# Shape2D: circles and polygons (also with dents, like the bowl), solid or loose, and a joint that snaps. Click or tap to drop a ball.
 
 var dropped: int = 0
 var in_goal: int = 0
 var timer: float = 0.0
 
 func drop(at: Vec2, layer_name: String):
-    var ball = ColorRect.new()
+    var ball = Shape2D.new()
     ball.size = Vec2(22, 22)
     ball.position = at
     ball.shape = "circle"

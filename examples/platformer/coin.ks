@@ -1,4 +1,4 @@
-extends Area2D
+extends Zone2D
 
 func _ready():
     body_entered.connect(self.on_body_entered)

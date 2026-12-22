@@ -8,7 +8,8 @@
 | +y | towards the bottom | towards the top |
 | positive rotation | clockwise | counterclockwise |
 | gravity | `(0, 980)` | `(0, -980)` |
-| jump | negative `velocity.y` | positive `velocity.y` |
+| `Walker2D.velocity.y` going up | negative | positive |
+| `Walker2D.jump(speed)` | up | up |
 | `ColorRect` size | grows down from its position | grows **up** from its position |
 
 Everything a script or scene file sees is in the chosen axis: `position`, `global_position`, `velocity`, `rotation`,

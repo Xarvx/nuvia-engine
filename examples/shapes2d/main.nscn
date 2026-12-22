@@ -1,40 +1,51 @@
 [Node2D] Main
     script = "main.ks"
-    [StaticBody2D] Hills
-        layer = "ground"
-        [CollisionShape2D] Land
-            shape = "polygon"
-            points = [Vec2(0, 540), Vec2(0, 330), Vec2(120, 380), Vec2(230, 470), Vec2(330, 470), Vec2(430, 400), Vec2(560, 440), Vec2(560, 540)]
-            color = "#4f7a5b"
-        [CollisionShape2D] Bump
-            position = Vec2(280, 470)
-            shape = "circle"
-            size = Vec2(44, 44)
-            color = "#6b9c78"
-        [CollisionShape2D] Cliff
-            shape = "polygon"
-            points = [Vec2(840, 540), Vec2(840, 400), Vec2(960, 400), Vec2(960, 540)]
-            color = "#4f7a5b"
-    [StaticBody2D] Bowl
+    [Shape2D] Hills
+        layer = 1
+        body = "static"
+        shape = "polygon"
+        points = [Vec2(0, 540), Vec2(0, 330), Vec2(120, 380), Vec2(230, 470), Vec2(330, 470), Vec2(430, 400), Vec2(560, 440), Vec2(560, 540)]
+        color = "#4f7a5b"
+    [Shape2D] Bump
+        position = Vec2(280, 470)
+        body = "static"
+        shape = "circle"
+        size = Vec2(44, 44)
+        color = "#6b9c78"
+    [Shape2D] Cliff
+        position = Vec2(900, 470)
+        body = "static"
+        size = Vec2(120, 140)
+        color = "#4f7a5b"
+    [Shape2D] Bowl
         position = Vec2(300, 170)
-        layer = "ground"
-        [CollisionShape2D] Cup
-            shape = "polygon"
-            points = [Vec2(-90, -50), Vec2(-70, -50), Vec2(-45, 20), Vec2(45, 20), Vec2(70, -50), Vec2(90, -50), Vec2(60, 40), Vec2(-60, 40)]
-            color = "#c58f5c"
-    [Area2D] Goal
+        body = "static"
+        shape = "polygon"
+        points = [Vec2(-90, -50), Vec2(-70, -50), Vec2(-45, 20), Vec2(45, 20), Vec2(70, -50), Vec2(90, -50), Vec2(60, 40), Vec2(-60, 40)]
+        color = "#c58f5c"
+    [Shape2D] Rock
+        position = Vec2(170, 330)
+        body = "dynamic"
+        mass = 2
+        friction = 0.8
+        shape = "polygon"
+        points = [Vec2(-26, 14), Vec2(-14, -20), Vec2(12, -24), Vec2(28, 2), Vec2(14, 20)]
+        color = "#8d99ae"
+    [Zone2D] Goal
         position = Vec2(700, 480)
-        mask = "balls"
-        [CollisionShape2D] Circle
+        mask = 2
+        shape = "circle"
+        size = Vec2(120, 120)
+        [Shape2D] Look
             shape = "circle"
             size = Vec2(120, 120)
             color = "#7fc8f840"
-    [ColorRect] Lamp
-        position = Vec2(690, 150)
+    [Shape2D] Lamp
+        position = Vec2(705, 165)
         size = Vec2(30, 30)
         color = "#f2cc8f"
         body = "dynamic"
-        layer = "balls"
+        layer = 2
     [Joint2D] Chain
         position = Vec2(705, 60)
         type = "rope"

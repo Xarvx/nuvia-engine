@@ -5,7 +5,7 @@ Lista viva de lo que queremos hacer, en orden aproximado.
 1. **Anti-aliasing en 3D**: hecho un primer paso (filtro tipo FXAA con bordes por color y profundidad, `antialias` en project.nuvia).
    Pendiente evaluar en móviles (¿suficiente a media resolución?) y, si no, cobertura analítica de bordes o supermuestreo selectivo.
 2. **Física 2D con Box2D**: hecho el primer paso (`engine/physics2d.odin`: cuerpos `body`, tiles y estáticos, señales `touched`,
-   `Physics2D.raycast`; ver docs/PHYSICS.md). `move_and_slide` ya usa el mover de Box2D (cápsula, rampas, empuja cuerpos). Juntas hechas (`Joint2D`: pin, spring, rope, slider,
+   `Physics2D.raycast`; ver docs/PHYSICS.md). Mismo modelo que en 3D: `Shape2D`, `Walker2D`, `Zone2D`. Juntas hechas (`Joint2D`: pin, spring, rope, slider,
    weld, wheel; `examples/joints`). Capas y máscaras hechas (`layer`/`mask`, con nombres). Formas círculo/polígono (`examples/shapes2d`) y juntas que se rompen
    (`break_force`) hechas. Falta: verificarlo en Android, Linux y macOS.
    Y 3D: ver docs/RENDER.md (render por GPU: diseño, sin implementar).

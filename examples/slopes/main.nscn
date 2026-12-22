@@ -6,39 +6,27 @@
         size = Vec2(960, 540)
         color = "#1b2a41"
         z_index = -10
-    [StaticBody2D] Ground
+    [Shape2D] Ground
         position = Vec2(480, 520)
-        [ColorRect] Look
-            position = Vec2(-480, -20)
-            size = Vec2(960, 40)
-            color = "#324a5f"
-        [CollisionShape2D] Shape
-            size = Vec2(960, 40)
-    [StaticBody2D] Ramp
+        size = Vec2(960, 40)
+        color = "#324a5f"
+        body = "static"
+    [Shape2D] Ramp
         position = Vec2(470, 452)
         rotation = -0.35
-        [ColorRect] Look
-            position = Vec2(-180, -10)
-            size = Vec2(360, 20)
-            color = "#ccc9dc"
-        [CollisionShape2D] Shape
-            size = Vec2(360, 20)
-    [StaticBody2D] Ledge
+        size = Vec2(360, 20)
+        color = "#ccc9dc"
+        body = "static"
+    [Shape2D] Ledge
         position = Vec2(790, 398)
-        [ColorRect] Look
-            position = Vec2(-130, -10)
-            size = Vec2(260, 20)
-            color = "#ccc9dc"
-        [CollisionShape2D] Shape
-            size = Vec2(260, 20)
-    [StaticBody2D] Roof
+        size = Vec2(260, 20)
+        color = "#ccc9dc"
+        body = "static"
+    [Shape2D] Roof
         position = Vec2(230, 400)
-        [ColorRect] Look
-            position = Vec2(-60, -8)
-            size = Vec2(120, 16)
-            color = "#8d99ae"
-        [CollisionShape2D] Shape
-            size = Vec2(120, 16)
+        size = Vec2(120, 16)
+        color = "#8d99ae"
+        body = "static"
     [ColorRect] Crate1
         position = Vec2(780, 352)
         size = Vec2(36, 36)
@@ -58,16 +46,16 @@
         body = "dynamic"
         shape = "circle"
         bounce = 0.5
-    [CharacterBody2D] Hero
+    [Walker2D] Hero
         script = "hero.ks"
-        position = Vec2(60, 480)
+        position = Vec2(60, 500)
+        radius = 14
+        height = 40
+        gravity = 1500
         [ColorRect] Look
-            position = Vec2(-14, -20)
+            position = Vec2(-14, -40)
             size = Vec2(28, 40)
             color = "#f4f1de"
-        [CollisionShape2D] Shape
-            position = Vec2(0, 0)
-            size = Vec2(28, 40)
     [Label] Hint
         position = Vec2(16, 12)
         text = "Slopes: walk up the ramp, push the crates off the ledge, jump"

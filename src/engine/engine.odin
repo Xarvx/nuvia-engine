@@ -342,7 +342,10 @@ parse_scene :: proc(src, path: string) -> (root: ^Node, err: string) {
 			type_name := strings.trim_space(body[1:close])
 			name := strings.trim_space(body[close + 1:])
 			kind, kok := node_kind_from_name(type_name)
-			if !kok { return nil, fmt.aprintf("%s:%d: unknown node type '%s'", path, num, type_name) }
+			if !kok {
+				hint := kind_hint(type_name)
+				return nil, fmt.aprintf("%s:%d: unknown node type '%s'%s%s", path, num, type_name, hint != "" ? " -> try " : "", hint)
+			}
 			n := node_new(kind, name)
 			if depth > len(stack) { return nil, fmt.aprintf("%s:%d: bad indentation", path, num) }
 			resize(&stack, depth)
@@ -701,7 +704,7 @@ step :: proc(dt: f64, accum: ^f64) {
 		physics2d_step(f32(phys_dt))
 		physics3d_step(f32(phys_dt))
 		update_zones()
-		update_areas()
+		update_zones2d()
 		accum^ -= phys_dt
 		steps += 1
 	}
@@ -786,7 +789,7 @@ Draw_Item :: struct { node: ^Node, z: int, order: int }
 collect_draw :: proc(n: ^Node, items: ^[dynamic]Draw_Item, parent_visible: bool) {
 	vis := parent_visible && n.visible && !n.freed
 	if !vis { return }
-	if is_sprite(n) || n.kind == .ColorRect || n.kind == .Label || n.kind == .TileMap || (n.kind == .CollisionShape2D && n.color.a > 0) {
+	if is_sprite(n) || n.kind == .ColorRect || n.kind == .Label || n.kind == .TileMap || (n.kind == .Shape2D && n.color.a > 0) {
 		append(items, Draw_Item{n, n.z_index, len(items)})
 	}
 	for c in n.children { collect_draw(c, items, vis) }
@@ -828,7 +831,7 @@ render_world :: proc(view: Transform2D, ui_view: Maybe(Transform2D) = nil) {
 		n := it.node
 		t := transform_mul(view, node_global_transform(n))
 		if n.kind == .TileMap { tm_draw(t, n); continue }
-		if n.kind == .CollisionShape2D { draw_outline(t, n); continue }
+		if n.kind == .Shape2D { draw_outline(t, n); continue }
 		if n.kind == .Label {
 			if n.text != "" {
 				f := get_font(n.font_path, n.font_size)
@@ -847,7 +850,7 @@ render_world :: proc(view: Transform2D, ui_view: Maybe(Transform2D) = nil) {
 		} else {
 			size = n.size
 		}
-		if n.kind == .ColorRect && n.shape == .Sphere { // a "circle" ColorRect draws as a disc
+		if n.kind == .ColorRect && n.outline == .Circle { // a "circle" ColorRect draws as a disc
 			draw_disc(t, y_up() ? Vec2{size.x * 0.5, -size.y * 0.5} : size * 0.5, max(size.x, size.y) * 0.5, n.color)
 			continue
 		}

@@ -124,8 +124,6 @@ Physics 2D|2D 물리
 Body|바디
 %s  (click: next)|%s  (클릭: 다음)
 Shape|모양
-circle  (click: box)|원  (클릭: 상자)
-box  (click: circle)|상자  (클릭: 원)
 Mass|질량
 Friction|마찰
 Bounce|탄성
@@ -340,14 +338,11 @@ A flat coloured rectangle. Perfect for prototypes, backgrounds, health bars and 
 Draws text. Its text is translated automatically if you use language files. Supports TTF fonts.|텍스트를 그립니다. 언어 파일을 쓰면 자동으로 번역됩니다. TTF 글꼴을 지원합니다.
 A grid of tiles painted with the Paint tool. Can mark tiles as solid for collisions.|그리기 도구로 칠한 타일 격자. 타일을 솔리드로 지정해 충돌을 만들 수 있습니다.
 Decides which part of the 2D world is visible. Follows its parent and can zoom.|2D 세계의 어느 부분이 보일지 정합니다. 부모를 따라가며 확대할 수 있습니다.
-A solid object that does not move: floors, walls, platforms. Needs a CollisionShape2D child.|움직이지 않는 단단한 물체: 바닥, 벽, 발판. CollisionShape2D 자식이 필요합니다.
-A body you move from a script with move_and_slide(). Walks on slopes, stops at walls.|스크립트에서 move_and_slide()로 움직이는 바디. 경사를 걷고 벽에서 멈춥니다.
 A zone that detects bodies entering or leaving (signals body_entered / body_exited). Coins, triggers, hazards.|바디가 들어오거나 나가는 것을 감지하는 영역 (시그널 body_entered / body_exited). 코인, 트리거, 위험 지대에.
 Connects two bodies (hinge, spring, rope...) using Box2D joints.|Box2D 조인트로 두 바디를 연결합니다 (경첩, 스프링, 밧줄 등).
 A node with a 3D position, rotation and scale. Parent of everything in the 3D world.|3D 위치, 회전, 크기 배율을 가진 노드. 3D 세계에 있는 모든 것의 부모입니다.
 A 3D shape (box, sphere, cylinder, cone...) with a colour. Can be solid for physics.|색을 가진 3D 도형 (상자, 구, 원기둥, 원뿔 등). 물리를 위해 솔리드로 지정할 수 있습니다.
 A 3D character controller: walks, jumps and slides along floors and walls using Jolt physics.|3D 캐릭터 컨트롤러: Jolt 물리로 걷고, 점프하고, 바닥과 벽을 따라 미끄러집니다.
-A 3D zone that detects when something enters it (signal 'touched').|무언가 들어오는 것을 감지하는 3D 영역 (시그널 'touched').
 The point of view of the 3D world: position, direction and field of view.|3D 세계의 시점: 위치, 방향, 시야각.
 The main light of the scene: direction, colour and strength.|씬의 주 조명: 방향, 색, 세기.
 A gradient sky with ambient light and optional fog.|환경광과 선택적 안개가 있는 그라데이션 하늘.
@@ -611,4 +606,6 @@ Break force|파단 힘
 COLLISION LAYER NAMES|충돌 레이어 이름
 Scripts can use the name instead of the number: body.layer = "enemies". A layer without a name keeps working by its number.|스크립트에서 번호 대신 이름을 쓸 수 있습니다: body.layer = "enemies". 이름이 없는 레이어는 번호로 계속 사용할 수 있습니다.
 Layer name '%s' appears twice|레이어 이름 '%s'이(가) 중복됩니다
-The collision shape of a body or area: a box, a circle or a polygon. Add it as a child of a StaticBody2D, CharacterBody2D or Area2D.|바디나 영역의 충돌 모양: 상자, 원 또는 다각형. StaticBody2D, CharacterBody2D, Area2D의 자식으로 추가하세요.
+A flat box, circle or polygon with a colour. Can be solid for physics: floors, slopes, crates, balls.|색이 있는 평면 상자, 원 또는 다각형. 물리에서 고체로 쓸 수 있습니다: 바닥, 경사, 상자, 공.
+A 2D character controller: set its velocity and it walks, jumps, climbs slopes and stops at walls.|2D 캐릭터 컨트롤러: 속도를 정하면 걷고, 뛰고, 경사를 오르고, 벽에서 멈춥니다.
+A 3D zone that detects bodies entering or leaving (signals body_entered / body_exited).|바디가 들어오거나 나가는 것을 감지하는 3D 영역 (시그널 body_entered / body_exited).

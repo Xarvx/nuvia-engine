@@ -53,7 +53,10 @@ node_bounds :: proc(n: ^Node) -> (off, size: Vec2, area: bool) {
 	case .AnimatedSprite2D:
 		s := engine.sprite_cell_size(n)
 		return n.centered ? -s * 0.5 : Vec2{}, s, true
-	case .CollisionShape2D:
+	case .Walker2D: // standing on its origin
+		h := max(n.height, n.radius * 2)
+		return {-n.radius, -h}, {n.radius * 2, h}, true
+	case .Shape2D, .Zone2D:
 		if n.outline == .Circle { r := engine.outline_radius(n); return {-r, -r}, {r * 2, r * 2}, true }
 		c := engine.outline_corners(n)
 		lo, hi := c[0], c[0]
@@ -76,7 +79,8 @@ node_bounds :: proc(n: ^Node) -> (off, size: Vec2, area: bool) {
 hit_test :: proc(n: ^Node, world: Vec2) -> bool {
 	t := engine.node_global_transform(n)
 	local := engine.transform_xform(transform_inverse(t), world)
-	if n.kind == .CollisionShape2D { return inside_outline(n, local) }
+	if n.kind == .Shape2D || n.kind == .Zone2D { return inside_outline(n, local) }
+	if n.kind == .Walker2D { local = world - t.o } // upright and unscaled, like its capsule
 	off, size, area := node_bounds(n)
 	if area { return local.x >= off.x && local.y >= off.y && local.x <= off.x + size.x && local.y <= off.y + size.y }
 	return abs(local.x) <= 10 / ed.cam_zoom && abs(local.y) <= 10 / ed.cam_zoom
@@ -257,7 +261,7 @@ draw_viewport :: proc() {
 	SDL.SetRenderDrawColor(r, 60, 120, 70, 255)
 	line(world_to_screen({0, tl.y}), world_to_screen({0, br.y}))
 
-	// the game window frame: around the origin with a Camera2D, from the top-left corner down without one
+	// the game window frame: what the Camera2D shows, or from the top-left corner down without one
 	half := engine.g.view_size * 0.5
 	SDL.SetRenderDrawColor(r, 90, 110, 160, 255)
 	frame_rect(game_center() - half, game_center() + half)
@@ -335,8 +339,12 @@ draw_overlays :: proc(n: ^Node) {
 			c := [4]Vec2{off, off + {size.x, 0}, off + size, off + {0, size.y}}
 			s: [4]Vec2
 			for i in 0 ..< 4 { s[i] = world_to_screen(engine.transform_xform(t, c[i])) }
-			if selected { SDL.SetRenderDrawColor(r, 255, 170, 60, 255) } else if n.kind == .CollisionShape2D { SDL.SetRenderDrawColor(r, 80, 220, 140, 230) } else { SDL.SetRenderDrawColor(r, 255, 255, 255, 40) }
-			if n.kind == .CollisionShape2D { draw_outline_overlay(n, t, selected) } else { for i in 0 ..< 4 { line(s[i], s[(i + 1) % 4]) } }
+			if selected { SDL.SetRenderDrawColor(r, 255, 170, 60, 255) } else if n.kind == .Shape2D || n.kind == .Zone2D || n.kind == .Walker2D { SDL.SetRenderDrawColor(r, 80, 220, 140, 230) } else { SDL.SetRenderDrawColor(r, 255, 255, 255, 40) }
+			#partial switch n.kind {
+			case .Shape2D, .Zone2D: draw_outline_overlay(n, t, selected)
+			case .Walker2D: draw_capsule_overlay(n, t.o)
+			case: for i in 0 ..< 4 { line(s[i], s[(i + 1) % 4]) }
+			}
 		}
 		if n.kind == .Camera2D {
 			half := engine.g.view_size * 0.5 / max(n.zoom, 0.05)
@@ -395,7 +403,9 @@ draw_tile_grid :: proc(n: ^Node) {
 // Middle of what the game shows when it starts (a scene without a Camera2D is seen from (0, 0)).
 game_center :: proc() -> Vec2 {
 	root := scene_root()
-	return root != nil && engine.find_camera(root) == nil ? engine.g.view_size * 0.5 : {}
+	if root == nil { return {} }
+	cam := engine.find_camera(root)
+	return cam == nil ? engine.g.view_size * 0.5 : engine.node_global_transform(cam).o
 }
 
 // Frames the game window rectangle inside the viewport (key F).

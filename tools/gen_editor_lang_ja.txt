@@ -124,8 +124,6 @@ Physics 2D|物理 2D
 Body|ボディ
 %s  (click: next)|%s  （クリックで次へ）
 Shape|形状
-circle  (click: box)|円  （クリックで四角形へ）
-box  (click: circle)|四角形  （クリックで円へ）
 Mass|質量
 Friction|摩擦
 Bounce|反発
@@ -340,14 +338,11 @@ A flat coloured rectangle. Perfect for prototypes, backgrounds, health bars and 
 Draws text. Its text is translated automatically if you use language files. Supports TTF fonts.|テキストを描画します。言語ファイルを使うと自動で翻訳されます。TTF フォントに対応。
 A grid of tiles painted with the Paint tool. Can mark tiles as solid for collisions.|ペイントツールで描いたタイルのグリッド。タイルをソリッドにして衝突判定にできます。
 Decides which part of the 2D world is visible. Follows its parent and can zoom.|2D ワールドのどの部分を表示するかを決めます。親に追従し、ズームもできます。
-A solid object that does not move: floors, walls, platforms. Needs a CollisionShape2D child.|動かない固い物体: 床、壁、足場。子に CollisionShape2D が必要です。
-A body you move from a script with move_and_slide(). Walks on slopes, stops at walls.|スクリプトから move_and_slide() で動かすボディ。坂を歩き、壁で止まります。
 A zone that detects bodies entering or leaving (signals body_entered / body_exited). Coins, triggers, hazards.|ボディの出入りを検出するゾーン（シグナル body_entered / body_exited）。コイン、トリガー、危険地帯に。
 Connects two bodies (hinge, spring, rope...) using Box2D joints.|Box2D のジョイントで 2 つのボディをつなぎます（ヒンジ、バネ、ロープなど）。
 A node with a 3D position, rotation and scale. Parent of everything in the 3D world.|3D の位置・回転・スケールを持つノード。3D ワールドにあるすべてのものの親になります。
 A 3D shape (box, sphere, cylinder, cone...) with a colour. Can be solid for physics.|色付きの 3D 形状（箱、球、円柱、円錐など）。物理用にソリッドにできます。
 A 3D character controller: walks, jumps and slides along floors and walls using Jolt physics.|3D キャラクターコントローラー: Jolt 物理で歩き、ジャンプし、床や壁に沿って滑ります。
-A 3D zone that detects when something enters it (signal 'touched').|何かが入ったことを検出する 3D ゾーン（シグナル「touched」）。
 The point of view of the 3D world: position, direction and field of view.|3D ワールドの視点: 位置、向き、視野角。
 The main light of the scene: direction, colour and strength.|シーンの主光源: 方向、色、強さ。
 A gradient sky with ambient light and optional fog.|環境光とお好みで霧を備えたグラデーションの空。
@@ -611,4 +606,6 @@ Break force|破断する力
 COLLISION LAYER NAMES|衝突レイヤーの名前
 Scripts can use the name instead of the number: body.layer = "enemies". A layer without a name keeps working by its number.|スクリプトでは番号の代わりに名前を使えます: body.layer = "enemies"。名前のないレイヤーは番号でそのまま使えます。
 Layer name '%s' appears twice|レイヤー名 '%s' が重複しています
-The collision shape of a body or area: a box, a circle or a polygon. Add it as a child of a StaticBody2D, CharacterBody2D or Area2D.|ボディやエリアの衝突形状: 箱、円、多角形。StaticBody2D、CharacterBody2D、Area2D の子として追加します。
+A flat box, circle or polygon with a colour. Can be solid for physics: floors, slopes, crates, balls.|色のついた平らな箱、円、多角形。物理で固体にできます: 床、坂、木箱、ボール。
+A 2D character controller: set its velocity and it walks, jumps, climbs slopes and stops at walls.|2D キャラクターの操作役。速度を設定すると、歩き、跳び、坂を登り、壁で止まります。
+A 3D zone that detects bodies entering or leaving (signals body_entered / body_exited).|ボディの出入りを検知する 3D ゾーン（シグナル body_entered / body_exited）。

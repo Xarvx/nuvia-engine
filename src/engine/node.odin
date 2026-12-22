@@ -11,10 +11,9 @@ Node_Kind :: enum {
 	ColorRect,
 	Camera2D,
 	Label,
-	CollisionShape2D,
-	StaticBody2D,
-	CharacterBody2D,
-	Area2D,
+	Shape2D,
+	Walker2D,
+	Zone2D,
 	AnimatedSprite2D,
 	TileMap,
 	TouchButton,
@@ -32,8 +31,7 @@ Node_Kind :: enum {
 NODE_KIND_NAMES := [Node_Kind]string{
 	.Node = "Node", .Node2D = "Node2D", .Sprite2D = "Sprite2D",
 	.ColorRect = "ColorRect", .Camera2D = "Camera2D", .Label = "Label",
-	.CollisionShape2D = "CollisionShape2D", .StaticBody2D = "StaticBody2D",
-	.CharacterBody2D = "CharacterBody2D", .Area2D = "Area2D", .AnimatedSprite2D = "AnimatedSprite2D",
+	.Shape2D = "Shape2D", .Walker2D = "Walker2D", .Zone2D = "Zone2D", .AnimatedSprite2D = "AnimatedSprite2D",
 	.TileMap = "TileMap", .TouchButton = "TouchButton", .Joystick = "Joystick",
 	.Node3D = "Node3D", .Mesh3D = "Mesh3D", .Camera3D = "Camera3D", .Sun3D = "Sun3D", .Sky3D = "Sky3D", .Walker3D = "Walker3D", .Zone3D = "Zone3D",
 	.Joint2D = "Joint2D",
@@ -46,6 +44,20 @@ JOYSTICK_DEFAULT_ACTIONS :: "ui_left,ui_right,ui_up,ui_down"
 node_kind_from_name :: proc(name: string) -> (Node_Kind, bool) {
 	for n, k in NODE_KIND_NAMES { if n == name { return k, true } }
 	return .Node, false
+}
+
+// What to try instead of a node name people bring from other engines (or from Nuvia before the 2D and 3D physics matched).
+kind_hint :: proc(name: string) -> string {
+	switch name {
+	case "CharacterBody2D": return "Walker2D"
+	case "CharacterBody3D": return "Walker3D"
+	case "Area2D": return "Zone2D"
+	case "Area3D": return "Zone3D"
+	case "CollisionShape2D", "CollisionPolygon2D": return "Shape2D (or the shape of the body itself)"
+	case "StaticBody2D", "RigidBody2D": return "Shape2D, ColorRect or Sprite2D with a 'body'"
+	case "StaticBody3D", "RigidBody3D", "MeshInstance3D", "CollisionShape3D": return "Mesh3D (with a 'body' if it is solid)"
+	}
+	return ""
 }
 
 // Every node type shares this struct (data-oriented: fields unused by a kind are ignored).
@@ -87,13 +99,13 @@ Node :: struct {
 	font_size: int,
 	align:     Text_Align,
 
-	// CharacterBody2D (runtime only, not serialised)
+	// Walker2D (runtime only, not serialised)
 	velocity:   Vec2,
 	on_floor:   bool,
 	on_wall:    bool,
 	on_ceiling: bool,
 
-	// Area2D (runtime only)
+	// Zone2D / Zone3D (runtime only)
 	sig_entered:   ^ks.Signal,
 	sig_exited:    ^ks.Signal,
 	prev_overlaps: [dynamic]^Node,
@@ -113,7 +125,7 @@ Node :: struct {
 	// TileMap: sparse cells (x, y) -> tile id in the tileset texture (row-major, tile_size cells)
 	tile_size:   Vec2,
 	tiles:       map[[2]int]int,
-	solid_tiles: string,       // "1,2,5" ids that block CharacterBody2D
+	solid_tiles: string,       // "1,2,5" ids that block Walker2D and bodies
 	solid_ids:   [dynamic]int,
 	map_offset:  Vec2,         // cell of the first row/column of the `map` string (load-time only)
 
@@ -140,7 +152,7 @@ Node :: struct {
 	// Physics3D (physics3d.odin)
 	body:      Body_Mode,      // Mesh3D: none | static | dynamic | kinematic
 	mass, friction, bounce, gravity_scale: f32, // Mesh3D bodies
-	height, gravity, max_slope: f32, // Walker3D (radius = `radius`; origin at the feet)
+	height, gravity, max_slope: f32, // Walker2D / Walker3D (radius = `radius`; origin at the feet)
 	lock_rotation: bool,       // 2D bodies: never rotate
 	layer, mask: u32,          // 2D collision layers (bit n-1 = layer n): what I am / what I collide with
 	tm_rev:    int,            // TileMap: bumped when tiles change (Physics2D rebuilds its shapes)
@@ -151,7 +163,7 @@ Node :: struct {
 	joint_err: bool,           // runtime: already warned that a / b is not a body
 	joint_broken: bool,        // runtime: snapped by more than joint.break_force
 
-	// CollisionShape2D (shapes2d.odin); `size` and `color` are shared with the others
+	// 2D shape (shapes2d.odin): Shape2D, Zone2D and the body of a ColorRect / Sprite2D; `size` and `color` are shared
 	outline:     Outline2D,
 	points:      [dynamic]Vec2, // polygon corners, in the user's axes
 	outline_rev: int,           // bumped when the points change (Physics2D rebuilds the body)
@@ -177,7 +189,7 @@ node_init_defaults :: proc(n: ^Node, kind: Node_Kind) {
 	n.zoom = 1
 	n.centered = true
 	n.font_size = 16
-	if kind == .CollisionShape2D { n.size, n.color = {32, 32}, {} } // no colour = not drawn
+	if kind == .Shape2D || kind == .Zone2D { n.size = {32, 32} }
 	if kind == .TouchButton { n.size = {48, 48} }
 	n.radius, n.deadzone = 48, 0.2
 	if kind == .Joystick { n.action = JOYSTICK_DEFAULT_ACTIONS } // literal: node_new replaces it with a heap copy
@@ -189,6 +201,8 @@ node_init_defaults :: proc(n: ^Node, kind: Node_Kind) {
 	n.mass, n.friction, n.gravity_scale = 1, 0.5, 1
 	n.layer, n.mask = 1, ALL_LAYERS
 	#partial switch kind {
+	case .Walker2D:
+		n.radius, n.height, n.gravity, n.max_slope = 16, 48, 1400, 50
 	case .Walker3D:
 		n.radius, n.height, n.gravity, n.max_slope = 0.35, 1.8, 22, 50
 	case .Sun3D:

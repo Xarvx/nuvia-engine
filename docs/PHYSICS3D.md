@@ -2,7 +2,7 @@
 
 Sobre [Jolt Physics](https://github.com/jrouwe/JoltPhysics). En Nuvia **no hay nodos "cuerpo" y "forma" separados**: un
 `Mesh3D` con `body` distinto de `"none"` *es* el cuerpo, y su forma de colisión sale de su propio `shape` y `size`.
-Ejemplo: `examples/physics3d`.
+Ejemplo: `examples/physics3d`. La [física 2D](PHYSICS.md) usa el mismo modelo y los mismos nombres (`Shape2D`, `Walker2D`, `Zone2D`).
 
 ## Mesh3D como cuerpo
 

@@ -15,7 +15,7 @@ import SDL "vendor:sdl2"
 //       solid_tiles = "1,2"
 //       map_offset = Vec2(0, 0)          <- cell of the first row/column
 //       map = "-1,-1,1|1,1,1"             <- rows separated by '|', cells by ','
-// Collision: solid tiles block CharacterBody2D.move_and_slide (axis-aligned; the TileMap's rotation is ignored).
+// Collision: solid tiles block Walker2D and bodies (axis-aligned; the TileMap's rotation is ignored).
 
 tm_set :: proc(n: ^Node, x, y, id: int) {
 	n.tm_rev += 1
@@ -88,26 +88,6 @@ tm_is_solid :: proc(n: ^Node, id: int) -> bool {
 tm_local_to_map :: proc(n: ^Node, p: Vec2) -> [2]int {
 	ts := Vec2{max(n.tile_size.x, 1), max(n.tile_size.y, 1)}
 	return {int(math.floor(p.x / ts.x)), int(math.floor(p.y / ts.y))}
-}
-
-// Appends the world rects of solid tiles that intersect `area` (translation + scale of the node only).
-tm_solid_rects :: proc(n: ^Node, area: Rect2, out: ^[dynamic]Rect2) {
-	if len(n.solid_ids) == 0 || len(n.tiles) == 0 { return }
-	t := node_global_transform(n)
-	sx := math.sqrt(t.x.x * t.x.x + t.x.y * t.x.y)
-	sy := math.sqrt(t.y.x * t.y.x + t.y.y * t.y.y)
-	cw, ch := max(n.tile_size.x, 1) * sx, max(n.tile_size.y, 1) * sy
-	if cw <= 0 || ch <= 0 { return }
-	x0, x1 := int(math.floor((area.lo.x - t.o.x) / cw)), int(math.floor((area.hi.x - t.o.x) / cw))
-	y0, y1 := int(math.floor((area.lo.y - t.o.y) / ch)), int(math.floor((area.hi.y - t.o.y) / ch))
-	for y in y0 ..= y1 {
-		for x in x0 ..= x1 {
-			id := tm_get(n, x, y)
-			if id < 0 || !tm_is_solid(n, id) { continue }
-			lo := Vec2{t.o.x + f32(x) * cw, t.o.y + f32(y) * ch}
-			append(out, Rect2{lo, lo + {cw, ch}})
-		}
-	}
 }
 
 // One batched draw call for the whole map.

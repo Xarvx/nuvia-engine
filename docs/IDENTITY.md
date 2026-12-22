@@ -1,7 +1,8 @@
 # La identidad de Nuvia
 
 Nuvia se inspiró en el flujo de motores como Godot (nodos, escenas, señales), pero no quiere ser su clon en otro
-lenguaje. Estas reglas guían todo lo que se añade a partir de ahora. Lo que ya existe no se renombra.
+lenguaje. Estas reglas guían todo lo que se añade a partir de ahora. Lo que ya existe no se
+renombra sin motivo; la excepción fue la física 2D, que adoptó el modelo y los nombres de la 3D.
 
 ## Tono: un compañero técnico y amable
 - Hablamos claro y cálido, sin jerga innecesaria ni solemnidad. Precisión sí, pedantería no.
@@ -12,6 +13,7 @@ lenguaje. Estas reglas guían todo lo que se añade a partir de ahora. Lo que ya
 - Verbos y sustantivos de uso diario: `Flux` (líneas de tiempo), `orbit`, `forward`, `Sky3D`, `Sun3D`, `bands`.
 - Si el nombre "de siempre" es claro, se queda (`Vec3`, `Camera3D`, `position`). Si podemos decirlo mejor, lo decimos mejor.
 - Nada de palabras inventadas, siglas oscuras ni nombres solo para diferenciarse.
+- **2D y 3D se llaman igual**: si algo existe en los dos mundos comparte nombre y forma de uso (`Walker2D`/`Walker3D`, `Zone2D`/`Zone3D`).
 - Las unidades son humanas: **en 3D los ángulos van en grados** (en 2D, por herencia, siguen en radianes).
 
 ## Aspecto: suave por defecto

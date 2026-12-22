@@ -124,8 +124,6 @@ Physics 2D|2D 物理
 Body|物体
 %s  (click: next)|%s  （点击切换）
 Shape|形状
-circle  (click: box)|圆形  （点击改为矩形）
-box  (click: circle)|矩形  （点击改为圆形）
 Mass|质量
 Friction|摩擦
 Bounce|弹性
@@ -340,14 +338,11 @@ A flat coloured rectangle. Perfect for prototypes, backgrounds, health bars and 
 Draws text. Its text is translated automatically if you use language files. Supports TTF fonts.|绘制文本。使用语言文件时会自动翻译。支持 TTF 字体。
 A grid of tiles painted with the Paint tool. Can mark tiles as solid for collisions.|用绘制工具绘制的图块网格。可将图块标记为实心以产生碰撞。
 Decides which part of the 2D world is visible. Follows its parent and can zoom.|决定 2D 世界的哪一部分可见。跟随父节点，并可缩放。
-A solid object that does not move: floors, walls, platforms. Needs a CollisionShape2D child.|不会移动的实心物体：地面、墙壁、平台。需要 CollisionShape2D 子节点。
-A body you move from a script with move_and_slide(). Walks on slopes, stops at walls.|由脚本通过 move_and_slide() 移动的物体。可在斜坡上行走，遇墙停下。
 A zone that detects bodies entering or leaving (signals body_entered / body_exited). Coins, triggers, hazards.|检测物体进入或离开的区域（信号 body_entered / body_exited）。金币、触发器、危险区。
 Connects two bodies (hinge, spring, rope...) using Box2D joints.|用 Box2D 关节连接两个物体（铰链、弹簧、绳索等）。
 A node with a 3D position, rotation and scale. Parent of everything in the 3D world.|带有 3D 位置、旋转和缩放的节点。是 3D 世界中一切内容的父节点。
 A 3D shape (box, sphere, cylinder, cone...) with a colour. Can be solid for physics.|带颜色的 3D 形状（方块、球体、圆柱、圆锥等）。可设为实心参与物理。
 A 3D character controller: walks, jumps and slides along floors and walls using Jolt physics.|3D 角色控制器：基于 Jolt 物理行走、跳跃，并沿地面和墙壁滑动。
-A 3D zone that detects when something enters it (signal 'touched').|检测是否有东西进入的 3D 区域（信号“touched”）。
 The point of view of the 3D world: position, direction and field of view.|3D 世界的视角：位置、方向和视野。
 The main light of the scene: direction, colour and strength.|场景的主光源：方向、颜色和强度。
 A gradient sky with ambient light and optional fog.|带环境光和可选雾效的渐变天空。
@@ -611,4 +606,6 @@ Break force|断裂力
 COLLISION LAYER NAMES|碰撞层名称
 Scripts can use the name instead of the number: body.layer = "enemies". A layer without a name keeps working by its number.|脚本可以用名称代替编号：body.layer = "enemies"。没有名称的层仍可用编号。
 Layer name '%s' appears twice|层名称 '%s' 重复
-The collision shape of a body or area: a box, a circle or a polygon. Add it as a child of a StaticBody2D, CharacterBody2D or Area2D.|物体或区域的碰撞形状：矩形、圆形或多边形。作为 StaticBody2D、CharacterBody2D 或 Area2D 的子节点添加。
+A flat box, circle or polygon with a colour. Can be solid for physics: floors, slopes, crates, balls.|带颜色的平面矩形、圆形或多边形。可作为物理实体：地面、斜坡、箱子、球。
+A 2D character controller: set its velocity and it walks, jumps, climbs slopes and stops at walls.|2D 角色控制器：设置速度后即可行走、跳跃、爬坡，并在墙边停下。
+A 3D zone that detects bodies entering or leaving (signals body_entered / body_exited).|检测物体进入或离开的 3D 区域（信号 body_entered / body_exited）。
