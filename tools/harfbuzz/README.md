@@ -9,7 +9,7 @@ de `src/uni`. La librería **no se versiona** (decenas de MB); va en `third_part
 |---|---|---|
 | `windows/` | `harfbuzz.lib` | compilado y verificado (devanagari, tailandés, bengalí con fuentes del sistema) |
 | `android/` | `libharfbuzz.a` | compilada con el NDK (`build_android.ps1`) y **enlazada** en `libmain.so` (`hb_shape` presente); sin probar en un dispositivo |
-| `linux/`, `macos/` | `libharfbuzz.a` | `build_posix.sh` (clang++, `harfbuzz.cc`) preparado y usado por el CI de plantillas; **sin ejecutar todavía** (ni aquí ni en CI) |
+| `linux/`, `macos/` | `libharfbuzz.a` | `build_posix.sh` (clang++, `harfbuzz.cc`): compila y enlaza en el CI de plantillas (2026-12-22) y el runtime arranca; **sin comprobar cómo se dibuja el texto** |
 
 ## Windows
 1. Descargar `harfbuzz-<versión>.tar.xz` de las releases (probado con 15.2.0) y extraer su carpeta `src` en `third_party/harfbuzz/src`.
