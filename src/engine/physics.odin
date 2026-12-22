@@ -3,8 +3,8 @@ package engine
 import "core:math"
 import ks "../kscript"
 
-// 2D collisions: axis-aligned boxes. A body owns its direct `CollisionShape2D` children
-// (rect of `size`, centred on the shape's origin, scaled by the global scale; rotation is ignored).
+// 2D collisions. A body owns its direct `CollisionShape2D` children: boxes, circles or polygons (shapes2d.odin).
+// The rectangles here are what areas and the character capsule start from (the rotation of a box is ignored).
 //   StaticBody2D    - solid, never moves.
 //   CharacterBody2D - `velocity` + move_and_slide(): a capsule mover on Box2D (see physics2d.odin move_and_slide).
 //   Area2D          - detects overlapping bodies (get_overlapping_bodies).
@@ -14,6 +14,7 @@ Rect2 :: struct { lo, hi: Vec2 }
 COLLISION_EPS :: 0.001
 
 shape_rect :: proc(s: ^Node) -> Rect2 {
+	if s.outline != .Box { return outline_rect(s) }
 	t := node_global_transform(s)
 	sx := math.sqrt(t.x.x * t.x.x + t.x.y * t.x.y)
 	sy := math.sqrt(t.y.x * t.y.x + t.y.y * t.y.y)
@@ -103,7 +104,9 @@ area_overlapping_bodies :: proc(area: ^Node) -> [dynamic]^Node {
 		for br in body_rects(b) {
 			for ar in mine { if rects_overlap(ar, br) { found = true } }
 		}
-		if found && (area.mask & b.layer) != 0 { append(&out, b) }
+		if !found || (area.mask & b.layer) == 0 { continue }
+		if (has_curved_shape(area) || has_curved_shape(b)) && !shapes_overlap(area, b) { continue } // their boxes touch, they do not
+		append(&out, b)
 	}
 	return out
 }

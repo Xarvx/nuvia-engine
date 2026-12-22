@@ -958,6 +958,11 @@ edit_layers :: proc(ctx: ^mu.Context, label: string, bits: ^u32) -> bool {
 			mu.pop_id(ctx)
 		}
 	}
+	named := strings.builder_make(context.temp_allocator)
+	for nm, i in engine.g.project.layer_names {
+		if nm != "" && (bits^ >> u32(i)) & 1 != 0 { fmt.sbprintf(&named, "%s%d %s", strings.builder_len(named) > 0 ? ", " : "", i + 1, nm) }
+	}
+	if strings.builder_len(named) > 0 { mu.layout_row(ctx, {-1}, 0); mu.label(ctx, strings.to_string(named)) } // names from Project settings > Physics
 	mu.pop_id(ctx)
 	return changed
 }
@@ -1203,12 +1208,25 @@ inspector_panel :: proc(ctx: ^mu.Context) {
 			c |= edit_float(ctx, T("Length"), &j.length, 1, "%.0f")
 			c |= edit_float(ctx, T("Hertz"), &j.hertz, 0.05)
 			c |= edit_float(ctx, T("Damping"), &j.damping, 0.01)
+			c |= edit_float(ctx, T("Break force"), &j.break_force, 10, "%.0f")
+			j.break_force = max(j.break_force, 0)
 			j.motor_force, j.length, j.hertz, j.damping = max(j.motor_force, 0), max(j.length, 0), max(j.hertz, 0), max(j.damping, 0)
 			if c { mark_changed() }
 		}
 	case .CollisionShape2D:
 		if .ACTIVE in mu.header(ctx, "CollisionShape2D", {.EXPANDED}) {
-			if edit_vec2(ctx, T("Size"), &n.size, 1) { n.size = {max(n.size.x, 0), max(n.size.y, 0)}; mark_changed() }
+			mu.layout_row(ctx, {LABEL_W, -1}, 0)
+			mu.label(ctx, T("Shape"))
+			if .SUBMIT in mu.button(ctx, fmt.tprintf(T("%s  (click: next)"), engine.OUTLINE_NAMES[n.outline])) {
+				n.outline = engine.Outline2D((int(n.outline) + 1) % len(engine.Outline2D))
+				if n.outline == .Polygon { outline_seed(n) }
+				mark_changed(true)
+			}
+			if n.outline == .Polygon {
+				mu.layout_row(ctx, {-1}, 74)
+				mu.text(ctx, fmt.tprintf(T("%d points. Drag them in the view; Ctrl+click an edge to add one, or a point to remove it."), len(n.points)))
+			} else if edit_vec2(ctx, T("Size"), &n.size, 1) { n.size = {max(n.size.x, 0), max(n.size.y, 0)}; mark_changed() }
+			if edit_color(ctx, T("Color"), &n.color) { mark_changed() }
 		}
 	case .TouchButton:
 		if .ACTIVE in mu.header(ctx, "TouchButton", {.EXPANDED}) {

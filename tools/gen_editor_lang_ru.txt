@@ -340,7 +340,6 @@ A flat coloured rectangle. Perfect for prototypes, backgrounds, health bars and 
 Draws text. Its text is translated automatically if you use language files. Supports TTF fonts.|Рисует текст. Текст переводится автоматически, если есть языковые файлы. Поддерживает шрифты TTF.
 A grid of tiles painted with the Paint tool. Can mark tiles as solid for collisions.|Сетка тайлов, нарисованная кистью. Тайлы можно сделать твёрдыми для столкновений.
 Decides which part of the 2D world is visible. Follows its parent and can zoom.|Определяет, какая часть 2D-мира видна. Следует за родителем и умеет приближать.
-The collision box of a body or area. Add it as a child of a StaticBody2D, CharacterBody2D or Area2D.|Коллизионная рамка тела или области. Добавьте её потомком StaticBody2D, CharacterBody2D или Area2D.
 A solid object that does not move: floors, walls, platforms. Needs a CollisionShape2D child.|Твёрдый неподвижный объект: пол, стены, платформы. Нужен потомок CollisionShape2D.
 A body you move from a script with move_and_slide(). Walks on slopes, stops at walls.|Тело, которое двигается из скрипта через move_and_slide(). Ходит по склонам, упирается в стены.
 A zone that detects bodies entering or leaving (signals body_entered / body_exited). Coins, triggers, hazards.|Зона, замечающая входящие и выходящие тела (сигналы body_entered / body_exited). Монеты, триггеры, опасности.
@@ -606,3 +605,10 @@ Font|Шрифт
 Choose a font|Выберите шрифт
 Fallback fonts|Запасные шрифты
 Add language font|Добавить шрифт языка
+%d points. Drag them in the view; Ctrl+click an edge to add one, or a point to remove it.|Точек: %d. Перетаскивайте их в окне; Ctrl+щелчок по ребру добавляет точку, по точке удаляет её.
+A polygon needs at least 3 points|Многоугольнику нужно не меньше 3 точек
+Break force|Сила разрыва
+COLLISION LAYER NAMES|ИМЕНА СЛОЁВ СТОЛКНОВЕНИЙ
+Scripts can use the name instead of the number: body.layer = "enemies". A layer without a name keeps working by its number.|Скрипты могут использовать имя вместо номера: body.layer = "enemies". Слой без имени работает по своему номеру.
+Layer name '%s' appears twice|Имя слоя '%s' повторяется
+The collision shape of a body or area: a box, a circle or a polygon. Add it as a child of a StaticBody2D, CharacterBody2D or Area2D.|Форма столкновения тела или области: прямоугольник, круг или многоугольник. Добавьте её потомком StaticBody2D, CharacterBody2D или Area2D.

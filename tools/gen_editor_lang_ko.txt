@@ -340,7 +340,6 @@ A flat coloured rectangle. Perfect for prototypes, backgrounds, health bars and 
 Draws text. Its text is translated automatically if you use language files. Supports TTF fonts.|텍스트를 그립니다. 언어 파일을 쓰면 자동으로 번역됩니다. TTF 글꼴을 지원합니다.
 A grid of tiles painted with the Paint tool. Can mark tiles as solid for collisions.|그리기 도구로 칠한 타일 격자. 타일을 솔리드로 지정해 충돌을 만들 수 있습니다.
 Decides which part of the 2D world is visible. Follows its parent and can zoom.|2D 세계의 어느 부분이 보일지 정합니다. 부모를 따라가며 확대할 수 있습니다.
-The collision box of a body or area. Add it as a child of a StaticBody2D, CharacterBody2D or Area2D.|바디나 영역의 충돌 상자. StaticBody2D, CharacterBody2D, Area2D의 자식으로 추가하세요.
 A solid object that does not move: floors, walls, platforms. Needs a CollisionShape2D child.|움직이지 않는 단단한 물체: 바닥, 벽, 발판. CollisionShape2D 자식이 필요합니다.
 A body you move from a script with move_and_slide(). Walks on slopes, stops at walls.|스크립트에서 move_and_slide()로 움직이는 바디. 경사를 걷고 벽에서 멈춥니다.
 A zone that detects bodies entering or leaving (signals body_entered / body_exited). Coins, triggers, hazards.|바디가 들어오거나 나가는 것을 감지하는 영역 (시그널 body_entered / body_exited). 코인, 트리거, 위험 지대에.
@@ -606,3 +605,10 @@ Font|글꼴
 Choose a font|글꼴 선택
 Fallback fonts|예비 글꼴
 Add language font|언어 글꼴 추가
+%d points. Drag them in the view; Ctrl+click an edge to add one, or a point to remove it.|점 %d개. 보기에서 드래그하세요. 변을 Ctrl+클릭하면 추가, 점을 Ctrl+클릭하면 삭제됩니다.
+A polygon needs at least 3 points|다각형에는 점이 3개 이상 필요합니다
+Break force|파단 힘
+COLLISION LAYER NAMES|충돌 레이어 이름
+Scripts can use the name instead of the number: body.layer = "enemies". A layer without a name keeps working by its number.|스크립트에서 번호 대신 이름을 쓸 수 있습니다: body.layer = "enemies". 이름이 없는 레이어는 번호로 계속 사용할 수 있습니다.
+Layer name '%s' appears twice|레이어 이름 '%s'이(가) 중복됩니다
+The collision shape of a body or area: a box, a circle or a polygon. Add it as a child of a StaticBody2D, CharacterBody2D or Area2D.|바디나 영역의 충돌 모양: 상자, 원 또는 다각형. StaticBody2D, CharacterBody2D, Area2D의 자식으로 추가하세요.

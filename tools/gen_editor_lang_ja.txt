@@ -340,7 +340,6 @@ A flat coloured rectangle. Perfect for prototypes, backgrounds, health bars and 
 Draws text. Its text is translated automatically if you use language files. Supports TTF fonts.|テキストを描画します。言語ファイルを使うと自動で翻訳されます。TTF フォントに対応。
 A grid of tiles painted with the Paint tool. Can mark tiles as solid for collisions.|ペイントツールで描いたタイルのグリッド。タイルをソリッドにして衝突判定にできます。
 Decides which part of the 2D world is visible. Follows its parent and can zoom.|2D ワールドのどの部分を表示するかを決めます。親に追従し、ズームもできます。
-The collision box of a body or area. Add it as a child of a StaticBody2D, CharacterBody2D or Area2D.|ボディやエリアの衝突ボックス。StaticBody2D、CharacterBody2D、Area2D の子として追加します。
 A solid object that does not move: floors, walls, platforms. Needs a CollisionShape2D child.|動かない固い物体: 床、壁、足場。子に CollisionShape2D が必要です。
 A body you move from a script with move_and_slide(). Walks on slopes, stops at walls.|スクリプトから move_and_slide() で動かすボディ。坂を歩き、壁で止まります。
 A zone that detects bodies entering or leaving (signals body_entered / body_exited). Coins, triggers, hazards.|ボディの出入りを検出するゾーン（シグナル body_entered / body_exited）。コイン、トリガー、危険地帯に。
@@ -606,3 +605,10 @@ Font|フォント
 Choose a font|フォントを選択
 Fallback fonts|予備フォント
 Add language font|言語フォントを追加
+%d points. Drag them in the view; Ctrl+click an edge to add one, or a point to remove it.|点 %d 個。ビューでドラッグして移動。辺を Ctrl+クリックで追加、点を Ctrl+クリックで削除します。
+A polygon needs at least 3 points|多角形には 3 つ以上の点が必要です
+Break force|破断する力
+COLLISION LAYER NAMES|衝突レイヤーの名前
+Scripts can use the name instead of the number: body.layer = "enemies". A layer without a name keeps working by its number.|スクリプトでは番号の代わりに名前を使えます: body.layer = "enemies"。名前のないレイヤーは番号でそのまま使えます。
+Layer name '%s' appears twice|レイヤー名 '%s' が重複しています
+The collision shape of a body or area: a box, a circle or a polygon. Add it as a child of a StaticBody2D, CharacterBody2D or Area2D.|ボディやエリアの衝突形状: 箱、円、多角形。StaticBody2D、CharacterBody2D、Area2D の子として追加します。

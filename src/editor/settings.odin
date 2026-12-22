@@ -38,6 +38,7 @@ Settings :: struct {
 	cap_rect:  mu.Rect, // the "Press a key..." button (a click on it must not count as Mouse Left)
 	globals:   [dynamic]Global_Row,
 	lang_fonts: [dynamic]Lang_Font_Row,
+	layers:    [32]Layer_Row,
 	problem:   string,
 	yaxis:     int, // 0 down, 1 up
 	kon:       int, // 0 auto (debug only), 1 on (also in release), 2 off
@@ -49,6 +50,7 @@ Settings :: struct {
 Action_Row :: struct { name: [48]u8, name_len: int, keys: [96]u8, keys_len: int, builtin: bool }
 // One language of "Fonts per language": its own default font and the fallback fonts tried first (font.<code>, font_fallback.<code>)
 Lang_Font_Row :: struct { code: [16]u8, code_len: int, font: [128]u8, font_len: int, fallback: [256]u8, fb_len: int }
+Layer_Row :: struct { name: [40]u8, name_len: int }
 Global_Row :: struct { name: [48]u8, name_len: int, path: [128]u8, path_len: int }
 
 // Every setting by the label it shows, with the section it lives in (the search box lists the ones that match).
@@ -56,7 +58,7 @@ Setting_Entry :: struct { label: string, section: int }
 SETTING_INDEX :: [?]Setting_Entry{
 	{"Name", 0}, {"Main scene", 0},
 	{"Width x Height", 1}, {"Orientation", 1}, {"Y axis", 1}, {"Max FPS (0=off)", 1}, {"3D renderer", 1}, {"3D resolution", 1}, {"3D smooth edges", 1},
-	{"2D gravity (px/s²)", 2},
+	{"2D gravity (px/s²)", 2}, {"COLLISION LAYER NAMES", 2},
 	{"INPUT ACTIONS", 3}, {"Add keyboard key", 3}, {"New action", 3},
 	{"Translation files", 4}, {"Default language", 4}, {"Fallback language", 4}, {"Fallback fonts (.ttf, comma separated)", 4}, {"FONTS PER LANGUAGE", 4}, {"Add language font", 4},
 	{"GLOBALS (AUTOLOAD)", 5}, {"Add global", 5},
@@ -134,6 +136,7 @@ settings_open :: proc() {
 		set_buf(r.path[:], &r.path_len, a.path)
 		append(&s.globals, r)
 	}
+	for nm, i in p.layer_names { set_buf(s.layers[i].name[:], &s.layers[i].name_len, nm) }
 	s.capture, s.capture_on, s.problem = -1, false, ""
 	s.yaxis = p.y_up ? 1 : 0
 	s.kon = p.konsole == "on" ? 1 : (p.konsole == "off" ? 2 : 0)
@@ -164,6 +167,11 @@ settings_check :: proc() -> string {
 		c := string(r.code[:r.code_len])
 		if c == "" || strings.contains_any(c, " \t=#") { return fmt.tprintf(T("Language font %d needs a language code (es, ja, zh-TW...)"), i + 1) }
 		for &r2, j in s.lang_fonts { if j < i && string(r2.code[:r2.code_len]) == c { return fmt.tprintf(T("Language '%s' appears twice in the fonts"), c) } }
+	}
+	for &r, i in s.layers {
+		n := strings.trim_space(string(r.name[:r.name_len]))
+		if n == "" { continue }
+		for &r2, j in s.layers { if j < i && strings.trim_space(string(r2.name[:r2.name_len])) == n { return fmt.tprintf(T("Layer name '%s' appears twice"), n) } }
 	}
 	for &r, i in s.globals {
 		n := string(r.name[:r.name_len])
@@ -198,6 +206,10 @@ settings_apply :: proc() -> bool {
 		for &r in s.globals { append(&gl, engine.Autoload{strings.clone(string(r.name[:r.name_len])), strings.clone(string(r.path[:r.path_len]))}) }
 		g.project.autoloads = gl[:]
 		g.project.y_up = s.yaxis == 1
+		for &r, i in s.layers {
+			nm, _ := strings.remove_all(strings.trim_space(string(r.name[:r.name_len])), "\"", context.temp_allocator)
+			g.project.layer_names[i] = strings.clone(nm)
+		}
 		g.view_size = {f32(g.project.width), f32(g.project.height)}
 		g.project.konsole = s.kon == 1 ? "on" : (s.kon == 2 ? "off" : "")
 		g.project.konsole_key = strings.clone(strings.trim_space(string(s.kkey[:s.kkey_len])))
@@ -359,6 +371,18 @@ settings_section :: proc(ctx: ^mu.Context, s: ^Settings) {
 		mu.layout_row(ctx, {150, 120}, 26)
 		mu.label(ctx, T("2D gravity (px/s²)"))
 		num(ctx, &s.gravity, 5, "%.0f")
+		section_header(ctx, T("COLLISION LAYER NAMES"))
+		mu.layout_row(ctx, {-1}, 48)
+		mu.text(ctx, T("Scripts can use the name instead of the number: body.layer = \"enemies\". A layer without a name keeps working by its number."))
+		for row in 0 ..< 16 { // two columns: 1-16 and 17-32
+			mu.layout_row(ctx, {26, 210, 26, 210}, 26)
+			for i in ([2]int{row, row + 16}) {
+				mu.push_id(ctx, uintptr(i + 1))
+				mu.label(ctx, fmt.tprintf("%d", i + 1))
+				tbox(ctx, s.layers[i].name[:], &s.layers[i].name_len)
+				mu.pop_id(ctx)
+			}
+		}
 	case 3: // Input
 		section_header(ctx, T("INPUT ACTIONS"))
 		mu.layout_row(ctx, {-1}, 44)

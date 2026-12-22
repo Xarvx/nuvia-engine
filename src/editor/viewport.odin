@@ -53,7 +53,13 @@ node_bounds :: proc(n: ^Node) -> (off, size: Vec2, area: bool) {
 	case .AnimatedSprite2D:
 		s := engine.sprite_cell_size(n)
 		return n.centered ? -s * 0.5 : Vec2{}, s, true
-	case .CollisionShape2D, .TouchButton:
+	case .CollisionShape2D:
+		if n.outline == .Circle { r := engine.outline_radius(n); return {-r, -r}, {r * 2, r * 2}, true }
+		c := engine.outline_corners(n)
+		lo, hi := c[0], c[0]
+		for p in c { lo = {min(lo.x, p.x), min(lo.y, p.y)}; hi = {max(hi.x, p.x), max(hi.y, p.y)} }
+		return lo, hi - lo, true
+	case .TouchButton:
 		return -n.size * 0.5, n.size, true
 	case .Joystick:
 		return {-n.radius, -n.radius}, {n.radius * 2, n.radius * 2}, true
@@ -70,6 +76,7 @@ node_bounds :: proc(n: ^Node) -> (off, size: Vec2, area: bool) {
 hit_test :: proc(n: ^Node, world: Vec2) -> bool {
 	t := engine.node_global_transform(n)
 	local := engine.transform_xform(transform_inverse(t), world)
+	if n.kind == .CollisionShape2D { return inside_outline(n, local) }
 	off, size, area := node_bounds(n)
 	if area { return local.x >= off.x && local.y >= off.y && local.x <= off.x + size.x && local.y <= off.y + size.y }
 	return abs(local.x) <= 10 / ed.cam_zoom && abs(local.y) <= 10 / ed.cam_zoom
@@ -121,6 +128,8 @@ viewport_input :: proc(over_vp: bool, mx, my: i32) {
 	if ed.drag == .None && over_vp {
 		if pan {
 			ed.drag = .Pan
+		} else if left && !prev_left && ed.tool != .Paint && editable_outline(ed.selected) && outline_press(ed.selected, mouse, ed.click_ctrl) {
+			// a corner or an edge of the selected polygon took the press
 		} else if left && !prev_left && ed.tool != .Paint && ed.gizmo_hover != .None && ed.selected != nil && engine.is_2d(ed.selected) && !ed.selected.locked {
 			sel := ed.selected
 			origin := engine.node_global_transform(sel).o
@@ -201,6 +210,8 @@ viewport_input :: proc(over_vp: bool, mx, my: i32) {
 			if snap_step() > 0 { sc = {math.round(sc.x * 10) / 10, math.round(sc.y * 10) / 10} } // 0.1 steps
 			if sc != ed.selected.scale { ed.selected.scale = sc; mark_changed() }
 		} else { ed.drag = .None }
+	case .Corner:
+		if left && editable_outline(ed.selected) { corner_move(ed.selected, ed.corner, mouse) } else { ed.drag = .None }
 	case .Marquee:
 		if left { ed.marq_b = {mx, my} } else { marquee_finish_2d(); ed.drag = .None }
 	case .None:
@@ -246,11 +257,10 @@ draw_viewport :: proc() {
 	SDL.SetRenderDrawColor(r, 60, 120, 70, 255)
 	line(world_to_screen({0, tl.y}), world_to_screen({0, br.y}))
 
-	// the game window frame (what a Camera2D at the origin shows)
-	g := engine.g
-	half := g.view_size * 0.5
+	// the game window frame: around the origin with a Camera2D, from the top-left corner down without one
+	half := engine.g.view_size * 0.5
 	SDL.SetRenderDrawColor(r, 90, 110, 160, 255)
-	frame_rect(-half, half)
+	frame_rect(game_center() - half, game_center() + half)
 
 	engine.render_world(view_transform())
 
@@ -326,7 +336,7 @@ draw_overlays :: proc(n: ^Node) {
 			s: [4]Vec2
 			for i in 0 ..< 4 { s[i] = world_to_screen(engine.transform_xform(t, c[i])) }
 			if selected { SDL.SetRenderDrawColor(r, 255, 170, 60, 255) } else if n.kind == .CollisionShape2D { SDL.SetRenderDrawColor(r, 80, 220, 140, 230) } else { SDL.SetRenderDrawColor(r, 255, 255, 255, 40) }
-			for i in 0 ..< 4 { line(s[i], s[(i + 1) % 4]) }
+			if n.kind == .CollisionShape2D { draw_outline_overlay(n, t, selected) } else { for i in 0 ..< 4 { line(s[i], s[(i + 1) % 4]) } }
 		}
 		if n.kind == .Camera2D {
 			half := engine.g.view_size * 0.5 / max(n.zoom, 0.05)
@@ -382,11 +392,17 @@ draw_tile_grid :: proc(n: ^Node) {
 	}
 }
 
+// Middle of what the game shows when it starts (a scene without a Camera2D is seen from (0, 0)).
+game_center :: proc() -> Vec2 {
+	root := scene_root()
+	return root != nil && engine.find_camera(root) == nil ? engine.g.view_size * 0.5 : {}
+}
+
 // Frames the game window rectangle inside the viewport (key F).
 fit_view :: proc() {
 	vs := engine.g.view_size
 	if vs.x <= 0 || vs.y <= 0 { return }
-	ed.cam_pos = {}
+	ed.cam_pos = game_center()
 	ed.cam_zoom = clamp(min(f32(ed.viewport.w) / vs.x, f32(ed.viewport.h) / vs.y) * 0.9, 0.05, 32)
 }
 

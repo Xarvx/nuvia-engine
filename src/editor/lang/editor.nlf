@@ -3775,17 +3775,6 @@ zh = 决定 2D 世界的哪一部分可见。跟随父节点，并可缩放。
 zh-TW = 決定 2D 世界的哪一部分可見。跟隨父節點，並可縮放。
 ko = 2D 세계의 어느 부분이 보일지 정합니다. 부모를 따라가며 확대할 수 있습니다.
 
-[The collision box of a body or area. Add it as a child of a StaticBody2D, CharacterBody2D or Area2D.]
-es = La caja de colisión de un cuerpo o zona. Añádela como hija de un StaticBody2D, CharacterBody2D o Area2D.
-pt = A caixa de colisão de um corpo ou área. Adicione-a como filha de um StaticBody2D, CharacterBody2D ou Area2D.
-fr = La boîte de collision d'un corps ou d'une zone. Ajoutez-la comme enfant d'un StaticBody2D, CharacterBody2D ou Area2D.
-de = Die Kollisionsbox eines Körpers oder Bereichs. Als Kind eines StaticBody2D, CharacterBody2D oder Area2D hinzufügen.
-ru = Коллизионная рамка тела или области. Добавьте её потомком StaticBody2D, CharacterBody2D или Area2D.
-ja = ボディやエリアの衝突ボックス。StaticBody2D、CharacterBody2D、Area2D の子として追加します。
-zh = 物体或区域的碰撞盒。作为 StaticBody2D、CharacterBody2D 或 Area2D 的子节点添加。
-zh-TW = 物體或區域的碰撞盒。作為 StaticBody2D、CharacterBody2D 或 Area2D 的子節點新增。
-ko = 바디나 영역의 충돌 상자. StaticBody2D, CharacterBody2D, Area2D의 자식으로 추가하세요.
-
 [A solid object that does not move: floors, walls, platforms. Needs a CollisionShape2D child.]
 es = Un objeto sólido que no se mueve: suelos, paredes, plataformas. Necesita un hijo CollisionShape2D.
 pt = Um objeto sólido que não se move: chãos, paredes, plataformas. Precisa de um filho CollisionShape2D.
@@ -6645,3 +6634,80 @@ ja = 言語フォントを追加
 zh = 添加语言字体
 zh-TW = 新增語言字型
 ko = 언어 글꼴 추가
+
+[%d points. Drag them in the view; Ctrl+click an edge to add one, or a point to remove it.]
+es = %d puntos. Arrástralos en la vista; Ctrl+clic en un borde añade uno, y en un punto lo quita.
+pt = %d pontos. Arraste-os na vista; Ctrl+clique numa aresta adiciona um, e num ponto o remove.
+fr = %d points. Faites-les glisser dans la vue ; Ctrl+clic sur un bord en ajoute un, sur un point le retire.
+de = %d Punkte. In der Ansicht ziehen; Strg+Klick auf eine Kante fügt einen hinzu, auf einen Punkt entfernt ihn.
+ru = Точек: %d. Перетаскивайте их в окне; Ctrl+щелчок по ребру добавляет точку, по точке удаляет её.
+ja = 点 %d 個。ビューでドラッグして移動。辺を Ctrl+クリックで追加、点を Ctrl+クリックで削除します。
+zh = %d 个点。在视图中拖动；按住 Ctrl 点击边可添加，点击点可删除。
+zh-TW = %d 個點。在檢視中拖曳；按住 Ctrl 點擊邊可新增，點擊點可刪除。
+ko = 점 %d개. 보기에서 드래그하세요. 변을 Ctrl+클릭하면 추가, 점을 Ctrl+클릭하면 삭제됩니다.
+
+[A polygon needs at least 3 points]
+es = Un polígono necesita al menos 3 puntos
+pt = Um polígono precisa de pelo menos 3 pontos
+fr = Un polygone a besoin d'au moins 3 points
+de = Ein Polygon braucht mindestens 3 Punkte
+ru = Многоугольнику нужно не меньше 3 точек
+ja = 多角形には 3 つ以上の点が必要です
+zh = 多边形至少需要 3 个点
+zh-TW = 多邊形至少需要 3 個點
+ko = 다각형에는 점이 3개 이상 필요합니다
+
+[Break force]
+es = Fuerza de rotura
+pt = Força de ruptura
+fr = Force de rupture
+de = Bruchkraft
+ru = Сила разрыва
+ja = 破断する力
+zh = 断裂力
+zh-TW = 斷裂力
+ko = 파단 힘
+
+[COLLISION LAYER NAMES]
+es = NOMBRES DE LAS CAPAS DE COLISIÓN
+pt = NOMES DAS CAMADAS DE COLISÃO
+fr = NOMS DES COUCHES DE COLLISION
+de = NAMEN DER KOLLISIONSEBENEN
+ru = ИМЕНА СЛОЁВ СТОЛКНОВЕНИЙ
+ja = 衝突レイヤーの名前
+zh = 碰撞层名称
+zh-TW = 碰撞層名稱
+ko = 충돌 레이어 이름
+
+[Scripts can use the name instead of the number: body.layer = "enemies". A layer without a name keeps working by its number.]
+es = Los scripts pueden usar el nombre en vez del número: body.layer = "enemies". Una capa sin nombre sigue funcionando por su número.
+pt = Os scripts podem usar o nome em vez do número: body.layer = "enemies". Uma camada sem nome continua funcionando pelo número.
+fr = Les scripts peuvent utiliser le nom au lieu du numéro : body.layer = "enemies". Une couche sans nom fonctionne toujours par son numéro.
+de = Skripte können den Namen statt der Nummer nutzen: body.layer = "enemies". Eine Ebene ohne Namen funktioniert weiter über ihre Nummer.
+ru = Скрипты могут использовать имя вместо номера: body.layer = "enemies". Слой без имени работает по своему номеру.
+ja = スクリプトでは番号の代わりに名前を使えます: body.layer = "enemies"。名前のないレイヤーは番号でそのまま使えます。
+zh = 脚本可以用名称代替编号：body.layer = "enemies"。没有名称的层仍可用编号。
+zh-TW = 腳本可以用名稱代替編號：body.layer = "enemies"。沒有名稱的層仍可用編號。
+ko = 스크립트에서 번호 대신 이름을 쓸 수 있습니다: body.layer = "enemies". 이름이 없는 레이어는 번호로 계속 사용할 수 있습니다.
+
+[Layer name '%s' appears twice]
+es = El nombre de capa '%s' aparece dos veces
+pt = O nome de camada '%s' aparece duas vezes
+fr = Le nom de couche '%s' apparaît deux fois
+de = Der Ebenenname '%s' kommt zweimal vor
+ru = Имя слоя '%s' повторяется
+ja = レイヤー名 '%s' が重複しています
+zh = 层名称 '%s' 重复
+zh-TW = 層名稱 '%s' 重複
+ko = 레이어 이름 '%s'이(가) 중복됩니다
+
+[The collision shape of a body or area: a box, a circle or a polygon. Add it as a child of a StaticBody2D, CharacterBody2D or Area2D.]
+es = La forma de colisión de un cuerpo o zona: caja, círculo o polígono. Añádela como hija de un StaticBody2D, CharacterBody2D o Area2D.
+pt = A forma de colisão de um corpo ou área: caixa, círculo ou polígono. Adicione-a como filha de um StaticBody2D, CharacterBody2D ou Area2D.
+fr = La forme de collision d'un corps ou d'une zone : boîte, cercle ou polygone. Ajoutez-la comme enfant d'un StaticBody2D, CharacterBody2D ou Area2D.
+de = Die Kollisionsform eines Körpers oder Bereichs: Kasten, Kreis oder Polygon. Als Kind von StaticBody2D, CharacterBody2D oder Area2D hinzufügen.
+ru = Форма столкновения тела или области: прямоугольник, круг или многоугольник. Добавьте её потомком StaticBody2D, CharacterBody2D или Area2D.
+ja = ボディやエリアの衝突形状: 箱、円、多角形。StaticBody2D、CharacterBody2D、Area2D の子として追加します。
+zh = 物体或区域的碰撞形状：矩形、圆形或多边形。作为 StaticBody2D、CharacterBody2D 或 Area2D 的子节点添加。
+zh-TW = 物體或區域的碰撞形狀：矩形、圓形或多邊形。作為 StaticBody2D、CharacterBody2D 或 Area2D 的子節點新增。
+ko = 바디나 영역의 충돌 모양: 상자, 원 또는 다각형. StaticBody2D, CharacterBody2D, Area2D의 자식으로 추가하세요.

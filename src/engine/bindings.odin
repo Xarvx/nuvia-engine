@@ -88,6 +88,12 @@ node_get_prop :: proc(self: ^ks.Native, name: string) -> (ks.Value, bool) {
 	if !is_2d(n) { return nil, false }
 	if body2d_capable(n) { if v, ok := body2d_get_prop(n, name); ok { return v, true } }
 	if n.kind == .Joint2D { if v, ok := joint2d_get_prop(n, name); ok { return v, true } }
+	if n.kind == .CollisionShape2D {
+		switch name {
+		case "shape": return OUTLINE_NAMES[n.outline], true
+		case "points": return outline_points_value(n), true
+		}
+	}
 	switch name {
 	case "layer": return i64(n.layer), true
 	case "mask": return i64(n.mask), true
@@ -155,12 +161,21 @@ node_get_prop :: proc(self: ^ks.Native, name: string) -> (ks.Value, bool) {
 	return nil, false
 }
 
-// A layer set from KScript: an int bitmask (bit 0 = layer 1; -1 = all) or an array of layer numbers [1, 3].
+// The bit of a named layer (project.nuvia: layer.<number> = name).
+layer_bit :: proc(name: string) -> (u32, bool) {
+	if name != "" { for nm, i in g.project.layer_names { if nm == name { return u32(1) << u32(i), true } } }
+	return 0, false
+}
+
+// A layer set from KScript: an int bitmask (bit 0 = layer 1; -1 = all), a layer name, or an array of layer numbers and
+// names [1, "enemies"].
 layers_of :: proc(v: ks.Value) -> (u32, bool) {
 	if i, ok := v.(i64); ok { return u32(i & 0xFFFF_FFFF), true }
+	if s, ok := v.(string); ok { return layer_bit(s) }
 	if a, ok := v.(^ks.Array); ok {
 		m: u32
 		for item in a.items {
+			if s, is_s := item.(string); is_s { b, known := layer_bit(s); if !known { return 0, false }; m |= b; continue }
 			i, is_int := item.(i64)
 			if !is_int || i < 1 || i > 32 { return 0, false }
 			m |= u32(1) << u32(i - 1)
@@ -181,6 +196,16 @@ node_set_prop :: proc(self: ^ks.Native, name: string, v: ks.Value) -> bool {
 	if !is_2d(n) { return false }
 	if body2d_capable(n) && body2d_set_prop(n, name, v) { return true }
 	if n.kind == .Joint2D && joint2d_set_prop(n, name, v) { return true }
+	if n.kind == .CollisionShape2D {
+		switch name {
+		case "shape":
+			s, ok := v.(string)
+			if !ok { return false }
+			for nm, k in OUTLINE_NAMES { if nm == s { n.outline = k; n.outline_err = false; return true } }
+			return false
+		case "points": return outline_set_points(n, v)
+		}
+	}
 	switch name {
 	case "layer": if m, ok := layers_of(v); ok { n.layer = m; return true }
 	case "mask": if m, ok := layers_of(v); ok { n.mask = m; return true }

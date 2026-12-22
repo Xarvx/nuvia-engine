@@ -30,6 +30,7 @@ Joint_Cfg :: struct {
 	length:      f32,   // spring / rope; 0 = the distance when the joint is created
 	hertz:       f32,   // spring stiffness; for spring/wheel 0 = 4
 	damping:     f32,
+	break_force: f32,   // 0 = never breaks
 }
 
 JOINT_UNLIMITED :: f32(1e8)
@@ -66,6 +67,12 @@ joint2d_get_prop :: proc(n: ^Node, name: string) -> (ks.Value, bool) {
 	case "length": return f64(j.length), true
 	case "hertz": return f64(j.hertz), true
 	case "damping": return f64(j.damping), true
+	case "break_force": return f64(j.break_force), true
+	case "broken": return n.joint_broken, true
+	case "force": return f64(joint2d_force(n)), true
+	case "snapped":
+		if n.sig_finished == nil { n.sig_finished = ks.new_signal("snapped") }
+		return n.sig_finished, true
 	case "active": return joint2d_active(n), true
 	case "angle": return f64(joint2d_angle(n)), true
 	case "offset": return f64(joint2d_offset(n)), true
@@ -95,6 +102,8 @@ joint2d_set_prop :: proc(n: ^Node, name: string, v: ks.Value) -> bool {
 	case "length": if f, ok := ks.to_f64(v); ok && f >= 0 { j.length = f32(f); return true }
 	case "hertz": if f, ok := ks.to_f64(v); ok && f >= 0 { j.hertz = f32(f); return true }
 	case "damping": if f, ok := ks.to_f64(v); ok && f >= 0 { j.damping = f32(f); return true }
+	case "break_force": if f, ok := ks.to_f64(v); ok && f >= 0 { j.break_force = f32(f); return true }
+	case "broken": if b, ok := v.(bool); ok { n.joint_broken = b; return true } // false = put it back together
 	}
 	return false
 }
@@ -145,6 +154,20 @@ joint2d_stretch :: proc(n: ^Node) -> f32 {
 	return 0
 }
 
+// How hard the joint is pulling right now (mass * px/s^2: a body of mass 1 hanging still pulls with 980).
+joint2d_force :: proc(n: ^Node) -> f32 {
+	r := joint2d_rec_of(n)
+	return r == nil ? 0 : linalg_len(b2.Joint_GetConstraintForce(r.joint))
+}
+
+// After each step: joints that pull harder than their break_force let go and emit `snapped`.
+joint2d_break :: proc() {
+	gone := make([dynamic]^Node, context.temp_allocator)
+	for n in jp2.recs { if n.joint.break_force > 0 && !n.freed && joint2d_force(n) > n.joint.break_force { append(&gone, n) } }
+	for n in gone { n.joint_broken = true; joint2d_free(jp2.recs[n]); delete_key(&jp2.recs, n) }
+	for n in gone { if n.sig_finished != nil { ks.emit_signal(&g.interp, n.sig_finished) } }
+}
+
 joint2d_ground :: proc() -> b2.BodyId {
 	if !b2.Body_IsValid(jp2.ground) {
 		bd := b2.DefaultBodyDef()
@@ -156,7 +179,7 @@ joint2d_ground :: proc() -> b2.BodyId {
 
 joint_cfg_key :: proc(c: Joint_Cfg) -> Joint_Cfg {
 	k := c
-	k.a, k.b, k.motor_speed = "", "", 0
+	k.a, k.b, k.motor_speed, k.break_force = "", "", 0, 0
 	return k
 }
 
@@ -204,6 +227,7 @@ joint2d_walk :: proc(n: ^Node) {
 }
 
 joint2d_update :: proc(n: ^Node) {
+	if n.joint_broken { return } // its record is dropped as stale
 	j := &n.joint
 	na := j.a != "" ? node_get(n, j.a) : nil
 	nb := j.b != "" ? node_get(n, j.b) : nil

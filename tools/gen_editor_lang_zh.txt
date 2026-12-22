@@ -340,7 +340,6 @@ A flat coloured rectangle. Perfect for prototypes, backgrounds, health bars and 
 Draws text. Its text is translated automatically if you use language files. Supports TTF fonts.|绘制文本。使用语言文件时会自动翻译。支持 TTF 字体。
 A grid of tiles painted with the Paint tool. Can mark tiles as solid for collisions.|用绘制工具绘制的图块网格。可将图块标记为实心以产生碰撞。
 Decides which part of the 2D world is visible. Follows its parent and can zoom.|决定 2D 世界的哪一部分可见。跟随父节点，并可缩放。
-The collision box of a body or area. Add it as a child of a StaticBody2D, CharacterBody2D or Area2D.|物体或区域的碰撞盒。作为 StaticBody2D、CharacterBody2D 或 Area2D 的子节点添加。
 A solid object that does not move: floors, walls, platforms. Needs a CollisionShape2D child.|不会移动的实心物体：地面、墙壁、平台。需要 CollisionShape2D 子节点。
 A body you move from a script with move_and_slide(). Walks on slopes, stops at walls.|由脚本通过 move_and_slide() 移动的物体。可在斜坡上行走，遇墙停下。
 A zone that detects bodies entering or leaving (signals body_entered / body_exited). Coins, triggers, hazards.|检测物体进入或离开的区域（信号 body_entered / body_exited）。金币、触发器、危险区。
@@ -606,3 +605,10 @@ Font|字体
 Choose a font|选择字体
 Fallback fonts|备用字体
 Add language font|添加语言字体
+%d points. Drag them in the view; Ctrl+click an edge to add one, or a point to remove it.|%d 个点。在视图中拖动；按住 Ctrl 点击边可添加，点击点可删除。
+A polygon needs at least 3 points|多边形至少需要 3 个点
+Break force|断裂力
+COLLISION LAYER NAMES|碰撞层名称
+Scripts can use the name instead of the number: body.layer = "enemies". A layer without a name keeps working by its number.|脚本可以用名称代替编号：body.layer = "enemies"。没有名称的层仍可用编号。
+Layer name '%s' appears twice|层名称 '%s' 重复
+The collision shape of a body or area: a box, a circle or a polygon. Add it as a child of a StaticBody2D, CharacterBody2D or Area2D.|物体或区域的碰撞形状：矩形、圆形或多边形。作为 StaticBody2D、CharacterBody2D 或 Area2D 的子节点添加。

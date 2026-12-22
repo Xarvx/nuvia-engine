@@ -150,8 +150,16 @@ write_node :: proc(sb: ^strings.Builder, n: ^Node, depth: int) {
 		if j.length != dj.length { prop(sb, pad2, "length", fmt.tprintf("%v", j.length)) }
 		if j.hertz != dj.hertz { prop(sb, pad2, "hertz", fmt.tprintf("%v", j.hertz)) }
 		if j.damping != dj.damping { prop(sb, pad2, "damping", fmt.tprintf("%v", j.damping)) }
+		if j.break_force != dj.break_force { prop(sb, pad2, "break_force", fmt.tprintf("%v", j.break_force)) }
 	case .CollisionShape2D:
+		if n.outline != def.outline { prop(sb, pad2, "shape", quote(OUTLINE_NAMES[n.outline])) }
 		if n.size != def.size { prop(sb, pad2, "size", vec(n.size)) }
+		if len(n.points) > 0 {
+			list := strings.builder_make(context.temp_allocator)
+			for p, i in n.points { fmt.sbprintf(&list, "%s%s", i > 0 ? ", " : "", vec(p)) }
+			prop(sb, pad2, "points", fmt.tprintf("[%s]", strings.to_string(list)))
+		}
+		if n.color != def.color { prop(sb, pad2, "color", quote(color_to_hex(n.color))) }
 	case .Camera2D:
 		if n.zoom != def.zoom { prop(sb, pad2, "zoom", fmt.tprintf("%v", n.zoom)) }
 	case .Label:
@@ -221,6 +229,7 @@ save_project :: proc(p: Project) -> bool {
 	if p.no_antialias { fmt.sbprintf(&sb, "antialias = false\n") }
 	fmt.sbprintf(&sb, "max_fps = %d\n", p.max_fps)
 	for def in p.inputs { fmt.sbprintf(&sb, "input.%s = %s\n", def.name, strings.join(def.keys, ", ", context.temp_allocator)) }
+	for nm, i in p.layer_names { if nm != "" { fmt.sbprintf(&sb, "layer.%d = \"%s\"\n", i + 1, nm) } }
 	for a in p.autoloads { fmt.sbprintf(&sb, "autoload.%s = %s\n", a.name, a.path) }
 	if p.y_up { fmt.sbprintf(&sb, "y_axis = up\n") }
 	if p.konsole != "" { fmt.sbprintf(&sb, "konsole = %s\n", p.konsole) }

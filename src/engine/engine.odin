@@ -38,6 +38,7 @@ Project :: struct {
 	no_antialias: bool,   // project.nuvia: antialias = false turns the 3D edge smoothing off
 	inputs:       []Input_Def, // project.nuvia: input.<action> = Key, Key (replaces/extends the built-in ui_* actions)
 	autoloads:    []Autoload,  // project.nuvia: autoload.<Name> = path.ks|path.nscn (created at start, live across scenes, global by <Name>)
+	layer_names:  [32]string,  // project.nuvia: layer.<1..32> = name (2D collision layers; scripts can use the name)
 	y_up:         bool,   // project.nuvia: y_axis = up (default down). See node.odin y_up()
 	konsole:      string, // project.nuvia: konsole = on | off (docs/KONSOLE.md). The exporter writes off | on | debug into the pack
 	konsole_key:  string, // combo that opens the console of a release build with konsole = on (default ctrl+shift+f10)
@@ -150,6 +151,10 @@ parse_project :: proc(source: string) -> Project {
 			list := make([dynamic]string)
 			for part in strings.split(val, ",", context.temp_allocator) { if t := strings.trim_space(part); t != "" { append(&list, strings.clone(t)) } }
 			p.fallback_lang[strings.clone(key[14:])] = list[:]
+			continue
+		}
+		if strings.has_prefix(key, "layer.") {
+			if i, ok := strconv.parse_int(key[6:]); ok && i >= 1 && i <= 32 { p.layer_names[i - 1] = strings.clone(val) }
 			continue
 		}
 		if strings.has_prefix(key, "autoload.") { append(&autoloads, Autoload{strings.clone(key[9:]), strings.clone(val)}); continue }
@@ -781,7 +786,7 @@ Draw_Item :: struct { node: ^Node, z: int, order: int }
 collect_draw :: proc(n: ^Node, items: ^[dynamic]Draw_Item, parent_visible: bool) {
 	vis := parent_visible && n.visible && !n.freed
 	if !vis { return }
-	if is_sprite(n) || n.kind == .ColorRect || n.kind == .Label || n.kind == .TileMap {
+	if is_sprite(n) || n.kind == .ColorRect || n.kind == .Label || n.kind == .TileMap || (n.kind == .CollisionShape2D && n.color.a > 0) {
 		append(items, Draw_Item{n, n.z_index, len(items)})
 	}
 	for c in n.children { collect_draw(c, items, vis) }
@@ -823,6 +828,7 @@ render_world :: proc(view: Transform2D, ui_view: Maybe(Transform2D) = nil) {
 		n := it.node
 		t := transform_mul(view, node_global_transform(n))
 		if n.kind == .TileMap { tm_draw(t, n); continue }
+		if n.kind == .CollisionShape2D { draw_outline(t, n); continue }
 		if n.kind == .Label {
 			if n.text != "" {
 				f := get_font(n.font_path, n.font_size)

@@ -149,6 +149,13 @@ Node :: struct {
 	// Joint2D (joint2d.odin)
 	joint:     Joint_Cfg,
 	joint_err: bool,           // runtime: already warned that a / b is not a body
+	joint_broken: bool,        // runtime: snapped by more than joint.break_force
+
+	// CollisionShape2D (shapes2d.odin); `size` and `color` are shared with the others
+	outline:     Outline2D,
+	points:      [dynamic]Vec2, // polygon corners, in the user's axes
+	outline_rev: int,           // bumped when the points change (Physics2D rebuilds the body)
+	outline_err: bool,          // runtime: already warned about a bad outline
 }
 
 is_2d :: proc(n: ^Node) -> bool { return n.kind != .Node && !is_3d(n) }
@@ -170,7 +177,7 @@ node_init_defaults :: proc(n: ^Node, kind: Node_Kind) {
 	n.zoom = 1
 	n.centered = true
 	n.font_size = 16
-	if kind == .CollisionShape2D { n.size = {32, 32} }
+	if kind == .CollisionShape2D { n.size, n.color = {32, 32}, {} } // no colour = not drawn
 	if kind == .TouchButton { n.size = {48, 48} }
 	n.radius, n.deadzone = 48, 0.2
 	if kind == .Joystick { n.action = JOYSTICK_DEFAULT_ACTIONS } // literal: node_new replaces it with a heap copy
@@ -208,6 +215,7 @@ node_finalize :: proc(self: ^ks.Native) {
 	delete(n.prev_overlaps)
 	delete(n.tiles)
 	delete(n.solid_ids)
+	delete(n.points)
 	if len(n.joint.a) > 0 { delete(n.joint.a) }
 	if len(n.joint.b) > 0 { delete(n.joint.b) }
 	free(n)

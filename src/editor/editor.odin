@@ -17,7 +17,7 @@ import "../engine"
 Node :: engine.Node
 Vec2 :: engine.Vec2
 
-Drag_Mode :: enum { None, Move, MoveX, MoveY, Pan, Rotate, Scale, Marquee }
+Drag_Mode :: enum { None, Move, MoveX, MoveY, Pan, Rotate, Scale, Marquee, Corner } // Corner: a point of a polygon shape (outline_edit.odin)
 Tool :: enum { Hand, Move, Rotate, Scale, Paint } // Hand only navigates: it never touches the scene
 Gizmo_Part :: enum { None, AxisX, AxisY, Center, Ring, Corner }
 Cursor_Kind :: enum { Arrow, IBeam, Hand, SizeAll, SizeWE, SizeNS }
@@ -45,6 +45,7 @@ Editor :: struct {
 	is3d:       bool,   // the open scene has 3D nodes -> the Scene tab shows the 3D view
 	viewport:   mu.Rect,
 	drag:       Drag_Mode,
+	corner:     int, // the point being dragged
 	cam3_moving_until: u64, // ticks until which the 3D view renders at low resolution (camera in motion)
 	rclick: bool, rclick_pos: [2]i32, // a right click arrived this frame (from the event, not the polled state)
 	marq_a, marq_b: [2]i32, // rectangle selection: start and current mouse (screen)
@@ -246,6 +247,7 @@ run :: proc(exe_path, project_dir: string) {
 			}
 		} }
 		if n_frames == 8 && ed.tab == .Text { if v := os.get_env("NUVIA_EDITOR_TEXTSEL", context.temp_allocator); v != "" { tr.sel_row, tr.sel_col = strconv.parse_int(v) or_else 0, 0 } }
+		if n_frames == 8 { if v := os.get_env("NUVIA_EDITOR_OUTLINE", context.temp_allocator); v != "" { if n := engine.node_get(scene_root(), v); n != nil { outline_selftest(n) } } }
 		if n_frames == 5 { if v := os.get_env("NUVIA_EDITOR_VAROPEN", context.temp_allocator); v != "" { var_open[strings.clone(v)] = true } } // self-test: show the language versions of this file
 		if n_frames == 5 && os.get_env("NUVIA_EDITOR_UNDOTEST", context.temp_allocator) != "" { // self-test: 3 edits, undo x3, redo x3 must give back the same texts
 			texts: [4]string
@@ -476,7 +478,7 @@ open_scene :: proc(path: string) -> bool {
 	delete(ed.snap_base)
 	ed.snap_base = engine.scene_to_string(scene)
 	ed.changed = false
-	ed.cam_pos = {}
+	ed.cam_pos = game_center()
 	ed.cam_zoom = 1
 	ed.fit_pending = true
 	set_status("Opened %s", path)

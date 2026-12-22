@@ -371,7 +371,7 @@ node_info :: proc(k: engine.Node_Kind) -> NODE_INFO {
 	case .Label:            return {"Draws text. Its text is translated automatically if you use language files. Supports TTF fonts.", "text font string ui"}
 	case .TileMap:          return {"A grid of tiles painted with the Paint tool. Can mark tiles as solid for collisions.", "tiles grid level paint map"}
 	case .Camera2D:         return {"Decides which part of the 2D world is visible. Follows its parent and can zoom.", "view follow zoom"}
-	case .CollisionShape2D: return {"The collision box of a body or area. Add it as a child of a StaticBody2D, CharacterBody2D or Area2D.", "hitbox collider box"}
+	case .CollisionShape2D: return {"The collision shape of a body or area: a box, a circle or a polygon. Add it as a child of a StaticBody2D, CharacterBody2D or Area2D.", "hitbox collider box circle polygon"}
 	case .StaticBody2D:     return {"A solid object that does not move: floors, walls, platforms. Needs a CollisionShape2D child.", "wall floor solid physics"}
 	case .CharacterBody2D:  return {"A body you move from a script with move_and_slide(). Walks on slopes, stops at walls.", "player enemy platformer movement physics"}
 	case .Area2D:           return {"A zone that detects bodies entering or leaving (signals body_entered / body_exited). Coins, triggers, hazards.", "trigger zone sensor coin detect"}

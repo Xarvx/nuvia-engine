@@ -27,14 +27,14 @@ body2d_kind :: proc(n: ^Node) -> bool {
 body2d_rect :: proc(n: ^Node) -> (center, size: Vec2) {
 	#partial switch n.kind {
 	case .ColorRect:
-		return n.size * 0.5, n.size
+		return dir_flip(n.size * 0.5), n.size // drawn upwards from its position with an upward axis
 	case .Sprite2D:
 		s := n.size
 		if s == {} { s = n.texture != nil ? n.texture.size : Vec2{32, 32} }
-		return n.centered ? Vec2{} : s * 0.5, s
+		return n.centered ? Vec2{} : dir_flip(s * 0.5), s
 	case .AnimatedSprite2D:
 		s := sprite_cell_size(n)
-		return n.centered ? Vec2{} : s * 0.5, s
+		return n.centered ? Vec2{} : dir_flip(s * 0.5), s
 	}
 	return {}, {32, 32}
 }
@@ -262,23 +262,6 @@ shape_def :: proc(n: ^Node, density, friction, bounce: f32) -> b2.ShapeDef {
 	return d
 }
 
-// Direct CollisionShape2D children of a StaticBody2D / CharacterBody2D as boxes of the body, relative to its origin.
-add_child_boxes :: proc(body: b2.BodyId, n: ^Node, friction, bounce: f32) -> (count: int, sig: [8]f32) {
-	_, _, bscale := gpose(n)
-	for c in n.children {
-		if c.kind != .CollisionShape2D || c.freed { continue }
-		_, _, cs := gpose(c)
-		half := Vec2{abs(c.size.x) * cs.x, abs(c.size.y) * cs.y} * 0.5
-		if half.x <= 0 || half.y <= 0 { continue }
-		off := dir_flip(Vec2{c.position.x * bscale.x, c.position.y * bscale.y})
-		poly := b2.MakeOffsetBox(half.x, half.y, off, b2.MakeRot(angle_flip(c.rotation)))
-		_ = b2.CreatePolygonShape(body, shape_def(n, 1, friction, bounce), poly)
-		count += 1
-		sig[0] += 1; sig[1] += half.x; sig[2] += half.y; sig[3] += off.x; sig[4] += off.y; sig[5] += angle_flip(c.rotation)
-	}
-	return
-}
-
 make_rec :: proc(r: ^Rec2, n: ^Node) -> bool {
 	pos, rot, sc := gpose(n)
 	bd := b2.DefaultBodyDef()
@@ -308,7 +291,7 @@ make_rec :: proc(r: ^Rec2, n: ^Node) -> bool {
 	r.pos, r.rot = n.position, n.rotation
 	#partial switch n.kind {
 	case .StaticBody2D, .CharacterBody2D:
-		count, sig := add_child_boxes(r.body, n, 0.6, 0)
+		count, sig := child_shapes(r.body, n, 0.6, 0, true)
 		r.sig = sig
 		if count == 0 { b2.DestroyBody(r.body); return false }
 	case .TileMap:
@@ -380,15 +363,7 @@ sig_differs :: proc(a, b: [8]f32) -> bool {
 rec_sig_now :: proc(n: ^Node) -> [8]f32 {
 	#partial switch n.kind {
 	case .StaticBody2D, .CharacterBody2D:
-		sig: [8]f32
-		_, _, bs := gpose(n)
-		for c in n.children {
-			if c.kind != .CollisionShape2D || c.freed { continue }
-			_, _, cs := gpose(c)
-			half := Vec2{abs(c.size.x) * cs.x, abs(c.size.y) * cs.y} * 0.5
-			if half.x <= 0 || half.y <= 0 { continue }
-			sig[0] += 1; sig[1] += half.x; sig[2] += half.y; sig[3] += c.position.x * bs.x; sig[4] += dir_flip(c.position * bs).y; sig[5] += angle_flip(c.rotation)
-		}
+		_, sig := child_shapes({}, n, 0, 0, false)
 		return sig
 	case .TileMap:
 		t := node_global_transform(n)
@@ -475,6 +450,7 @@ physics2d_step :: proc(dt: f32) {
 	if !p2_init() { return }
 	p2_sync()
 	b2.World_Step(p2.world, dt, 4)
+	joint2d_break()
 	// contacts -> touched / untouched
 	ev := b2.World_GetContactEvents(p2.world)
 	for i in 0 ..< int(ev.beginCount) { emit_touch2d(ev.beginEvents[i].shapeIdA, ev.beginEvents[i].shapeIdB, true) }

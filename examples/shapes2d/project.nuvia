@@ -1,0 +1,9 @@
+name = "Shapes 2D"
+main_scene = "main.nscn"
+width = 960
+height = 540
+gravity = 980
+layer.1 = "ground"
+layer.2 = "balls"
+layer.3 = "ghosts"
+format = 1
