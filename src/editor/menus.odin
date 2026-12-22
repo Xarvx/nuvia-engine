@@ -381,6 +381,7 @@ node_info :: proc(k: engine.Node_Kind) -> NODE_INFO {
 	case .Joint3D:          return {"Connects two 3D bodies: hinge, ball, spring, rope, slider or weld.", "hinge door spring rope chain physics connect 3d"}
 	case .Zone3D:           return {"A 3D zone that detects bodies entering or leaving (signals body_entered / body_exited).", "trigger area sensor 3d"}
 	case .Camera3D:         return {"The point of view of the 3D world: position, direction and field of view.", "view fov 3d"}
+	case .Lamp3D:           return {"A lamp: lights what is around it, up to its range.", "light bulb point torch fire glow omni 3d"}
 	case .Sun3D:            return {"The main light of the scene: direction, colour and strength.", "light lamp shadow 3d"}
 	case .Sky3D:            return {"A gradient sky with ambient light and optional fog.", "background fog horizon 3d"}
 	case .TouchButton:      return {"An on-screen button for phones. It triggers an input action like a keyboard key.", "mobile touch ui controls"}

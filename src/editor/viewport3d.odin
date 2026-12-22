@@ -167,7 +167,20 @@ draw_viewport3d :: proc() {
 			seg(&cam, vp, w, h, o, o - az * 2.5, {255, 230, 120, 255})
 		}
 	}
-	// every camera / sun gets a small marker so they can be found in an empty-looking scene
+	if sel := ed.selected; sel != nil && sel.kind == .Lamp3D { // how far it reaches
+		o := engine.mat_col(engine.node_global_matrix3(sel), 3)
+		STEPS :: 40
+		for plane in 0 ..< 3 {
+			at :: proc(o: Vec3, r: f32, plane, i: int) -> Vec3 {
+				a := f32(i) / STEPS * 2 * math.PI
+				p: Vec3
+				p[plane], p[(plane + 1) % 3] = math.cos(a) * r, math.sin(a) * r
+				return o + p
+			}
+			for i in 0 ..< STEPS { seg(&cam, vp, w, h, at(o, sel.radius, plane, i), at(o, sel.radius, plane, i + 1), {255, 190, 90, 130}) }
+		}
+	}
+	// every camera / sun / lamp gets a small marker so they can be found in an empty-looking scene
 	if root := scene_root(); root != nil { draw_markers3d(root, &cam, vp, w, h) }
 	SDL.RenderSetClipRect(r, nil)
 }
@@ -200,15 +213,20 @@ draw_joint3d :: proc(n: ^Node, cam: ^Node, vp: SDL.Rect, w, h: f32) {
 
 draw_markers3d :: proc(n: ^Node, cam: ^Node, vp: SDL.Rect, w, h: f32) {
 	if n.visible && n.kind == .Joint3D { draw_joint3d(n, cam, vp, w, h) }
-	if n.visible && (n.kind == .Camera3D || n.kind == .Sun3D) && n != ed.selected {
+	if n.visible && (n.kind == .Camera3D || n.kind == .Sun3D || n.kind == .Lamp3D) && n != ed.selected {
 		gm := engine.node_global_matrix3(n)
 		o := engine.mat_col(gm, 3)
 		if sp, ok := engine.project_point(cam, w, h, o); ok {
-			c := n.kind == .Camera3D ? [4]u8{190, 160, 255, 255} : [4]u8{255, 220, 120, 255}
+			c := n.kind == .Camera3D ? [4]u8{190, 160, 255, 255} : n.kind == .Lamp3D ? [4]u8{255, 170, 90, 255} : [4]u8{255, 220, 120, 255}
 			SDL.SetRenderDrawColor(engine.g.renderer, c.r, c.g, c.b, c.a)
 			x, y := sp.x + f32(vp.x), sp.y + f32(vp.y)
 			SDL.RenderDrawLineF(engine.g.renderer, x - 6, y, x + 6, y)
 			SDL.RenderDrawLineF(engine.g.renderer, x, y - 6, x, y + 6)
+			if n.kind == .Lamp3D { // rays all around
+				for d in ([4]Vec2{{5, 5}, {-5, 5}, {5, -5}, {-5, -5}}) { SDL.RenderDrawLineF(engine.g.renderer, x, y, x + d.x, y + d.y) }
+				for ch in n.children { draw_markers3d(ch, cam, vp, w, h) }
+				return
+			}
 			f := -engine.vnorm(engine.mat_col(gm, 2))
 			if p2, ok2 := engine.project_point(cam, w, h, o + f * 1.5); ok2 {
 				SDL.RenderDrawLineF(engine.g.renderer, x, y, p2.x + f32(vp.x), p2.y + f32(vp.y))

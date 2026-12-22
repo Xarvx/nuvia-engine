@@ -147,6 +147,7 @@ kind_icon :: proc(k: engine.Node_Kind) -> (mu.Icon, [4]u8) {
 	case .Joint2D, .Joint3D: return IC_JOINT, {255, 200, 90, 255}
 	case .Camera3D:         return IC_CAMERA, {190, 160, 255, 255}
 	case .Sun3D:            return IC_SUN, {255, 220, 120, 255}
+	case .Lamp3D:           return IC_SUN, {255, 170, 90, 255}
 	case .Sky3D:            return IC_SKY, {130, 190, 255, 255}
 	}
 	return IC_NODE, C_TEXT
@@ -156,7 +157,7 @@ NODE_MENU :: [?]struct{ title: string, kinds: []engine.Node_Kind }{
 	{"Core", {.Node, .Node2D}},
 	{"Visual", {.Sprite2D, .AnimatedSprite2D, .ColorRect, .Label, .TileMap, .Camera2D}},
 	{"Physics", {.Shape2D, .Walker2D, .Zone2D, .Joint2D}},
-	{"3D", {.Node3D, .Mesh3D, .Walker3D, .Zone3D, .Joint3D, .Camera3D, .Sun3D, .Sky3D}},
+	{"3D", {.Node3D, .Mesh3D, .Walker3D, .Zone3D, .Joint3D, .Camera3D, .Sun3D, .Lamp3D, .Sky3D}},
 	{"Touch controls", {.TouchButton, .Joystick}},
 }
 
@@ -1123,6 +1124,17 @@ inspector_panel :: proc(ctx: ^mu.Context) {
 			c |= edit_color(ctx, T("Color"), &n.color)
 			mu.layout_row(ctx, {-1}, 0)
 			mu.label(ctx, T("The sun shines along its -Z. Bands 0 = smooth, 3-5 = soft toon."))
+			c |= edit_float(ctx, T("Shadow"), &n.shadow, 0.01)
+			c |= edit_float(ctx, T("Shadow range"), &n.shadow_range, 0.5, "%.0f")
+			n.shadow, n.shadow_range = clamp(n.shadow, 0, 1), max(n.shadow_range, 0)
+			if c { mark_changed() }
+		}
+	case .Lamp3D:
+		if .ACTIVE in mu.header(ctx, "Lamp3D", {.EXPANDED}) {
+			c := edit_float(ctx, T("Energy"), &n.energy, 0.02)
+			c |= edit_float(ctx, T("Range"), &n.radius, 0.05)
+			c |= edit_color(ctx, T("Color"), &n.color)
+			n.energy, n.radius = max(n.energy, 0), max(n.radius, 0)
 			if c { mark_changed() }
 		}
 	case .Sky3D:

@@ -345,6 +345,10 @@ A node with a 3D position, rotation and scale. Parent of everything in the 3D wo
 A 3D shape (box, sphere, cylinder, cone...) with a colour. Can be solid for physics.|帶顏色的 3D 形狀（方塊、球體、圓柱、圓錐等）。可設為實心參與物理。
 A 3D character controller: walks, jumps and slides along floors and walls using Jolt physics.|3D 角色控制器：基于 Jolt 物理行走、跳躍，並沿地面和牆壁滑動。
 The point of view of the 3D world: position, direction and field of view.|3D 世界的視角：位置、方向和視野。
+A lamp: lights what is around it, up to its range.|燈：照亮其範圍內的周圍物體。
+Shadow|陰影
+Shadow range|陰影範圍
+Range|範圍
 The main light of the scene: direction, colour and strength.|場景的主光源：方向、顏色和強度。
 A gradient sky with ambient light and optional fog.|帶環境光和可選霧效的漸變天空。
 An on-screen button for phones. It triggers an input action like a keyboard key.|手機上的螢幕按鈕。像鍵盤按鍵一樣觸發輸入動作。

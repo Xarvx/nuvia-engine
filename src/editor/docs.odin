@@ -59,7 +59,9 @@ Vec3|Vec3(x, y, z)|3D vector (same operators as Vec2). Fields x, y, z; methods l
 Node3D|Node3D|Empty 3D node: a position, rotation (degrees) and scale that its children inherit. +Y is up, a node looks along its -Z.|var pivot = Node3D.new()
 Mesh3D|Mesh3D|A solid primitive: shape "box", "sphere", "plane", "cylinder" or "cone", with size (Vec3) and color. Set body = "static", "dynamic" or "kinematic" (+ mass, friction, bounce, velocity) to make it a physics body.|var m = Mesh3D.new()\nm.shape = "sphere"\nm.color = "#f2cc8f"
 Camera3D|Camera3D|Looks at the scene. The first Camera3D in the tree draws the 3D layer. Properties: fov (degrees), near, far.|get_node("Camera").fov = 60
-Sun3D|Sun3D|Directional light that shines along its -Z. Properties: color, energy, bands (0 = smooth, 3-5 = soft toon steps).|get_node("Sun").bands = 4
+Sun3D|Sun3D|Directional light that shines along its -Z. Properties: color, energy, bands (0 = smooth, 3-5 = soft toon steps), shadow (0 = none, 1 = darkest), shadow_range (how far from the camera there are shadows).|get_node("Sun").bands = 4
+Lamp3D|Lamp3D|Light that shines all around, up to its range. Properties: color, energy, range. It casts no shadows. Up to 8 lamps light each mesh.|var lamp = Lamp3D.new()\nlamp.position = Vec3(0, 2, 0)\nlamp.color = "#ffb060"\nlamp.range = 8\nadd_child(lamp)
+shadow|shadow / shadow_range|Sun3D: how dark its shadows are (0 to 1, 0 turns them off) and how far from the camera they reach. Planes receive shadows but do not cast them.|get_node("Sun").shadow = 0.8
 Sky3D|Sky3D|Sky gradient + ambient light + fog. Properties: top, bottom, ambient, fog.|get_node("Sky").fog = 0.03
 orbit|orbit(target, yaw, pitch, distance)|3D: places the node around a target point and looks at it (angles in degrees). Perfect for cameras.|get_node("Camera").orbit(Vec3(0, 1, 0), 30, 20, 10)
 translate_local|translate_local(offset)|3D: moves along the node's own axes (x = right, y = up, -z = forward).|translate_local(Vec3(0, 0, -speed * delta))

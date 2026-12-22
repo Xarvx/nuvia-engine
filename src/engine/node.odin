@@ -22,6 +22,7 @@ Node_Kind :: enum {
 	Mesh3D,
 	Camera3D,
 	Sun3D,
+	Lamp3D,
 	Sky3D,
 	Walker3D,
 	Zone3D,
@@ -34,7 +35,7 @@ NODE_KIND_NAMES := [Node_Kind]string{
 	.ColorRect = "ColorRect", .Camera2D = "Camera2D", .Label = "Label",
 	.Shape2D = "Shape2D", .Walker2D = "Walker2D", .Zone2D = "Zone2D", .AnimatedSprite2D = "AnimatedSprite2D",
 	.TileMap = "TileMap", .TouchButton = "TouchButton", .Joystick = "Joystick",
-	.Node3D = "Node3D", .Mesh3D = "Mesh3D", .Camera3D = "Camera3D", .Sun3D = "Sun3D", .Sky3D = "Sky3D", .Walker3D = "Walker3D", .Zone3D = "Zone3D",
+	.Node3D = "Node3D", .Mesh3D = "Mesh3D", .Camera3D = "Camera3D", .Sun3D = "Sun3D", .Lamp3D = "Lamp3D", .Sky3D = "Sky3D", .Walker3D = "Walker3D", .Zone3D = "Zone3D",
 	.Joint2D = "Joint2D", .Joint3D = "Joint3D",
 }
 
@@ -52,6 +53,8 @@ kind_hint :: proc(name: string) -> string {
 	switch name {
 	case "CharacterBody2D": return "Walker2D"
 	case "CharacterBody3D": return "Walker3D"
+	case "OmniLight3D", "SpotLight3D": return "Lamp3D"
+	case "DirectionalLight3D": return "Sun3D"
 	case "Area2D": return "Zone2D"
 	case "Area3D": return "Zone3D"
 	case "HingeJoint3D", "PinJoint3D", "SliderJoint3D", "ConeTwistJoint3D", "Generic6DOFJoint3D": return "Joint3D"
@@ -149,8 +152,9 @@ Node :: struct {
 	fov:       f32,            // Camera3D: vertical field of view
 	near_clip, far_clip: f32,  // Camera3D
 	color2:    Color,          // Sky3D: horizon colour (colour = zenith)
-	energy:    f32,            // Sun3D: light strength. Sky3D: ambient strength
+	energy:    f32,            // Sun3D / Lamp3D: light strength (Lamp3D range = `radius`). Sky3D: ambient strength
 	fog:       f32,            // Sky3D: fog density towards the horizon colour
+	shadow, shadow_range: f32, // Sun3D: how dark shadows are (0 = none) and how far from the camera they reach
 	bands:     int,            // Sun3D: 0 = smooth light, N = N soft toon steps
 
 	// Physics3D (physics3d.odin)
@@ -213,6 +217,9 @@ node_init_defaults :: proc(n: ^Node, kind: Node_Kind) {
 	case .Sun3D:
 		n.rot3 = {-50, -30, 0}
 		n.color = {1, 0.96, 0.88, 1}
+		n.shadow, n.shadow_range = 0.6, 40
+	case .Lamp3D:
+		n.color, n.radius = {1, 0.85, 0.6, 1}, 6
 	case .Sky3D:
 		n.color, n.color2 = {0.36, 0.52, 0.86, 1}, {0.86, 0.92, 1, 1}
 		n.energy, n.fog = 0.45, 0.012

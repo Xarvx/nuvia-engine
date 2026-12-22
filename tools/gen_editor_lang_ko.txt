@@ -345,6 +345,10 @@ A node with a 3D position, rotation and scale. Parent of everything in the 3D wo
 A 3D shape (box, sphere, cylinder, cone...) with a colour. Can be solid for physics.|색을 가진 3D 도형 (상자, 구, 원기둥, 원뿔 등). 물리를 위해 솔리드로 지정할 수 있습니다.
 A 3D character controller: walks, jumps and slides along floors and walls using Jolt physics.|3D 캐릭터 컨트롤러: Jolt 물리로 걷고, 점프하고, 바닥과 벽을 따라 미끄러집니다.
 The point of view of the 3D world: position, direction and field of view.|3D 세계의 시점: 위치, 방향, 시야각.
+A lamp: lights what is around it, up to its range.|램프: 범위 안의 주변을 비춥니다.
+Shadow|그림자
+Shadow range|그림자 범위
+Range|범위
 The main light of the scene: direction, colour and strength.|씬의 주 조명: 방향, 색, 세기.
 A gradient sky with ambient light and optional fog.|환경광과 선택적 안개가 있는 그라데이션 하늘.
 An on-screen button for phones. It triggers an input action like a keyboard key.|휴대폰용 화면 버튼. 키보드 키처럼 입력 액션을 발생시킵니다.

@@ -3830,6 +3830,50 @@ zh = 3D 世界的视角：位置、方向和视野。
 zh-TW = 3D 世界的視角：位置、方向和視野。
 ko = 3D 세계의 시점: 위치, 방향, 시야각.
 
+[A lamp: lights what is around it, up to its range.]
+es = Una lámpara: ilumina lo que tiene alrededor, hasta su alcance.
+pt = Uma lâmpada: ilumina o que está à volta, até o seu alcance.
+fr = Une lampe : éclaire ce qui l’entoure, jusqu’à sa portée.
+de = Eine Lampe: beleuchtet ihre Umgebung bis zu ihrer Reichweite.
+ru = Лампа: освещает всё вокруг в пределах своей дальности.
+ja = ランプ：届く範囲まで周囲を照らします。
+zh = 灯：照亮其范围内的周围物体。
+zh-TW = 燈：照亮其範圍內的周圍物體。
+ko = 램프: 범위 안의 주변을 비춥니다.
+
+[Shadow]
+es = Sombra
+pt = Sombra
+fr = Ombre
+de = Schatten
+ru = Тень
+ja = 影
+zh = 阴影
+zh-TW = 陰影
+ko = 그림자
+
+[Shadow range]
+es = Alcance de sombra
+pt = Alcance da sombra
+fr = Portée des ombres
+de = Schattenreichweite
+ru = Дальность теней
+ja = 影の範囲
+zh = 阴影范围
+zh-TW = 陰影範圍
+ko = 그림자 범위
+
+[Range]
+es = Alcance
+pt = Alcance
+fr = Portée
+de = Reichweite
+ru = Дальность
+ja = 範囲
+zh = 范围
+zh-TW = 範圍
+ko = 범위
+
 [The main light of the scene: direction, colour and strength.]
 es = La luz principal de la escena: dirección, color e intensidad.
 pt = A luz principal da cena: direção, cor e intensidade.

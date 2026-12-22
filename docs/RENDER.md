@@ -90,6 +90,8 @@ PBR, post-proceso estilo cine, deferred, Vulkan, ray tracing. No encajan con la 
   **directamente en una textura de SDL** (`SDL_GL_BindTexture` da su id GL, que se engancha al FBO) y mostrarla con `RenderCopyEx`
   (volteo vertical). Sin lectura a CPU. Se guarda y restaura el estado GL tocado (FBO, programa, buffers, viewport,
   depth/cull/blend/scissor, máscara de profundidad, color de limpieza, textura enlazada).
+- Sombras y lámparas (`engine/light3d.odin`): el mapa de sombras es una textura RGBA8 de 1024x1024 con la altura empaquetada (vale
+  en OpenGL ES 2, que no garantiza texturas de profundidad); el *fragment shader* lo consulta y suma hasta 8 lámparas por malla.
 - Mismas fórmulas que el software, en el *vertex shader* (GLSL 1.20): sol, ambiente hemisférico, niebla, `bands` toon; el cielo es un
   quad con el mismo degradado suavizado. Geometría = las mismas primitivas (`get_mesh`).
 - El editor sigue con el software (su viewport 3D no usa GL todavía).

@@ -11,4 +11,4 @@ Lista viva de lo que queremos hacer, en orden aproximado.
    Y 3D: ver docs/RENDER.md (render por GPU: diseño, sin implementar).
 3. Jolt en Linux/macOS: hecho en CI (plantillas con Physics3D y smoke test). Física 3D verificada en un móvil Android de gama alta. Falta verificarla en equipos reales con Linux y macOS.
 4. Física 3D: misma cobertura que en 2D, hecha (capas, `spin`, `on_wall`, `touched` en Walker3D, `Joint3D`; `examples/joints3d`). Falta: formas de malla.
-5. 3D: luces puntuales, sombras, texturas y mallas importadas, gizmos de mover/rotar en el editor 3D.
+5. 3D: hechas las luces puntuales (`Lamp3D`) y las sombras del sol (`examples/lamps3d`). Falta: sombras de lámparas, texturas y mallas importadas, gizmos de mover/rotar en el editor 3D.

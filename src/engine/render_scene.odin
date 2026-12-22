@@ -15,6 +15,7 @@ Lighting :: struct {
 	ambient:   f32,
 	fog:       f32,
 	bands:     int,
+	shadow, shadow_range: f32, // light3d.odin; 0 = no shadows
 }
 
 Render_Camera :: struct {
@@ -34,6 +35,7 @@ Render_Scene :: struct {
 	camera:    Render_Camera,
 	light:     Lighting,
 	meshes:    [dynamic]Render_Mesh, // visible Mesh3Ds, in tree order
+	lamps:     [dynamic]Render_Lamp,
 	antialias: bool,
 }
 
@@ -64,6 +66,7 @@ scene_lighting :: proc() -> Lighting {
 		l.sun_dir = vnorm(mat_col(gm, 2)) // local +Z points TOWARDS the sun (the light travels along -Z)
 		l.sun_col = Vec3{sun.color.r, sun.color.g, sun.color.b} * sun.energy
 		l.bands = sun.bands
+		l.shadow, l.shadow_range = sun.shadow, sun.shadow_range
 	} else {
 		l.sun_col = {1, 0.96, 0.88}
 	}
@@ -82,6 +85,7 @@ extract_render_scene :: proc(cam: ^Node) -> Render_Scene {
 		camera = {world = node_global_matrix3(cam), fov = cam.fov, near = cam.near_clip, far = cam.far_clip},
 		light = scene_lighting(),
 		meshes = make([dynamic]Render_Mesh, context.temp_allocator),
+		lamps = make([dynamic]Render_Lamp, context.temp_allocator),
 		antialias = g.antialias,
 	}
 	extract_meshes(g.root, &s, true)
@@ -94,6 +98,9 @@ extract_meshes :: proc(n: ^Node, s: ^Render_Scene, parent_visible: bool) {
 	if !vis { return }
 	if n.kind == .Mesh3D {
 		append(&s.meshes, Render_Mesh{shape = n.shape, world = node_global_matrix3(n), size = n.size3, color = {n.color.r, n.color.g, n.color.b}})
+	}
+	if n.kind == .Lamp3D && n.energy > 0 && n.radius > 0 {
+		append(&s.lamps, Render_Lamp{pos = mat_col(node_global_matrix3(n), 3), color = Vec3{n.color.r, n.color.g, n.color.b} * n.energy, reach = n.radius})
 	}
 	for c in n.children { extract_meshes(c, s, vis) }
 }

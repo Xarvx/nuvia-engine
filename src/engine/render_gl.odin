@@ -24,11 +24,16 @@ GL_Mesh :: struct { vbo, ebo: u32, count: i32 }
 GL_Locs :: struct {
 	model, nrm, vp, campos, back, color, sun_dir, sun_col, sky_top, sky_bot, ambient, fog, bands: i32,
 	sky_top2, sky_bot2: i32,
+	sh_right, sh_up, sh_dir, sh_org, sh_tex, sh_push, sh_cut, sh_map, sh_info: i32, // light3d.odin
+	lamp_pos, lamp_col, lamps: i32,
+	d_model, d_right, d_up, d_dir, d_org, d_tex, d_range: i32, // shadow map pass
 }
 
 GLR :: struct {
 	tried, ok: bool,
-	prog, sky_prog: u32,
+	prog, sky_prog, depth_prog: u32,
+	sh_fbo, sh_tex, sh_rb: u32, // shadow map: heights packed in RGBA8, so that it works on OpenGL ES 2 too
+	sh_bad: bool,
 	loc: GL_Locs,
 	meshes: [Mesh_Shape]GL_Mesh,
 	sky_vbo: u32,
@@ -53,11 +58,17 @@ uniform mat4 u_model; uniform mat3 u_nrm; uniform mat4 u_vp;
 uniform vec3 u_campos; uniform vec3 u_back;
 uniform vec3 u_color, u_sun_dir, u_sun_col, u_sky_top, u_sky_bot;
 uniform float u_ambient, u_fog, u_bands;
+uniform vec3 u_sh_right, u_sh_up, u_sh_dir, u_sh_org, u_sh_tex;
+uniform float u_sh_push, u_sh_cut;
 varying vec3 v_col;
+varying vec4 v_sh;
+varying vec3 v_wp, v_nw;
+varying vec2 v_keep;
 void main() {
 	vec4 wp = u_model * vec4(a_pos, 1.0);
 	vec3 nw = normalize(u_nrm * a_nrm);
-	float t = dot(nw, u_sun_dir) * 0.5 + 0.5;
+	float facing = dot(nw, u_sun_dir);
+	float t = facing * 0.5 + 0.5;
 	t *= t;
 	if (u_bands > 0.5) {
 		float b = t * u_bands;
@@ -68,13 +79,79 @@ void main() {
 	vec3 hemi = u_sky_bot + (u_sky_top - u_sky_bot) * (nw.y * 0.5 + 0.5);
 	vec3 lit = u_color * (hemi * u_ambient + u_sun_col * t);
 	float vz = -dot(wp.xyz - u_campos, u_back);
-	float fogf = 1.0 - exp(-u_fog * max(vz, 0.0));
-	v_col = mix(lit, u_sky_bot, clamp(fogf, 0.0, 1.0));
+	float fogf = clamp(1.0 - exp(-u_fog * max(vz, 0.0)), 0.0, 1.0);
+	v_col = mix(lit, u_sky_bot, fogf);
+	v_wp = wp.xyz;
+	v_nw = nw;
+	v_keep = vec2(1.0 - fogf, vz);
+	float weight = clamp(facing / 0.35, 0.0, 1.0);
+	vec3 q = wp.xyz + nw * u_sh_push;
+	v_sh = vec4(vec3(dot(q, u_sh_right), dot(q, u_sh_up), dot(q, u_sh_dir)) * u_sh_tex + u_sh_org, t * weight * weight * (3.0 - 2.0 * weight) * u_sh_cut * (1.0 - fogf));
 	gl_Position = u_vp * wp;
 }
 `
 FRAG_SRC :: `varying vec3 v_col;
-void main() { gl_FragColor = vec4(v_col, 1.0); }
+varying vec4 v_sh;
+varying vec3 v_wp, v_nw;
+varying vec2 v_keep;
+uniform vec3 u_color, u_sun_col;
+uniform float u_bands;
+uniform sampler2D u_sh_map;
+uniform vec3 u_sh_info; // texels per side (0 = no shadows), 1 / that, how far shadows reach
+uniform vec4 u_lamp_pos[8]; // w = 1 / reach^2
+uniform vec3 u_lamp_col[8];
+uniform float u_lamps;
+float covers(vec2 texel, float h) {
+	vec4 p = texture2D(u_sh_map, (texel + 0.5) * u_sh_info.y);
+	float d = dot(p, vec4(1.0, 1.0 / 255.0, 1.0 / 65025.0, 1.0 / 16581375.0));
+	return d > 0.01 && d > h ? 1.0 : 0.0; // 0 = no caster there
+}
+float bands(float t) {
+	if (u_bands < 0.5) return t;
+	float b = t * u_bands;
+	float fl = floor(b);
+	float fr = clamp((b - fl - 0.35) / 0.3, 0.0, 1.0);
+	return (fl + fr * fr * (3.0 - 2.0 * fr)) / u_bands;
+}
+void main() {
+	vec3 col = v_col;
+	vec2 at = v_sh.xy - 0.5;
+	if (u_sh_info.x > 0.0 && v_sh.w > 0.002 && v_keep.y < u_sh_info.z && at.x >= 0.0 && at.y >= 0.0 && at.x < u_sh_info.x - 1.0 && at.y < u_sh_info.x - 1.0) {
+		vec2 i = floor(at);
+		vec2 f = at - i;
+		float s = mix(mix(covers(i, v_sh.z), covers(i + vec2(1.0, 0.0), v_sh.z), f.x), mix(covers(i + vec2(0.0, 1.0), v_sh.z), covers(i + vec2(1.0, 1.0), v_sh.z), f.x), f.y);
+		col -= u_color * u_sun_col * (s * v_sh.w * min((1.0 - v_keep.y / u_sh_info.z) / 0.2, 1.0));
+	}
+	vec3 sum = vec3(0.0);
+	for (int k = 0; k < 8; k++) {
+		if (float(k) >= u_lamps) break;
+		vec3 l = u_lamp_pos[k].xyz - v_wp;
+		float d2 = dot(l, l);
+		float a = max(1.0 - d2 * u_lamp_pos[k].w, 0.0);
+		float t = max(dot(v_nw, l) / sqrt(max(d2, 1e-8)) * 0.75 + 0.25, 0.0);
+		sum += u_lamp_col[k] * bands(t * a * a);
+	}
+	gl_FragColor = vec4(col + u_color * sum * v_keep.x, 1.0);
+}
+`
+// Shadow map: the scene seen from the sun, writing heights. 0 = nothing there.
+DEPTH_VERT :: `attribute vec3 a_pos;
+uniform mat4 u_model;
+uniform vec3 u_sh_right, u_sh_up, u_sh_dir, u_sh_org, u_sh_tex;
+uniform vec2 u_range;
+varying float v_h;
+void main() {
+	vec3 w = (u_model * vec4(a_pos, 1.0)).xyz;
+	vec3 c = vec3(dot(w, u_sh_right), dot(w, u_sh_up), dot(w, u_sh_dir)) * u_sh_tex + u_sh_org;
+	v_h = c.z;
+	gl_Position = vec4(c.xy * u_range.x * 2.0 - 1.0, 1.0 - 2.0 * c.z, 1.0);
+}
+`
+DEPTH_FRAG :: `varying float v_h;
+void main() {
+	vec4 p = fract(clamp(v_h, 0.0, 0.9999) * vec4(1.0, 255.0, 65025.0, 16581375.0));
+	gl_FragColor = p - p.yzww * vec4(1.0 / 255.0, 1.0 / 255.0, 1.0 / 255.0, 0.0);
+}
 `
 SKY_VERT :: `attribute vec2 a_p;
 varying float v_t;
@@ -140,13 +217,20 @@ gl_backend_ready :: proc() -> bool {
 	if !ok { return false }
 	sky, ok2 := gl_compile(SKY_VERT, SKY_FRAG)
 	if !ok2 { return false }
-	glr.prog, glr.sky_prog = var_prog, sky
+	dp, ok3 := gl_compile(DEPTH_VERT, DEPTH_FRAG)
+	if !ok3 { return false }
+	glr.prog, glr.sky_prog, glr.depth_prog = var_prog, sky, dp
 	u :: proc(p: u32, n: cstring) -> i32 { return gl.GetUniformLocation(p, n) }
 	glr.loc = GL_Locs{
 		model = u(var_prog, "u_model"), nrm = u(var_prog, "u_nrm"), vp = u(var_prog, "u_vp"), campos = u(var_prog, "u_campos"),
 		back = u(var_prog, "u_back"), color = u(var_prog, "u_color"), sun_dir = u(var_prog, "u_sun_dir"), sun_col = u(var_prog, "u_sun_col"),
 		sky_top = u(var_prog, "u_sky_top"), sky_bot = u(var_prog, "u_sky_bot"), ambient = u(var_prog, "u_ambient"),
 		fog = u(var_prog, "u_fog"), bands = u(var_prog, "u_bands"), sky_top2 = u(sky, "u_sky_top"), sky_bot2 = u(sky, "u_sky_bot"),
+		sh_right = u(var_prog, "u_sh_right"), sh_up = u(var_prog, "u_sh_up"), sh_dir = u(var_prog, "u_sh_dir"), sh_org = u(var_prog, "u_sh_org"),
+		sh_tex = u(var_prog, "u_sh_tex"), sh_push = u(var_prog, "u_sh_push"), sh_cut = u(var_prog, "u_sh_cut"), sh_map = u(var_prog, "u_sh_map"),
+		sh_info = u(var_prog, "u_sh_info"), lamp_pos = u(var_prog, "u_lamp_pos"), lamp_col = u(var_prog, "u_lamp_col"), lamps = u(var_prog, "u_lamps"),
+		d_model = u(dp, "u_model"), d_right = u(dp, "u_sh_right"), d_up = u(dp, "u_sh_up"), d_dir = u(dp, "u_sh_dir"), d_org = u(dp, "u_sh_org"),
+		d_tex = u(dp, "u_sh_tex"), d_range = u(dp, "u_range"),
 	}
 	// geometry: the same primitives the software path uses
 	for shape in Mesh_Shape {
@@ -221,6 +305,81 @@ gl_target :: proc(w, h: int, msaa: bool) {
 	}
 }
 
+// Scale and offset from (right, up, dir) coordinates to texels and to heights 0..1 (casters use 0.02..0.98).
+@(private)
+gl_shadow_scale :: proc(s: ^Shadow_View) -> (mul, add: Vec3) {
+	dz := 0.96 / max(s.d1 - s.d0, 0.01)
+	return {1 / s.tu, 1 / s.tv, dz}, {-s.u0 / s.tu, -s.v0 / s.tv, 0.02 - s.d0 * dz}
+}
+
+@(private)
+gl_model_matrix :: proc(m: ^Render_Mesh) -> Mat4 {
+	cx, cy, cz, org := mat_col(m.world, 0) * m.size.x, mat_col(m.world, 1) * m.size.y, mat_col(m.world, 2) * m.size.z, mat_col(m.world, 3)
+	return Mat4{
+		cx.x, cy.x, cz.x, org.x,
+		cx.y, cy.y, cz.y, org.y,
+		cx.z, cy.z, cz.z, org.z,
+		0, 0, 0, 1,
+	}
+}
+
+// Draws the shadow map. The caller has already saved the GL state and leaves its own framebuffer for later.
+@(private)
+gl_shadow_pass :: proc(scene: ^Render_Scene, s: ^Shadow_View) -> bool {
+	if glr.sh_bad { return false }
+	n := i32(s.size)
+	if glr.sh_fbo == 0 {
+		gl.GenTextures(1, &glr.sh_tex)
+		gl.BindTexture(gl.TEXTURE_2D, glr.sh_tex)
+		gl.TexImage2D(gl.TEXTURE_2D, 0, gl.RGBA, n, n, 0, gl.RGBA, gl.UNSIGNED_BYTE, nil)
+		gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
+		gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+		gl.GenRenderbuffers(1, &glr.sh_rb)
+		gl.BindRenderbuffer(gl.RENDERBUFFER, glr.sh_rb)
+		gl.RenderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, n, n)
+		gl.GenFramebuffers(1, &glr.sh_fbo)
+		gl.BindFramebuffer(gl.FRAMEBUFFER, glr.sh_fbo)
+		gl.FramebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, glr.sh_tex, 0)
+		gl.FramebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, glr.sh_rb)
+		if gl.CheckFramebufferStatus(gl.FRAMEBUFFER) != gl.FRAMEBUFFER_COMPLETE {
+			fmt.eprintln("gl: this GPU cannot draw the shadow map, shadows are off")
+			glr.sh_bad = true
+			return false
+		}
+	}
+	// the map must not be bound for reading while it is drawn
+	gl.BindTexture(gl.TEXTURE_2D, 0)
+	gl.BindFramebuffer(gl.FRAMEBUFFER, glr.sh_fbo)
+	gl.Viewport(0, 0, n, n)
+	gl.Disable(gl.BLEND); gl.Disable(gl.SCISSOR_TEST)
+	gl.DepthMask(true)
+	gl.ClearDepth(1); gl.ClearColor(0, 0, 0, 0)
+	gl.Clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
+	gl.Enable(gl.DEPTH_TEST); gl.DepthFunc(gl.LEQUAL)
+	gl.Enable(gl.CULL_FACE); gl.CullFace(gl.BACK); gl.FrontFace(gl.CCW)
+	gl.UseProgram(glr.depth_prog)
+	L := &glr.loc
+	mul, add := gl_shadow_scale(s)
+	gl.Uniform3f(L.d_right, s.right.x, s.right.y, s.right.z)
+	gl.Uniform3f(L.d_up, s.up.x, s.up.y, s.up.z)
+	gl.Uniform3f(L.d_dir, s.dir.x, s.dir.y, s.dir.z)
+	gl.Uniform3f(L.d_tex, mul.x, mul.y, mul.z)
+	gl.Uniform3f(L.d_org, add.x, add.y, add.z)
+	gl.Uniform2f(L.d_range, 1 / s.size, 0)
+	gl.EnableVertexAttribArray(0)
+	for &m in scene.meshes {
+		if !mesh_casts_shadow(&m) { continue }
+		model := gl_model_matrix(&m)
+		gm := glr.meshes[m.shape]
+		gl.UniformMatrix4fv(L.d_model, 1, false, &model[0, 0])
+		gl.BindBuffer(gl.ARRAY_BUFFER, gm.vbo)
+		gl.BindBuffer(gl.ELEMENT_ARRAY_BUFFER, gm.ebo)
+		gl.VertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0)
+		gl.DrawElements(gl.TRIANGLES, gm.count, gl.UNSIGNED_INT, nil)
+	}
+	return true
+}
+
 render_gl :: proc(scene: ^Render_Scene, dst: ^SDL.Rect, dst_w, dst_h: int, scale: f32) -> bool {
 	if !gl_backend_ready() { return false }
 	w, h := max(int(f32(dst_w) * scale), 16), max(int(f32(dst_h) * scale), 16)
@@ -231,12 +390,17 @@ render_gl :: proc(scene: ^Render_Scene, dst: ^SDL.Rect, dst_w, dst_h: int, scale
 	vp_prev: [4]i32
 	gl.GetIntegerv(gl.FRAMEBUFFER_BINDING, &prev_fbo); gl.GetIntegerv(gl.CURRENT_PROGRAM, &prev_prog)
 	gl.GetIntegerv(gl.ARRAY_BUFFER_BINDING, &prev_abuf); gl.GetIntegerv(gl.ELEMENT_ARRAY_BUFFER_BINDING, &prev_ebuf)
+	unit: i32
+	gl.GetIntegerv(gl.ACTIVE_TEXTURE, &unit)
 	gl.GetIntegerv(gl.TEXTURE_BINDING_2D, &prev_tex); gl.GetIntegerv(gl.VIEWPORT, &vp_prev[0])
 	was_depth, was_cull, was_blend, was_scissor := gl.IsEnabled(gl.DEPTH_TEST), gl.IsEnabled(gl.CULL_FACE), gl.IsEnabled(gl.BLEND), gl.IsEnabled(gl.SCISSOR_TEST)
 	prev_mask: bool
 	gl.GetBooleanv(gl.DEPTH_WRITEMASK, &prev_mask)
 	cc: [4]f32
 	gl.GetFloatv(gl.COLOR_CLEAR_VALUE, &cc[0])
+
+	shadow := fit_shadow(scene, f32(w) / f32(h), SHADOW_SIZE_GL)
+	if shadow.on { shadow.on = gl_shadow_pass(scene, &shadow) }
 
 	gl_target(w, h, scene.antialias && gl.BlitFramebuffer != nil && gl.RenderbufferStorageMultisample != nil) // MSAA needs GL 3.0 / ES 3.0
 	gl.BindFramebuffer(gl.FRAMEBUFFER, glr.fbo_ms)
@@ -293,17 +457,37 @@ render_gl :: proc(scene: ^Render_Scene, dst: ^SDL.Rect, dst_w, dst_h: int, scale
 	gl.Uniform1f(L.ambient, light.ambient)
 	gl.Uniform1f(L.fog, light.fog)
 	gl.Uniform1f(L.bands, f32(light.bands))
+	if shadow.on {
+		mul, add := gl_shadow_scale(&shadow)
+		gl.Uniform3f(L.sh_right, shadow.right.x, shadow.right.y, shadow.right.z)
+		gl.Uniform3f(L.sh_up, shadow.up.x, shadow.up.y, shadow.up.z)
+		gl.Uniform3f(L.sh_dir, shadow.dir.x, shadow.dir.y, shadow.dir.z)
+		gl.Uniform3f(L.sh_tex, mul.x, mul.y, mul.z)
+		gl.Uniform3f(L.sh_org, add.x, add.y, add.z + shadow_bias(&shadow) * mul.z)
+		gl.Uniform1f(L.sh_push, shadow_offset(&shadow))
+		gl.Uniform1f(L.sh_cut, shadow.strength)
+		gl.Uniform3f(L.sh_info, shadow.size, 1 / shadow.size, shadow.reach)
+		gl.BindTexture(gl.TEXTURE_2D, glr.sh_tex)
+	} else {
+		gl.Uniform1f(L.sh_cut, 0)
+		gl.Uniform3f(L.sh_info, 0, 0, 1)
+	}
+	gl.Uniform1i(L.sh_map, unit - i32(gl.TEXTURE0))
 	gl.EnableVertexAttribArray(0); gl.EnableVertexAttribArray(1)
 	for &m in scene.meshes {
 		gm := glr.meshes[m.shape]
 		gmat := m.world
 		sz := m.size
-		cx, cy, cz, org := mat_col(gmat, 0) * sz.x, mat_col(gmat, 1) * sz.y, mat_col(gmat, 2) * sz.z, mat_col(gmat, 3)
-		model := Mat4{
-			cx.x, cy.x, cz.x, org.x,
-			cx.y, cy.y, cz.y, org.y,
-			cx.z, cy.z, cz.z, org.z,
-			0, 0, 0, 1,
+		model := gl_model_matrix(&m)
+		lamps: [MAX_LAMPS]Render_Lamp
+		count := mesh_lamps(scene, &m, &lamps)
+		gl.Uniform1f(L.lamps, f32(count))
+		if count > 0 {
+			lp: [MAX_LAMPS][4]f32
+			lc: [MAX_LAMPS]Vec3
+			for k in 0 ..< count { lp[k], lc[k] = {lamps[k].pos.x, lamps[k].pos.y, lamps[k].pos.z, 1 / (lamps[k].reach * lamps[k].reach)}, lamps[k].color }
+			gl.Uniform4fv(L.lamp_pos, i32(count), &lp[0][0])
+			gl.Uniform3fv(L.lamp_col, i32(count), &lc[0][0])
 		}
 		lx, ly, lz := max(vlen(mat_col(gmat, 0)), 1e-6), max(vlen(mat_col(gmat, 1)), 1e-6), max(vlen(mat_col(gmat, 2)), 1e-6)
 		nx, ny, nz := mat_col(gmat, 0) / lx, mat_col(gmat, 1) / ly, mat_col(gmat, 2) / lz

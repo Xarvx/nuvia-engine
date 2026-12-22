@@ -18,7 +18,7 @@ SHAPE_NAMES := [Mesh_Shape]string{.Box = "box", .Sphere = "sphere", .Plane = "pl
 
 is_3d :: proc(n: ^Node) -> bool {
 	#partial switch n.kind {
-	case .Node3D, .Mesh3D, .Camera3D, .Sun3D, .Sky3D, .Walker3D, .Zone3D, .Joint3D: return true
+	case .Node3D, .Mesh3D, .Camera3D, .Sun3D, .Sky3D, .Walker3D, .Zone3D, .Joint3D, .Lamp3D: return true
 	}
 	return false
 }
@@ -209,6 +209,7 @@ r3d_ensure :: proc(w, h: int) {
 	if r3d.tex != nil { SDL.DestroyTexture(r3d.tex) }
 	delete(r3d.color); delete(r3d.depth)
 	r3d = R3D{w = w, h = h, color = make([]u32, w * h), depth = make([]f32, w * h)}
+	if g.renderer == nil { return } // tests
 	r3d.tex = SDL.CreateTexture(g.renderer, .ARGB8888, .STREAMING, i32(w), i32(h))
 	SDL.SetTextureScaleMode(r3d.tex, .Linear)
 }
@@ -217,6 +218,15 @@ r3d_ensure :: proc(w, h: int) {
 render_software :: proc(scene: ^Render_Scene, dst: ^SDL.Rect, dst_w, dst_h: int, scale: f32) {
 	w, h := max(int(f32(dst_w) * scale), 16), max(int(f32(dst_h) * scale), 16)
 	r3d_ensure(w, h)
+	raster_scene(scene)
+	SDL.UpdateTexture(r3d.tex, nil, raw_data(r3d.color), i32(w * 4))
+	SDL.RenderCopy(g.renderer, r3d.tex, nil, dst)
+}
+
+// Draws the scene into r3d.color (whatever its size is). Needs no window.
+@(private)
+raster_scene :: proc(scene: ^Render_Scene) {
+	w, h := r3d.w, r3d.h
 	light := &scene.light
 
 	// sky gradient + clear depth
@@ -235,11 +245,20 @@ render_software :: proc(scene: ^Render_Scene, dst: ^SDL.Rect, dst_w, dst_h: int,
 		f = 1 / math.tan(clamp(scene.camera.fov, 5, 170) * DEG * 0.5), aspect = f32(w) / f32(h),
 		near = max(scene.camera.near, 0.001), w = f32(w), h = f32(h),
 	}
-	for i in 0 ..< len(scene.meshes) { draw_mesh(&scene.meshes[i], &view, light) }
+	shadow := fit_shadow(scene, view.aspect, SHADOW_SIZE)
+	if shadow.on { draw_shadow_map(scene, &shadow) }
+	for &lamp in scene.lamps { lamp_rect(&lamp, &view) }
+	for &m in scene.meshes { draw_mesh(&m, &view, scene, &shadow) }
 
 	if scene.antialias { smooth_edges() }
-	SDL.UpdateTexture(r3d.tex, nil, raw_data(r3d.color), i32(w * 4))
-	SDL.RenderCopy(g.renderer, r3d.tex, nil, dst)
+}
+
+// For tests: draws what `cam` sees into a w x h image (0xAARRGGBB) without a window.
+render_to_pixels :: proc(cam: ^Node, w, h: int) -> []u32 {
+	r3d_ensure(w, h)
+	scene := extract_render_scene(cam)
+	raster_scene(&scene)
+	return r3d.color
 }
 
 @(private)
@@ -251,10 +270,26 @@ pack :: proc(c: Vec3) -> u32 {
 }
 
 @(private)
-Vtx :: struct { x, y, iz: f32, c: Vec3 }
+Vtx :: struct { x, y, iz: f32, a, b: V8 } // a, b are divided by z
+
+// What is interpolated over a triangle. a = colour (3), sun light a shadow may take, shadow map position (3), share left by
+// the fog. b = world position (3), -, normal (3), -; only used with lamps.
+@(private)
+V8 :: #simd[8]f32
 
 @(private)
-draw_mesh :: proc(m: ^Render_Mesh, view: ^View, light: ^Lighting) {
+Shading :: struct {
+	shadow:   ^Shadow_View,
+	map_size: int,
+	sun:      Vec3, // colour of the sun on this mesh
+	base:     Vec3,
+	lamps:    [MAX_LAMPS]Render_Lamp,
+	lamp_count, bands: int,
+}
+
+@(private)
+draw_mesh :: proc(m: ^Render_Mesh, view: ^View, scene: ^Render_Scene, shadow: ^Shadow_View) {
+	light := &scene.light
 	mesh := get_mesh(m.shape)
 	gm := m.world
 	sz := m.size
@@ -267,39 +302,45 @@ draw_mesh :: proc(m: ^Render_Mesh, view: ^View, light: ^Lighting) {
 	inv := Vec3{1 / max(lx * sz.x, 1e-6), 1 / max(ly * sz.y, 1e-6), 1 / max(lz * sz.z, 1e-6)}
 	base := m.color
 	fog_col := light.sky_bottom
+	sh := Shading{shadow = shadow, map_size = int(shadow.size), sun = base * light.sun_col, base = base, bands = light.bands}
+	sh.lamp_count = mesh_lamps(scene, m, &sh.lamps)
+	push, bias := shadow_offset(shadow), shadow_bias(shadow)
 
 	count := len(mesh.pos)
-	verts := make([]Vtx, count, context.temp_allocator)
+	verts := make([]Vtx3, count, context.temp_allocator)
 	vz := make([]f32, count, context.temp_allocator) // view-space depth (positive = in front)
-	vv := make([]Vec3, count, context.temp_allocator)
 	for i in 0 ..< count {
 		p := mesh.pos[i]
 		world := org + cx * p.x + cy * p.y + cz * p.z
 		d := world - view.pos
-		vv[i] = {vdot(d, view.right), vdot(d, view.up), vdot(d, view.back)} // z < 0 in front
-		vz[i] = -vv[i].z
+		verts[i].p = {vdot(d, view.right), vdot(d, view.up), vdot(d, view.back)} // z < 0 in front
+		vz[i] = -verts[i].p.z
 		// normal: R * (n / scale)
 		q := mesh.nrm[i]
 		nw := vnorm(nx * (q.x * inv.x) + ny * (q.y * inv.y) + nz * (q.z * inv.z))
-		t := vdot(nw, light.sun_dir) * 0.5 + 0.5
-		t *= t
-		if light.bands > 0 {
-			b := t * f32(light.bands)
-			fl := math.floor(b)
-			fr := clamp((b - fl - 0.35) / 0.3, 0, 1)
-			t = (fl + fr * fr * (3 - 2 * fr)) / f32(light.bands)
-		}
+		facing := vdot(nw, light.sun_dir)
+		t := facing * 0.5 + 0.5
+		t = light_bands(t * t, light.bands)
 		hemi := light.sky_bottom + (light.sky_top - light.sky_bottom) * (nw.y * 0.5 + 0.5)
 		lit := base * (hemi * light.ambient + light.sun_col * t)
-		fogf := 1 - math.exp(-light.fog * max(vz[i], 0))
-		verts[i].c = lit + (fog_col - lit) * clamp(fogf, 0, 1)
+		fogf := clamp(1 - math.exp(-light.fog * max(vz[i], 0)), 0, 1)
+		c := lit + (fog_col - lit) * fogf
+		cut: f32
+		sc: Vec3
+		if shadow.on {
+			cut = t * shadow_weight(facing) * shadow.strength * (1 - fogf)
+			sc = shadow_coord(shadow, world + nw * push)
+			sc.z += bias
+		}
+		verts[i].a = {c.r, c.g, c.b, cut, sc.x, sc.y, sc.z, 1 - fogf}
+		if sh.lamp_count > 0 { verts[i].b = {world.x, world.y, world.z, 0, nw.x, nw.y, nw.z, 0} }
 	}
 
 	tris := len(mesh.idx) / 3
 	for t in 0 ..< tris {
 		i0, i1, i2 := int(mesh.idx[t * 3]), int(mesh.idx[t * 3 + 1]), int(mesh.idx[t * 3 + 2])
 		poly: [4]Vtx3
-		cnt := clip_near([3]Vtx3{{vv[i0], verts[i0].c}, {vv[i1], verts[i1].c}, {vv[i2], verts[i2].c}}, view.near, &poly)
+		cnt := clip_near([3]Vtx3{verts[i0], verts[i1], verts[i2]}, view.near, &poly)
 		if cnt < 3 { continue }
 		pv: [4]Vtx
 		for k in 0 ..< cnt {
@@ -307,14 +348,16 @@ draw_mesh :: proc(m: ^Render_Mesh, view: ^View, light: ^Lighting) {
 			iz := 1 / -p.p.z
 			ndc_x := p.p.x * iz * view.f / view.aspect
 			ndc_y := p.p.y * iz * view.f
-			pv[k] = Vtx{x = (ndc_x * 0.5 + 0.5) * view.w, y = (0.5 - ndc_y * 0.5) * view.h, iz = iz, c = p.c * iz}
+			pv[k] = Vtx{x = (ndc_x * 0.5 + 0.5) * view.w, y = (0.5 - ndc_y * 0.5) * view.h, iz = iz, a = p.a * V8(iz), b = p.b * V8(iz)}
 		}
-		for k in 1 ..< cnt - 1 { raster_tri(pv[0], pv[k], pv[k + 1]) }
+		for k in 1 ..< cnt - 1 {
+			if sh.lamp_count > 0 { raster_tri(pv[0], pv[k], pv[k + 1], &sh, true) } else { raster_tri(pv[0], pv[k], pv[k + 1], &sh, false) }
+		}
 	}
 }
 
 @(private)
-Vtx3 :: struct { p: Vec3, c: Vec3 }
+Vtx3 :: struct { p: Vec3, a, b: V8 }
 
 // Clips a view-space triangle against the near plane (z = -near). Returns the polygon size (0, 3 or 4).
 @(private)
@@ -326,7 +369,7 @@ clip_near :: proc(tri: [3]Vtx3, near: f32, out: ^[4]Vtx3) -> int {
 		if a_in { out[n] = a; n += 1 }
 		if a_in != b_in {
 			t := (-near - a.p.z) / (b.p.z - a.p.z)
-			out[n] = Vtx3{a.p + (b.p - a.p) * t, a.c + (b.c - a.c) * t}
+			out[n] = Vtx3{a.p + (b.p - a.p) * t, a.a + (b.a - a.a) * V8(t), a.b + (b.b - a.b) * V8(t)}
 			n += 1
 		}
 	}
@@ -334,7 +377,7 @@ clip_near :: proc(tri: [3]Vtx3, near: f32, out: ^[4]Vtx3) -> int {
 }
 
 @(private)
-raster_tri :: proc(a, b0, c0: Vtx) {
+raster_tri :: proc(a, b0, c0: Vtx, sh: ^Shading, $LAMPS: bool) {
 	b, c := b0, c0
 	area := (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
 	if area >= 0 { return }  // back face (front faces are CCW in NDC = negative area with y down)
@@ -358,15 +401,52 @@ raster_tri :: proc(a, b0, c0: Vtx) {
 	r1 := (a.x - c.x) * (py0 - c.y) - (a.y - c.y) * (px0 - c.x)
 	r2 := (b.x - a.x) * (py0 - a.y) - (b.y - a.y) * (px0 - a.x)
 
-	for y in miny ..= maxy {
+	shadows := sh.shadow.on
+	reach := sh.shadow.reach
+	sm := shadow_map
+	#no_bounds_check for y in miny ..= maxy {
 		w0, w1, w2 := r0, r1, r2
 		row := y * w
+		when LAMPS {
+			near: [MAX_LAMPS]^Render_Lamp // the ones that reach this row, and between which columns
+			near_count := 0
+			nx0, nx1 := w, -1
+			lit_x := -2
+			lit: Vec3
+			for &lamp in sh.lamps[:sh.lamp_count] {
+				if y < lamp.y0 || y > lamp.y1 { continue }
+				near[near_count] = &lamp
+				near_count += 1
+				nx0, nx1 = min(nx0, lamp.x0), max(nx1, lamp.x1)
+			}
+		}
 		for x in minx ..= maxx {
 			if w0 >= 0 && w1 >= 0 && w2 >= 0 {
 				iz := (w0 * a.iz + w1 * b.iz + w2 * c.iz) * inv_area
 				if iz > r3d.depth[row + x] {
 					r3d.depth[row + x] = iz
-					col := (a.c * w0 + b.c * w1 + c.c * w2) * (inv_area / iz)
+					k := inv_area / iz
+					v := transmute([8]f32)((a.a * V8(w0) + b.a * V8(w1) + c.a * V8(w2)) * V8(k))
+					col := Vec3{v[0], v[1], v[2]}
+					if shadows && v[3] > 0.002 && iz * reach > 1 {
+						s := shadow_at(sm, sh.map_size, {v[4], v[5], v[6]})
+						if s > 0 { col -= sh.sun * (s * v[3] * min((1 - 1 / (iz * reach)) / SHADOW_FADE, 1)) }
+					}
+					when LAMPS {
+						if x >= nx0 && x <= nx1 {
+							if x > lit_x + 1 { // lamp light changes slowly: once every two pixels is enough
+								lit_x = x
+								lit = {}
+								q := transmute([8]f32)((a.b * V8(w0) + b.b * V8(w1) + c.b * V8(w2)) * V8(k))
+								for i in 0 ..< near_count {
+									lamp := near[i]
+									if x < lamp.x0 || x > lamp.x1 { continue }
+									lit += lamp.color * lamp_light(lamp, {q[0], q[1], q[2]}, {q[4], q[5], q[6]}, sh.bands)
+								}
+							}
+							col += sh.base * lit * v[7]
+						}
+					}
 					r3d.color[row + x] = pack(col)
 				}
 			}
@@ -443,6 +523,7 @@ ray_hit_mesh :: proc(n: ^Node, origin, dir: Vec3) -> f32 {
 // the pixel with samples taken along the edge. Cheap: only edge pixels pay for it.
 
 @(private) aa_src: []u32
+@(private) aa_luma: []f32
 
 @(private)
 luma_of :: proc(c: u32) -> f32 {
@@ -469,16 +550,18 @@ sample_bilinear :: proc(src: []u32, w, h: int, x, y: f32) -> [3]f32 {
 smooth_edges :: proc() {
 	w, h := r3d.w, r3d.h
 	if w < 3 || h < 3 { return }
-	if len(aa_src) != len(r3d.color) { delete(aa_src); aa_src = make([]u32, len(r3d.color)) }
+	if len(aa_src) != len(r3d.color) { delete(aa_src); delete(aa_luma); aa_src, aa_luma = make([]u32, len(r3d.color)), make([]f32, len(r3d.color)) }
 	copy(aa_src, r3d.color)
 	src := aa_src
 	dep := r3d.depth
-	for y in 1 ..< h - 1 {
+	luma := aa_luma // once per pixel: each one is looked at five times
+	#no_bounds_check for c, i in src { luma[i] = luma_of(c) }
+	#no_bounds_check for y in 1 ..< h - 1 {
 		for x in 1 ..< w - 1 {
 			i := y * w + x
-			lm := luma_of(src[i])
-			lnw, lne := luma_of(src[i - w - 1]), luma_of(src[i - w + 1])
-			lsw, lse := luma_of(src[i + w - 1]), luma_of(src[i + w + 1])
+			lm := luma[i]
+			lnw, lne := luma[i - w - 1], luma[i - w + 1]
+			lsw, lse := luma[i + w - 1], luma[i + w + 1]
 			lmin := min(lm, min(min(lnw, lne), min(lsw, lse)))
 			lmax := max(lm, max(max(lnw, lne), max(lsw, lse)))
 			// depth edge: 1/z of the cross neighbours differs a lot from the centre (0 = sky)
