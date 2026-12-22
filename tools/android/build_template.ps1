@@ -71,7 +71,11 @@ $cls = Join-Path $WorkDir "classes"
 Remove-Item $cls -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $cls | Out-Null
 $java = Get-ChildItem "$sdlSrc\android-project\app\src\main\java" -Recurse -Filter *.java | ForEach-Object FullName
+$ErrorActionPreference = "Continue" # Windows PowerShell 5.1 turns javac's harmless notes (stderr) into a fatal error
 & javac -encoding UTF-8 --release 8 -nowarn -cp $androidJar -d $cls @java 2>&1 | Where-Object { $_ -notmatch 'warning|Note:' }
+$javacExit = $LASTEXITCODE
+$ErrorActionPreference = "Stop"
+if ($javacExit -ne 0) { throw "javac failed" }
 $classFiles = Get-ChildItem $cls -Recurse -Filter *.class | ForEach-Object FullName
 & "$bt\d8.bat" --release --min-api $MinApi --lib $androidJar --output $dst @classFiles
 if (-not (Test-Path "$dst\classes.dex")) { throw "d8 failed" }
