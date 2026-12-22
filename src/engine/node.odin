@@ -77,7 +77,7 @@ Node :: struct {
 
 	// Node2D
 	position: Vec2,
-	rotation: f32,            // radians
+	rotation: f32,            // degrees
 	scale:    Vec2,
 	visible:  bool,
 	locked:   bool,           // editor only: cannot be picked or dragged in the viewport
@@ -341,8 +341,8 @@ local_flip :: proc(p: Vec2, under_2d: bool) -> Vec2 {
 }
 
 node_local_transform :: proc(n: ^Node) -> Transform2D {
-	if y_up() { return transform_from(local_flip(n.position, n.parent != nil && is_2d(n.parent)), -n.rotation, n.scale) }
-	return transform_from(n.position, n.rotation, n.scale)
+	if y_up() { return transform_from(local_flip(n.position, n.parent != nil && is_2d(n.parent)), -n.rotation * DEG, n.scale) }
+	return transform_from(n.position, n.rotation * DEG, n.scale)
 }
 
 node_global_transform :: proc(n: ^Node) -> Transform2D {

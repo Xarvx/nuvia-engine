@@ -64,6 +64,7 @@ color_value :: proc(c: Color) -> ks.Value {
 }
 
 node_of :: proc(v: ks.Value) -> ^Node {
+	if inst, ok := v.(^ks.Instance); ok && inst.owner != nil { return node_of(inst.owner) } // `self` in a script
 	if n, ok := v.(^ks.Native); ok && n.vt == &node_vtable {
 		node := cast(^Node)n.data
 		if !node.freed || !node.in_tree { return node }
@@ -111,7 +112,6 @@ node_get_prop :: proc(self: ^ks.Native, name: string) -> (ks.Value, bool) {
 	case "position": return ks.Vec2(n.position), true
 	case "global_position": return ks.Vec2(world_flip(node_global_transform(n).o)), true
 	case "rotation": return f64(n.rotation), true
-	case "rotation_degrees": return f64(n.rotation * 180 / 3.14159265), true
 	case "scale": return ks.Vec2(n.scale), true
 	case "z_index": return i64(n.z_index), true
 	case "size": return ks.Vec2(n.size), true
@@ -243,7 +243,6 @@ node_set_prop :: proc(self: ^ks.Native, name: string, v: ks.Value) -> bool {
 			return true
 		}
 	case "rotation": if f, ok := ks.to_f64(v); ok { n.rotation = f32(f); return true }
-	case "rotation_degrees": if f, ok := ks.to_f64(v); ok { n.rotation = f32(f) * 3.14159265 / 180; return true }
 	case "scale": if p, ok := vec2_of(v); ok { n.scale = p; return true }
 	case "z_index": if i, ok := v.(i64); ok { n.z_index = int(i); return true }
 	case "size": if p, ok := vec2_of(v); ok { n.size = p; return true }
@@ -308,7 +307,7 @@ node_call :: proc(it: ^ks.Interp, self: ^ks.Native, name: string, args: []ks.Val
 		if len(args) == 1 {
 			if p, ok := vec2_of(args[0]); ok {
 				d := p - world_flip(node_global_transform(n).o) // both in the user's space
-				n.rotation = atan2_f32(d.y, d.x)
+				n.rotation = atan2_f32(d.y, d.x) / DEG
 				return nil, true
 			}
 		}

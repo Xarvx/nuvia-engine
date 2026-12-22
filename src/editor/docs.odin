@@ -22,12 +22,12 @@ sqrt|sqrt(x) -> float|Square root.|var d = sqrt(dx * dx + dy * dy)
 sin|sin(radians) -> float|Sine.|y = base + sin(t * 2.0) * 10.0
 cos|cos(radians) -> float|Cosine.|x = cos(angle) * radius
 tan|tan(radians) -> float|Tangent.|var slope = tan(angle)
-atan2|atan2(y, x) -> float|Angle in radians of the vector (x, y).|rotation = atan2(dir.y, dir.x)
+atan2|atan2(y, x) -> float|Angle in radians of the vector (x, y). For a node's rotation use dir.angle(), in degrees.|var a = atan2(dir.y, dir.x)
 floor|floor(x) -> float|Rounds down.|var cell = floor(pos.x / 16.0)
 ceil|ceil(x) -> float|Rounds up.|var pages = ceil(count / 10.0)
 round|round(x) -> float|Rounds to the nearest integer.|var px = round(x)
 pow|pow(base, exponent) -> float|Power.|var area = pow(r, 2)
-deg_to_rad|deg_to_rad(degrees) -> float|Degrees to radians.|rotation = deg_to_rad(90)
+deg_to_rad|deg_to_rad(degrees) -> float|Degrees to radians: node angles are degrees, but sin, cos and tan take radians.|var x = cos(deg_to_rad(rotation)) * 100
 rad_to_deg|rad_to_deg(radians) -> float|Radians to degrees.|print(rad_to_deg(PI))   # 180
 abs|abs(x)|Absolute value (int or float).|var dist = abs(a - b)
 sign|sign(x)|-1, 0 or 1 according to the sign.|dir = sign(target.x - position.x)
@@ -67,7 +67,7 @@ Vec2|Vec2(x, y)|2D vector. Fields x, y; methods length(), normalized(), dot(), d
 push_error|push_error(message)|Logs an error with the script line, the game keeps running.|push_error("missing target")
 assert|assert(condition, message = "")|Logs an error when the condition is false (does not stop the game).|assert(hp >= 0, "negative hp")
 PI|PI|The constant 3.14159...|var half = PI / 2
-TAU|TAU|2 * PI, one full turn in radians.|rotation = TAU * t
+TAU|TAU|2 * PI, one full turn in radians (for sin and cos).|x = cos(TAU * t) * 50
 INF|INF|Positive infinity.|var best = INF
 extends|extends <Type>|First line of a script: the node type it is attached to.|extends Node2D
 var|var name: Type = value|Declares a variable (member of the script when at top level, local inside a function).|var speed: float = 120.0
@@ -97,7 +97,7 @@ add_child|add_child(node)|Adds a node (e.g. from Game.instantiate) as a child.|a
 remove_child|remove_child(node)|Detaches a child without freeing it.|remove_child(old)
 queue_free|queue_free()|Removes the node at the end of the frame. Never touch it afterwards.|queue_free()
 translate|translate(offset)|Moves the node by a Vec2 (2D) or a Vec3 in world axes (3D).|translate(Vec2(10, 0))
-rotate|rotate(radians)|Rotates the node by an angle.|rotate(0.1)
+rotate|rotate(degrees)|Turns the node by an angle (a Vec3 of degrees in 3D).|rotate(90 * delta)
 look_at|look_at(point)|Rotates the node to face a point. In 3D: look_at(target, up = Vec3(0, 1, 0)) points the node's -Z at the target.|look_at(target.global_position)
 is_inside_tree|is_inside_tree() -> bool|True while the node is part of the scene tree.|if is_inside_tree(): fire()
 on_floor|on_floor (bool)|Walker2D / Walker3D: standing on something it can walk on (read only).|if hero.on_floor: play("idle")
@@ -207,12 +207,12 @@ length|length() -> float|Vec2: its length. String: number of characters.|var d =
 normalized|normalized() -> Vec2|Vec2: same direction with length 1.|var dir = (target - position).normalized()
 dot|dot(other) -> float|Vec2: dot product.|var facing = dir.dot(forward)
 distance_to|distance_to(other) -> float|Vec2: distance to another point.|if position.distance_to(target) < 4: arrive()
-angle|angle() -> float|Vec2: angle of the vector in radians.|rotation = dir.angle()
-rotated|rotated(radians) -> Vec2|Vec2: the vector rotated by an angle.|var side = dir.rotated(PI / 2)
+angle|angle() -> float|Vec2: angle of the vector in degrees.|rotation = dir.angle()
+rotated|rotated(degrees) -> Vec2|Vec2: the vector turned by an angle.|var side = dir.rotated(90)
 position|position (Vec2)|Local position of a 2D node.|position += Vec2(10, 0)
 global_position|global_position (Vec2)|Position in world coordinates.|print(global_position)
-rotation|rotation (float, radians)|Rotation of a 2D node.|rotation += 0.1
-rotation_degrees|rotation_degrees (float)|Rotation in degrees.|rotation_degrees = 45
+rotation|rotation (degrees)|Rotation of a node: a float in 2D, a Vec3 in 3D.|rotation += 90 * delta
+spin|spin (degrees per second)|How fast a dynamic 2D body turns.|wheel.spin = 360
 scale|scale (Vec2)|Scale of a 2D node.|scale = Vec2(2, 2)
 visible|visible (bool)|Hides / shows the node and its children.|visible = false
 modulate|modulate (color [r, g, b, a])|Tint color of a visual node.|modulate = [1, 0.5, 0.5, 1]

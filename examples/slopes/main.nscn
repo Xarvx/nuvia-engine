@@ -13,7 +13,7 @@
         body = "static"
     [Shape2D] Ramp
         position = Vec2(470, 452)
-        rotation = -0.35
+        rotation = -20
         size = Vec2(360, 20)
         color = "#ccc9dc"
         body = "static"

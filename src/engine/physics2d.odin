@@ -66,7 +66,7 @@ body2d_get_prop :: proc(n: ^Node, name: string) -> (ks.Value, bool) {
 	case "bounce": return f64(n.bounce), true
 	case "gravity_scale": return f64(n.gravity_scale), true
 	case "lock_rotation": return n.lock_rotation, true
-	case "spin": return f64(angle_flip(physics2d_get_spin(n))), true
+	case "spin": return f64(angle_flip(physics2d_get_spin(n)) / DEG), true
 	case "shape": return OUTLINE_NAMES[n.outline], true
 	case "velocity": return ks.Vec2(dir_flip(physics2d_get_velocity(n))), true
 	case "touched", "untouched":
@@ -84,7 +84,7 @@ body2d_set_prop :: proc(n: ^Node, name: string, v: ks.Value) -> bool {
 	case "bounce": if f, ok := ks.to_f64(v); ok && f >= 0 { n.bounce = f32(min(f, 1)); return true }
 	case "gravity_scale": if f, ok := ks.to_f64(v); ok { n.gravity_scale = f32(f); return true }
 	case "lock_rotation": if b, ok := v.(bool); ok { n.lock_rotation = b; return true }
-	case "spin": if f, ok := ks.to_f64(v); ok { physics2d_set_spin(n, angle_flip(f32(f))); return true }
+	case "spin": if f, ok := ks.to_f64(v); ok { physics2d_set_spin(n, angle_flip(f32(f)) * DEG); return true }
 	case "shape": return outline_set_shape(n, v)
 	case "velocity": if p, ok := v.(ks.Vec2); ok { physics2d_set_velocity(n, dir_flip(Vec2(p))); return true }
 	}
@@ -260,8 +260,9 @@ walker2d_step :: proc(r: ^Rec2, n: ^Node, dt: f32) {
 	}
 	if falls && n.on_floor && n.velocity.y > 0 { n.velocity.y = 0 }
 
-	_, rot, _ := gpose(n) // the script owns the rotation; the capsule stays upright
-	set_gpose(n, origin, rot)
+	keep := n.rotation // the script owns the rotation; the capsule stays upright
+	set_gpose(n, origin, 0)
+	n.rotation = keep
 	b2.Body_SetTargetTransform(r.body, {p = origin, q = b2.MakeRot(0)}, dt, true)
 	r.pos, r.rot = n.position, n.rotation
 }
@@ -272,15 +273,23 @@ gpose :: proc(n: ^Node) -> (pos: Vec2, rot: f32, scale: Vec2) {
 	return t.o, math.atan2(t.x.y, t.x.x), {math.sqrt(t.x.x * t.x.x + t.x.y * t.x.y), math.sqrt(t.y.x * t.y.x + t.y.y * t.y.y)}
 }
 
-// Writes a global pose into the node's local transform.
+// Exact versions of b2.MakeRot / b2.Rot_GetAngle, which approximate (a box at 30 degrees would read back as 30.03).
+rot_of :: proc(a: f32) -> b2.Rot { return {c = math.cos(a), s = math.sin(a)} }
+angle_of :: proc(q: b2.Rot) -> f32 { return math.atan2(q.s, q.c) }
+
+// The same angle (radians) between -PI and PI.
+wrap_angle :: proc(a: f32) -> f32 { return a - 2 * math.PI * math.round(a / (2 * math.PI)) }
+
+// Writes a global pose (radians) into the node's local transform (degrees).
 set_gpose :: proc(n: ^Node, pos: Vec2, rot: f32) {
+	rot := n.scale.x < 0 ? rot - math.PI : rot // gpose measures the x axis, which a mirrored node has backwards
 	if n.parent != nil && is_2d(n.parent) {
 		pt := node_global_transform(n.parent)
 		prot := math.atan2(pt.x.y, pt.x.x)
 		n.position = local_flip(transform_xform(transform_inverse(pt), pos), true)
-		n.rotation = angle_flip(rot - prot)
+		n.rotation = angle_flip(wrap_angle(rot - prot)) / DEG
 	} else {
-		n.position, n.rotation = local_flip(pos, false), angle_flip(rot)
+		n.position, n.rotation = local_flip(pos, false), angle_flip(wrap_angle(rot)) / DEG
 	}
 }
 
@@ -301,7 +310,7 @@ make_rec :: proc(r: ^Rec2, n: ^Node) -> bool {
 	pos, rot, sc := gpose(n)
 	bd := b2.DefaultBodyDef()
 	bd.position = pos
-	bd.rotation = b2.MakeRot(rot)
+	bd.rotation = rot_of(rot)
 	bd.userData = rawptr(n)
 	#partial switch n.kind {
 	case .Walker2D:
@@ -332,7 +341,7 @@ make_rec :: proc(r: ^Rec2, n: ^Node) -> bool {
 	case:
 		center, size := body2d_rect(n)
 		half := Vec2{abs(size.x) * sc.x, abs(size.y) * sc.y} * 0.5
-		off := center * sc
+		off := center * Vec2{sc.x, sc.y * mirror_of(n)}
 		area: f32
 		pieces: []Piece2D
 		switch n.outline {
@@ -477,11 +486,11 @@ sync_in2d :: proc(r: ^Rec2, n: ^Node) {
 		}
 	case:
 		switch n.body {
-		case .Static: if moved { b2.Body_SetTransform(r.body, pos, b2.MakeRot(rot)) }
-		case .Kinematic: b2.Body_SetTargetTransform(r.body, {p = pos, q = b2.MakeRot(rot)}, 1.0 / f32(PHYSICS_FPS), true)
+		case .Static: if moved { b2.Body_SetTransform(r.body, pos, rot_of(rot)) }
+		case .Kinematic: b2.Body_SetTargetTransform(r.body, {p = pos, q = rot_of(rot)}, 1.0 / f32(PHYSICS_FPS), true)
 		case .Dynamic:
 			if moved {
-				b2.Body_SetTransform(r.body, pos, b2.MakeRot(rot))
+				b2.Body_SetTransform(r.body, pos, rot_of(rot))
 				b2.Body_SetLinearVelocity(r.body, {})
 				b2.Body_SetAngularVelocity(r.body, 0)
 			}
@@ -507,7 +516,7 @@ physics2d_step :: proc(dt: f32) {
 	// physics -> nodes
 	for n, r in p2.recs {
 		if n.kind == .Walker2D || n.kind == .TileMap || n.body != .Dynamic { continue }
-		set_gpose(n, b2.Body_GetPosition(r.body), b2.Rot_GetAngle(b2.Body_GetRotation(r.body)))
+		set_gpose(n, b2.Body_GetPosition(r.body), angle_of(b2.Body_GetRotation(r.body)))
 		r.pos, r.rot = n.position, n.rotation
 	}
 }

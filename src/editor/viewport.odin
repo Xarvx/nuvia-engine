@@ -203,8 +203,8 @@ viewport_input :: proc(over_vp: bool, mx, my: i32) {
 	case .Rotate:
 		if left && ed.selected != nil && engine.is_2d(ed.selected) {
 			d := world - engine.node_global_transform(ed.selected).o
-			rot := ed.tool_b + engine.angle_flip(math.atan2(d.y, d.x) - ed.tool_a) // upward axis: counterclockwise is positive
-			if .LSHIFT in SDL.GetModState() || snap_step() > 0 { step := f32(math.PI / 12); rot = math.round(rot / step) * step } // 15 deg snap
+			rot := ed.tool_b + engine.angle_flip(math.atan2(d.y, d.x) - ed.tool_a) / engine.DEG // upward axis: counterclockwise is positive
+			if .LSHIFT in SDL.GetModState() || snap_step() > 0 { step := f32(15); rot = math.round(rot / step) * step }
 			if rot != ed.selected.rotation { ed.selected.rotation = rot; mark_changed() }
 		} else { ed.drag = .None }
 	case .Scale:
@@ -225,7 +225,7 @@ viewport_input :: proc(over_vp: bool, mx, my: i32) {
 		sel := ed.selected
 		#partial switch ed.drag_prev {
 		case .Move, .MoveX, .MoveY: log_event(.Move, "Moved %s to (%.0f, %.0f)", node_label(sel), sel.position.x, sel.position.y)
-		case .Rotate: log_event(.Change, "Rotated %s to %.1f deg", node_label(sel), sel.rotation * 180 / math.PI)
+		case .Rotate: log_event(.Change, "Rotated %s to %.1f deg", node_label(sel), sel.rotation)
 		case .Scale: log_event(.Change, "Scaled %s to (%.2f, %.2f)", node_label(sel), sel.scale.x, sel.scale.y)
 		}
 	}
@@ -498,7 +498,7 @@ draw_gizmo :: proc(origin: Vec2) {
 			prev = p
 		}
 		if ed.selected != nil {
-			a := ed.selected.rotation
+			a := ed.selected.rotation * engine.DEG
 			line(c, c + {math.cos(a) * GIZMO_RING, math.sin(a) * GIZMO_RING})
 		}
 	case .Paint, .Hand:

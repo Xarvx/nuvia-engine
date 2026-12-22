@@ -62,7 +62,7 @@ func _physics_process(delta):
     elif off >= -5.0:
         lift_dir = -1.0
     lift.motor_speed = 80.0 * lift_dir
-    var drive = Input.get_axis("ui_left", "ui_right") * 12.0
+    var drive = Input.get_axis("ui_left", "ui_right") * 700.0    # degrees per second
     get_node("AxleA").motor_speed = drive
     get_node("AxleB").motor_speed = drive
-    get_node("Status").text = "arm angle " + str(round(get_node("ArmPin").angle * 100.0) / 100.0) + "  rope " + str(int(get_node("BallRope").stretch)) + "  lift " + str(int(off))
+    get_node("Status").text = "arm angle " + str(int(get_node("ArmPin").angle)) + "  rope " + str(int(get_node("BallRope").stretch)) + "  lift " + str(int(off))

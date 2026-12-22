@@ -33,8 +33,10 @@ func take(d: int = 1) -> int:
 `_ready()`, `_process(delta)`, `_physics_process(delta)` (60 Hz), `_exit_tree()`.
 
 ## Nodos (API actual)
-Propiedades: `name, parent, visible, text, font, font_size, align, position, global_position, rotation, rotation_degrees, scale, z_index, size, color, centered, zoom, texture(set)`.
-Métodos: `get_node(path), get_parent(), get_children(), add_child(n), remove_child(n), queue_free(), translate(v), rotate(r), look_at(p)`.
+Propiedades: `name, parent, visible, text, font, font_size, align, position, global_position, rotation, scale, z_index, size, color, centered, zoom, texture(set)`.
+Métodos: `get_node(path), get_parent(), get_children(), add_child(n), remove_child(n), queue_free(), translate(v), rotate(grados), look_at(p)`.
+Los ángulos van en **grados**: `rotation`, `rotate()`, `Vec2.angle()` y `Vec2.rotated()`. Sólo `sin`, `cos`, `tan` y `atan2` usan radianes
+(`cos(deg_to_rad(rotation))`).
 ### Label (texto)
 `text`, `font` (ruta a `.ttf` del proyecto; vacío = fuente integrada), `font_size` (px), `align` (`"left"|"center"|"right"`), `color`, `size` (ancho de caja para alinear; 0 = ajustar al texto), `text_size` (solo lectura).
 La fuente integrada es ASCII y tosca (acentos se pliegan: á→a); para juegos reales incluye un `.ttf` (cubre Latin-1: español completo).

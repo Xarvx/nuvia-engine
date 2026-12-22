@@ -13,14 +13,14 @@
         body = "static"
     [ColorRect] Ramp
         position = Vec2(300, 360)
-        rotation = 0.35
+        rotation = 20
         size = Vec2(280, 18)
         color = "#edf2f4"
         body = "static"
         friction = 0.4
     [ColorRect] Shelf
         position = Vec2(640, 330)
-        rotation = -0.25
+        rotation = -14
         size = Vec2(260, 18)
         color = "#edf2f4"
         body = "static"

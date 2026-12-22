@@ -80,3 +80,36 @@ walkers_zones_and_polygons :: proc(t: ^testing.T) {
 	steps(60)
 	testing.expectf(t, math.abs(hero.position.x + 540) < 0.5 && abs(hero.position.y + 40) < 0.5, "moves freely: %v", hero.position)
 }
+
+// Angles are degrees everywhere a game sees them, and a mirrored node keeps its rotation.
+@(test)
+angles_2d_are_degrees :: proc(t: ^testing.T) {
+	sync.guard(&engine_g_lock)
+	old := engine.g
+	context.allocator = runtime.default_allocator()
+	engine.g = new(engine.Engine)
+	defer { free(engine.g); engine.g = old }
+	defer { engine.g.root = engine.node_new(.Node2D); steps(1) }
+	root := engine.node_new(.Node2D)
+	engine.g.root = root
+
+	tm := engine.node_global_transform(add(root, .Node2D, {}))
+	testing.expect_value(t, tm.x, engine.Vec2{1, 0})
+	turned := add(root, .Node2D, {})
+	turned.rotation = 90
+	x := engine.node_global_transform(turned).x
+	testing.expectf(t, abs(x.x) < 1e-5 && abs(x.y - 1) < 1e-5, "x axis after 90 degrees: %v", x)
+
+	hero := add(root, .Walker2D, {500, 0})
+	hero.scale.x, hero.rotation = -1, 10 // looking the other way
+	free_box := add(root, .Shape2D, {0, 0}, body = .Dynamic)
+	free_box.scale.x, free_box.rotation, free_box.gravity_scale = -1, 30, 0
+	wheel := add(root, .Shape2D, {200, 0}, body = .Dynamic)
+	wheel.gravity_scale = 0
+	steps(1)
+	testing.expect(t, engine.node_set_prop(&wheel.native, "spin", f64(90)))
+	steps(30)
+	testing.expect_value(t, hero.rotation, 10)
+	testing.expectf(t, abs(free_box.rotation - 30) < 0.001, "mirrored box at %v", free_box.rotation)
+	testing.expectf(t, abs(wheel.rotation - 45) < 1, "half a second at 90 degrees per second: %v", wheel.rotation)
+}

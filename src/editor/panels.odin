@@ -1,7 +1,6 @@
 package editor
 
 import "core:fmt"
-import "core:math"
 import "core:os"
 import "core:slice"
 import "core:strings"
@@ -1010,8 +1009,7 @@ inspector_panel :: proc(ctx: ^mu.Context) {
 	if engine.is_2d(n) && .ACTIVE in mu.header(ctx, T("Transform"), {.EXPANDED}) {
 		changed := false
 		changed |= edit_vec2(ctx, T("Position"), &n.position, 1)
-		deg := n.rotation * 180 / math.PI
-		if edit_float(ctx, T("Rotation"), &deg, 0.5, T("%.1f deg")) { n.rotation = deg * math.PI / 180; changed = true }
+		changed |= edit_float(ctx, T("Rotation"), &n.rotation, 0.5, T("%.1f deg"))
 		changed |= edit_vec2(ctx, T("Scale"), &n.scale, 0.01)
 		z := f32(n.z_index)
 		if edit_float(ctx, T("Z index"), &z, 0.1, "%.0f") { n.z_index = int(z); changed = true }
@@ -1217,8 +1215,8 @@ inspector_panel :: proc(ctx: ^mu.Context) {
 			mu.layout_row(ctx, {LABEL_W, -1}, 0)
 			mu.label(ctx, T("Collide"))
 			if .CHANGE in mu.checkbox(ctx, "", &collide) { j.collide = collide; c = true }
-			c |= edit_vec2(ctx, T("Limit"), &j.limit, 0.01)
-			c |= edit_float(ctx, T("Motor"), &j.motor_speed, 0.05)
+			c |= edit_vec2(ctx, T("Limit"), &j.limit, 0.5)
+			c |= edit_float(ctx, T("Motor"), &j.motor_speed, 1)
 			c |= edit_float(ctx, T("Motor max"), &j.motor_force, 10, "%.0f")
 			c |= edit_float(ctx, T("Length"), &j.length, 1, "%.0f")
 			c |= edit_float(ctx, T("Hertz"), &j.hertz, 0.05)

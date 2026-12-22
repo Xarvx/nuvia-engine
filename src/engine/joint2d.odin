@@ -12,7 +12,7 @@ import b2 "vendor:box2d"
 //   rope    the origins may come closer but never further than `length`
 //   slider  `a` slides along the joint's x axis (rotate the joint to change it). limit = pixels, motor = px/s
 //   weld    glues both bodies together (hertz > 0 = a bit springy)
-//   wheel   like slider with a free-spinning wheel and a suspension spring; motor = rad/s of the wheel
+//   wheel   like slider with a free-spinning wheel and a suspension spring; motor = degrees per second of the wheel
 // `a` is the body that moves, `b` what it hangs from (empty = the world). Both are paths relative to the joint
 // ("Door", "../Crate"); they must be Physics2D bodies (body = static / dynamic / kinematic, or a Walker2D).
 
@@ -24,8 +24,8 @@ Joint_Cfg :: struct {
 	type:        Joint_Kind,
 	a, b:        string,
 	collide:     bool,
-	limit:       Vec2,  // lo >= hi = no limit
-	motor_speed: f32,
+	limit:       Vec2,  // lo >= hi = no limit. pin: degrees; slider / wheel: pixels
+	motor_speed: f32,   // pin / wheel: degrees per second; slider: pixels per second
 	motor_force: f32,   // 0 = as strong as needed
 	length:      f32,   // spring / rope; 0 = the distance when the joint is created
 	hertz:       f32,   // spring stiffness; for spring/wheel 0 = 4
@@ -115,14 +115,14 @@ joint2d_rec_of :: proc(n: ^Node) -> ^Joint_Rec {
 
 joint2d_active :: proc(n: ^Node) -> bool { return joint2d_rec_of(n) != nil }
 
-// pin: current angle (radians) of `a` relative to `b`
+// pin: current angle (degrees) of `a` relative to `b`
 joint2d_angle :: proc(n: ^Node) -> f32 {
 	r := joint2d_rec_of(n)
 	if r == nil { return 0 }
 	#partial switch n.joint.type {
-	case .Pin: return b2.RevoluteJoint_GetCurrentAngle(r.joint)
+	case .Pin: return b2.RevoluteJoint_GetCurrentAngle(r.joint) / DEG
 	case .Wheel:
-		return b2.Rot_GetAngle(b2.Body_GetRotation(r.bb)) - b2.Rot_GetAngle(b2.Body_GetRotation(r.ba))
+		return wrap_angle(angle_of(b2.Body_GetRotation(r.bb)) - angle_of(b2.Body_GetRotation(r.ba))) / DEG
 	}
 	return 0
 }
@@ -195,7 +195,7 @@ joint_center :: proc(n: ^Node) -> Vec2 {
 	if n != nil && body2d_kind(n) {
 		c, _ := body2d_rect(n)
 		_, _, sc := gpose(n)
-		return c * sc
+		return c * Vec2{sc.x, sc.y * mirror_of(n)}
 	}
 	return {}
 }
@@ -265,13 +265,13 @@ joint2d_motor :: proc(r: ^Joint_Rec, n: ^Node) {
 	#partial switch j.type {
 	case .Pin:
 		if on != r.motor_on { b2.RevoluteJoint_EnableMotor(r.joint, on) }
-		b2.RevoluteJoint_SetTargetMotorSpeed(r.joint, j.motor_speed)
+		b2.RevoluteJoint_SetTargetMotorSpeed(r.joint, j.motor_speed * DEG)
 	case .Slider:
 		if on != r.motor_on { b2.PrismaticJoint_EnableMotor(r.joint, on) }
 		b2.PrismaticJoint_SetTargetMotorSpeed(r.joint, j.motor_speed)
 	case .Wheel:
 		if on != r.motor_on { b2.WheelJoint_EnableMotor(r.joint, on) }
-		b2.WheelJoint_SetTargetMotorSpeed(r.joint, j.motor_speed)
+		b2.WheelJoint_SetTargetMotorSpeed(r.joint, j.motor_speed * DEG)
 	}
 	if on && !r.motor_on { b2.Joint_WakeBodies(r.joint) }
 	r.motor_on = on
@@ -283,7 +283,7 @@ joint2d_make :: proc(r: ^Joint_Rec, n: ^Node, a_body, b_body: b2.BodyId, world_b
 	moving := a_body
 	base := world_base ? joint2d_ground() : b_body
 	anchor_pos, anchor_rot, _ := gpose(n)
-	anchor := b2.Transform{p = anchor_pos, q = b2.MakeRot(anchor_rot)}
+	anchor := b2.Transform{p = anchor_pos, q = rot_of(anchor_rot)}
 	t_base, t_move := b2.Body_GetTransform(base), b2.Body_GetTransform(moving)
 
 	setup :: proc(d: ^b2.JointDef, base, moving: b2.BodyId, fa, fb: b2.Transform, collide: bool, n: ^Node) {
@@ -304,7 +304,7 @@ joint2d_make :: proc(r: ^Joint_Rec, n: ^Node, a_body, b_body: b2.BodyId, world_b
 	case .Pin:
 		d := b2.DefaultRevoluteJointDef()
 		setup(&d.base, base, moving, fa, fb, j.collide, n)
-		if limited { d.enableLimit, d.lowerAngle, d.upperAngle = true, clamp(j.limit.x, -3.1, 3.1), clamp(j.limit.y, -3.1, 3.1) }
+		if limited { d.enableLimit, d.lowerAngle, d.upperAngle = true, clamp(j.limit.x * DEG, -3.1, 3.1), clamp(j.limit.y * DEG, -3.1, 3.1) }
 		d.enableMotor, d.maxMotorTorque = true, force
 		d.enableSpring, d.hertz, d.dampingRatio = hertz > 0, hertz, damping
 		r.joint = b2.CreateRevoluteJoint(p2.world, d)

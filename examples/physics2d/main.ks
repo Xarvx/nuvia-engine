@@ -19,7 +19,7 @@ func crate(pos):
     var c = ColorRect.new()
     c.size = Vec2(30, 30)
     c.position = pos
-    c.rotation = rnd() * 0.5
+    c.rotation = rnd() * 30
     c.color = "#ef476f" if rnd() < 0.5 else "#ffd166"
     c.body = "dynamic"
     c.friction = 0.6

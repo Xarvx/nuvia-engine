@@ -14,7 +14,8 @@ renombra sin motivo; la excepción fue la física 2D, que adoptó el modelo y lo
 - Si el nombre "de siempre" es claro, se queda (`Vec3`, `Camera3D`, `position`). Si podemos decirlo mejor, lo decimos mejor.
 - Nada de palabras inventadas, siglas oscuras ni nombres solo para diferenciarse.
 - **2D y 3D se llaman igual**: si algo existe en los dos mundos comparte nombre y forma de uso (`Walker2D`/`Walker3D`, `Zone2D`/`Zone3D`).
-- Las unidades son humanas: **en 3D los ángulos van en grados** (en 2D, por herencia, siguen en radianes).
+- Las unidades son humanas: **los ángulos van en grados**, en 2D y en 3D. Sólo `sin`, `cos`, `tan` y `atan2` usan radianes, como en
+  cualquier calculadora de programador; `deg_to_rad` y `rad_to_deg` convierten.
 
 ## Aspecto: suave por defecto
 - 3D: render por software de baja resolución (0.5x por defecto) con cielo en degradado, luz de hemisferio, niebla hacia el

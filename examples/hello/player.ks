@@ -10,4 +10,4 @@ func _process(delta):
     if dir.length() > 0:
         position += dir * SPEED * delta
         moved.emit(position)
-    rotation += delta * (1.0 if dir.x != 0 else 0.0)
+    rotation += delta * (60.0 if dir.x != 0 else 0.0)

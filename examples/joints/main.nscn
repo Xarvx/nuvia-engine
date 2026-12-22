@@ -18,7 +18,7 @@
         body = "static"
     [ColorRect] Arm
         position = Vec2(120, 74)
-        rotation = -1.2
+        rotation = -69
         size = Vec2(14, 130)
         color = "#ffd166"
         body = "dynamic"
@@ -59,7 +59,7 @@
     [Joint2D] LiftRail
         position = Vec2(115, 427)
         type = "slider"
-        rotation = 1.5707964
+        rotation = 90
         a = "../Lift"
         limit = Vec2(-200, 0)
         motor_speed = -80
@@ -71,7 +71,7 @@
         friction = 0.9
     [ColorRect] Ramp
         position = Vec2(560, 500)
-        rotation = -0.3
+        rotation = -17
         size = Vec2(120, 20)
         color = "#edf2f4"
         body = "static"
@@ -98,7 +98,7 @@
     [Joint2D] AxleA
         position = Vec2(411, 477)
         type = "wheel"
-        rotation = 1.5707964
+        rotation = 90
         a = "../WheelA"
         b = "../Chassis"
         hertz = 5
@@ -106,7 +106,7 @@
     [Joint2D] AxleB
         position = Vec2(469, 477)
         type = "wheel"
-        rotation = 1.5707964
+        rotation = 90
         a = "../WheelB"
         b = "../Chassis"
         hertz = 5

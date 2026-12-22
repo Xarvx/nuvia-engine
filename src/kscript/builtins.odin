@@ -323,9 +323,10 @@ vec2_method :: proc(it: ^Interp, v: Vec2, name: string, args: []Value, line: int
 	case "distance_to":
 		o := arg_v(args, 0) - v
 		return f64(math.sqrt(o.x * o.x + o.y * o.y)), true
-	case "angle": return f64(math.atan2(v.y, v.x)), true
+	case "angle": return f64(math.atan2(v.y, v.x)) * 180 / math.PI, true // degrees, like every angle of a node
 	case "rotated":
 		a, _ := arg_f(args, 0)
+		a *= math.PI / 180
 		c, s := f32(math.cos(a)), f32(math.sin(a))
 		return Vec2{v.x * c - v.y * s, v.x * s + v.y * c}, true
 	case "lerp":

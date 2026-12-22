@@ -11,9 +11,8 @@ Sobre [Box2D](https://box2d.org) 3.2 (`engine/physics2d.odin`). Mismo modelo y m
 | `Joint2D` | (pendiente) | Ata dos cuerpos. |
 | `Physics2D` | `Physics3D` | Global: `gravity`, `raycast`, `available`. |
 
-Diferencias a propósito: en 2D las unidades son píxeles (1 m = 100 px, gravedad `(0, 980)`), la y crece hacia abajo salvo con
-`y_axis = up`, y los ángulos de `rotation` y de las juntas van en radianes (`max_slope`, en grados como en 3D). Sólo en 2D: capas,
-polígonos, `on_wall`, `on_ceiling`, `spin` y `lock_rotation`.
+Los ángulos van en **grados** en los dos. Diferencias a propósito: en 2D las unidades son píxeles (1 m = 100 px, gravedad
+`(0, 980)`) y la y crece hacia abajo salvo con `y_axis = up`. Sólo en 2D: capas, polígonos, `on_wall`, `on_ceiling`, `spin` y `lock_rotation`.
 
 ## Shape2D y los demás cuerpos
 
@@ -28,7 +27,7 @@ polígonos, `on_wall`, `on_ceiling`, `spin` y `lock_rotation`.
 | `mass`, `friction`, `bounce` | Masa (1), rozamiento (0.5) y rebote 0..1 (0). |
 | `gravity_scale` | Multiplica la gravedad (1). |
 | `lock_rotation` | `true` = nunca gira. |
-| `velocity`, `spin` | Velocidad (Vec2) y giro (rad/s), se leen y se escriben. |
+| `velocity`, `spin` | Velocidad (Vec2) y giro (grados por segundo), se leen y se escriben. |
 
 `push(impulso)` da un empujón instantáneo. Mover un cuerpo dinámico con `position = ...` lo **teletransporta** (y le quita la
 velocidad). Señales: `touched(otro)` cuando empieza a tocar otro cuerpo y `untouched(otro)` cuando deja de tocarlo.
@@ -134,19 +133,19 @@ completo: `examples/joints` (péndulo, cuerda, muelle, ascensor con motor, puent
 
 | `type` | Qué hace |
 |---|---|
-| `"pin"` | Bisagra alrededor del ancla (puertas, ruedas, péndulos). `limit` = ángulos (rad); `motor_speed` = rad/s. |
+| `"pin"` | Bisagra alrededor del ancla (puertas, ruedas, péndulos). `limit` = ángulos en grados (hasta ±177); `motor_speed` = grados por segundo. |
 | `"spring"` | Muelle entre los **centros** de ambos cuerpos. `length` (reposo), `hertz` (rigidez, 0 = 4), `damping`. |
 | `"rope"` | Cuerda: los centros pueden acercarse pero no alejarse más de `length`. |
 | `"slider"` | `a` desliza por el eje x de la junta (gírala para cambiar el eje). `limit` en píxeles; `motor_speed` px/s. |
 | `"weld"` | Pega ambos cuerpos (`hertz` > 0 = algo elástico). |
-| `"wheel"` | Como slider con una rueda que gira libre y muelle de suspensión (`hertz`, `damping`); `motor_speed` = rad/s de la rueda. |
+| `"wheel"` | Como slider con una rueda que gira libre y muelle de suspensión (`hertz`, `damping`); `motor_speed` = grados por segundo de la rueda. |
 
 `a` es el cuerpo que se mueve y `b` aquello de lo que cuelga; **`b` vacío = el mundo**. Ambos son rutas relativas a la junta
 (`"../Puerta"`) hacia nodos con `body` (o un `Walker2D`). Otras propiedades: `collide` (los dos cuerpos
 pueden chocar entre sí; por defecto no), `limit` (Vec2 min/max; `min >= max` = sin límite), `motor_speed` y `motor_force`
 (0 = todo lo fuerte que haga falta). `length` 0 = la distancia que haya al crearse la junta.
 
-Lectura: `active` (la junta existe), `angle` (pin/wheel, radianes respecto a la pose inicial), `offset` (slider/wheel, píxeles) y
+Lectura: `active` (la junta existe), `angle` (pin/wheel, grados respecto a la pose inicial), `offset` (slider/wheel, píxeles) y
 `stretch` (longitud actual de spring/rope). `motor_speed` se puede cambiar cada frame; cambiar cualquier otra propiedad
 **recrea** la junta. El ancla se lee al crearla: mover el `Joint2D` después no la mueve. Si `a`/`b` no son cuerpos, el motor
 avisa una vez por la consola y la junta queda inactiva. Si un cuerpo se reconstruye (cambias su `mass`, `shape`...), la junta
@@ -158,7 +157,7 @@ var j = Joint2D.new()
 j.type = "pin"
 j.position = Vec2(120, 74)             # el gozne
 j.a = "../Puerta"
-j.limit = Vec2(-0.5, 1.2)
+j.limit = Vec2(-30, 70)
 add_child(j)
 ```
 
@@ -183,6 +182,7 @@ si la escena tiene algo sólido. En el editor la física no corre.
 | `velocity.y += gravedad * delta` y `move_and_slide()` | nada: lo hace el motor |
 | `velocity.y = -520` para saltar | `jump(520)` |
 | `is_on_floor()`, `is_on_wall()`, `is_on_ceiling()` | `on_floor`, `on_wall`, `on_ceiling` |
+| `rotation` en radianes, `rotation_degrees` | `rotation`, en grados |
 | `Area2D` + forma | `Zone2D` |
 | `get_overlapping_bodies()`, `overlaps_body(x)` | `overlapping()`, `x in zona.overlapping()` |
 
