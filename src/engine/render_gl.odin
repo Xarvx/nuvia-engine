@@ -419,10 +419,17 @@ render_gl :: proc(scene: ^Render_Scene, dst: ^SDL.Rect, dst_w, dst_h: int, scale
 	cc: [4]f32
 	gl.GetFloatv(gl.COLOR_CLEAR_VALUE, &cc[0])
 
+	gl_target(w, h, scene.antialias && !glr.es2 && gl.BlitFramebuffer != nil && gl.RenderbufferStorageMultisample != nil) // MSAA needs GL 3.0 / ES 3.0
+	gl.BindFramebuffer(gl.FRAMEBUFFER, glr.fbo_ms)
+	if status := gl.CheckFramebufferStatus(gl.FRAMEBUFFER); status != gl.FRAMEBUFFER_COMPLETE {
+		fmt.eprintfln("note: this GPU cannot draw the 3D view (framebuffer status 0x%x); using the software renderer", status)
+		glr.ok = false // render_3d falls back from now on
+		gl.BindFramebuffer(gl.FRAMEBUFFER, u32(prev_fbo))
+		gl.BindTexture(gl.TEXTURE_2D, u32(prev_tex))
+		return false
+	}
 	shadow := fit_shadow(scene, f32(w) / f32(h), SHADOW_SIZE_GL)
 	if shadow.on { shadow.on = gl_shadow_pass(scene, &shadow) }
-
-	gl_target(w, h, scene.antialias && !glr.es2 && gl.BlitFramebuffer != nil && gl.RenderbufferStorageMultisample != nil) // MSAA needs GL 3.0 / ES 3.0
 	gl.BindFramebuffer(gl.FRAMEBUFFER, glr.fbo_ms)
 	gl.Viewport(0, 0, i32(w), i32(h))
 	gl.Disable(gl.BLEND); gl.Disable(gl.SCISSOR_TEST)

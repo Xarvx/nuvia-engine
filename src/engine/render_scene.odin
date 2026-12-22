@@ -51,6 +51,10 @@ parse_backend :: proc(name: string) -> Renderer_Backend {
 	return .Auto
 }
 
+// What "auto" means. Phones: the GPU (about 12 times less CPU than the software renderer on the one measured), with the
+// software renderer as the way out when it is not usable. Elsewhere: software.
+AUTO_BACKEND :: Renderer_Backend.GL when ODIN_PLATFORM_SUBTARGET == .Android else Renderer_Backend.Software
+
 active_backend :: proc() -> Renderer_Backend {
 	if g == nil { return .Software }
 	return g.backend == .Auto ? .Software : g.backend

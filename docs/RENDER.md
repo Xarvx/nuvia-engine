@@ -20,7 +20,8 @@ Así que el trabajo real es el 3D (y que 2D y 3D convivan en la misma GPU).
 | Forward+ (Vulkan, luces en clusters) | Muchas luces, efectos caros | No lo necesitamos: nuestro aspecto es suave/toon (`docs/IDENTITY.md`) |
 
 No copiamos los tres: **software + GL** y, si algún día hace falta, un tercero (Vulkan). Lo que sí copiamos es la idea de que sea
-una opción del proyecto, no del código del juego: `renderer = "auto" | "gl" | "software"` en `project.nuvia`.
+una opción del proyecto, no del código del juego: `renderer = "auto" | "gl" | "software"` en `project.nuvia`. `auto` = `gl` en Android,
+`software` en el resto (`AUTO_BACKEND` en `render_scene.odin`).
 
 ## API gráfica: por qué OpenGL primero
 

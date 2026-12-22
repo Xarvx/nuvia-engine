@@ -214,6 +214,7 @@ init :: proc(headless := false, editor := false, no_project := false) -> bool {
 	p2.gravity = {0, g.project.gravity}
 	g.antialias = !g.project.no_antialias
 	g.backend = parse_backend(g.project.renderer)
+	if g.backend == .Auto && !editor { g.backend = AUTO_BACKEND }
 	i18n_init(g.project)
 	actions_setup(g.project)
 	konsole_init()
