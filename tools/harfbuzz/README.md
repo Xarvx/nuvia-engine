@@ -8,7 +8,7 @@ de `src/uni`. La librería **no se versiona** (decenas de MB); va en `third_part
 | Plataforma | Archivo en `third_party/harfbuzz/...` | Estado |
 |---|---|---|
 | `windows/` | `harfbuzz.lib` | compilado y verificado (devanagari, tailandés, bengalí con fuentes del sistema) |
-| `android/` | `libharfbuzz.a` | compilada con el NDK (`build_android.ps1`) y **enlazada** en `libmain.so` (`hb_shape` presente); sin probar en un dispositivo |
+| `android/` | `libharfbuzz.a` | compilada con el NDK (`build_android.ps1`) y **enlazada** en `libmain.so` ; verificado en un Galaxy S25 Ultra (2026-12-22): hindi, tailandés, bengalí y línea mezclada se ven igual que en Windows |
 | `linux/`, `macos/` | `libharfbuzz.a` | `build_posix.sh` (clang++, `harfbuzz.cc`): compila y enlaza en el CI de plantillas (2026-12-22) y el runtime arranca; **sin comprobar cómo se dibuja el texto** |
 
 ## Windows
