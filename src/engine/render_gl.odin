@@ -17,7 +17,8 @@ import SDL "vendor:sdl2"
 // touched. The readback costs a little per frame but keeps this independent of SDL_Renderer's internal state;
 // binding the texture directly (SDL_GL_BindTexture) is the next optimisation.
 //
-// Status: verified on Windows (OpenGL driver, GLSL 1.20). Android/GLES, Linux and macOS: not verified.
+// Status: verified on Windows (OpenGL driver, GLSL 1.20) and on an Android phone (OpenGL ES 3.2). ES 2 devices, Linux and
+// macOS: not verified.
 
 GL_Mesh :: struct { vbo, ebo: u32, count: i32 }
 
@@ -34,6 +35,8 @@ GLR :: struct {
 	prog, sky_prog, depth_prog: u32,
 	sh_fbo, sh_tex, sh_rb: u32, // shadow map: heights packed in RGBA8, so that it works on OpenGL ES 2 too
 	sh_bad: bool,
+	es2: bool,          // OpenGL ES 2: no multisampling, 16-bit depth
+	depth_format: u32,
 	loc: GL_Locs,
 	meshes: [Mesh_Shape]GL_Mesh,
 	sky_vbo: u32,
@@ -165,6 +168,17 @@ void main() {
 }
 `
 
+// OpenGL ES only has the float version; desktop GL only has the double one before 4.1.
+when ODIN_PLATFORM_SUBTARGET == .Android {
+	@(private) gles_clear_depthf: proc "c" (d: f32)
+	@(private) gl_clear_depth :: proc() { if gles_clear_depthf != nil { gles_clear_depthf(1) } }
+	// SDL's GLES2 renderer swaps red and blue when it shows an ARGB texture; this one is shown as it is
+	GL_TEX_FORMAT :: SDL.PixelFormatEnum.ABGR8888
+} else {
+	@(private) gl_clear_depth :: proc() { gl.ClearDepth(1) }
+	GL_TEX_FORMAT :: SDL.PixelFormatEnum.ARGB8888
+}
+
 @(private)
 gl_compile :: proc(vs, fs: string) -> (prog: u32, ok: bool) {
 	build :: proc(kind: u32, src: string) -> (u32, bool) {
@@ -209,10 +223,14 @@ gl_backend_ready :: proc() -> bool {
 		return false
 	}
 	gl.load_up_to(3, 3, SDL.gl_set_proc_address)
+	when ODIN_PLATFORM_SUBTARGET == .Android { SDL.gl_set_proc_address(&gles_clear_depthf, "glClearDepthf") }
 	if gl.CreateShader == nil || gl.GenFramebuffers == nil {
 		fmt.eprintln("note: OpenGL 3.0 functions are missing; using the software renderer")
 		return false
 	}
+	version := string(gl.GetString(gl.VERSION))
+	glr.es2 = strings.has_prefix(version, "OpenGL ES 2")
+	glr.depth_format = glr.es2 ? gl.DEPTH_COMPONENT16 : gl.DEPTH_COMPONENT24
 	var_prog, ok := gl_compile(VERT_SRC, FRAG_SRC)
 	if !ok { return false }
 	sky, ok2 := gl_compile(SKY_VERT, SKY_FRAG)
@@ -255,7 +273,7 @@ gl_backend_ready :: proc() -> bool {
 	gl.BindBuffer(gl.ARRAY_BUFFER, 0); gl.BindBuffer(gl.ELEMENT_ARRAY_BUFFER, 0)
 	glr.ok = true
 	vendor := gl.GetString(gl.RENDERER)
-	fmt.printfln("renderer: OpenGL (%s)", vendor == nil ? cstring("?") : cstring(vendor))
+	fmt.printfln("renderer: OpenGL (%s, %s)", vendor == nil ? cstring("?") : cstring(vendor), version)
 	return true
 }
 
@@ -270,7 +288,7 @@ gl_target :: proc(w, h: int, msaa: bool) {
 	glr.samples = msaa ? 4 : 0
 	// resolve target (single sample) = what we read back
 	if glr.tex != nil { SDL.DestroyTexture(glr.tex) }
-	glr.tex = SDL.CreateTexture(g.renderer, .ARGB8888, .TARGET, i32(w), i32(h))
+	glr.tex = SDL.CreateTexture(g.renderer, GL_TEX_FORMAT, .TARGET, i32(w), i32(h))
 	SDL.SetTextureScaleMode(glr.tex, .Linear)
 	tw, th: f32
 	SDL.GL_BindTexture(glr.tex, &tw, &th) // makes SDL's own GL texture current: take its id and attach it to our FBO
@@ -280,7 +298,7 @@ gl_target :: proc(w, h: int, msaa: bool) {
 	SDL.GL_UnbindTexture(glr.tex)
 	gl.GenRenderbuffers(1, &glr.rb_depth_res)
 	gl.BindRenderbuffer(gl.RENDERBUFFER, glr.rb_depth_res)
-	gl.RenderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, i32(w), i32(h))
+	gl.RenderbufferStorage(gl.RENDERBUFFER, glr.depth_format, i32(w), i32(h))
 	gl.GenFramebuffers(1, &glr.fbo_res)
 	gl.BindFramebuffer(gl.FRAMEBUFFER, glr.fbo_res)
 	gl.FramebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, glr.tex_res, 0)
@@ -290,7 +308,7 @@ gl_target :: proc(w, h: int, msaa: bool) {
 		gl.BindRenderbuffer(gl.RENDERBUFFER, glr.rb_color)
 		gl.RenderbufferStorageMultisample(gl.RENDERBUFFER, glr.samples, gl.RGBA8, i32(w), i32(h))
 		gl.BindRenderbuffer(gl.RENDERBUFFER, glr.rb_depth)
-		gl.RenderbufferStorageMultisample(gl.RENDERBUFFER, glr.samples, gl.DEPTH_COMPONENT24, i32(w), i32(h))
+		gl.RenderbufferStorageMultisample(gl.RENDERBUFFER, glr.samples, glr.depth_format, i32(w), i32(h))
 		gl.GenFramebuffers(1, &glr.fbo_ms)
 		gl.BindFramebuffer(gl.FRAMEBUFFER, glr.fbo_ms)
 		gl.FramebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, glr.rb_color)
@@ -353,7 +371,7 @@ gl_shadow_pass :: proc(scene: ^Render_Scene, s: ^Shadow_View) -> bool {
 	gl.Viewport(0, 0, n, n)
 	gl.Disable(gl.BLEND); gl.Disable(gl.SCISSOR_TEST)
 	gl.DepthMask(true)
-	gl.ClearDepth(1); gl.ClearColor(0, 0, 0, 0)
+	gl_clear_depth(); gl.ClearColor(0, 0, 0, 0)
 	gl.Clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
 	gl.Enable(gl.DEPTH_TEST); gl.DepthFunc(gl.LEQUAL)
 	gl.Enable(gl.CULL_FACE); gl.CullFace(gl.BACK); gl.FrontFace(gl.CCW)
@@ -394,6 +412,8 @@ render_gl :: proc(scene: ^Render_Scene, dst: ^SDL.Rect, dst_w, dst_h: int, scale
 	gl.GetIntegerv(gl.ACTIVE_TEXTURE, &unit)
 	gl.GetIntegerv(gl.TEXTURE_BINDING_2D, &prev_tex); gl.GetIntegerv(gl.VIEWPORT, &vp_prev[0])
 	was_depth, was_cull, was_blend, was_scissor := gl.IsEnabled(gl.DEPTH_TEST), gl.IsEnabled(gl.CULL_FACE), gl.IsEnabled(gl.BLEND), gl.IsEnabled(gl.SCISSOR_TEST)
+	attr0, attr1: i32 // SDL's GLES2 renderer keeps these on for its own drawing
+	gl.GetVertexAttribiv(0, gl.VERTEX_ATTRIB_ARRAY_ENABLED, &attr0); gl.GetVertexAttribiv(1, gl.VERTEX_ATTRIB_ARRAY_ENABLED, &attr1)
 	prev_mask: bool
 	gl.GetBooleanv(gl.DEPTH_WRITEMASK, &prev_mask)
 	cc: [4]f32
@@ -402,11 +422,11 @@ render_gl :: proc(scene: ^Render_Scene, dst: ^SDL.Rect, dst_w, dst_h: int, scale
 	shadow := fit_shadow(scene, f32(w) / f32(h), SHADOW_SIZE_GL)
 	if shadow.on { shadow.on = gl_shadow_pass(scene, &shadow) }
 
-	gl_target(w, h, scene.antialias && gl.BlitFramebuffer != nil && gl.RenderbufferStorageMultisample != nil) // MSAA needs GL 3.0 / ES 3.0
+	gl_target(w, h, scene.antialias && !glr.es2 && gl.BlitFramebuffer != nil && gl.RenderbufferStorageMultisample != nil) // MSAA needs GL 3.0 / ES 3.0
 	gl.BindFramebuffer(gl.FRAMEBUFFER, glr.fbo_ms)
 	gl.Viewport(0, 0, i32(w), i32(h))
 	gl.Disable(gl.BLEND); gl.Disable(gl.SCISSOR_TEST)
-	gl.ClearDepth(1)
+	gl_clear_depth()
 	gl.ClearColor(0, 0, 0, 1)
 	gl.DepthMask(true)
 	gl.Clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
@@ -527,6 +547,8 @@ render_gl :: proc(scene: ^Render_Scene, dst: ^SDL.Rect, dst_w, dst_h: int, scale
 	if was_blend { gl.Enable(gl.BLEND) } else { gl.Disable(gl.BLEND) }
 	if was_scissor { gl.Enable(gl.SCISSOR_TEST) } else { gl.Disable(gl.SCISSOR_TEST) }
 	gl.DepthMask(prev_mask)
+	if attr0 != 0 { gl.EnableVertexAttribArray(0) }
+	if attr1 != 0 { gl.EnableVertexAttribArray(1) }
 	gl.ClearColor(cc[0], cc[1], cc[2], cc[3])
 
 	SDL.RenderCopyEx(g.renderer, glr.tex, nil, dst, 0, nil, .VERTICAL) // GL rows are bottom-up

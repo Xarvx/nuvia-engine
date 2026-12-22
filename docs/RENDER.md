@@ -102,7 +102,10 @@ píxeles difieren >12 (bordes, donde MSAA no es igual que el filtro del software
 
 La captura con la ruta sin lectura a CPU es idéntica byte a byte a la que tenía con lectura.
 
-**Sin verificar:** Android: hay una variante GLSL ES 1.00 (`#version 100` + `precision`), el driver `opengles2` y MSAA sólo si existen
-`glBlitFramebuffer`/`glRenderbufferStorageMultisample`, pero no se ha compilado para Android (aquí falta `ODIN_ANDROID_NDK`) ni probado
-en un móvil. Linux: mismo código que Windows, sin probar. macOS: su contexto 3.3 core no acepta `#version 120` (haría falta `#version 150`
+**Android: verificado** en un Galaxy S25 Ultra (Adreno 830, OpenGL ES 3.2) con `examples/lamps3d`: 60 fps y **0,86 ms de CPU por
+imagen, frente a 11 ms del software**; colores, 2D encima, salir a inicio y volver. Diferencias con el escritorio: GLSL ES 1.00,
+`glClearDepthf`, textura ABGR (SDL intercambia rojo y azul en las ARGB) y restaurar los atributos 0 y 1, que SDL deja activos.
+En OpenGL ES 2 se dibuja sin MSAA y con profundidad de 16 bits.
+
+**Sin verificar:** móviles con OpenGL ES 2 y otras GPU (Mali, PowerVR). Linux: mismo código que Windows, sin probar. macOS: su contexto 3.3 core no acepta `#version 120` (haría falta `#version 150`
 y VAO). Pendiente: fase 2 (batcher 2D propio) y usarlo en el editor.
