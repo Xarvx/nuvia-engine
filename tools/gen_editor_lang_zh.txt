@@ -339,6 +339,7 @@ Draws text. Its text is translated automatically if you use language files. Supp
 A grid of tiles painted with the Paint tool. Can mark tiles as solid for collisions.|用绘制工具绘制的图块网格。可将图块标记为实心以产生碰撞。
 Decides which part of the 2D world is visible. Follows its parent and can zoom.|决定 2D 世界的哪一部分可见。跟随父节点，并可缩放。
 A zone that detects bodies entering or leaving (signals body_entered / body_exited). Coins, triggers, hazards.|检测物体进入或离开的区域（信号 body_entered / body_exited）。金币、触发器、危险区。
+Connects two 3D bodies: hinge, ball, spring, rope, slider or weld.|连接两个 3D 物体：铰链、球铰、弹簧、绳索、滑轨或焊接。
 Connects two bodies (hinge, spring, rope...) using Box2D joints.|用 Box2D 关节连接两个物体（铰链、弹簧、绳索等）。
 A node with a 3D position, rotation and scale. Parent of everything in the 3D world.|带有 3D 位置、旋转和缩放的节点。是 3D 世界中一切内容的父节点。
 A 3D shape (box, sphere, cylinder, cone...) with a colour. Can be solid for physics.|带颜色的 3D 形状（方块、球体、圆柱、圆锥等）。可设为实心参与物理。

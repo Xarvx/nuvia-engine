@@ -339,6 +339,7 @@ Draws text. Its text is translated automatically if you use language files. Supp
 A grid of tiles painted with the Paint tool. Can mark tiles as solid for collisions.|ペイントツールで描いたタイルのグリッド。タイルをソリッドにして衝突判定にできます。
 Decides which part of the 2D world is visible. Follows its parent and can zoom.|2D ワールドのどの部分を表示するかを決めます。親に追従し、ズームもできます。
 A zone that detects bodies entering or leaving (signals body_entered / body_exited). Coins, triggers, hazards.|ボディの出入りを検出するゾーン（シグナル body_entered / body_exited）。コイン、トリガー、危険地帯に。
+Connects two 3D bodies: hinge, ball, spring, rope, slider or weld.|2 つの 3D ボディをつなぎます：ヒンジ、ボール、バネ、ロープ、スライダー、固定。
 Connects two bodies (hinge, spring, rope...) using Box2D joints.|Box2D のジョイントで 2 つのボディをつなぎます（ヒンジ、バネ、ロープなど）。
 A node with a 3D position, rotation and scale. Parent of everything in the 3D world.|3D の位置・回転・スケールを持つノード。3D ワールドにあるすべてのものの親になります。
 A 3D shape (box, sphere, cylinder, cone...) with a colour. Can be solid for physics.|色付きの 3D 形状（箱、球、円柱、円錐など）。物理用にソリッドにできます。

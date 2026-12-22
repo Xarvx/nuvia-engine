@@ -3764,6 +3764,17 @@ zh = 检测物体进入或离开的区域（信号 body_entered / body_exited）
 zh-TW = 檢測物體進入或離開的區域（信號 body_entered / body_exited）。金幣、觸發器、危險區。
 ko = 바디가 들어오거나 나가는 것을 감지하는 영역 (시그널 body_entered / body_exited). 코인, 트리거, 위험 지대에.
 
+[Connects two 3D bodies: hinge, ball, spring, rope, slider or weld.]
+es = Une dos cuerpos 3D: bisagra, rótula, muelle, cuerda, corredera o soldadura.
+pt = Une dois corpos 3D: dobradiça, esfera, mola, corda, corrediça ou solda.
+fr = Relie deux corps 3D : charnière, rotule, ressort, corde, glissière ou soudure.
+de = Verbindet zwei 3D-Körper: Scharnier, Kugelgelenk, Feder, Seil, Schiene oder feste Verbindung.
+ru = Соединяет два 3D-тела: петля, шарнир, пружина, верёвка, ползунок или жёсткая связь.
+ja = 2 つの 3D ボディをつなぎます：ヒンジ、ボール、バネ、ロープ、スライダー、固定。
+zh = 连接两个 3D 物体：铰链、球铰、弹簧、绳索、滑轨或焊接。
+zh-TW = 連接兩個 3D 物體：鉸鏈、球鉸、彈簧、繩索、滑軌或焊接。
+ko = 두 3D 바디를 연결합니다: 경첩, 볼, 스프링, 로프, 슬라이더, 고정.
+
 [Connects two bodies (hinge, spring, rope...) using Box2D joints.]
 es = Une dos cuerpos (bisagra, muelle, cuerda...) con juntas de Box2D.
 pt = Une dois corpos (dobradiça, mola, corda...) com juntas do Box2D.

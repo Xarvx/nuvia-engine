@@ -339,6 +339,7 @@ Draws text. Its text is translated automatically if you use language files. Supp
 A grid of tiles painted with the Paint tool. Can mark tiles as solid for collisions.|Сетка тайлов, нарисованная кистью. Тайлы можно сделать твёрдыми для столкновений.
 Decides which part of the 2D world is visible. Follows its parent and can zoom.|Определяет, какая часть 2D-мира видна. Следует за родителем и умеет приближать.
 A zone that detects bodies entering or leaving (signals body_entered / body_exited). Coins, triggers, hazards.|Зона, замечающая входящие и выходящие тела (сигналы body_entered / body_exited). Монеты, триггеры, опасности.
+Connects two 3D bodies: hinge, ball, spring, rope, slider or weld.|Соединяет два 3D-тела: петля, шарнир, пружина, верёвка, ползунок или жёсткая связь.
 Connects two bodies (hinge, spring, rope...) using Box2D joints.|Соединяет два тела (шарнир, пружина, верёвка...) с помощью соединений Box2D.
 A node with a 3D position, rotation and scale. Parent of everything in the 3D world.|Узел с 3D-позицией, поворотом и масштабом. Родитель всего в 3D-мире.
 A 3D shape (box, sphere, cylinder, cone...) with a colour. Can be solid for physics.|3D-фигура (куб, шар, цилиндр, конус...) с цветом. Может быть твёрдой для физики.

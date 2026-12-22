@@ -26,6 +26,7 @@ Node_Kind :: enum {
 	Walker3D,
 	Zone3D,
 	Joint2D,
+	Joint3D,
 }
 
 NODE_KIND_NAMES := [Node_Kind]string{
@@ -34,7 +35,7 @@ NODE_KIND_NAMES := [Node_Kind]string{
 	.Shape2D = "Shape2D", .Walker2D = "Walker2D", .Zone2D = "Zone2D", .AnimatedSprite2D = "AnimatedSprite2D",
 	.TileMap = "TileMap", .TouchButton = "TouchButton", .Joystick = "Joystick",
 	.Node3D = "Node3D", .Mesh3D = "Mesh3D", .Camera3D = "Camera3D", .Sun3D = "Sun3D", .Sky3D = "Sky3D", .Walker3D = "Walker3D", .Zone3D = "Zone3D",
-	.Joint2D = "Joint2D",
+	.Joint2D = "Joint2D", .Joint3D = "Joint3D",
 }
 
 ALL_LAYERS :: u32(0xFFFF_FFFF)
@@ -53,6 +54,8 @@ kind_hint :: proc(name: string) -> string {
 	case "CharacterBody3D": return "Walker3D"
 	case "Area2D": return "Zone2D"
 	case "Area3D": return "Zone3D"
+	case "HingeJoint3D", "PinJoint3D", "SliderJoint3D", "ConeTwistJoint3D", "Generic6DOFJoint3D": return "Joint3D"
+	case "PinJoint2D", "GrooveJoint2D", "DampedSpringJoint2D": return "Joint2D"
 	case "CollisionShape2D", "CollisionPolygon2D": return "Shape2D (or the shape of the body itself)"
 	case "StaticBody2D", "RigidBody2D": return "Shape2D, ColorRect or Sprite2D with a 'body'"
 	case "StaticBody3D", "RigidBody3D", "MeshInstance3D", "CollisionShape3D": return "Mesh3D (with a 'body' if it is solid)"
@@ -109,6 +112,7 @@ Node :: struct {
 	sig_entered:   ^ks.Signal,
 	sig_exited:    ^ks.Signal,
 	prev_overlaps: [dynamic]^Node,
+	touching:      [dynamic]^Node, // Walker2D / Walker3D: what it touches after the last step
 
 	// AnimatedSprite2D: sprite sheet of hframes x vframes cells; `animations` = "idle:0-3,run:4-9"
 	hframes, vframes: int,
@@ -153,10 +157,11 @@ Node :: struct {
 	body:      Body_Mode,      // Mesh3D: none | static | dynamic | kinematic
 	mass, friction, bounce, gravity_scale: f32, // Mesh3D bodies
 	height, gravity, max_slope: f32, // Walker2D / Walker3D (radius = `radius`; origin at the feet)
-	lock_rotation: bool,       // 2D bodies: never rotate
-	layer, mask: u32,          // 2D collision layers (bit n-1 = layer n): what I am / what I collide with
+	lock_rotation: bool,       // bodies: never rotate
+	layer, mask: u32,          // collision layers (bit n-1 = layer n): what I am / what I collide with
 	tm_rev:    int,            // TileMap: bumped when tiles change (Physics2D rebuilds its shapes)
-	vel3:      Vec3,           // Walker3D velocity (y is managed while airborne)
+	vel3:      Vec3,           // Walker3D velocity (y is managed while airborne). Bodies: speed to start with (2D ones use `velocity`)
+	spin0:     Vec3,           // bodies: spin to start with, degrees per second (2D ones use z)
 
 	// Joint2D (joint2d.odin)
 	joint:     Joint_Cfg,
@@ -211,7 +216,7 @@ node_init_defaults :: proc(n: ^Node, kind: Node_Kind) {
 	case .Sky3D:
 		n.color, n.color2 = {0.36, 0.52, 0.86, 1}, {0.86, 0.92, 1, 1}
 		n.energy, n.fog = 0.45, 0.012
-	case .Joint2D:
+	case .Joint2D, .Joint3D:
 		n.joint.damping = 0.5
 	}
 	n.native = ks.Native{class_name = NODE_KIND_NAMES[kind], data = n, vt = &node_vtable}
@@ -227,6 +232,7 @@ node_finalize :: proc(self: ^ks.Native) {
 	delete(n.script_vars)
 	delete(n.children)
 	delete(n.prev_overlaps)
+	delete(n.touching)
 	delete(n.tiles)
 	delete(n.solid_ids)
 	delete(n.points)

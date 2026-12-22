@@ -39,19 +39,20 @@ randf|randf() -> float|Random float in [0, 1).|if randf() < 0.25: spawn()
 randi|randi() -> int|Random non-negative integer.|var pick = randi() % 4
 randf_range|randf_range(lo, hi) -> float|Random float between lo and hi.|var wait = randf_range(0.5, 2.0)
 randi_range|randi_range(lo, hi) -> int|Random integer between lo and hi (inclusive).|var dice = randi_range(1, 6)
-layer|layer / mask|2D bodies: layer = what I am, mask = what I collide with (32 layers; int bitmask, a list of layer numbers, or names given in Project settings > Physics). Two bodies collide when each mask holds the other's layer.|enemy.layer = [3]\nenemy.mask = [1, 2]
+layer|layer / mask|Bodies, walkers and zones: layer = what I am, mask = what I collide with (32 layers; int bitmask, a list of layer numbers, or names given in Project settings > Physics). Two bodies collide when each mask holds the other's layer.|enemy.layer = [3]\nenemy.mask = [1, 2]
 Joint2D|Joint2D|Ties two Physics2D bodies: type pin (hinge), spring, rope, slider, weld or wheel. Its position is the anchor; a = body that moves, b = what it hangs from (empty = world), both paths relative to the joint. Props: limit, motor_speed, motor_force, length, hertz, damping, collide, break_force (0 = never breaks); read angle, offset, stretch, force, active, broken. Signal snapped.|var j = Joint2D.new()\nj.type = "rope"\nj.position = Vec2(260, 40)\nj.a = "../Ball"\nadd_child(j)
 Shape2D|Shape2D|A flat shape with a color: shape "box", "circle" (both from size) or "polygon" (points, a list of Vec2; dents are fine, crossing lines are not). Set body = "static", "dynamic" or "kinematic" (+ mass, friction, bounce, velocity) to make it a physics body, like Mesh3D.|var s = Shape2D.new()\ns.shape = "polygon"\ns.points = [Vec2(0, 0), Vec2(80, 40), Vec2(0, 40)]\ns.body = "static"
 Walker2D|Walker2D|2D character (capsule, origin at the feet). Set velocity.x to walk; gravity and floors are handled for you (gravity = 0 for games seen from above). Properties: velocity, on_floor, on_wall, on_ceiling, radius, height, gravity, max_slope; method jump(speed). Same as Walker3D.|hero.velocity.x = Input.get_axis("ui_left", "ui_right") * 220\nif Input.is_action_just_pressed("ui_accept"): hero.jump(520)
 Zone2D|Zone2D|Invisible 2D shape (shape + size, or points). Signals body_entered / body_exited and overlapping() list the dynamic or kinematic bodies and Walker2Ds inside; mask picks the layers it sees.|get_node("Coin").body_entered.connect(self.on_coin)
-snapped|snapped()|Signal of a Joint2D: it was pulled harder than its break_force and let go. joint.broken = false puts it back.|rope.snapped.connect(self.on_snap)
-Zone3D|Zone3D|Invisible 3D volume (shape + size). Signals body_entered / body_exited and overlapping() list the dynamic or kinematic bodies and Walker3Ds inside (approximate: bounding sphere).|get_node("Goal").body_entered.connect(self.reached)
-touched|touched(other)|Signal of a body (Mesh3D, Shape2D, ColorRect, Sprite2D): it started touching another body. Its pair is untouched(other).|crate.touched.connect(self.on_touch)
+Joint3D|Joint3D|Ties two Mesh3D bodies, with the same properties as Joint2D: type pin (hinge around its y axis, like a door), ball, spring, rope, slider (along its x axis) or weld. limit and motor_speed of a pin are degrees; force is in newtons.|var j = Joint3D.new()\nj.type = "pin"\nj.position = Vec3(-0.5, 1, 0)\nj.a = "../Door"\nj.limit = Vec2(-90, 90)\nadd_child(j)
+snapped|snapped()|Signal of a Joint2D / Joint3D: it was pulled harder than its break_force and let go. joint.broken = false puts it back.|rope.snapped.connect(self.on_snap)
+Zone3D|Zone3D|Invisible 3D volume (shape + size). Signals body_entered / body_exited and overlapping() list the dynamic or kinematic bodies and Walker3Ds inside (approximate: bounding sphere); mask picks the layers it sees.|get_node("Goal").body_entered.connect(self.reached)
+touched|touched(other)|Signal of a body or walker (Mesh3D, Walker3D, Shape2D, Walker2D, ColorRect, Sprite2D): it started touching another body. Its pair is untouched(other).|crate.touched.connect(self.on_touch)
 overlapping|overlapping() -> Array|Zone2D / Zone3D: the bodies inside the zone right now.|for b in get_node("Pad").overlapping():\n    print(b.name)
-Physics2D|Physics2D|Global for 2D physics (Box2D). gravity (Vec2, pixels/s2), available, raycast(from, to) -> null or {position, normal, distance, node}. Give a ColorRect / Sprite2D body = "static", "dynamic" or "kinematic" to make it solid.|var hit = Physics2D.raycast(a, b)\nif hit != null:\n    print(hit.node.name)
-lock_rotation|lock_rotation|2D dynamic body: never rotates (good for upright characters).|body.lock_rotation = true
-Walker3D|Walker3D|3D character (capsule, origin at the feet). Set velocity x/z to walk; gravity and floors are handled for you. Properties: velocity, on_floor, radius, height, gravity, max_slope. Method jump(speed).|hero.velocity = Vec3(dir.x * 5, hero.velocity.y, dir.y * 5)\nif hero.on_floor:\n    hero.jump(8)
-Physics3D|Physics3D|Global for 3D physics. gravity (Vec3), available, raycast(from, to) -> null or {position, distance, node}. Give a Mesh3D body = "static", "dynamic" or "kinematic" to make it solid.|var hit = Physics3D.raycast(a, b)\nif hit != null:\n    hit.node.push(Vec3(0, 5, 0))
+Physics2D|Physics2D|Global for 2D physics (Box2D). gravity (Vec2, pixels/s2), available, raycast(from, to, mask) -> null or {position, normal, distance, node}. Give a ColorRect / Sprite2D body = "static", "dynamic" or "kinematic" to make it solid.|var hit = Physics2D.raycast(a, b)\nif hit != null:\n    print(hit.node.name)
+lock_rotation|lock_rotation|Dynamic body: never rotates (good for upright characters).|body.lock_rotation = true
+Walker3D|Walker3D|3D character (capsule, origin at the feet). Set velocity x/z to walk; gravity and floors are handled for you. Properties: velocity, on_floor, on_wall, on_ceiling, radius, height, gravity, max_slope. Method jump(speed).|hero.velocity = Vec3(dir.x * 5, hero.velocity.y, dir.y * 5)\nif hero.on_floor:\n    hero.jump(8)
+Physics3D|Physics3D|Global for 3D physics. gravity (Vec3), available, raycast(from, to, mask) -> null or {position, normal, distance, node}. Give a Mesh3D body = "static", "dynamic" or "kinematic" to make it solid.|var hit = Physics3D.raycast(a, b)\nif hit != null:\n    hit.node.push(Vec3(0, 5, 0))
 push|push(impulse)|Kicks a dynamic body (Mesh3D in 3D, ColorRect/Sprite2D in 2D) with an instant impulse.|crate.push(Vec3(0, 6, 0))
 jump|jump(speed)|Walker2D / Walker3D: jumps if standing on something; returns whether it did. The speed is positive: up.|if Input.is_action_just_pressed("ui_accept"):\n    hero.jump(520)      # 3D: hero.jump(8)
 Vec3|Vec3(x, y, z)|3D vector (same operators as Vec2). Fields x, y, z; methods length(), normalized(), dot(), cross(), distance_to(), lerp(), abs().|var v = Vec3(1, 2, 3)\nprint(v.cross(Vec3(0, 1, 0)))
@@ -101,8 +102,8 @@ rotate|rotate(degrees)|Turns the node by an angle (a Vec3 of degrees in 3D).|rot
 look_at|look_at(point)|Rotates the node to face a point. In 3D: look_at(target, up = Vec3(0, 1, 0)) points the node's -Z at the target.|look_at(target.global_position)
 is_inside_tree|is_inside_tree() -> bool|True while the node is part of the scene tree.|if is_inside_tree(): fire()
 on_floor|on_floor (bool)|Walker2D / Walker3D: standing on something it can walk on (read only).|if hero.on_floor: play("idle")
-on_wall|on_wall (bool)|Walker2D: touching a wall, or a slope steeper than max_slope (read only).|if on_wall: velocity.x = -velocity.x
-on_ceiling|on_ceiling (bool)|Walker2D: its head touches something (read only).|if on_ceiling: print("ouch")
+on_wall|on_wall (bool)|Walker2D / Walker3D: touching a wall, or a slope steeper than max_slope (read only).|if on_wall: velocity.x = -velocity.x
+on_ceiling|on_ceiling (bool)|Walker2D / Walker3D: its head touches something (read only).|if on_ceiling: print("ouch")
 body_entered|signal body_entered(body)|Zone2D / Zone3D: a body came in.|body_entered.connect(self.on_enter)
 body_exited|signal body_exited(body)|Zone2D / Zone3D: a body left.|body_exited.connect(self.on_exit)
 set_cell|set_cell(cell, tile_id)|TileMap: puts a tile in a cell (cell is a Vec2 of whole numbers).|set_cell(Vec2(3, 2), 1)
@@ -212,7 +213,7 @@ rotated|rotated(degrees) -> Vec2|Vec2: the vector turned by an angle.|var side =
 position|position (Vec2)|Local position of a 2D node.|position += Vec2(10, 0)
 global_position|global_position (Vec2)|Position in world coordinates.|print(global_position)
 rotation|rotation (degrees)|Rotation of a node: a float in 2D, a Vec3 in 3D.|rotation += 90 * delta
-spin|spin (degrees per second)|How fast a dynamic 2D body turns.|wheel.spin = 360
+spin|spin (degrees per second)|How fast a dynamic body turns: a float in 2D, a Vec3 (around each world axis) in 3D.|wheel.spin = 360
 scale|scale (Vec2)|Scale of a 2D node.|scale = Vec2(2, 2)
 visible|visible (bool)|Hides / shows the node and its children.|visible = false
 modulate|modulate (color [r, g, b, a])|Tint color of a visual node.|modulate = [1, 0.5, 0.5, 1]

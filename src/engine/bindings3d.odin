@@ -11,7 +11,10 @@ vec3_of :: proc(v: ks.Value) -> (Vec3, bool) {
 }
 
 node3d_get_prop :: proc(n: ^Node, name: string) -> (ks.Value, bool) {
+	if n.kind == .Joint3D { if v, ok := joint_get_prop(n, name); ok { return v, true } }
 	switch name {
+	case "layer": return i64(n.layer), true
+	case "mask": return i64(n.mask), true
 	case "position": return ks.Vec3(n.pos3), true
 	case "global_position": return ks.Vec3(mat_col(node_global_matrix3(n), 3)), true
 	case "rotation": return ks.Vec3(n.rot3), true
@@ -21,7 +24,7 @@ node3d_get_prop :: proc(n: ^Node, name: string) -> (ks.Value, bool) {
 	case "up": return ks.Vec3(vnorm(mat_col(node_global_matrix3(n), 1))), true
 	case "touched", "untouched", "body_entered", "body_exited":
 		first, second := "touched", "untouched"
-		if n.kind == .Zone3D { first, second = "body_entered", "body_exited" } else if n.kind != .Mesh3D { return nil, false }
+		if n.kind == .Zone3D { first, second = "body_entered", "body_exited" } else if n.kind != .Mesh3D && n.kind != .Walker3D { return nil, false }
 		if name != first && name != second { return nil, false }
 		if n.sig_entered == nil { n.sig_entered, n.sig_exited = ks.new_signal(first), ks.new_signal(second) }
 		return name == first ? n.sig_entered : n.sig_exited, true
@@ -38,6 +41,8 @@ node3d_get_prop :: proc(n: ^Node, name: string) -> (ks.Value, bool) {
 		case "bounce": return f64(n.bounce), true
 		case "gravity_scale": return f64(n.gravity_scale), true
 		case "velocity": return ks.Vec3(physics3d_get_velocity(n)), true
+		case "spin": return ks.Vec3(physics3d_get_spin(n)), true
+		case "lock_rotation": return n.lock_rotation, true
 		}
 	case .Zone3D:
 		switch name {
@@ -48,6 +53,8 @@ node3d_get_prop :: proc(n: ^Node, name: string) -> (ks.Value, bool) {
 		switch name {
 		case "velocity": return ks.Vec3(n.vel3), true
 		case "on_floor": return n.on_floor, true
+		case "on_wall": return n.on_wall, true
+		case "on_ceiling": return n.on_ceiling, true
 		case "radius": return f64(n.radius), true
 		case "height": return f64(n.height), true
 		case "gravity": return f64(n.gravity), true
@@ -77,7 +84,10 @@ node3d_get_prop :: proc(n: ^Node, name: string) -> (ks.Value, bool) {
 }
 
 node3d_set_prop :: proc(n: ^Node, name: string, v: ks.Value) -> bool {
+	if n.kind == .Joint3D && joint_set_prop(n, name, v) { return true }
 	switch name {
+	case "layer": if m, ok := layers_of(v); ok { n.layer = m; return true }
+	case "mask": if m, ok := layers_of(v); ok { n.mask = m; return true }
 	case "position": if p, ok := vec3_of(v); ok { n.pos3 = p; return true }
 	case "global_position":
 		if p, ok := vec3_of(v); ok {
@@ -105,6 +115,8 @@ node3d_set_prop :: proc(n: ^Node, name: string, v: ks.Value) -> bool {
 		case "bounce": if f, ok := ks.to_f64(v); ok && f >= 0 { n.bounce = f32(min(f, 1)); return true }
 		case "gravity_scale": if f, ok := ks.to_f64(v); ok { n.gravity_scale = f32(f); return true }
 		case "velocity": if p, ok := vec3_of(v); ok { physics3d_set_velocity(n, p); return true }
+		case "spin": if p, ok := vec3_of(v); ok { physics3d_set_spin(n, p); return true }
+		case "lock_rotation": if b, ok := v.(bool); ok { n.lock_rotation = b; return true }
 		}
 	case .Zone3D:
 		switch name {

@@ -27,3 +27,13 @@
         position = Vec2(200, 0)
         a = "../Ball"
         length = 60
+    [Mesh3D] Ball3
+        shape = "sphere"
+        position = Vec3(6, 5, 0)
+        size = Vec3(0.5, 0.5, 0.5)
+        body = "dynamic"
+    [Joint3D] Rope3
+        type = "rope"
+        position = Vec3(6, 6, 0)
+        a = "../Ball3"
+        length = 2

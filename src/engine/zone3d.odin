@@ -88,10 +88,28 @@ zone_emit :: proc(z: ^Node, now: [dynamic]^Node) {
 	for p in prev { if !zone_has(now, p) && !p.freed { ks.emit_signal(&g.interp, z.sig_exited, node_value(p)) } }
 }
 
+// touched / untouched of a walker (2D and 3D): compares what it touches now (`touching`) with the step before. The other
+// side hears about it too.
+walker_touches :: proc(n: ^Node) {
+	prev := make([dynamic]^Node, context.temp_allocator)
+	append(&prev, ..n.prev_overlaps[:])
+	clear(&n.prev_overlaps)
+	append(&n.prev_overlaps, ..n.touching[:])
+	tell :: proc(n, other: ^Node, added: bool) {
+		if n.freed || n.sig_entered == nil { return }
+		ks.emit_signal(&g.interp, added ? n.sig_entered : n.sig_exited, node_value(other))
+	}
+	now := make([dynamic]^Node, context.temp_allocator)
+	append(&now, ..n.touching[:])
+	for b in now { if !zone_has(prev, b) { tell(n, b, true); tell(b, n, true) } }
+	for b in prev { if !zone_has(now, b) { tell(n, b, false); tell(b, n, false) } }
+}
+
 zone_inside :: proc(z: ^Node, bodies: []^Node) -> [dynamic]^Node {
 	out := make([dynamic]^Node, context.temp_allocator)
 	gm := node_global_matrix3(z)
 	for b in bodies {
+		if (z.mask & b.layer) == 0 { continue }
 		pts, count, r, ok := zone_probe(b)
 		if !ok { continue }
 		for i in 0 ..< count {

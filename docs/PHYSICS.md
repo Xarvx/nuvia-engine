@@ -8,7 +8,7 @@ Sobre [Box2D](https://box2d.org) 3.2 (`engine/physics2d.odin`). Mismo modelo y m
 | `Shape2D` | `Mesh3D` | Una forma con color; con `body` es sólida. |
 | `Walker2D` | `Walker3D` | El personaje: le das `velocity`, él camina. |
 | `Zone2D` | `Zone3D` | Una zona invisible que sabe qué hay dentro. |
-| `Joint2D` | (pendiente) | Ata dos cuerpos. |
+| `Joint2D` | `Joint3D` | Ata dos cuerpos. |
 | `Physics2D` | `Physics3D` | Global: `gravity`, `raycast`, `available`. |
 
 Los ángulos van en **grados** en los dos. Diferencias a propósito: en 2D las unidades son píxeles (1 m = 100 px, gravedad
@@ -30,7 +30,7 @@ Los ángulos van en **grados** en los dos. Diferencias a propósito: en 2D las u
 | `velocity`, `spin` | Velocidad (Vec2) y giro (grados por segundo), se leen y se escriben. |
 
 `push(impulso)` da un empujón instantáneo. Mover un cuerpo dinámico con `position = ...` lo **teletransporta** (y le quita la
-velocidad). Señales: `touched(otro)` cuando empieza a tocar otro cuerpo y `untouched(otro)` cuando deja de tocarlo.
+velocidad). Señales: `touched(otro)` cuando empieza a tocar otro cuerpo y `untouched(otro)` cuando deja de tocarlo. El `Walker2D` también las emite, y el cuerpo que toca se entera.
 
 ```
 var suelo = Shape2D.new()
@@ -124,7 +124,7 @@ En el editor: sección «Collision layers» del inspector (32 casillas, la prime
 Los **nombres** se ponen en Ajustes del proyecto > Física o en `project.nuvia` (`layer.1 = "ground"`). Al leer `layer` siempre sale el
 entero, y las escenas guardan números: renombrar una capa no rompe escenas, pero sí los scripts que usen el nombre viejo.
 **Verificado en Windows** (caer a través de otra capa, máscara de un solo lado, personaje que atraviesa una caja, rayos con máscara).
-Pendiente: capas en 3D.
+En 3D funcionan igual.
 
 ## Juntas (Joint2D)
 
@@ -194,4 +194,4 @@ Si una escena usa un nombre antiguo, el error dice cuál probar.
 - **Linux / macOS**: el CI de plantillas ejecuta `tests/ci/physics_smoke` (caja y cuerda). Lo demás, sin probar.
 - **Android**: compila y enlaza; las formas, el Walker2D y las juntas rompibles, sin probar en dispositivo.
 - Las librerías de Box2D: Windows y macOS vienen con Odin; Linux y Android se compilan una vez (`tools/box2d/README.md`).
-- Falta: subir escalones altos, plataformas móviles que lleven al personaje, romper juntas por torque, capas en 3D.
+- Falta: subir escalones altos, plataformas móviles que lleven al personaje, romper juntas por torque.

@@ -339,6 +339,7 @@ Draws text. Its text is translated automatically if you use language files. Supp
 A grid of tiles painted with the Paint tool. Can mark tiles as solid for collisions.|用繪制工具繪制的圖塊網格。可將圖塊標記為實心以產生碰撞。
 Decides which part of the 2D world is visible. Follows its parent and can zoom.|決定 2D 世界的哪一部分可見。跟隨父節點，並可縮放。
 A zone that detects bodies entering or leaving (signals body_entered / body_exited). Coins, triggers, hazards.|檢測物體進入或離開的區域（信號 body_entered / body_exited）。金幣、觸發器、危險區。
+Connects two 3D bodies: hinge, ball, spring, rope, slider or weld.|連接兩個 3D 物體：鉸鏈、球鉸、彈簧、繩索、滑軌或焊接。
 Connects two bodies (hinge, spring, rope...) using Box2D joints.|用 Box2D 關節連接兩個物體（鉸鏈、彈簧、繩索等）。
 A node with a 3D position, rotation and scale. Parent of everything in the 3D world.|帶有 3D 位置、旋轉和縮放的節點。是 3D 世界中一切內容的父節點。
 A 3D shape (box, sphere, cylinder, cone...) with a colour. Can be solid for physics.|帶顏色的 3D 形狀（方塊、球體、圓柱、圓錐等）。可設為實心參與物理。

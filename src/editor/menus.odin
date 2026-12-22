@@ -378,6 +378,7 @@ node_info :: proc(k: engine.Node_Kind) -> NODE_INFO {
 	case .Node3D:           return {"A node with a 3D position, rotation and scale. Parent of everything in the 3D world.", "transform position 3d"}
 	case .Mesh3D:           return {"A 3D shape (box, sphere, cylinder, cone...) with a colour. Can be solid for physics.", "cube sphere model shape box 3d"}
 	case .Walker3D:         return {"A 3D character controller: walks, jumps and slides along floors and walls using Jolt physics.", "player character controller physics 3d"}
+	case .Joint3D:          return {"Connects two 3D bodies: hinge, ball, spring, rope, slider or weld.", "hinge door spring rope chain physics connect 3d"}
 	case .Zone3D:           return {"A 3D zone that detects bodies entering or leaving (signals body_entered / body_exited).", "trigger area sensor 3d"}
 	case .Camera3D:         return {"The point of view of the 3D world: position, direction and field of view.", "view fov 3d"}
 	case .Sun3D:            return {"The main light of the scene: direction, colour and strength.", "light lamp shadow 3d"}

@@ -33,7 +33,8 @@ if (Test-Path (Join-Path $root "third_party\jolt\windows\joltc.lib")) { $opt += 
 if (Test-Path (Join-Path $root "third_party\harfbuzz\windows\harfbuzz.lib")) { $opt += " -define:NUVIA_HARFBUZZ=true" }
 
 if ($Test) {
-    & $odin test (Join-Path $root "tests") "-out:$root\build\tests.exe" -define:ODIN_TEST_THREADS=1 -define:ODIN_TEST_TRACK_MEMORY=false
+    $jolt = if ($opt -match "NUVIA_JOLT") { "true" } else { "false" }   # 3D physics tests need the library
+    & $odin test (Join-Path $root "tests") "-out:$root\build\tests.exe" "-define:NUVIA_JOLT=$jolt" -define:ODIN_TEST_THREADS=1 -define:ODIN_TEST_TRACK_MEMORY=false
     exit $LASTEXITCODE
 }
 

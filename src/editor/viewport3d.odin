@@ -172,7 +172,34 @@ draw_viewport3d :: proc() {
 	SDL.RenderSetClipRect(r, nil)
 }
 
+// Joint3D: a cross, lines to the bodies it ties, and its axis (hinge: y, slider: x).
+draw_joint3d :: proc(n: ^Node, cam: ^Node, vp: SDL.Rect, w, h: f32) {
+	r := engine.g.renderer
+	seg :: proc(cam: ^Node, vp: SDL.Rect, w, h: f32, a, b: Vec3) {
+		if pa, pb, ok := engine.project_segment(cam, w, h, a, b); ok { SDL.RenderDrawLineF(engine.g.renderer, pa.x + f32(vp.x), pa.y + f32(vp.y), pb.x + f32(vp.x), pb.y + f32(vp.y)) }
+	}
+	alpha: u8 = n == ed.selected ? 255 : 150
+	gm := engine.node_global_matrix3(n)
+	o := engine.mat_col(gm, 3)
+	SDL.SetRenderDrawColor(r, 255, 200, 90, alpha)
+	for path in ([2]string{n.joint.a, n.joint.b}) {
+		if path == "" { continue }
+		if t := engine.node_get(n, path); t != nil && t != n { seg(cam, vp, w, h, o, engine.mat_col(engine.node_global_matrix3(t), 3)) }
+	}
+	if sp, ok := engine.project_point(cam, w, h, o); ok {
+		x, y := sp.x + f32(vp.x), sp.y + f32(vp.y)
+		SDL.RenderDrawLineF(r, x - 6, y, x + 6, y)
+		SDL.RenderDrawLineF(r, x, y - 6, x, y + 6)
+	}
+	if n.joint.type == .Pin || n.joint.type == .Slider {
+		axis := engine.vnorm(engine.mat_col(gm, n.joint.type == .Pin ? 1 : 0)) * 0.6
+		SDL.SetRenderDrawColor(r, 120, 230, 255, alpha)
+		seg(cam, vp, w, h, o - axis, o + axis)
+	}
+}
+
 draw_markers3d :: proc(n: ^Node, cam: ^Node, vp: SDL.Rect, w, h: f32) {
+	if n.visible && n.kind == .Joint3D { draw_joint3d(n, cam, vp, w, h) }
 	if n.visible && (n.kind == .Camera3D || n.kind == .Sun3D) && n != ed.selected {
 		gm := engine.node_global_matrix3(n)
 		o := engine.mat_col(gm, 3)

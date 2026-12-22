@@ -49,7 +49,7 @@ write_node :: proc(sb: ^strings.Builder, n: ^Node, depth: int) {
 		if n.scale != def.scale { prop(sb, pad2, "scale", vec(n.scale)) }
 		if n.z_index != def.z_index { prop(sb, pad2, "z_index", fmt.tprintf("%d", n.z_index)) }
 	}
-	if has_layers2d(n) {
+	if has_layers(n) {
 		if n.layer != def.layer { prop(sb, pad2, "layer", fmt.tprintf("%d", n.layer)) }
 		if n.mask != def.mask { prop(sb, pad2, "mask", fmt.tprintf("%d", n.mask)) }
 	}
@@ -72,6 +72,7 @@ write_node :: proc(sb: ^strings.Builder, n: ^Node, depth: int) {
 		if n.friction != def.friction { prop(sb, pad2, "friction", fmt.tprintf("%v", n.friction)) }
 		if n.bounce != def.bounce { prop(sb, pad2, "bounce", fmt.tprintf("%v", n.bounce)) }
 		if n.gravity_scale != def.gravity_scale { prop(sb, pad2, "gravity_scale", fmt.tprintf("%v", n.gravity_scale)) }
+		if n.lock_rotation { prop(sb, pad2, "lock_rotation", "true") }
 	case .Zone3D:
 		if n.shape != def.shape { prop(sb, pad2, "shape", quote(SHAPE_NAMES[n.shape])) }
 		if n.size3 != def.size3 { prop(sb, pad2, "size", vec3(n.size3)) }
@@ -138,7 +139,7 @@ write_node :: proc(sb: ^strings.Builder, n: ^Node, depth: int) {
 		if n.deadzone != def.deadzone { prop(sb, pad2, "deadzone", fmt.tprintf("%v", n.deadzone)) }
 		if n.action != def.action { prop(sb, pad2, "action", quote(n.action)) }
 		if n.color != def.color { prop(sb, pad2, "color", quote(color_to_hex(n.color))) }
-	case .Joint2D:
+	case .Joint2D, .Joint3D:
 		j, dj := &n.joint, &def.joint
 		if j.type != dj.type { prop(sb, pad2, "type", quote(JOINT_NAMES[j.type])) }
 		if j.a != "" { prop(sb, pad2, "a", quote(j.a)) }

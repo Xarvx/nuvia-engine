@@ -144,7 +144,7 @@ kind_icon :: proc(k: engine.Node_Kind) -> (mu.Icon, [4]u8) {
 	case .Mesh3D:           return IC_CUBE, {190, 160, 255, 255}
 	case .Walker3D:         return IC_WALKER, {120, 220, 160, 255}
 	case .Zone3D:           return IC_ZONE, {120, 200, 255, 255}
-	case .Joint2D:          return IC_JOINT, {255, 200, 90, 255}
+	case .Joint2D, .Joint3D: return IC_JOINT, {255, 200, 90, 255}
 	case .Camera3D:         return IC_CAMERA, {190, 160, 255, 255}
 	case .Sun3D:            return IC_SUN, {255, 220, 120, 255}
 	case .Sky3D:            return IC_SKY, {130, 190, 255, 255}
@@ -156,7 +156,7 @@ NODE_MENU :: [?]struct{ title: string, kinds: []engine.Node_Kind }{
 	{"Core", {.Node, .Node2D}},
 	{"Visual", {.Sprite2D, .AnimatedSprite2D, .ColorRect, .Label, .TileMap, .Camera2D}},
 	{"Physics", {.Shape2D, .Walker2D, .Zone2D, .Joint2D}},
-	{"3D", {.Node3D, .Mesh3D, .Walker3D, .Zone3D, .Camera3D, .Sun3D, .Sky3D}},
+	{"3D", {.Node3D, .Mesh3D, .Walker3D, .Zone3D, .Joint3D, .Camera3D, .Sun3D, .Sky3D}},
 	{"Touch controls", {.TouchButton, .Joystick}},
 }
 
@@ -837,12 +837,14 @@ set_buf :: proc(buf: []u8, len_: ^int, s: string) {
 
 is_ctl_kind :: proc(n: ^Node) -> bool { return n.kind == .TouchButton || n.kind == .Joystick }
 
+is_joint :: proc(n: ^Node) -> bool { return n.kind == .Joint2D || n.kind == .Joint3D }
+
 sync_buffers :: proc(n: ^Node) {
 	set_buf(ed.name_buf[:], &ed.name_len, n.name)
 	set_buf(ed.script_buf[:], &ed.script_len, n.script_path)
 	text, _ := strings.replace_all(n.text, "\n", "\\n", context.temp_allocator)
-	set_buf(ed.text_buf[:], &ed.text_len, n.kind == .AnimatedSprite2D ? n.animations : (n.kind == .TileMap ? n.solid_tiles : (n.kind == .Joint2D ? n.joint.a : text)))
-	set_buf(ed.font_buf[:], &ed.font_len, is_ctl_kind(n) ? n.action : (n.kind == .Joint2D ? n.joint.b : n.font_path))
+	set_buf(ed.text_buf[:], &ed.text_len, n.kind == .AnimatedSprite2D ? n.animations : (n.kind == .TileMap ? n.solid_tiles : (is_joint(n) ? n.joint.a : text)))
+	set_buf(ed.font_buf[:], &ed.font_len, is_ctl_kind(n) ? n.action : (is_joint(n) ? n.joint.b : n.font_path))
 	set_buf(ed.tex_buf[:], &ed.tex_len, n.texture != nil ? n.texture.path : "")
 	for i in 0 ..< MAX_EXPORTS { ed.exp_len[i] = 0 }
 	for m, i in script_exports(n) { if i < MAX_EXPORTS { set_buf(ed.exp_buf[i][:], &ed.exp_len[i], n.script_vars[m.name] or_else "") } }
@@ -1033,7 +1035,7 @@ inspector_panel :: proc(ctx: ^mu.Context) {
 		}
 		if changed { mark_changed() }
 	}
-	if engine.has_layers2d(n) {
+	if engine.has_layers(n) {
 		if .ACTIVE in mu.header(ctx, T("Collision layers"), {}) {
 			changed := edit_layers(ctx, T("Layer (what I am)"), &n.layer)
 			changed |= edit_layers(ctx, n.kind == .Zone2D ? T("Mask (what I detect)") : T("Mask (what I hit)"), &n.mask)
@@ -1191,22 +1193,23 @@ inspector_panel :: proc(ctx: ^mu.Context) {
 			mu.label(ctx, T("(name:from-to, ... then Enter)"))
 			if c { mark_changed() }
 		}
-	case .Joint2D:
-		if .ACTIVE in mu.header(ctx, "Joint2D", {.EXPANDED}) {
+	case .Joint2D, .Joint3D:
+		if .ACTIVE in mu.header(ctx, engine.NODE_KIND_NAMES[n.kind], {.EXPANDED}) {
+			fine: f32 = n.kind == .Joint3D ? 0.02 : 1 // metres against pixels
 			j := &n.joint
 			c := false
 			mu.layout_row(ctx, {LABEL_W, -1}, 0)
 			mu.label(ctx, T("Type"))
 			if .SUBMIT in mu.button(ctx, fmt.tprintf(T("%s  (click: next)"), engine.JOINT_NAMES[j.type])) {
-				j.type = engine.Joint_Kind((int(j.type) + 1) % len(engine.Joint_Kind))
+				for { j.type = engine.Joint_Kind((int(j.type) + 1) % len(engine.Joint_Kind)); if engine.joint_kind_ok(n, j.type) { break } }
 				c = true
 			}
 			if .SUBMIT in picker_field(ctx, T("Body a"), ed.text_buf[:], &ed.text_len, .Node, T("Choose the body that moves"), nil, n) {
-				engine.joint2d_set_prop(n, "a", string(ed.text_buf[:ed.text_len]))
+				engine.joint_set_prop(n, "a", string(ed.text_buf[:ed.text_len]))
 				mark_changed(true)
 			}
 			if .SUBMIT in picker_field(ctx, T("Body b"), ed.font_buf[:], &ed.font_len, .Node, T("Choose what it hangs from"), nil, n) {
-				engine.joint2d_set_prop(n, "b", string(ed.font_buf[:ed.font_len]))
+				engine.joint_set_prop(n, "b", string(ed.font_buf[:ed.font_len]))
 				mark_changed(true)
 			}
 			mu.layout_row(ctx, {-1}, 0)
@@ -1215,10 +1218,10 @@ inspector_panel :: proc(ctx: ^mu.Context) {
 			mu.layout_row(ctx, {LABEL_W, -1}, 0)
 			mu.label(ctx, T("Collide"))
 			if .CHANGE in mu.checkbox(ctx, "", &collide) { j.collide = collide; c = true }
-			c |= edit_vec2(ctx, T("Limit"), &j.limit, 0.5)
-			c |= edit_float(ctx, T("Motor"), &j.motor_speed, 1)
+			c |= edit_vec2(ctx, T("Limit"), &j.limit, j.type == .Slider ? 0.5 * fine : 0.5)
+			c |= edit_float(ctx, T("Motor"), &j.motor_speed, j.type == .Slider ? fine : 1)
 			c |= edit_float(ctx, T("Motor max"), &j.motor_force, 10, "%.0f")
-			c |= edit_float(ctx, T("Length"), &j.length, 1, "%.0f")
+			c |= edit_float(ctx, T("Length"), &j.length, fine, n.kind == .Joint3D ? "%.2f" : "%.0f")
 			c |= edit_float(ctx, T("Hertz"), &j.hertz, 0.05)
 			c |= edit_float(ctx, T("Damping"), &j.damping, 0.01)
 			c |= edit_float(ctx, T("Break force"), &j.break_force, 10, "%.0f")

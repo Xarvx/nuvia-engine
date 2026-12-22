@@ -40,6 +40,71 @@ when JOLT {
 
 	Mass_Properties :: struct { mass: f32, inertia: [16]f32 }
 
+	Validate_Accept_All :: i32(0)
+	Validate_Reject_All :: i32(3)
+	Body_Filter_Procs :: struct { should_collide, should_collide_locked: rawptr }
+
+	Character_Contact :: struct {
+		hash: u64,
+		body: Body_ID,
+		character, sub_shape: u32,
+		position, linear_velocity, contact_normal, surface_normal: JVec3, // normals point from the surface to the character
+		distance, fraction: f32,
+		motion: Motion_Type,
+		is_sensor: bool,
+		character_ptr: rawptr,
+		user_data: u64,
+		material: rawptr,
+		had_collision, was_discarded, can_push_character, is_back_facing: bool,
+	}
+
+	Body_Lock :: struct { iface, mutex, body: rawptr }
+
+	// Constraints (joint3d.odin)
+	Motor_State :: enum i32 { Off = 0, Velocity = 1, Position = 2 }
+	SPACE_WORLD :: i32(1)
+	Spring_Settings :: struct { mode: i32, frequency, damping: f32 } // mode 0 = frequency + damping
+	Motor_Settings :: struct { spring: Spring_Settings, min_force, max_force, min_torque, max_torque: f32 }
+	Constraint_Settings :: struct {
+		enabled: bool,
+		priority, velocity_steps, position_steps: u32,
+		draw_size: f32,
+		user_data: u64,
+	}
+	Point_Settings :: struct { using base: Constraint_Settings, space: i32, point1, point2: JVec3 }
+	Distance_Settings :: struct {
+		using base: Constraint_Settings,
+		space: i32,
+		point1, point2: JVec3,
+		min_distance, max_distance: f32,
+		spring: Spring_Settings,
+	}
+	Fixed_Settings :: struct {
+		using base: Constraint_Settings,
+		space: i32,
+		auto_detect: bool,
+		point1, axis_x1, axis_y1, point2, axis_x2, axis_y2: JVec3,
+	}
+	Hinge_Settings :: struct {
+		using base: Constraint_Settings,
+		space: i32,
+		point1, axis1, normal1, point2, axis2, normal2: JVec3,
+		limit_min, limit_max: f32,
+		limit_spring: Spring_Settings,
+		max_friction: f32,
+		motor: Motor_Settings,
+	}
+	Slider_Settings :: struct {
+		using base: Constraint_Settings,
+		space: i32,
+		auto_detect: bool,
+		point1, axis1, normal1, point2, axis2, normal2: JVec3,
+		limit_min, limit_max: f32,
+		limit_spring: Spring_Settings,
+		max_friction: f32,
+		motor: Motor_Settings,
+	}
+
 	Ray_Hit :: struct { body: Body_ID, fraction: f32, sub_shape: u32 }
 
 	Extended_Update_Settings :: struct {
@@ -139,5 +204,48 @@ when JOLT {
 		CharacterVirtual_GetLinearVelocity :: proc(c: rawptr, v: ^JVec3) ---
 		CharacterVirtual_ExtendedUpdate :: proc(c: rawptr, dt: f32, s: ^Extended_Update_Settings, layer: u32, sys: rawptr, body_filter, shape_filter, temp: rawptr) ---
 		CharacterBase_GetGroundState :: proc(c: rawptr) -> i32 ---
+		CharacterVirtual_GetNumActiveContacts :: proc(c: rawptr) -> u32 ---
+		CharacterVirtual_GetActiveContact :: proc(c: rawptr, i: u32, out: ^Character_Contact) ---
+		BodyFilter_SetProcs :: proc(procs: ^Body_Filter_Procs) ---
+		BodyFilter_Create :: proc(user: rawptr) -> rawptr ---
+		BodyFilter_Destroy :: proc(f: rawptr) ---
+		BodyCreationSettings_SetAllowedDOFs :: proc(s: rawptr, v: i32) ---
+		BodyInterface_GetAngularVelocity :: proc(bi: rawptr, id: Body_ID, v: ^JVec3) ---
+		BodyInterface_InvalidateContactCache :: proc(bi: rawptr, id: Body_ID) ---
+		PhysicsSystem_GetBodyLockInterfaceNoLock :: proc(s: rawptr) -> rawptr ---
+		BodyLockInterface_LockWrite :: proc(l: rawptr, id: Body_ID, out: ^Body_Lock) ---
+		BodyLockInterface_UnlockWrite :: proc(l: rawptr, lock: ^Body_Lock) ---
+		Body_GetWorldSpaceSurfaceNormal :: proc(body: rawptr, sub: u32, pos: ^JVec3, out: ^JVec3) ---
+		Body_GetFixedToWorldBody :: proc() -> rawptr ---
+		Body_GetMotionProperties :: proc(body: rawptr) -> rawptr ---
+		MotionProperties_SetAngularDamping :: proc(m: rawptr, v: f32) ---
+		PhysicsSystem_AddConstraint :: proc(s: rawptr, c: rawptr) ---
+		PhysicsSystem_RemoveConstraint :: proc(s: rawptr, c: rawptr) ---
+		Constraint_Destroy :: proc(c: rawptr) ---
+		PointConstraintSettings_Init :: proc(s: ^Point_Settings) ---
+		PointConstraint_Create :: proc(s: ^Point_Settings, b1, b2: rawptr) -> rawptr ---
+		PointConstraint_GetTotalLambdaPosition :: proc(c: rawptr, out: ^JVec3) ---
+		DistanceConstraintSettings_Init :: proc(s: ^Distance_Settings) ---
+		DistanceConstraint_Create :: proc(s: ^Distance_Settings, b1, b2: rawptr) -> rawptr ---
+		DistanceConstraint_GetTotalLambdaPosition :: proc(c: rawptr) -> f32 ---
+		FixedConstraintSettings_Init :: proc(s: ^Fixed_Settings) ---
+		FixedConstraint_Create :: proc(s: ^Fixed_Settings, b1, b2: rawptr) -> rawptr ---
+		FixedConstraint_GetTotalLambdaPosition :: proc(c: rawptr, out: ^JVec3) ---
+		HingeConstraintSettings_Init :: proc(s: ^Hinge_Settings) ---
+		HingeConstraint_Create :: proc(s: ^Hinge_Settings, b1, b2: rawptr) -> rawptr ---
+		HingeConstraint_GetCurrentAngle :: proc(c: rawptr) -> f32 ---
+		HingeConstraint_SetMotorState :: proc(c: rawptr, s: Motor_State) ---
+		HingeConstraint_SetTargetAngularVelocity :: proc(c: rawptr, v: f32) ---
+		HingeConstraint_SetTargetAngle :: proc(c: rawptr, v: f32) ---
+		HingeConstraint_GetTotalLambdaPosition :: proc(c: rawptr, out: ^JVec3) ---
+		SliderConstraintSettings_Init :: proc(s: ^Slider_Settings) ---
+		SliderConstraint_Create :: proc(s: ^Slider_Settings, b1, b2: rawptr) -> rawptr ---
+		SliderConstraint_GetCurrentPosition :: proc(c: rawptr) -> f32 ---
+		SliderConstraint_SetMotorState :: proc(c: rawptr, s: Motor_State) ---
+		SliderConstraint_SetTargetVelocity :: proc(c: rawptr, v: f32) ---
+		SliderConstraint_SetTargetPosition :: proc(c: rawptr, v: f32) ---
+		SliderConstraint_GetTotalLambdaPosition :: proc(c: rawptr, out: ^[2]f32) ---
+		SliderConstraint_GetTotalLambdaPositionLimits :: proc(c: rawptr) -> f32 ---
+		SliderConstraint_GetTotalLambdaMotor :: proc(c: rawptr) -> f32 ---
 	}
 }

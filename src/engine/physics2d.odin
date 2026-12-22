@@ -43,9 +43,10 @@ body2d_rect :: proc(n: ^Node) -> (center, size: Vec2) {
 }
 
 // Nodes with `layer` and `mask` that mean something right now (the editor shows them, the scene keeps them).
-has_layers2d :: proc(n: ^Node) -> bool {
+has_layers :: proc(n: ^Node) -> bool {
 	#partial switch n.kind {
-	case .Walker2D, .Zone2D, .TileMap: return true
+	case .Walker2D, .Zone2D, .TileMap, .Walker3D, .Zone3D: return true
+	case .Mesh3D: return n.body != .None
 	}
 	return body2d_kind(n)
 }
@@ -260,6 +261,15 @@ walker2d_step :: proc(r: ^Rec2, n: ^Node, dt: f32) {
 	}
 	if falls && n.on_floor && n.velocity.y > 0 { n.velocity.y = 0 }
 
+	near := cap // what it touches, with a little slack so standing still does not flicker
+	near.radius += 1.5
+	ctx.count = 0
+	b2.World_CollideMover(p2.world, origin, near, filter, collect_plane, &ctx)
+	clear(&n.touching)
+	for i in 0 ..< ctx.count {
+		if o := cast(^Node)b2.Shape_GetUserData(ctx.shapes[i]); o != nil && !o.freed && !zone_has(n.touching, o) { append(&n.touching, o) }
+	}
+
 	keep := n.rotation // the script owns the rotation; the capsule stays upright
 	set_gpose(n, origin, 0)
 	n.rotation = keep
@@ -438,13 +448,14 @@ sync_node2d :: proc(n: ^Node) {
 			now := rec_sig_now(n)
 			if n.kind == .TileMap { now[0] = r.sig[0] } // run count is only known when built
 			if stale || sig_differs(r.sig, now) {
+				if r.mode == .Dynamic && n.body == .Dynamic { n.velocity, n.spin0.z = physics2d_get_velocity(n), physics2d_get_spin(n) }
 				rec_free2d(r); delete_key(&p2.recs, n); found = false
 			}
 		}
 		if !found {
 			r = new(Rec2)
 			r.node = n
-			if make_rec(r, n) { p2.recs[n] = r } else { free(r); r = nil }
+			if make_rec(r, n) { p2.recs[n] = r; start_speed2d(r, n) } else { free(r); r = nil }
 		}
 		if r != nil {
 			r.seen = p2.epoch
@@ -452,6 +463,16 @@ sync_node2d :: proc(n: ^Node) {
 		}
 	}
 	for c in n.children { sync_node2d(c) }
+}
+
+// Speed a body was given before it existed in the world (or had before it was rebuilt).
+start_speed2d :: proc(r: ^Rec2, n: ^Node) {
+	if n.kind == .Walker2D || n.kind == .TileMap { return }
+	if n.body == .Dynamic {
+		if n.velocity != {} { b2.Body_SetLinearVelocity(r.body, n.velocity) }
+		if n.spin0.z != 0 { b2.Body_SetAngularVelocity(r.body, n.spin0.z) }
+	}
+	n.velocity, n.spin0 = {}, {}
 }
 
 rec_free2d :: proc(r: ^Rec2) {
@@ -519,36 +540,40 @@ physics2d_step :: proc(dt: f32) {
 		set_gpose(n, b2.Body_GetPosition(r.body), angle_of(b2.Body_GetRotation(r.body)))
 		r.pos, r.rot = n.position, n.rotation
 	}
+	walkers := make([dynamic]^Node, context.temp_allocator)
+	for n in p2.recs { if n.kind == .Walker2D { append(&walkers, n) } }
+	for n in walkers { walker_touches(n) }
 }
 
 emit_touch2d :: proc(a, b: b2.ShapeId, added: bool) {
 	if !b2.Shape_IsValid(a) || !b2.Shape_IsValid(b) { return }
 	na, nb := cast(^Node)b2.Shape_GetUserData(a), cast(^Node)b2.Shape_GetUserData(b)
 	if na == nil || nb == nil || na.freed || nb.freed { return }
+	if na.kind == .Walker2D || nb.kind == .Walker2D { return } // see walker_touches
 	if na.sig_entered != nil { ks.emit_signal(&g.interp, added ? na.sig_entered : na.sig_exited, node_value(nb)) }
 	if nb.sig_entered != nil { ks.emit_signal(&g.interp, added ? nb.sig_entered : nb.sig_exited, node_value(na)) }
 }
 
 physics2d_push :: proc(n: ^Node, v: Vec2) {
-	if r, ok := p2.recs[n]; ok { b2.Body_ApplyLinearImpulseToCenter(r.body, v, true) }
+	if r, ok := p2.recs[n]; ok { b2.Body_ApplyLinearImpulseToCenter(r.body, v, true) } else { n.velocity += v / max(n.mass, 0.001) }
 }
 
 physics2d_get_velocity :: proc(n: ^Node) -> Vec2 {
 	if r, ok := p2.recs[n]; ok { return b2.Body_GetLinearVelocity(r.body) }
-	return {}
+	return n.velocity
 }
 
 physics2d_set_velocity :: proc(n: ^Node, v: Vec2) {
-	if r, ok := p2.recs[n]; ok { b2.Body_SetLinearVelocity(r.body, v); b2.Body_SetAwake(r.body, true) }
+	if r, ok := p2.recs[n]; ok { if n.body == .Dynamic { sync_in2d(r, n) }; b2.Body_SetLinearVelocity(r.body, v); b2.Body_SetAwake(r.body, true) } else { n.velocity = v }
 }
 
 physics2d_get_spin :: proc(n: ^Node) -> f32 {
 	if r, ok := p2.recs[n]; ok { return b2.Body_GetAngularVelocity(r.body) }
-	return 0
+	return n.spin0.z
 }
 
 physics2d_set_spin :: proc(n: ^Node, v: f32) {
-	if r, ok := p2.recs[n]; ok { b2.Body_SetAngularVelocity(r.body, v); b2.Body_SetAwake(r.body, true) }
+	if r, ok := p2.recs[n]; ok { if n.body == .Dynamic { sync_in2d(r, n) }; b2.Body_SetAngularVelocity(r.body, v); b2.Body_SetAwake(r.body, true) } else { n.spin0.z = v }
 }
 
 physics2d_raycast :: proc(from, to: Vec2, mask := ALL_LAYERS) -> (pos, normal: Vec2, node: ^Node, ok: bool) {

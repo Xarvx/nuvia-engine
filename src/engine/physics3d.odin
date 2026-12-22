@@ -2,6 +2,7 @@ package engine
 
 import "base:runtime"
 import "core:math"
+import "core:sync"
 import ks "../kscript"
 
 // Physics3D: rigid bodies and a walking character on top of Jolt (jolt.odin). The friendly part is that there are no
@@ -13,6 +14,7 @@ import ks "../kscript"
 @(private) _keep_ks :: ks.Value
 
 @(private) _keep_rt :: runtime.Context
+@(private) _keep_sync :: sync.Mutex
 
 Body_Mode :: enum { None, Static, Dynamic, Kinematic }
 BODY_NAMES := [Body_Mode]string{.None = "none", .Static = "static", .Dynamic = "dynamic", .Kinematic = "kinematic"}
@@ -24,8 +26,10 @@ when !JOLT {
 	physics3d_reset :: proc() {}
 	physics3d_push :: proc(n: ^Node, v: Vec3) {}
 	physics3d_get_velocity :: proc(n: ^Node) -> Vec3 { return n.vel3 }
+	physics3d_get_spin :: proc(n: ^Node) -> Vec3 { return n.spin0 }
+	physics3d_set_spin :: proc(n: ^Node, v: Vec3) { n.spin0 = v }
 	physics3d_set_velocity :: proc(n: ^Node, v: Vec3) { n.vel3 = v }
-	physics3d_raycast :: proc(from, to: Vec3) -> (pos: Vec3, node: ^Node, ok: bool) { return }
+	physics3d_raycast :: proc(from, to: Vec3, mask := ALL_LAYERS) -> (pos, normal: Vec3, node: ^Node, ok: bool) { return }
 	physics3d_gravity :: proc() -> Vec3 { return {0, -9.81, 0} }
 	physics3d_trace :: proc() {}
 	physics3d_contacts :: proc() {}
@@ -45,6 +49,8 @@ Rec :: struct {
 	pos:    Vec3,    // last position/rotation we wrote into the node: a difference means the script moved it
 	rot:    Vec3,
 	seen:   u64,
+	layer, mask: u32, // as last seen by Jolt (contacts are filtered live, but cached ones must be dropped when these change)
+	filter: rawptr,   // Walker3D: body filter that reads `mask`
 }
 
 P3 :: struct {
@@ -54,12 +60,16 @@ P3 :: struct {
 	epoch:   u64,
 	ready, failed: bool,
 	gravity: Vec3,
+	events_lock: sync.Mutex, // Jolt calls back from several threads
+	apart:   map[[2]Body_ID]bool, // bodies tied by a joint with collide = false
+	ray_mask: u32,
+	ray_filter: rawptr,
 	events:  [dynamic][3]u32, // [kind (0 added, 1 removed), body1, body2] queued by Jolt callbacks, emitted after the step
 }
 p3 := P3{gravity = {0, -9.81, 0}}
 
 // The GC must not free a node the physics world still points at (removed on the next step).
-physics3d_trace :: proc() { for n in p3.recs { ks.gc_mark_value(&n.native) } }
+physics3d_trace :: proc() { for n in p3.recs { ks.gc_mark_value(&n.native) }; joint3d_trace() }
 
 p3_init :: proc() -> bool {
 	if p3.ready { return true }
@@ -86,22 +96,49 @@ p3_init :: proc() -> bool {
 	p3.gravity = {0, -9.81, 0}
 	g := JVec3{0, -9.81, 0}
 	PhysicsSystem_SetGravity(p3.sys, &g)
-	contact_procs = {added = rawptr(on_contact_added), removed = rawptr(on_contact_removed)}
+	contact_procs = {validate = rawptr(on_contact_validate), added = rawptr(on_contact_added), removed = rawptr(on_contact_removed)}
 	ContactListener_SetProcs(&contact_procs)
 	PhysicsSystem_SetContactListener(p3.sys, ContactListener_Create(nil))
+	filter_procs = {should_collide = rawptr(on_filter)}
+	BodyFilter_SetProcs(&filter_procs)
+	p3.ray_filter = BodyFilter_Create(&p3.ray_mask)
 	p3.ready = true
 	return true
+}
+
+filter_procs: Body_Filter_Procs // must outlive the filters, like contact_procs
+
+// Raycasts and walkers: is this body on one of the wanted layers? `user` points at the mask.
+on_filter :: proc "c" (user: rawptr, body: Body_ID) -> bool {
+	context = runtime.default_context()
+	n, ok := p3.by_body[body]
+	return !ok || (n.layer & (cast(^u32)user)^) != 0
+}
+
+body_pair :: proc(a, b: Body_ID) -> [2]Body_ID { return a < b ? {a, b} : {b, a} }
+
+// Same rule as in 2D: two bodies collide when each one's mask holds the other's layer.
+on_contact_validate :: proc "c" (user: rawptr, b1, b2: rawptr, offset: ^JVec3, result: rawptr) -> i32 {
+	context = runtime.default_context()
+	ia, ib := Body_GetID(b1), Body_GetID(b2)
+	if body_pair(ia, ib) in p3.apart { return Validate_Reject_All }
+	a, ha := p3.by_body[ia]
+	b, hb := p3.by_body[ib]
+	if ha && hb && ((a.layer & b.mask) == 0 || (b.layer & a.mask) == 0) { return Validate_Reject_All }
+	return Validate_Accept_All
 }
 
 contact_procs: Contact_Procs // must outlive the listener: JoltC keeps the pointer
 
 on_contact_added :: proc "c" (user: rawptr, b1, b2: rawptr, manifold: rawptr, settings: rawptr) {
 	context = runtime.default_context()
+	sync.guard(&p3.events_lock)
 	append(&p3.events, [3]u32{0, u32(Body_GetID(b1)), u32(Body_GetID(b2))})
 }
 
 on_contact_removed :: proc "c" (user: rawptr, pair: ^Sub_Shape_Pair) {
 	context = runtime.default_context()
+	sync.guard(&p3.events_lock)
 	append(&p3.events, [3]u32{1, u32(pair.body1), u32(pair.body2)})
 }
 
@@ -207,11 +244,12 @@ make_shape :: proc(n: ^Node) -> rawptr {
 }
 
 body_sig :: proc(n: ^Node) -> [8]f32 {
-	return {f32(n.shape), n.size3.x * n.scale3.x, n.size3.y * n.scale3.y, n.size3.z * n.scale3.z, n.mass, n.friction, n.bounce, n.gravity_scale}
+	return {f32(n.shape) + (n.lock_rotation ? 100 : 0), n.size3.x * n.scale3.x, n.size3.y * n.scale3.y, n.size3.z * n.scale3.z, n.mass, n.friction, n.bounce, n.gravity_scale}
 }
 
 rec_free :: proc(r: ^Rec) {
-	if r.id != 0 { BodyInterface_RemoveAndDestroyBody(p3.bi, r.id); delete_key(&p3.by_body, r.id) }
+	if r.filter != nil { BodyFilter_Destroy(r.filter) }
+	if r.id != 0 { joint3d_drop_body(r.id); BodyInterface_RemoveAndDestroyBody(p3.bi, r.id); delete_key(&p3.by_body, r.id) }
 	if r.char != nil { CharacterBase_Destroy(r.char) }
 	if r.shape != nil { Shape_Destroy(r.shape) }
 	free(r)
@@ -240,12 +278,20 @@ make_body :: proc(r: ^Rec, n: ^Node) {
 		mp.mass = max(n.mass, 0.001)
 		BodyCreationSettings_SetOverrideMassProperties(bcs, .Calculate_Inertia)
 		BodyCreationSettings_SetMassPropertiesOverride(bcs, &mp)
+		if n.lock_rotation { BodyCreationSettings_SetAllowedDOFs(bcs, 0b111) } // the three translations
 	}
 	r.id = BodyInterface_CreateAndAddBody(p3.bi, bcs, .Activate)
 	BodyCreationSettings_Destroy(bcs)
 	p3.by_body[r.id] = n
 	r.mode, r.sig = n.body, body_sig(n)
 	r.pos, r.rot = n.pos3, n.rot3
+	r.layer, r.mask = n.layer, n.mask
+	if n.body == .Dynamic { // speed it was given before it had a body (or had before it was rebuilt)
+		v, w := jv(n.vel3), jv(n.spin0 * DEG)
+		if n.vel3 != {} { BodyInterface_SetLinearVelocity(p3.bi, r.id, &v) }
+		if n.spin0 != {} { BodyInterface_SetAngularVelocity(p3.bi, r.id, &w) }
+	}
+	n.vel3, n.spin0 = {}, {}
 }
 
 walker_sig :: proc(n: ^Node) -> [8]f32 { return {n.radius, n.height, n.max_slope, 0, 0, 0, 0, 0} }
@@ -268,6 +314,7 @@ make_walker :: proc(r: ^Rec, n: ^Node) {
 	jp := jv(pos)
 	r.char = CharacterVirtual_Create(&st, &jp, &q, 0, p3.sys)
 	r.sig = walker_sig(n)
+	r.filter = BodyFilter_Create(&r.mask)
 	r.pos, r.rot = n.pos3, n.rot3
 }
 
@@ -277,6 +324,7 @@ sync_node :: proc(n: ^Node) {
 	if is_body || n.kind == .Walker3D {
 		r, found := p3.recs[n]
 		if found && ((is_body && (r.mode != n.body || r.sig != body_sig(n))) || (!is_body && r.sig != walker_sig(n))) {
+			if is_body && r.mode == .Dynamic && n.body == .Dynamic { n.vel3, n.spin0 = physics3d_get_velocity(n), physics3d_get_spin(n) }
 			rec_free(r)
 			delete_key(&p3.recs, n)
 			found = false
@@ -289,6 +337,10 @@ sync_node :: proc(n: ^Node) {
 		}
 		if r != nil {
 			r.seen = p3.epoch
+			if r.layer != n.layer || r.mask != n.mask {
+				r.layer, r.mask = n.layer, n.mask
+				if r.id != 0 { BodyInterface_InvalidateContactCache(p3.bi, r.id); BodyInterface_ActivateBody(p3.bi, r.id) }
+			}
 			if n.kind == .Walker3D { sync_walker(r, n) } else { sync_body_in(r, n) }
 		}
 	}
@@ -341,17 +393,33 @@ walker_step :: proc(r: ^Rec, n: ^Node, dt: f32) {
 		walk_stairs_cos_angle_forward_contact = math.cos(f32(75) * DEG),
 		walk_stairs_step_down_extra = {},
 	}
-	CharacterVirtual_ExtendedUpdate(r.char, dt, &up, LAYER_MOVING, p3.sys, nil, nil, p3.temp)
+	CharacterVirtual_ExtendedUpdate(r.char, dt, &up, LAYER_MOVING, p3.sys, r.filter, nil, p3.temp)
 	got: JVec3
 	CharacterVirtual_GetLinearVelocity(r.char, &got)
 	if on_floor || CharacterBase_GetGroundState(r.char) == 0 { n.on_floor = true } else { n.on_floor = false }
 	if n.vel3.y > 0 && got.y < n.vel3.y * 0.5 { n.vel3.y = got.y } // bumped a ceiling
+	walker_contacts(r, n)
 	cp: JVec3
 	CharacterVirtual_GetPosition(r.char, &cp)
 	keep := n.rot3 // the yaw stays whatever the script set
 	set_world_pose(n, fv(cp), {0, 0, 0, 1})
 	n.rot3 = keep
 	r.pos = n.pos3
+}
+
+// What the walker touches: on_wall / on_ceiling (same rules as Walker2D) and the list behind touched / untouched.
+walker_contacts :: proc(r: ^Rec, n: ^Node) {
+	n.on_wall, n.on_ceiling = false, false
+	floor_cos := math.cos(max(n.max_slope, 1) * DEG)
+	clear(&n.touching)
+	for i in 0 ..< CharacterVirtual_GetNumActiveContacts(r.char) {
+		c: Character_Contact
+		CharacterVirtual_GetActiveContact(r.char, i, &c)
+		if c.was_discarded || c.is_sensor || c.distance > 0.04 { continue }
+		ny := c.contact_normal.y
+		if ny < -0.7 { n.on_ceiling = true } else if ny < floor_cos { n.on_wall = true }
+		if b, ok := p3.by_body[c.body]; ok && !zone_has(n.touching, b) { append(&n.touching, b) }
+	}
 }
 
 // One fixed step: create/sync bodies, advance Jolt, copy dynamic transforms back into the nodes.
@@ -366,6 +434,7 @@ physics3d_step :: proc(dt: f32) {
 	stale := make([dynamic]^Node, context.temp_allocator)
 	for n, r in p3.recs { if r.seen != p3.epoch { append(&stale, n) } }
 	for n in stale { rec_free(p3.recs[n]); delete_key(&p3.recs, n) }
+	joint3d_sync(root)
 	for n, r in p3.recs { if n.kind == .Walker3D { walker_step(r, n, dt) } }
 	PhysicsSystem_Update(p3.sys, dt, 1, p3.temp, p3.jobs)
 	physics3d_contacts()
@@ -377,6 +446,10 @@ physics3d_step :: proc(dt: f32) {
 		set_world_pose(n, fv(jp), q)
 		r.pos, r.rot = n.pos3, n.rot3
 	}
+	walkers := make([dynamic]^Node, context.temp_allocator) // signals last: scripts may do anything
+	for n in p3.recs { if n.kind == .Walker3D { append(&walkers, n) } }
+	for n in walkers { walker_touches(n) }
+	joint3d_break()
 }
 
 scene_has_bodies :: proc(n: ^Node) -> bool {
@@ -389,6 +462,7 @@ scene_has_bodies :: proc(n: ^Node) -> bool {
 // Forget everything (scene change).
 physics3d_reset :: proc() {
 	if !p3.ready { return }
+	joint3d_reset()
 	for _, r in p3.recs { rec_free(r) }
 	clear(&p3.recs)
 	clear(&p3.by_body)
@@ -399,33 +473,55 @@ physics3d_push :: proc(n: ^Node, v: Vec3) {
 		j := jv(v)
 		BodyInterface_AddImpulse(p3.bi, r.id, &j)
 		BodyInterface_ActivateBody(p3.bi, r.id)
-	}
+	} else { n.vel3 += v / max(n.mass, 0.001) } // just created: it gets its body on the next step
 }
 
 physics3d_get_velocity :: proc(n: ^Node) -> Vec3 {
 	if n.kind == .Mesh3D {
 		if r, ok := p3.recs[n]; ok && r.id != 0 { j: JVec3; BodyInterface_GetLinearVelocity(p3.bi, r.id, &j); return fv(j) }
-		return {}
 	}
 	return n.vel3
 }
 
 physics3d_set_velocity :: proc(n: ^Node, v: Vec3) {
 	if n.kind == .Mesh3D {
-		if r, ok := p3.recs[n]; ok && r.id != 0 { j := jv(v); BodyInterface_SetLinearVelocity(p3.bi, r.id, &j); BodyInterface_ActivateBody(p3.bi, r.id) }
-		return
+		if r, ok := p3.recs[n]; ok && r.id != 0 { if n.body == .Dynamic { sync_body_in(r, n) }; j := jv(v); BodyInterface_SetLinearVelocity(p3.bi, r.id, &j); BodyInterface_ActivateBody(p3.bi, r.id); return }
 	}
 	n.vel3 = v
 }
 
-physics3d_raycast :: proc(from, to: Vec3) -> (pos: Vec3, node: ^Node, ok: bool) {
+// degrees per second around each world axis
+physics3d_get_spin :: proc(n: ^Node) -> Vec3 {
+	if r, ok := p3.recs[n]; ok && r.id != 0 { j: JVec3; BodyInterface_GetAngularVelocity(p3.bi, r.id, &j); return fv(j) / DEG }
+	return n.spin0
+}
+
+physics3d_set_spin :: proc(n: ^Node, v: Vec3) {
+	if r, ok := p3.recs[n]; ok && r.id != 0 {
+		if n.body == .Dynamic { sync_body_in(r, n) }
+		j := jv(v * DEG)
+		BodyInterface_SetAngularVelocity(p3.bi, r.id, &j)
+		BodyInterface_ActivateBody(p3.bi, r.id)
+		return
+	}
+	n.spin0 = v
+}
+
+physics3d_raycast :: proc(from, to: Vec3, mask := ALL_LAYERS) -> (pos, normal: Vec3, node: ^Node, ok: bool) {
 	if !p3.ready { return }
+	p3.ray_mask = mask
 	d := to - from
 	jo, jd := jv(from), jv(d)
 	hit: Ray_Hit
-	if !NarrowPhaseQuery_CastRay(PhysicsSystem_GetNarrowPhaseQuery(p3.sys), &jo, &jd, &hit, nil, nil, nil) { return }
+	if !NarrowPhaseQuery_CastRay(PhysicsSystem_GetNarrowPhaseQuery(p3.sys), &jo, &jd, &hit, nil, nil, p3.ray_filter) { return }
 	if n, found := p3.by_body[hit.body]; found && !n.freed { node = n }
-	return from + d * hit.fraction, node, true
+	pos = from + d * hit.fraction
+	lock: Body_Lock
+	bl := PhysicsSystem_GetBodyLockInterfaceNoLock(p3.sys)
+	BodyLockInterface_LockWrite(bl, hit.body, &lock)
+	if lock.body != nil { p, nn := jv(pos), JVec3{}; Body_GetWorldSpaceSurfaceNormal(lock.body, hit.sub_shape, &p, &nn); normal = fv(nn) }
+	BodyLockInterface_UnlockWrite(bl, &lock)
+	return pos, normal, node, true
 }
 
 physics3d_gravity :: proc() -> Vec3 { return p3.gravity }

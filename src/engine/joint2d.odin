@@ -7,7 +7,7 @@ import ks "../kscript"
 import b2 "vendor:box2d"
 
 // Joint2D: ties two Physics2D bodies together (Box2D joints). The node's position (and rotation) is the anchor:
-//   pin     hinge around the anchor (doors, wheels, pendulums). limit = angles (rad), motor = rad/s
+//   pin     hinge around the anchor (doors, wheels, pendulums). limit = degrees, motor = degrees per second
 //   spring  elastic link between the origins of both bodies. length / hertz / damping
 //   rope    the origins may come closer but never further than `length`
 //   slider  `a` slides along the joint's x axis (rotate the joint to change it). limit = pixels, motor = px/s
@@ -16,9 +16,11 @@ import b2 "vendor:box2d"
 // `a` is the body that moves, `b` what it hangs from (empty = the world). Both are paths relative to the joint
 // ("Door", "../Crate"); they must be Physics2D bodies (body = static / dynamic / kinematic, or a Walker2D).
 
-Joint_Kind :: enum { Pin, Spring, Rope, Slider, Weld, Wheel }
+Joint_Kind :: enum { Pin, Spring, Rope, Slider, Weld, Wheel, Ball } // Wheel: only 2D. Ball: only 3D
 
-JOINT_NAMES := [Joint_Kind]string{.Pin = "pin", .Spring = "spring", .Rope = "rope", .Slider = "slider", .Weld = "weld", .Wheel = "wheel"}
+JOINT_NAMES := [Joint_Kind]string{.Pin = "pin", .Spring = "spring", .Rope = "rope", .Slider = "slider", .Weld = "weld", .Wheel = "wheel", .Ball = "ball"}
+
+joint_kind_ok :: proc(n: ^Node, k: Joint_Kind) -> bool { return k != (n.kind == .Joint3D ? .Wheel : .Ball) }
 
 Joint_Cfg :: struct {
 	type:        Joint_Kind,
@@ -54,8 +56,10 @@ joint2d_trace :: proc() {
 	for n, r in jp2.recs { ks.gc_mark_value(&n.native); if r.na != nil { ks.gc_mark_value(&r.na.native) }; if r.nb != nil { ks.gc_mark_value(&r.nb.native) } }
 }
 
-joint2d_get_prop :: proc(n: ^Node, name: string) -> (ks.Value, bool) {
+// KScript properties of Joint2D and Joint3D.
+joint_get_prop :: proc(n: ^Node, name: string) -> (ks.Value, bool) {
 	j := &n.joint
+	is3 := n.kind == .Joint3D
 	switch name {
 	case "type": return JOINT_NAMES[j.type], true
 	case "a": return j.a, true
@@ -69,19 +73,19 @@ joint2d_get_prop :: proc(n: ^Node, name: string) -> (ks.Value, bool) {
 	case "damping": return f64(j.damping), true
 	case "break_force": return f64(j.break_force), true
 	case "broken": return n.joint_broken, true
-	case "force": return f64(joint2d_force(n)), true
+	case "force": return f64(is3 ? joint3d_force(n) : joint2d_force(n)), true
 	case "snapped":
 		if n.sig_finished == nil { n.sig_finished = ks.new_signal("snapped") }
 		return n.sig_finished, true
-	case "active": return joint2d_active(n), true
-	case "angle": return f64(joint2d_angle(n)), true
-	case "offset": return f64(joint2d_offset(n)), true
-	case "stretch": return f64(joint2d_stretch(n)), true
+	case "active": return is3 ? joint3d_active(n) : joint2d_active(n), true
+	case "angle": return f64(is3 ? joint3d_angle(n) : joint2d_angle(n)), true
+	case "offset": return f64(is3 ? joint3d_offset(n) : joint2d_offset(n)), true
+	case "stretch": return f64(is3 ? joint3d_stretch(n) : joint2d_stretch(n)), true
 	}
 	return nil, false
 }
 
-joint2d_set_prop :: proc(n: ^Node, name: string, v: ks.Value) -> bool {
+joint_set_prop :: proc(n: ^Node, name: string, v: ks.Value) -> bool {
 	j := &n.joint
 	setstr :: proc(dst: ^string, v: ks.Value) -> bool {
 		s, ok := v.(string)
@@ -92,7 +96,7 @@ joint2d_set_prop :: proc(n: ^Node, name: string, v: ks.Value) -> bool {
 	}
 	switch name {
 	case "type":
-		if s, ok := v.(string); ok { for nm, k in JOINT_NAMES { if nm == s { j.type = k; return true } } }
+		if s, ok := v.(string); ok { for nm, k in JOINT_NAMES { if nm == s && joint_kind_ok(n, k) { j.type = k; return true } } }
 	case "a": return setstr(&j.a, v)
 	case "b": return setstr(&j.b, v)
 	case "collide": if b, ok := v.(bool); ok { j.collide = b; return true }
@@ -203,7 +207,7 @@ joint_center :: proc(n: ^Node) -> Vec2 {
 joint_warn :: proc(n: ^Node, what: string) {
 	if n.joint_err { return }
 	n.joint_err = true
-	fmt.eprintfln("warning: Joint2D '%s': %s", n.name, what)
+	fmt.eprintfln("warning: %s '%s': %s", NODE_KIND_NAMES[n.kind], n.name, what)
 }
 
 joint2d_free :: proc(r: ^Joint_Rec) {
@@ -301,6 +305,7 @@ joint2d_make :: proc(r: ^Joint_Rec, n: ^Node, a_body, b_body: b2.BodyId, world_b
 	damping := j.damping
 
 	switch j.type {
+	case .Ball: return false
 	case .Pin:
 		d := b2.DefaultRevoluteJointDef()
 		setup(&d.base, base, moving, fa, fb, j.collide, n)

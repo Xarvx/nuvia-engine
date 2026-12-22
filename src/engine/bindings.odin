@@ -22,6 +22,7 @@ node_trace :: proc(self: ^ks.Native) {
 	for c in n.children { ks.gc_mark_value(&c.native) }
 	if n.parent != nil { ks.gc_mark_value(&n.parent.native) } // holding a child keeps its ancestors valid
 	for o in n.prev_overlaps { ks.gc_mark_value(&o.native) }
+	for o in n.touching { ks.gc_mark_value(&o.native) }
 	if n.sig_entered != nil { ks.gc_mark_value(n.sig_entered); ks.gc_mark_value(n.sig_exited) }
 	if n.sig_finished != nil { ks.gc_mark_value(n.sig_finished) }
 }
@@ -88,7 +89,7 @@ node_get_prop :: proc(self: ^ks.Native, name: string) -> (ks.Value, bool) {
 	if is_3d(n) { return node3d_get_prop(n, name) }
 	if !is_2d(n) { return nil, false }
 	if body2d_capable(n) { if v, ok := body2d_get_prop(n, name); ok { return v, true } }
-	if n.kind == .Joint2D { if v, ok := joint2d_get_prop(n, name); ok { return v, true } }
+	if n.kind == .Joint2D { if v, ok := joint_get_prop(n, name); ok { return v, true } }
 	#partial switch n.kind {
 	case .Shape2D, .Zone2D:
 		switch name {
@@ -104,6 +105,9 @@ node_get_prop :: proc(self: ^ks.Native, name: string) -> (ks.Value, bool) {
 		case "height": return f64(n.height), true
 		case "gravity": return f64(n.gravity), true
 		case "max_slope": return f64(n.max_slope), true
+		case "touched", "untouched":
+			if n.sig_entered == nil { n.sig_entered, n.sig_exited = ks.new_signal("touched"), ks.new_signal("untouched") }
+			return name == "touched" ? n.sig_entered : n.sig_exited, true
 		}
 	}
 	switch name {
@@ -205,7 +209,7 @@ node_set_prop :: proc(self: ^ks.Native, name: string, v: ks.Value) -> bool {
 	if is_3d(n) { return node3d_set_prop(n, name, v) }
 	if !is_2d(n) { return false }
 	if body2d_capable(n) && body2d_set_prop(n, name, v) { return true }
-	if n.kind == .Joint2D && joint2d_set_prop(n, name, v) { return true }
+	if n.kind == .Joint2D && joint_set_prop(n, name, v) { return true }
 	#partial switch n.kind {
 	case .Shape2D, .Zone2D:
 		switch name {
@@ -534,16 +538,19 @@ physics3d_set :: proc(self: ^ks.Native, name: string, v: ks.Value) -> bool {
 	return false
 }
 
-// Physics3D.raycast(from, to) -> null, or {position, node, distance}
+// Physics3D.raycast(from, to, mask = all) -> null, or {position, normal, distance, node}
 physics3d_call :: proc(it: ^ks.Interp, self: ^ks.Native, name: string, args: []ks.Value) -> (ks.Value, bool) {
-	if name == "raycast" && len(args) == 2 {
+	if name == "raycast" && (len(args) == 2 || len(args) == 3) {
 		a, ok1 := vec3_of(args[0])
 		b, ok2 := vec3_of(args[1])
 		if !ok1 || !ok2 { return nil, true }
-		pos, node, hit := physics3d_raycast(a, b)
+		mask := ALL_LAYERS
+		if len(args) == 3 { m, ok := layers_of(args[2]); if !ok { return nil, true }; mask = m }
+		pos, normal, node, hit := physics3d_raycast(a, b, mask)
 		if !hit { return nil, true }
 		d := ks.new_dict()
 		ks.dict_set(d, "position", ks.Vec3(pos))
+		ks.dict_set(d, "normal", ks.Vec3(normal))
 		ks.dict_set(d, "distance", f64(vlen(pos - a)))
 		if node != nil { ks.dict_set(d, "node", &node.native) } else { ks.dict_set(d, "node", nil) }
 		return d, true

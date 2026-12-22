@@ -339,6 +339,7 @@ Draws text. Its text is translated automatically if you use language files. Supp
 A grid of tiles painted with the Paint tool. Can mark tiles as solid for collisions.|그리기 도구로 칠한 타일 격자. 타일을 솔리드로 지정해 충돌을 만들 수 있습니다.
 Decides which part of the 2D world is visible. Follows its parent and can zoom.|2D 세계의 어느 부분이 보일지 정합니다. 부모를 따라가며 확대할 수 있습니다.
 A zone that detects bodies entering or leaving (signals body_entered / body_exited). Coins, triggers, hazards.|바디가 들어오거나 나가는 것을 감지하는 영역 (시그널 body_entered / body_exited). 코인, 트리거, 위험 지대에.
+Connects two 3D bodies: hinge, ball, spring, rope, slider or weld.|두 3D 바디를 연결합니다: 경첩, 볼, 스프링, 로프, 슬라이더, 고정.
 Connects two bodies (hinge, spring, rope...) using Box2D joints.|Box2D 조인트로 두 바디를 연결합니다 (경첩, 스프링, 밧줄 등).
 A node with a 3D position, rotation and scale. Parent of everything in the 3D world.|3D 위치, 회전, 크기 배율을 가진 노드. 3D 세계에 있는 모든 것의 부모입니다.
 A 3D shape (box, sphere, cylinder, cone...) with a colour. Can be solid for physics.|색을 가진 3D 도형 (상자, 구, 원기둥, 원뿔 등). 물리를 위해 솔리드로 지정할 수 있습니다.

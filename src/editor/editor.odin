@@ -253,7 +253,7 @@ run :: proc(exe_path, project_dir: string) {
 			texts: [4]string
 			texts[0] = strings.clone(engine.scene_to_string(scene_root()))
 			for i in 1 ..= 3 {
-				engine.node_set_prop(&ed.selected.native, "z_index", i64(i * 7))
+				if engine.is_3d(ed.selected) { ed.selected.pos3.x = f32(i) } else { engine.node_set_prop(&ed.selected.native, "z_index", i64(i * 7)) }
 				mark_changed(true); commit_if_idle_now()
 				texts[i] = strings.clone(engine.scene_to_string(scene_root()))
 			}
