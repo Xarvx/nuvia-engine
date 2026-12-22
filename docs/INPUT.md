@@ -36,7 +36,9 @@ Limitaciones: no hay texturas propias (se dibujan círculos/rectángulos planos)
 
 ## Estado de verificación
 - Verificado: eventos inyectados por la cola de SDL en Windows (1 y 2 dedos, mover, soltar, emulación de ratón, `click` de un solo fotograma, conversión ventana→viewport sin escalado).
-- **Sin verificar**: pantalla táctil física y Android real (no hay NDK ni dispositivo aquí; ver EXPORT.md), ni con ventana escalada/letterbox más allá de la conversión de SDL.
+- Toque muy corto (baja y sube entre dos fotogramas): cuenta como pulsado durante un fotograma y se suelta en el siguiente, para `TouchButton`, `click` e `Input.is_touch_*`.
+- Verificado en un Galaxy S25 Ultra (2026-12-22): `TouchButton` con toques enviados por adb (`examples/languages`).
+- **Sin verificar**: varios dedos reales a la vez en Android, ni con ventana escalada/letterbox más allá de la conversión de SDL.
 - Mando virtual verificado con dos dedos inyectados a la vez (stick + botón), señales `pressed/released`, acciones analógicas y soltar, más una captura de la ventana (y del editor con el Inspector) en Windows. Guardado `.nscn` sin cambios al abrir y guardar.
 - Pendiente: gestos (pellizco, deslizar), joystick flotante, texturas para los controles.
 

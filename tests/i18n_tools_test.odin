@@ -1,5 +1,6 @@
 package tests
 
+import "core:sync"
 import "core:testing"
 import "core:strings"
 import "../src/engine"
@@ -217,6 +218,7 @@ shaping_runs_split_by_script :: proc(t: ^testing.T) {
 	testing.expect_value(t, len(p.fallback_lang["zh-TW"]), 2)
 	testing.expect_value(t, p.fallback_lang["zh-TW"][0], "tc.ttf")
 	testing.expect_value(t, p.font_fallback[0], "a.ttf")
+	sync.guard(&engine_g_lock)
 	engine.g = new(engine.Engine)
 	engine.g.project = p
 	engine.i18n.locale = "zh-TW"; engine.i18n.version += 1

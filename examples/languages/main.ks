@@ -15,6 +15,7 @@ func change(step: int):
     refresh()
 
 func _ready():
+    var start = Locale.language
     print("languages:", Locale.available, " current:", Locale.language)
     refresh()
     # headless check: every language gives a different title and the right plural
@@ -29,6 +30,7 @@ func _ready():
     print("flag file for ru: ", Locale.asset("flag.png"))
     Locale.language = "es-MX"
     print("es-MX falls back to es: ", tr("menu.title"))
+    Locale.language = start
     refresh()
 
 func _process(delta):

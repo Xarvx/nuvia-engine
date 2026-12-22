@@ -29,3 +29,17 @@
         font_size = 14
         position = Vec2(-440, 180)
         color = "#8d99ae"
+    [TouchButton] Previous
+        position = Vec2(780, 440)
+        size = Vec2(80, 64)
+        text = "<"
+        font_size = 28
+        translate = false
+        action = "ui_left"
+    [TouchButton] Next
+        position = Vec2(880, 440)
+        size = Vec2(80, 64)
+        text = ">"
+        font_size = 28
+        translate = false
+        action = "ui_right"

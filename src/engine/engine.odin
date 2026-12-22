@@ -73,6 +73,8 @@ Input_State :: struct {
 	mouse_pos:  Vec2,       // logical (viewport) coordinates
 	mouse_down: bool,
 	mouse_prev: bool,
+	mouse_fresh:  bool,     // went down since the last poll
+	mouse_lift:   bool,     // ... and up again too: the release waits for the next frame (see mouse_button)
 	mouse_delta: Vec2,      // movement since the last frame (works while the mouse is captured)
 	mouse_mode: string,     // visible | hidden | confined | captured
 	virt_now:   [dynamic]Virt_Action, // actions held by on-screen controls this frame
@@ -90,6 +92,7 @@ Touch :: struct {
 	down:     bool,
 	pressed:  bool,  // went down since the last poll
 	released: bool,  // went up since the last poll
+	lift:     bool,  // went down AND up since the last poll: the release waits for the next frame
 }
 
 Engine :: struct {
@@ -537,6 +540,31 @@ touch_slot :: proc(id: i64, create: bool) -> int {
 	return -1
 }
 
+// A quick tap can go down and up between two polls. Reading only the final state would lose it, so such a press stays
+// down for one whole frame and the release is applied by the next input_begin_frame. The same goes for fingers.
+mouse_button :: proc(down: bool) {
+	if down {
+		g.input.mouse_down, g.input.mouse_fresh, g.input.mouse_lift = true, true, false
+	} else if g.input.mouse_fresh {
+		g.input.mouse_lift = true
+	} else {
+		g.input.mouse_down = false
+	}
+}
+
+// Start of a frame, before its events: this frame's state becomes "previous" and delayed releases are applied.
+input_begin_frame :: proc() {
+	g.input.mouse_prev = g.input.mouse_down
+	if g.input.mouse_lift { g.input.mouse_down = false }
+	g.input.mouse_fresh, g.input.mouse_lift = false, false
+	g.input.mouse_delta = {}
+	for &t in g.input.touches {
+		t.pressed, t.released = false, false
+		if t.active && !t.down { t.active = false } // lifted last frame: free the slot
+		if t.lift { t.down, t.released, t.lift = false, true, false }
+	}
+}
+
 // Applies a finger event (normalized 0..1 window coordinates). The first finger also drives the mouse so
 // every game that handles clicks works on touch screens without extra code.
 input_finger :: proc(kind: SDL.EventType, id: i64, nx, ny: f32) {
@@ -546,24 +574,20 @@ input_finger :: proc(kind: SDL.EventType, id: i64, nx, ny: f32) {
 	t := &g.input.touches[slot]
 	t.pos = pos
 	#partial switch kind {
-	case .FINGERDOWN: t.down, t.pressed = true, true
-	case .FINGERUP:   t.down, t.released = false, true
+	case .FINGERDOWN: t.down, t.pressed, t.lift = true, true, false
+	case .FINGERUP:
+		if t.pressed { t.lift = true } else { t.down, t.released = false, true }
 	}
 	if slot == 0 {
 		g.input.mouse_pos = pos
-		g.input.mouse_down = t.down
+		if kind != .FINGERMOTION { mouse_button(kind == .FINGERDOWN) }
 	}
 }
 
 poll_events :: proc() {
 	g.input.keys_prev = g.input.keys_now
-	g.input.mouse_prev = g.input.mouse_down
-	g.input.mouse_delta = {}
 	virt_rotate()
-	for &t in g.input.touches {
-		t.pressed, t.released = false, false
-		if t.active && !t.down { t.active = false } // lifted last frame: free the slot
-	}
+	input_begin_frame()
 	e: SDL.Event
 	for SDL.PollEvent(&e) {
 		if konsole_event(&e) { continue }
@@ -587,8 +611,8 @@ poll_events :: proc() {
 			}
 		case .CONTROLLERDEVICEADDED:   pad_added(e.cdevice.which)
 		case .CONTROLLERDEVICEREMOVED: pad_removed(e.cdevice.which)
-		case .MOUSEBUTTONDOWN: if e.button.button == SDL.BUTTON_LEFT { g.input.mouse_down = true }
-		case .MOUSEBUTTONUP:   if e.button.button == SDL.BUTTON_LEFT { g.input.mouse_down = false }
+		case .MOUSEBUTTONDOWN: if e.button.button == SDL.BUTTON_LEFT { mouse_button(true) }
+		case .MOUSEBUTTONUP:   if e.button.button == SDL.BUTTON_LEFT { mouse_button(false) }
 		case .MOUSEMOTION:
 			g.input.mouse_pos = {f32(e.motion.x), f32(e.motion.y)}
 			g.input.mouse_delta += {f32(e.motion.xrel), f32(e.motion.yrel)}
