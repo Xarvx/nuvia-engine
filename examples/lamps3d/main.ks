@@ -29,6 +29,9 @@ func set_day(on):
     sky.top = "#5c85db" if on else "#0b1026"
     sky.bottom = "#dbebff" if on else "#26304f"
     sky.ambient = 0.45 if on else 0.35
+    # the street lamps go off by day
+    for post in ["Post0", "Post1", "Post2"]:
+        get_node(post + "/Light").energy = 0 if on else 1.3
 
 func _physics_process(delta):
     var dir = Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
