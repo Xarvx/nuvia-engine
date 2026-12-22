@@ -455,6 +455,11 @@ Double-click a file, or select it and press Choose.|Дважды щёлкнит�
 Double-click a node, or select it and press Choose.|Дважды щёлкните узел или выберите его и нажмите «Выбрать».
 Open a folder, then press Choose to use it.|Откройте папку, затем нажмите «Выбрать», чтобы использовать её.
 Choose an image|Выберите изображение
+Model|Модель
+Choose a 3D model|Выберите 3D-модель
+Repeat|Повтор
+Select a Mesh3D first to assign %s|Сначала выберите Mesh3D, чтобы назначить %s
+cannot read the model %s (see Output)|не удаётся прочитать модель %s (см. вывод)
 Choose a tileset image|Выберите изображение набора тайлов
 Choose a font|Выберите шрифт
 Choose a script|Выберите скрипт

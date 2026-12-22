@@ -1,6 +1,7 @@
 package engine
 
 import "base:runtime"
+import "core:fmt"
 import "core:math"
 import "core:sync"
 import ks "../kscript"
@@ -12,6 +13,7 @@ import ks "../kscript"
 
 @(private) _keep_math :: math.PI // imports are only used when Jolt is built in
 @(private) _keep_ks :: ks.Value
+@(private) _keep_fmt :: fmt.Info
 
 @(private) _keep_rt :: runtime.Context
 @(private) _keep_sync :: sync.Mutex
@@ -221,6 +223,7 @@ set_world_pose :: proc(n: ^Node, pos: Vec3, q: JQuat) {
 // Collision shape of a Mesh3D, with its centre at the node origin. Returns the shape and a y offset it was built with.
 make_shape :: proc(n: ^Node) -> rawptr {
 	s := Vec3{abs(n.size3.x * n.scale3.x), abs(n.size3.y * n.scale3.y), abs(n.size3.z * n.scale3.z)}
+	if n.model != nil { if shape := model_shape(n); shape != nil { return shape } }
 	s = {max(s.x, 0.02), max(s.y, 0.02), max(s.z, 0.02)}
 	switch n.shape {
 	case .Box:
@@ -243,8 +246,38 @@ make_shape :: proc(n: ^Node) -> rawptr {
 	return nil
 }
 
+// Things that stay put or are moved by hand collide with every triangle of the model. Dynamic ones use the tightest shape
+// without dents around it: bodies made of loose triangles cannot be simulated reliably.
+model_shape :: proc(n: ^Node) -> rawptr {
+	m := n.model
+	k := n.size3 * n.scale3
+	pts := make([]JVec3, len(m.pos))
+	defer delete(pts)
+	for p, i in m.pos { pts[i] = jv(p * k) }
+	settings, shape: rawptr
+	if n.body == .Dynamic {
+		size := (m.hi - m.lo) * k
+		settings = ConvexHullShapeSettings_Create(raw_data(pts), u32(len(pts)), min(0.02, min(abs(size.x), min(abs(size.y), abs(size.z))) * 0.1))
+		shape = ConvexHullShapeSettings_CreateShape(settings)
+	} else {
+		tris := make([]Indexed_Triangle, len(m.idx) / 3)
+		defer delete(tris)
+		mirrored := k.x * k.y * k.z < 0
+		for &t, i in tris {
+			t.i = {m.idx[i * 3], m.idx[i * 3 + 1], m.idx[i * 3 + 2]}
+			if mirrored { t.i = t.i.xzy }
+		}
+		settings = MeshShapeSettings_Create2(raw_data(pts), u32(len(pts)), raw_data(tris), u32(len(tris)))
+		MeshShapeSettings_Sanitize(settings)
+		shape = MeshShapeSettings_CreateShape(settings)
+	}
+	ShapeSettings_Destroy(settings)
+	if shape == nil { fmt.eprintfln("note: %s: the model %s has no usable collision shape, using a plain one", n.name, m.path) }
+	return shape
+}
+
 body_sig :: proc(n: ^Node) -> [8]f32 {
-	return {f32(n.shape) + (n.lock_rotation ? 100 : 0), n.size3.x * n.scale3.x, n.size3.y * n.scale3.y, n.size3.z * n.scale3.z, n.mass, n.friction, n.bounce, n.gravity_scale}
+	return {f32(n.shape) + (n.lock_rotation ? 100 : 0) + (n.model != nil ? f32(n.model.id) * 1000 : 0), n.size3.x * n.scale3.x, n.size3.y * n.scale3.y, n.size3.z * n.scale3.z, n.mass, n.friction, n.bounce, n.gravity_scale}
 }
 
 rec_free :: proc(r: ^Rec) {
@@ -279,6 +312,12 @@ make_body :: proc(r: ^Rec, n: ^Node) {
 		BodyCreationSettings_SetOverrideMassProperties(bcs, .Calculate_Inertia)
 		BodyCreationSettings_SetMassPropertiesOverride(bcs, &mp)
 		if n.lock_rotation { BodyCreationSettings_SetAllowedDOFs(bcs, 0b111) } // the three translations
+	}
+	if n.body == .Kinematic && n.model != nil { // a triangle mesh has no volume to get a mass from
+		mp := Mass_Properties{mass = 1}
+		for i in 0 ..< 4 { mp.inertia[i * 5] = 1 }
+		BodyCreationSettings_SetOverrideMassProperties(bcs, .Mass_And_Inertia_Provided)
+		BodyCreationSettings_SetMassPropertiesOverride(bcs, &mp)
 	}
 	r.id = BodyInterface_CreateAndAddBody(p3.bi, bcs, .Activate)
 	BodyCreationSettings_Destroy(bcs)

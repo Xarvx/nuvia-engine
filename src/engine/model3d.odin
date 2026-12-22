@@ -1,0 +1,576 @@
+package engine
+
+import "core:encoding/base64"
+import "core:encoding/json"
+import "core:fmt"
+import "core:math"
+import "core:path/slashpath"
+import "core:strconv"
+import "core:strings"
+import stbi "vendor:stb/image"
+
+// 3D models from files: .glb / .gltf (glTF 2.0) and .obj + .mtl, reduced to the same `Mesh` the built-in shapes use.
+// Written here instead of using a C library so that every platform reads exactly the same (docs/3D.md lists what is read).
+// Not supported: skeletons, animations, morph targets, Draco compression.
+
+// Pictures for 3D surfaces: plain pixels with smaller and smaller copies, so that far away surfaces do not shimmer.
+Image3 :: struct {
+	w, h:   int,         // of the biggest level
+	levels: [dynamic]Image_Level,
+	cutout: bool,        // has see-through pixels (alpha < 50% is not drawn)
+	file:   string,      // where it came from ("" = inside a model)
+	gl:     u32,         // OpenGL texture, made on first use (render_gl.odin)
+}
+Image_Level :: struct { w, h: int, px: []u32 } // 0xAABBGGRR, as decoded
+
+image3_from_bytes :: proc(data: []u8, file := "") -> ^Image3 {
+	w, h, ch: i32
+	pixels := stbi.load_from_memory(raw_data(data), i32(len(data)), &w, &h, &ch, 4)
+	if pixels == nil { return nil }
+	defer stbi.image_free(pixels)
+	img := new(Image3)
+	img.w, img.h, img.file = int(w), int(h), strings.clone(file)
+	first := make([]u32, int(w) * int(h))
+	copy(first, (cast([^]u32)pixels)[:len(first)])
+	for p in first { if p >> 24 < 128 { img.cutout = true; break } }
+	append(&img.levels, Image_Level{int(w), int(h), first})
+	for {
+		up := img.levels[len(img.levels) - 1]
+		if up.w == 1 && up.h == 1 { break }
+		lv := Image_Level{w = max(up.w / 2, 1), h = max(up.h / 2, 1)}
+		lv.px = make([]u32, lv.w * lv.h)
+		for y in 0 ..< lv.h {
+			for x in 0 ..< lv.w {
+				x0, y0 := min(x * 2, up.w - 1), min(y * 2, up.h - 1)
+				x1, y1 := min(x0 + 1, up.w - 1), min(y0 + 1, up.h - 1)
+				four := [4]u32{up.px[y0 * up.w + x0], up.px[y0 * up.w + x1], up.px[y1 * up.w + x0], up.px[y1 * up.w + x1]}
+				out: u32
+				for shift in ([4]uint{0, 8, 16, 24}) {
+					sum: u32 = 2
+					for p in four { sum += (p >> shift) & 255 }
+					out |= (sum / 4) << shift
+				}
+				lv.px[y * lv.w + x] = out
+			}
+		}
+		append(&img.levels, lv)
+	}
+	return img
+}
+
+image3_free :: proc(img: ^Image3) {
+	if img == nil { return }
+	gl_image_free(img)
+	for lv in img.levels { delete(lv.px) }
+	delete(img.levels); delete(img.file)
+	free(img)
+}
+
+// The 3D pixels of a texture (same file as in 2D, language versions included). Decoded on first use.
+texture_image3 :: proc(tex: ^Texture) -> ^Image3 {
+	if tex == nil { return nil }
+	if tex.image3 == nil && !tex.no_image3 {
+		data, ok := read_temp(tex.file)
+		if ok { tex.image3 = image3_from_bytes(data, tex.file) }
+		tex.no_image3 = tex.image3 == nil // do not try again every frame
+	}
+	return tex.image3
+}
+
+// A project file that is only needed until the end of the frame.
+@(private)
+read_temp :: proc(path: string) -> ([]u8, bool) {
+	context.allocator = context.temp_allocator
+	return vfs_read(path)
+}
+
+@(private) models: map[string]^Mesh
+@(private) model_count: int
+
+is_model_file :: proc(path: string) -> bool {
+	p := strings.to_lower(path, context.temp_allocator)
+	return strings.has_suffix(p, ".glb") || strings.has_suffix(p, ".gltf") || strings.has_suffix(p, ".obj")
+}
+
+// Reads a model (once: later calls return the same one). nil = it cannot be read, and the reason was printed.
+load_model :: proc(path: string) -> ^Mesh {
+	p := normalize_path(path)
+	if m, ok := models[p]; ok { return m }
+	data, ok := read_temp(p)
+	if !ok { fmt.eprintfln("model not found: %s", p); return nil }
+	m, err := parse_model(p, data)
+	if err != "" { fmt.eprintfln("cannot read model %s: %s", p, err); return nil }
+	model_count += 1
+	m.id = model_count
+	m.path = strings.clone(p)
+	models[m.path] = m
+	return m
+}
+
+// Changes the model of a Mesh3D; "" goes back to its shape. False = it cannot be read (the shape is drawn instead).
+mesh_set_model :: proc(n: ^Node, path: string) -> bool {
+	delete(n.model_path)
+	n.model_path = strings.clone(normalize_path(path))
+	n.model = n.model_path == "" ? nil : load_model(n.model_path)
+	return n.model != nil || n.model_path == ""
+}
+
+parse_model :: proc(path: string, data: []u8) -> (^Mesh, string) {
+	low := strings.to_lower(path, context.temp_allocator)
+	m := new(Mesh)
+	err: string
+	if strings.has_suffix(low, ".obj") { err = parse_obj(m, path, string(data)) } else { err = parse_gltf(m, path, data) }
+	if err == "" && len(m.idx) == 0 { err = "it has no triangles" }
+	if err != "" { mesh_free(m); return nil, err }
+	mesh_finish(m)
+	return m, ""
+}
+
+@(private)
+mesh_free :: proc(m: ^Mesh) {
+	for img in m.images { image3_free(img) }
+	delete(m.pos); delete(m.nrm); delete(m.uv); delete(m.idx); delete(m.parts); delete(m.images)
+	free(m)
+}
+
+// Box of the mesh and, for each part, the vertices it uses.
+@(private)
+mesh_finish :: proc(m: ^Mesh) {
+	m.lo, m.hi = m.pos[m.idx[0]], m.pos[m.idx[0]]
+	for v in m.idx { p := m.pos[v]; for i in 0 ..< 3 { m.lo[i], m.hi[i] = min(m.lo[i], p[i]), max(m.hi[i], p[i]) } }
+	for &part in m.parts {
+		lo, hi := max(int), 0
+		for v in m.idx[part.first:part.first + part.count] { lo, hi = min(lo, int(v)), max(hi, int(v) + 1) }
+		part.vfirst, part.vcount = min(lo, hi), max(hi - lo, 0)
+	}
+}
+
+// Vertices without a normal get the one of their triangle (flat faces), which means one vertex per corner.
+@(private)
+flat_normals :: proc(m: ^Mesh, first_vert, first_idx: int) {
+	tmp := context.temp_allocator
+	idx := make([]u32, len(m.idx) - first_idx, tmp); copy(idx, m.idx[first_idx:])
+	pos, nrm := make([]Vec3, len(m.pos) - first_vert, tmp), make([]Vec3, len(m.pos) - first_vert, tmp)
+	uv := make([]Vec2, len(pos), tmp)
+	copy(pos, m.pos[first_vert:]); copy(nrm, m.nrm[first_vert:]); copy(uv, m.uv[first_vert:])
+	resize(&m.pos, first_vert); resize(&m.nrm, first_vert); resize(&m.uv, first_vert); resize(&m.idx, first_idx)
+	for i := 0; i + 2 < len(idx); i += 3 {
+		t := [3]int{int(idx[i]) - first_vert, int(idx[i + 1]) - first_vert, int(idx[i + 2]) - first_vert}
+		flat := vnorm(vcross(pos[t[1]] - pos[t[0]], pos[t[2]] - pos[t[0]]))
+		for v in t {
+			append(&m.idx, u32(len(m.pos)))
+			append(&m.pos, pos[v]); append(&m.uv, uv[v]); append(&m.nrm, nrm[v] == {} ? flat : nrm[v])
+		}
+	}
+}
+
+// ---------------- glTF ----------------
+
+@(private = "file")
+Gltf :: struct {
+	root:    json.Object,
+	dir:     string,
+	buffers: [][]u8,
+	mesh:    ^Mesh,
+	images:  map[int]^Image3,
+}
+
+@(private = "file")
+num :: proc(o: json.Object, key: string, def: f64 = 0) -> f64 {
+	#partial switch v in o[key] {
+	case json.Integer: return clamp(f64(v), -1e12, 1e12) // so that adding a few of them never overflows
+	case json.Float: return clamp(f64(v), -1e12, 1e12)
+	}
+	return def
+}
+@(private = "file")
+arr :: proc(o: json.Object, key: string) -> json.Array { a, _ := o[key].(json.Array); return a }
+@(private = "file")
+obj :: proc(o: json.Object, key: string) -> json.Object { a, _ := o[key].(json.Object); return a }
+@(private = "file")
+str :: proc(o: json.Object, key: string) -> string { a, _ := o[key].(json.String); return string(a) }
+// The i-th object of a list; ok = false when it is not there (broken files must not crash the engine).
+@(private = "file")
+at :: proc(a: json.Array, i: int) -> (json.Object, bool) {
+	if i < 0 || i >= len(a) { return nil, false }
+	o, ok := a[i].(json.Object)
+	return o, ok
+}
+@(private = "file")
+floats :: proc(a: json.Array, out: []f32) -> bool {
+	if len(a) < len(out) { return false }
+	for i in 0 ..< len(out) {
+		#partial switch v in a[i] {
+		case json.Integer: out[i] = f32(v)
+		case json.Float: out[i] = f32(v)
+		case: return false
+		}
+	}
+	return true
+}
+
+@(private = "file")
+u32_at :: proc(d: []u8, i: int) -> u32 { return u32(d[i]) | u32(d[i + 1]) << 8 | u32(d[i + 2]) << 16 | u32(d[i + 3]) << 24 }
+
+// Bytes behind a uri: data:...;base64,... or a file next to the model.
+@(private = "file")
+read_uri :: proc(dir, uri: string) -> ([]u8, bool) {
+	if strings.has_prefix(uri, "data:") {
+		i := strings.index(uri, ";base64,")
+		if i < 0 { return nil, false }
+		data, err := base64.decode(uri[i + 8:], allocator = context.temp_allocator)
+		return data, err == nil
+	}
+	name, _ := strings.replace_all(uri, "%20", " ", context.temp_allocator)
+	return read_temp(slashpath.join({dir, name}, context.temp_allocator))
+}
+
+@(private)
+parse_gltf :: proc(m: ^Mesh, path: string, data: []u8) -> string {
+	text := data
+	bin: []u8
+	if len(data) >= 20 && string(data[:4]) == "glTF" {
+		if u32_at(data, 4) != 2 { return "only glTF 2.0 is supported" }
+		text = nil
+		for p := 12; p + 8 <= len(data); {
+			size, kind := int(u32_at(data, p)), u32_at(data, p + 4)
+			if size < 0 || size > len(data) - p - 8 { return "the file is cut short" }
+			chunk := data[p + 8:p + 8 + size]
+			if kind == 0x4E4F534A && text == nil { text = chunk } else if kind == 0x004E4942 && bin == nil { bin = chunk }
+			p += 8 + size
+		}
+	}
+	val, jerr := json.parse(text, parse_integers = true, allocator = context.temp_allocator)
+	root, is_obj := val.(json.Object)
+	if jerr != nil || !is_obj { return "it is not a valid glTF file" }
+	for e in arr(root, "extensionsRequired") {
+		name, _ := e.(json.String)
+		switch string(name) {
+		case "KHR_materials_unlit", "KHR_texture_transform", "KHR_mesh_quantization": // harmless or handled
+		case: return fmt.tprintf("it needs the glTF extension %s, which Nuvia does not read", string(name))
+		}
+	}
+	gl := Gltf{root = root, dir = slashpath.dir(path, context.temp_allocator), mesh = m}
+	gl.images = make(map[int]^Image3, 8, context.temp_allocator)
+	list := arr(root, "buffers")
+	gl.buffers = make([][]u8, len(list), context.temp_allocator)
+	for i in 0 ..< len(list) {
+		b, _ := at(list, i)
+		if uri := str(b, "uri"); uri != "" {
+			d, ok := read_uri(gl.dir, uri)
+			if !ok { return fmt.tprintf("cannot read its data file %s", len(uri) > 60 ? "(embedded)" : uri) }
+			gl.buffers[i] = d
+		} else { gl.buffers[i] = bin }
+	}
+
+	ident := Mat4(1)
+	scenes := arr(root, "scenes")
+	if scene, ok := at(scenes, int(num(root, "scene"))); ok {
+		for n in arr(scene, "nodes") { if i, is_int := n.(json.Integer); is_int { if e := gltf_node(&gl, int(i), ident, 0); e != "" { return e } } }
+	} else {
+		nodes := arr(root, "nodes") // no scene: start at the nodes that are nobody's child
+		child := make([]bool, len(nodes), context.temp_allocator)
+		for i in 0 ..< len(nodes) { n, _ := at(nodes, i); for c in arr(n, "children") { if k, is_int := c.(json.Integer); is_int && k >= 0 && int(k) < len(child) { child[k] = true } } }
+		for i in 0 ..< len(nodes) { if !child[i] { if e := gltf_node(&gl, i, ident, 0); e != "" { return e } } }
+	}
+	return ""
+}
+
+@(private = "file")
+gltf_node :: proc(gl: ^Gltf, index: int, parent: Mat4, depth: int) -> string {
+	n, ok := at(arr(gl.root, "nodes"), index)
+	if !ok || depth > 64 { return "" }
+	local := Mat4(1)
+	mv: [16]f32
+	if floats(arr(n, "matrix"), mv[:]) {
+		for c in 0 ..< 4 { for r in 0 ..< 4 { local[r, c] = mv[c * 4 + r] } }
+	} else {
+		t, s := Vec3{}, Vec3{1, 1, 1}
+		q := [4]f32{0, 0, 0, 1}
+		floats(arr(n, "translation"), t[:]); floats(arr(n, "scale"), s[:]); floats(arr(n, "rotation"), q[:])
+		x, y, z, w := q.x, q.y, q.z, q.w
+		local = Mat4{
+			(1 - 2 * (y * y + z * z)) * s.x, 2 * (x * y - w * z) * s.y, 2 * (x * z + w * y) * s.z, t.x,
+			2 * (x * y + w * z) * s.x, (1 - 2 * (x * x + z * z)) * s.y, 2 * (y * z - w * x) * s.z, t.y,
+			2 * (x * z - w * y) * s.x, 2 * (y * z + w * x) * s.y, (1 - 2 * (x * x + y * y)) * s.z, t.z,
+			0, 0, 0, 1,
+		}
+	}
+	world := parent * local
+	if _, has := n["mesh"]; has {
+		if msh, found := at(arr(gl.root, "meshes"), int(num(n, "mesh", -1))); found {
+			prims := arr(msh, "primitives")
+			for i in 0 ..< len(prims) { if p, pok := at(prims, i); pok { if e := gltf_primitive(gl, p, world); e != "" { return e } } }
+		}
+	}
+	for c in arr(n, "children") { if i, is_int := c.(json.Integer); is_int { if e := gltf_node(gl, int(i), world, depth + 1); e != "" { return e } } }
+	return ""
+}
+
+@(private = "file")
+Accessor :: struct { data: []u8, count, stride, comps, kind: int, normalized: bool }
+
+@(private = "file")
+accessor :: proc(gl: ^Gltf, index: int) -> (a: Accessor, err: string) {
+	BAD :: "its data does not add up (damaged file?)"
+	o, ok := at(arr(gl.root, "accessors"), index)
+	if !ok { return a, BAD }
+	if _, sparse := o["sparse"]; sparse { return a, "it uses sparse data, which Nuvia does not read" }
+	a.count, a.kind = int(num(o, "count")), int(num(o, "componentType"))
+	a.normalized, _ = o["normalized"].(json.Boolean)
+	switch str(o, "type") {
+	case "SCALAR": a.comps = 1
+	case "VEC2": a.comps = 2
+	case "VEC3": a.comps = 3
+	case "VEC4": a.comps = 4
+	case: return a, BAD
+	}
+	size := 0
+	switch a.kind {
+	case 5120, 5121: size = 1
+	case 5122, 5123: size = 2
+	case 5125, 5126: size = 4
+	case: return a, BAD
+	}
+	view, vok := at(arr(gl.root, "bufferViews"), int(num(o, "bufferView", -1)))
+	if !vok { return a, BAD }
+	bi := int(num(view, "buffer", -1))
+	if bi < 0 || bi >= len(gl.buffers) { return a, BAD }
+	buf := gl.buffers[bi]
+	a.stride = int(num(view, "byteStride"))
+	if a.stride == 0 { a.stride = size * a.comps }
+	start := int(num(view, "byteOffset")) + int(num(o, "byteOffset"))
+	if a.count <= 0 || a.count > 50_000_000 || start < 0 || a.stride < size * a.comps || a.stride > 4096 || start + a.stride * (a.count - 1) + size * a.comps > len(buf) { return a, BAD }
+	a.data = buf[start:]
+	return a, ""
+}
+
+@(private = "file")
+read_f32 :: proc(a: ^Accessor, i, c: int) -> f32 {
+	p := i * a.stride
+	switch a.kind {
+	case 5126: return transmute(f32)u32_at(a.data, p + c * 4)
+	case 5121: v := f32(a.data[p + c]); return a.normalized ? v / 255 : v
+	case 5120: v := f32(i8(a.data[p + c])); return a.normalized ? max(v / 127, -1) : v
+	case 5123: v := f32(u16(a.data[p + c * 2]) | u16(a.data[p + c * 2 + 1]) << 8); return a.normalized ? v / 65535 : v
+	case 5122: v := f32(i16(u16(a.data[p + c * 2]) | u16(a.data[p + c * 2 + 1]) << 8)); return a.normalized ? max(v / 32767, -1) : v
+	}
+	return 0
+}
+
+@(private = "file")
+read_index :: proc(a: ^Accessor, i: int) -> u32 {
+	p := i * a.stride
+	switch a.kind {
+	case 5125: return u32_at(a.data, p)
+	case 5123: return u32(a.data[p]) | u32(a.data[p + 1]) << 8
+	case 5121: return u32(a.data[p])
+	}
+	return max(u32)
+}
+
+// glTF colours are linear light; the engine works with screen colours, like the 2D side.
+@(private = "file")
+to_screen :: proc(v: f32) -> f32 {
+	c := clamp(v, 0, 1)
+	return c <= 0.0031308 ? c * 12.92 : 1.055 * math.pow(c, 1 / 2.4) - 0.055
+}
+
+@(private = "file")
+gltf_primitive :: proc(gl: ^Gltf, p: json.Object, world: Mat4) -> string {
+	mode := int(num(p, "mode", 4))
+	if mode != 4 { return mode < 4 ? "" : "it uses triangle strips or fans, which Nuvia does not read" } // points and lines: skipped
+	m := gl.mesh
+	attrs := obj(p, "attributes")
+	pos, err := accessor(gl, int(num(attrs, "POSITION", -1)))
+	if err != "" { return err }
+	if pos.comps != 3 { return "its positions are not 3D" }
+	first_vert, first_idx := len(m.pos), len(m.idx)
+
+	// normals go with the inverse transpose; the cofactors work for mirrored and squashed nodes too
+	cx, cy, cz, o := mat_col(world, 0), mat_col(world, 1), mat_col(world, 2), mat_col(world, 3)
+	nx, ny, nz := vcross(cy, cz), vcross(cz, cx), vcross(cx, cy)
+	mirrored := vdot(cx, nx) < 0
+	for i in 0 ..< pos.count {
+		v := Vec3{read_f32(&pos, i, 0), read_f32(&pos, i, 1), read_f32(&pos, i, 2)}
+		append(&m.pos, o + cx * v.x + cy * v.y + cz * v.z)
+	}
+	resize(&m.nrm, len(m.pos)); resize(&m.uv, len(m.pos))
+	has_normals := false
+	if _, has := attrs["NORMAL"]; has {
+		a, e := accessor(gl, int(num(attrs, "NORMAL", -1)))
+		if e != "" { return e }
+		if a.count >= pos.count && a.comps == 3 {
+			has_normals = true
+			for i in 0 ..< pos.count {
+				n := vnorm(nx * read_f32(&a, i, 0) + ny * read_f32(&a, i, 1) + nz * read_f32(&a, i, 2))
+				m.nrm[first_vert + i] = mirrored ? -n : n
+			}
+		}
+	}
+	if _, has := attrs["TEXCOORD_0"]; has {
+		a, e := accessor(gl, int(num(attrs, "TEXCOORD_0", -1)))
+		if e != "" { return e }
+		if a.count >= pos.count && a.comps == 2 { for i in 0 ..< pos.count { m.uv[first_vert + i] = {read_f32(&a, i, 0), read_f32(&a, i, 1)} } }
+	}
+	if _, has := p["indices"]; has {
+		a, e := accessor(gl, int(num(p, "indices", -1)))
+		if e != "" { return e }
+		for i := 0; i + 2 < a.count; i += 3 {
+			t := [3]u32{read_index(&a, i), read_index(&a, i + 1), read_index(&a, i + 2)}
+			if int(t[0]) >= pos.count || int(t[1]) >= pos.count || int(t[2]) >= pos.count { return "its data does not add up (damaged file?)" }
+			if mirrored { t[1], t[2] = t[2], t[1] }
+			append(&m.idx, u32(first_vert) + t[0], u32(first_vert) + t[1], u32(first_vert) + t[2])
+		}
+	} else {
+		for i := 0; i + 2 < pos.count; i += 3 { b := u32(first_vert + i); append(&m.idx, b, b + (mirrored ? 2 : 1), b + (mirrored ? 1 : 2)) }
+	}
+	if !has_normals { flat_normals(m, first_vert, first_idx) }
+
+	part := Mesh_Part{first = first_idx, color = {1, 1, 1}}
+	mode_name := ""
+	if mat, found := at(arr(gl.root, "materials"), int(num(p, "material", -1))); found {
+		mode_name = str(mat, "alphaMode")
+		pbr := obj(mat, "pbrMetallicRoughness")
+		c: [3]f32
+		if floats(arr(pbr, "baseColorFactor"), c[:]) { part.color = {to_screen(c.r), to_screen(c.g), to_screen(c.b)} }
+		if tex, has := pbr["baseColorTexture"].(json.Object); has {
+			part.image = gltf_image(gl, int(num(tex, "index", -1)))
+			if tt := obj(obj(tex, "extensions"), "KHR_texture_transform"); tt != nil {
+				off, sc := [2]f32{}, [2]f32{1, 1}
+				floats(arr(tt, "offset"), off[:]); floats(arr(tt, "scale"), sc[:])
+				for i in first_vert ..< len(m.uv) { m.uv[i] = m.uv[i] * sc + off }
+			}
+		}
+		if both, _ := mat["doubleSided"].(json.Boolean); both { two_sided(m, first_vert, first_idx) }
+	}
+	part.count = len(m.idx) - first_idx
+	part.cutout = part.image != nil && part.image.cutout && (mode_name == "MASK" || mode_name == "BLEND")
+	append(&m.parts, part)
+	return ""
+}
+
+// Leaves, flags...: a copy of the triangles that looks the other way, since the renderers skip back faces.
+@(private = "file")
+two_sided :: proc(m: ^Mesh, first_vert, first_idx: int) {
+	verts, count := len(m.pos), len(m.idx)
+	off := u32(verts - first_vert)
+	for i in first_vert ..< verts { append(&m.pos, m.pos[i]); append(&m.nrm, -m.nrm[i]); append(&m.uv, m.uv[i]) }
+	for i := first_idx; i + 2 < count; i += 3 { append(&m.idx, m.idx[i] + off, m.idx[i + 2] + off, m.idx[i + 1] + off) }
+}
+
+@(private = "file")
+gltf_image :: proc(gl: ^Gltf, texture: int) -> ^Image3 {
+	t, ok := at(arr(gl.root, "textures"), texture)
+	if !ok { return nil }
+	index := int(num(t, "source", -1))
+	if img, seen := gl.images[index]; seen { return img }
+	im, found := at(arr(gl.root, "images"), index)
+	if !found { return nil }
+	data: []u8
+	if uri := str(im, "uri"); uri != "" {
+		data, _ = read_uri(gl.dir, uri)
+	} else if v, vok := at(arr(gl.root, "bufferViews"), int(num(im, "bufferView", -1))); vok {
+		bi, start, size := int(num(v, "buffer", -1)), int(num(v, "byteOffset")), int(num(v, "byteLength"))
+		if bi >= 0 && bi < len(gl.buffers) && start >= 0 && size > 0 && start <= len(gl.buffers[bi]) - size { data = gl.buffers[bi][start:start + size] }
+	}
+	img := len(data) > 0 ? image3_from_bytes(data) : nil
+	if img == nil { fmt.eprintfln("warning: a picture of the model cannot be read (PNG and JPEG work): %s", str(im, "uri") == "" ? str(im, "name") : str(im, "uri")) } else { append(&gl.mesh.images, img) }
+	gl.images[index] = img
+	return img
+}
+
+// ---------------- OBJ ----------------
+
+@(private)
+parse_obj :: proc(m: ^Mesh, path, text: string) -> string {
+	Mtl :: struct { color: Vec3, image: ^Image3 }
+	tmp := context.temp_allocator
+	pos, nrm := make([dynamic]Vec3, tmp), make([dynamic]Vec3, tmp)
+	uv := make([dynamic]Vec2, tmp)
+	mats := make(map[string]Mtl, 8, tmp)
+	seen := make(map[[3]int]u32, 64, tmp) // v/vt/vn -> vertex
+	part := Mesh_Part{color = {1, 1, 1}}
+	bare := false // some face had no normals
+
+	nums :: proc(f: []string, out: []f32) -> bool {
+		if len(f) < len(out) + 1 { return false }
+		for i in 0 ..< len(out) { v, ok := strconv.parse_f32(f[i + 1]); if !ok { return false }; out[i] = v }
+		return true
+	}
+	finish :: proc(m: ^Mesh, part: ^Mesh_Part) {
+		part.count = len(m.idx) - part.first
+		if part.count > 0 { append(&m.parts, part^) }
+		part.first = len(m.idx)
+	}
+	rest := text
+	line_no := 0
+	for line in strings.split_lines_iterator(&rest) {
+		line_no += 1
+		f := strings.fields(line, tmp)
+		if len(f) == 0 { continue }
+		switch f[0] {
+		case "v": v: Vec3; if !nums(f, v[:]) { return fmt.tprintf("line %d: bad vertex", line_no) }; append(&pos, v)
+		case "vn": v: Vec3; if !nums(f, v[:]) { return fmt.tprintf("line %d: bad normal", line_no) }; append(&nrm, v)
+		case "vt": v: Vec2; if !nums(f, v[:]) { return fmt.tprintf("line %d: bad texture coordinate", line_no) }; append(&uv, Vec2{v.x, 1 - v.y}) // OBJ counts from the bottom
+		case "f":
+			if len(f) < 4 { continue }
+			corner := make([dynamic]u32, tmp)
+			for w in f[1:] {
+				key := [3]int{0, 0, 0} // 1-based, 0 = none
+				k := 0
+				ws := w
+				for s in strings.split_iterator(&ws, "/") {
+					if k < 3 && s != "" { key[k], _ = strconv.parse_int(s) }
+					k += 1
+				}
+				sizes := [3]int{len(pos), len(uv), len(nrm)}
+				for i in 0 ..< 3 {
+					if key[i] < 0 { key[i] += sizes[i] + 1 } // counted from the end
+					if key[i] < 0 || key[i] > sizes[i] || (i == 0 && key[i] == 0) { return fmt.tprintf("line %d: a face uses a point that does not exist", line_no) }
+				}
+				id, have := seen[key]
+				if !have {
+					id = u32(len(m.pos))
+					append(&m.pos, pos[key[0] - 1])
+					append(&m.uv, key[1] > 0 ? uv[key[1] - 1] : Vec2{})
+					append(&m.nrm, key[2] > 0 ? vnorm(nrm[key[2] - 1]) : Vec3{})
+					if key[2] == 0 { bare = true }
+					seen[key] = id
+				}
+				append(&corner, id)
+			}
+			for i in 1 ..< len(corner) - 1 { append(&m.idx, corner[0], corner[i], corner[i + 1]) }
+		case "usemtl":
+			finish(m, &part)
+			clear(&seen) // every part has its own vertices
+			part.color, part.image, part.cutout = {1, 1, 1}, nil, false
+			if len(f) > 1 { if mt, ok := mats[f[1]]; ok { part.color, part.image, part.cutout = mt.color, mt.image, mt.image != nil && mt.image.cutout } }
+		case "mtllib":
+			dir := slashpath.dir(path, tmp)
+			file := strings.trim_space(line[strings.index(line, "mtllib") + 6:])
+			mtl, ok := read_temp(slashpath.join({dir, file}, tmp))
+			if !ok { fmt.eprintfln("warning: %s: material file not found: %s", path, file); continue }
+			name := ""
+			mrest := string(mtl)
+			for ml in strings.split_lines_iterator(&mrest) {
+				mf := strings.fields(ml, tmp)
+				if len(mf) < 2 { continue }
+				switch mf[0] {
+				case "newmtl": name = mf[1]; mats[name] = {color = {1, 1, 1}}
+				case "Kd": c: Vec3; if nums(mf, c[:]) { mt := mats[name]; mt.color = c; mats[name] = mt }
+				case "map_Kd":
+					img_path := slashpath.join({dir, mf[len(mf) - 1]}, tmp)
+					data, dok := read_temp(img_path)
+					img := dok ? image3_from_bytes(data) : nil
+					if img == nil { fmt.eprintfln("warning: %s: cannot read picture %s", path, img_path); continue }
+					append(&m.images, img)
+					mt := mats[name]; mt.image = img; mats[name] = mt
+				}
+			}
+		}
+	}
+	finish(m, &part)
+	if bare { flat_normals(m, 0, 0) }
+	return ""
+}

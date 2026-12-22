@@ -61,6 +61,8 @@ Texture :: struct {
 	size:   Vec2,
 	path:   string, // what the scene asked for (and what is saved)
 	file:   string, // the file really loaded: `path`, or its version for the current language (assets_i18n.odin)
+	image3: ^Image3, // its pixels for 3D surfaces, made on first use (model3d.odin)
+	no_image3: bool,
 }
 
 Input_State :: struct {
@@ -292,6 +294,8 @@ texture_fill :: proc(tex: ^Texture) -> bool {
 	defer stbi.image_free(pixels)
 	tex.size = {f32(w), f32(h)}
 	tex.file = file
+	image3_free(tex.image3)
+	tex.image3, tex.no_image3 = nil, false
 	if !g.headless {
 		surf := SDL.CreateRGBSurfaceWithFormatFrom(pixels, w, h, 32, w * 4, u32(SDL.PixelFormatEnum.RGBA32))
 		if surf != nil {

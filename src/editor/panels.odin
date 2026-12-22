@@ -541,6 +541,7 @@ file_icon :: proc(f: string) -> (mu.Icon, [4]u8) {
 	case strings.has_suffix(f, ".ks"):   return IC_SCRIPT, {240, 200, 110, 255}
 	case strings.has_suffix(f, ".png"), strings.has_suffix(f, ".jpg"), strings.has_suffix(f, ".jpeg"), strings.has_suffix(f, ".bmp"): return IC_IMAGE, {120, 220, 160, 255}
 	case strings.has_suffix(f, ".wav"), strings.has_suffix(f, ".ogg"): return IC_AUDIO, {255, 150, 110, 255}
+	case engine.is_model_file(f): return IC_CUBE, {190, 160, 255, 255}
 	case strings.has_suffix(f, ".ttf"): return IC_FONT, {190, 160, 255, 255}
 	}
 	return IC_FILE, {150, 160, 185, 255}
@@ -664,6 +665,14 @@ file_row :: proc(ctx: ^mu.Context, path, name: string, depth: int, is_dir: bool,
 	mu.pop_id(ctx)
 }
 
+assign_model :: proc(n: ^Node, path: string) {
+	old := strings.clone(n.model_path, context.temp_allocator)
+	if engine.mesh_set_model(n, path) { ed.synced_for = nil; mark_changed(true) } else {
+		engine.mesh_set_model(n, old)
+		set_status("cannot read the model %s (see Output)", path)
+	}
+}
+
 file_clicked :: proc(f: string) {
 	switch {
 	case strings.has_suffix(f, ".nscn"): request_open(f); search_note_file(f)
@@ -674,13 +683,16 @@ file_clicked :: proc(f: string) {
 		ed.tab = .Text
 	case strings.has_suffix(f, ".png"), strings.has_suffix(f, ".jpg"), strings.has_suffix(f, ".jpeg"), strings.has_suffix(f, ".bmp"):
 		n := ed.selected
-		if n != nil && (engine.is_sprite(n) || n.kind == .TileMap) {
+		if n != nil && (engine.is_sprite(n) || n.kind == .TileMap || n.kind == .Mesh3D) {
 			if tex := engine.load_texture(f); tex != nil {
 				n.texture = tex
 				ed.synced_for = nil
 				mark_changed(true)
 			}
 		} else { set_status("Select a Sprite2D first to assign %s", f) }
+	case engine.is_model_file(f):
+		n := ed.selected
+		if n != nil && n.kind == .Mesh3D { assign_model(n, f) } else { set_status("Select a Mesh3D first to assign %s", f) }
 	case strings.has_suffix(f, ".ttf"):
 		n := ed.selected
 		if n != nil && n.kind == .Label { n.font_path = strings.clone(f); ed.synced_for = nil; mark_changed(true) }
@@ -847,6 +859,7 @@ sync_buffers :: proc(n: ^Node) {
 	set_buf(ed.text_buf[:], &ed.text_len, n.kind == .AnimatedSprite2D ? n.animations : (n.kind == .TileMap ? n.solid_tiles : (is_joint(n) ? n.joint.a : text)))
 	set_buf(ed.font_buf[:], &ed.font_len, is_ctl_kind(n) ? n.action : (is_joint(n) ? n.joint.b : n.font_path))
 	set_buf(ed.tex_buf[:], &ed.tex_len, n.texture != nil ? n.texture.path : "")
+	set_buf(ed.model_buf[:], &ed.model_len, n.model_path)
 	for i in 0 ..< MAX_EXPORTS { ed.exp_len[i] = 0 }
 	for m, i in script_exports(n) { if i < MAX_EXPORTS { set_buf(ed.exp_buf[i][:], &ed.exp_len[i], n.script_vars[m.name] or_else "") } }
 	ed.synced_for = n
@@ -1062,8 +1075,16 @@ inspector_panel :: proc(ctx: ^mu.Context) {
 				n.shape = engine.Mesh_Shape((int(n.shape) + 1) % len(engine.Mesh_Shape))
 				changed = true
 			}
+			if .SUBMIT in picker_field(ctx, T("Model"), ed.model_buf[:], &ed.model_len, .File, T("Choose a 3D model"), []string{".glb", ".gltf", ".obj"}) {
+				assign_model(n, string(ed.model_buf[:ed.model_len]))
+			}
 			changed |= edit_vec3(ctx, T("Size"), &n.size3, 0.05)
 			changed |= edit_color(ctx, T("Color"), &n.color)
+			if .SUBMIT in picker_field(ctx, T("Texture"), ed.tex_buf[:], &ed.tex_len, .File, T("Choose an image"), []string{".png", ".jpg", ".jpeg", ".bmp"}) {
+				path := string(ed.tex_buf[:ed.tex_len])
+				if path == "" { n.texture = nil; mark_changed(true) } else if tex := engine.load_texture(path); tex != nil { n.texture = tex; mark_changed(true) } else { set_status("texture not found: %s", path) }
+			}
+			if n.texture != nil || n.model != nil { changed |= edit_vec2(ctx, T("Repeat"), &n.texture_repeat, 0.1) }
 			mu.layout_row(ctx, {LABEL_W, -1}, 0)
 			mu.label(ctx, T("Body"))
 			if .SUBMIT in mu.button(ctx, fmt.tprintf(T("%s  (click: next)"), engine.BODY_NAMES[n.body])) {

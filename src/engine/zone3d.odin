@@ -40,7 +40,8 @@ zone_probe :: proc(n: ^Node) -> (pts: [3]Vec3, count: int, radius: f32, ok: bool
 		if n.body != .Dynamic && n.body != .Kinematic { return }
 		gm := node_global_matrix3(n)
 		s := Vec3{abs(n.size3.x * n.scale3.x), abs(n.size3.y * n.scale3.y), abs(n.size3.z * n.scale3.z)}
-		pts[0] = mat_col(gm, 3)
+		if n.model != nil { s *= n.model.hi - n.model.lo }
+		pts[0] = (node_box_corner(n, gm, 0) + node_box_corner(n, gm, 7)) * 0.5
 		return pts, 1, max(s.x, max(s.y, s.z)) * 0.5, true
 	case .Walker3D:
 		gm := node_global_matrix3(n)

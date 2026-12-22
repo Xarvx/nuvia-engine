@@ -455,6 +455,11 @@ Double-click a file, or select it and press Choose.|ファイルをダブルク�
 Double-click a node, or select it and press Choose.|ノードをダブルクリックするか、選択して「選択」を押してください。
 Open a folder, then press Choose to use it.|フォルダを開き、「選択」を押して使用します。
 Choose an image|画像を選択
+Model|モデル
+Choose a 3D model|3D モデルを選択
+Repeat|繰り返し
+Select a Mesh3D first to assign %s|先に Mesh3D を選択して %s を割り当ててください
+cannot read the model %s (see Output)|モデル %s を読み込めません（出力を確認）
 Choose a tileset image|タイルセット画像を選択
 Choose a font|フォントを選択
 Choose a script|スクリプトを選択

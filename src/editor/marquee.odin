@@ -82,8 +82,7 @@ marquee_finish_3d :: proc() {
 				mn_, mx_ := Vec2{1e18, 1e18}, Vec2{-1e18, -1e18}
 				any := false
 				for i in 0 ..< 8 {
-					c := Vec3{(i & 1 == 0 ? -0.5 : 0.5) * n.size3.x, (i & 2 == 0 ? -0.5 : 0.5) * n.size3.y, (i & 4 == 0 ? -0.5 : 0.5) * n.size3.z}
-					p := engine.mat_col(m, 0) * c.x + engine.mat_col(m, 1) * c.y + engine.mat_col(m, 2) * c.z + engine.mat_col(m, 3)
+					p := engine.node_box_corner(n, m, i)
 					if sp, ok := engine.project_point(cam, w, h, p); ok {
 						any = true
 						mn_ = {min(mn_.x, sp.x), min(mn_.y, sp.y)}

@@ -11,7 +11,7 @@ build\nuvia.exe edit examples\hello
 | Scene | Árbol de nodos; clic = seleccionar; **arrastrar una fila** sobre otra = reparentar/reordenar (antes / después / dentro); Duplicate; Set Main |
 | Viewport | Clic = seleccionar, arrastrar = herramienta activa, rueda = zoom, botón central/derecho = desplazar, `F` = encuadrar |
 | Inspector | Nombre, visibilidad, transformación y propiedades según el tipo, script (Set/Create/Edit/Ext/Clear) |
-| Files | `.nscn` abre la escena, `.ks` abre el editor de código, imagen asigna textura al Sprite2D elegido, `.ttf` asigna fuente al Label elegido |
+| Files | `.nscn` abre la escena, `.ks` abre el editor de código, imagen asigna textura al Sprite2D o Mesh3D elegido, `.glb`/`.gltf`/`.obj` asigna modelo al Mesh3D elegido, `.ttf` asigna fuente al Label elegido |
 | Console | Salida (`print`, errores) del juego lanzado con Play |
 
 ## Herramientas del viewport

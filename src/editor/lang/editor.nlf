@@ -5040,6 +5040,61 @@ zh = 选择图片
 zh-TW = 選擇圖片
 ko = 이미지 선택
 
+[Model]
+es = Modelo
+pt = Modelo
+fr = Modèle
+de = Modell
+ru = Модель
+ja = モデル
+zh = 模型
+zh-TW = 模型
+ko = 모델
+
+[Choose a 3D model]
+es = Elige un modelo 3D
+pt = Escolhe um modelo 3D
+fr = Choisissez un modèle 3D
+de = 3D-Modell wählen
+ru = Выберите 3D-модель
+ja = 3D モデルを選択
+zh = 选择 3D 模型
+zh-TW = 選擇 3D 模型
+ko = 3D 모델 선택
+
+[Repeat]
+es = Repetir
+pt = Repetir
+fr = Répéter
+de = Wiederholen
+ru = Повтор
+ja = 繰り返し
+zh = 重复
+zh-TW = 重複
+ko = 반복
+
+[Select a Mesh3D first to assign %s]
+es = Selecciona primero un Mesh3D para asignar %s
+pt = Selecione um Mesh3D primeiro para atribuir %s
+fr = Sélectionnez d'abord un Mesh3D pour assigner %s
+de = Wähle zuerst einen Mesh3D, um %s zuzuweisen
+ru = Сначала выберите Mesh3D, чтобы назначить %s
+ja = 先に Mesh3D を選択して %s を割り当ててください
+zh = 请先选择一个 Mesh3D 再指定 %s
+zh-TW = 請先選擇一個 Mesh3D 再指定 %s
+ko = %s을(를) 지정하려면 먼저 Mesh3D를 선택하세요
+
+[cannot read the model %s (see Output)]
+es = no se puede leer el modelo %s (mira Salida)
+pt = não é possível ler o modelo %s (veja Saída)
+fr = impossible de lire le modèle %s (voir Sortie)
+de = Modell %s kann nicht gelesen werden (siehe Ausgabe)
+ru = не удаётся прочитать модель %s (см. вывод)
+ja = モデル %s を読み込めません（出力を確認）
+zh = 无法读取模型 %s（见输出）
+zh-TW = 無法讀取模型 %s（見輸出）
+ko = 모델 %s을(를) 읽을 수 없습니다 (출력 참고)
+
 [Choose a tileset image]
 es = Elige la imagen del tileset
 pt = Escolhe a imagem do tileset

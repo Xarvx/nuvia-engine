@@ -1,0 +1,37 @@
+[Node] Main
+    script = "main.ks"
+    [Sky3D] Sky
+        top = "#5c85db"
+        bottom = "#dbebff"
+        ambient = 0.45
+        fog = 0.012
+    [Sun3D] Sun
+        rotation = Vec3(-42, 35, 0)
+        color = "#fff4e0"
+    [Camera3D] Camera
+        position = Vec3(0, 6, 13)
+    [Mesh3D] Island
+        model = "island.glb"
+        body = "static"
+    [Mesh3D] House
+        model = "house.glb"
+        position = Vec3(-1, 0, -4)
+        rotation = Vec3(0, 20, 0)
+        body = "static"
+    [Walker3D] Hero
+        position = Vec3(1, 0.2, 5)
+        [Mesh3D] Body
+            shape = "cylinder"
+            position = Vec3(0, 0.8, 0)
+            size = Vec3(0.6, 1.6, 0.6)
+            color = "#d9584a"
+    [TouchButton] Jump
+        position = Vec2(1110, 540)
+        size = Vec2(110, 110)
+        text = "JUMP"
+        action = "ui_accept"
+    [Joystick] Stick
+        position = Vec2(150, 570)
+    [Label] Help
+        position = Vec2(20, 14)
+        text = "Models 3D  -  stick/arrows: walk, space: jump, walk into the house"

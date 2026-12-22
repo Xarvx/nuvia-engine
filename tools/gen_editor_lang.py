@@ -470,6 +470,11 @@ Double-click a file, or select it and press Choose.|Doble clic en un archivo, o 
 Double-click a node, or select it and press Choose.|Doble clic en un nodo, o selecciónalo y pulsa Elegir.|Duplo clique num nó, ou seleciona-o e prime Escolher.|Double-cliquez un nœud, ou sélectionnez-le puis Choisir.|Doppelklick auf einen Knoten, oder auswählen und Wählen drücken.
 Open a folder, then press Choose to use it.|Entra en una carpeta y pulsa Elegir para usarla.|Entra numa pasta e prime Escolher para a usar.|Ouvrez un dossier puis Choisir pour l'utiliser.|Ordner öffnen, dann Wählen drücken.
 Choose an image|Elige una imagen|Escolhe uma imagem|Choisissez une image|Bild wählen
+Model|Modelo|Modelo|Modèle|Modell
+Choose a 3D model|Elige un modelo 3D|Escolhe um modelo 3D|Choisissez un modèle 3D|3D-Modell wählen
+Repeat|Repetir|Repetir|Répéter|Wiederholen
+Select a Mesh3D first to assign %s|Selecciona primero un Mesh3D para asignar %s|Selecione um Mesh3D primeiro para atribuir %s|Sélectionnez d'abord un Mesh3D pour assigner %s|Wähle zuerst einen Mesh3D, um %s zuzuweisen
+cannot read the model %s (see Output)|no se puede leer el modelo %s (mira Salida)|não é possível ler o modelo %s (veja Saída)|impossible de lire le modèle %s (voir Sortie)|Modell %s kann nicht gelesen werden (siehe Ausgabe)
 Choose a tileset image|Elige la imagen del tileset|Escolhe a imagem do tileset|Choisissez l'image du tileset|Tileset-Bild wählen
 Choose a font|Elige una fuente|Escolhe uma fonte|Choisissez une police|Schrift wählen
 Choose a script|Elige un script|Escolhe um script|Choisissez un script|Skript wählen

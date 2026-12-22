@@ -27,6 +27,7 @@ GL_Locs :: struct {
 	sky_top2, sky_bot2: i32,
 	sh_right, sh_up, sh_dir, sh_org, sh_tex, sh_push, sh_cut, sh_map, sh_info: i32, // light3d.odin
 	lamp_pos, lamp_col, lamps: i32,
+	tex, tex_on, repeat: i32,
 	d_model, d_right, d_up, d_dir, d_org, d_tex, d_range: i32, // shadow map pass
 }
 
@@ -38,7 +39,7 @@ GLR :: struct {
 	es2: bool,          // OpenGL ES 2: no multisampling, 16-bit depth
 	depth_format: u32,
 	loc: GL_Locs,
-	meshes: [Mesh_Shape]GL_Mesh,
+	max_tex: i32,
 	sky_vbo: u32,
 	// offscreen target (resized on demand)
 	w, h: int,
@@ -56,18 +57,21 @@ when ODIN_PLATFORM_SUBTARGET == .Android {
 	GLSL_HEADER :: "#version 120\n"
 }
 
-VERT_SRC :: `attribute vec3 a_pos; attribute vec3 a_nrm;
+VERT_SRC :: `attribute vec3 a_pos; attribute vec3 a_nrm; attribute vec2 a_uv;
 uniform mat4 u_model; uniform mat3 u_nrm; uniform mat4 u_vp;
 uniform vec3 u_campos; uniform vec3 u_back;
 uniform vec3 u_color, u_sun_dir, u_sun_col, u_sky_top, u_sky_bot;
 uniform float u_ambient, u_fog, u_bands;
 uniform vec3 u_sh_right, u_sh_up, u_sh_dir, u_sh_org, u_sh_tex;
 uniform float u_sh_push, u_sh_cut;
+uniform vec2 u_repeat;
+varying vec2 v_uv;
 varying vec3 v_col;
 varying vec4 v_sh;
 varying vec3 v_wp, v_nw;
 varying vec2 v_keep;
 void main() {
+	v_uv = a_uv * u_repeat;
 	vec4 wp = u_model * vec4(a_pos, 1.0);
 	vec3 nw = normalize(u_nrm * a_nrm);
 	float facing = dot(nw, u_sun_dir);
@@ -104,6 +108,10 @@ uniform vec3 u_sh_info; // texels per side (0 = no shadows), 1 / that, how far s
 uniform vec4 u_lamp_pos[8]; // w = 1 / reach^2
 uniform vec3 u_lamp_col[8];
 uniform float u_lamps;
+varying vec2 v_uv;
+uniform vec3 u_sky_bot;
+uniform sampler2D u_tex;
+uniform float u_tex_on; // 0 = plain colour, 1 = picture, 2 = picture with holes
 float covers(vec2 texel, float h) {
 	vec4 p = texture2D(u_sh_map, (texel + 0.5) * u_sh_info.y);
 	float d = dot(p, vec4(1.0, 1.0 / 255.0, 1.0 / 65025.0, 1.0 / 16581375.0));
@@ -117,6 +125,9 @@ float bands(float t) {
 	return (fl + fr * fr * (3.0 - 2.0 * fr)) / u_bands;
 }
 void main() {
+	vec4 pic = vec4(1.0);
+	if (u_tex_on > 0.5) pic = texture2D(u_tex, v_uv);
+	if (u_tex_on > 1.5 && pic.a < 0.5) discard;
 	vec3 col = v_col;
 	vec2 at = v_sh.xy - 0.5;
 	if (u_sh_info.x > 0.0 && v_sh.w > 0.002 && v_keep.y < u_sh_info.z && at.x >= 0.0 && at.y >= 0.0 && at.x < u_sh_info.x - 1.0 && at.y < u_sh_info.x - 1.0) {
@@ -134,7 +145,12 @@ void main() {
 		float t = max(dot(v_nw, l) / sqrt(max(d2, 1e-8)) * 0.75 + 0.25, 0.0);
 		sum += u_lamp_col[k] * bands(t * a * a);
 	}
-	gl_FragColor = vec4(col + u_color * sum * v_keep.x, 1.0);
+	col += u_color * sum * v_keep.x;
+	if (u_tex_on > 0.5) { // the picture colours the light, not the fog
+		vec3 fog = u_sky_bot * (1.0 - v_keep.x);
+		col = (col - fog) * pic.rgb + fog;
+	}
+	gl_FragColor = vec4(col, 1.0);
 }
 `
 // Shadow map: the scene seen from the sun, writing heights. 0 = nothing there.
@@ -204,7 +220,7 @@ gl_compile :: proc(vs, fs: string) -> (prog: u32, ok: bool) {
 	if !ok1 || !ok2 { return 0, false }
 	prog = gl.CreateProgram()
 	gl.AttachShader(prog, v); gl.AttachShader(prog, f)
-	gl.BindAttribLocation(prog, 0, "a_pos"); gl.BindAttribLocation(prog, 1, "a_nrm")
+	gl.BindAttribLocation(prog, 0, "a_pos"); gl.BindAttribLocation(prog, 1, "a_nrm"); gl.BindAttribLocation(prog, 2, "a_uv")
 	gl.BindAttribLocation(prog, 0, "a_p")
 	gl.LinkProgram(prog)
 	okv: i32
@@ -247,25 +263,11 @@ gl_backend_ready :: proc() -> bool {
 		sh_right = u(var_prog, "u_sh_right"), sh_up = u(var_prog, "u_sh_up"), sh_dir = u(var_prog, "u_sh_dir"), sh_org = u(var_prog, "u_sh_org"),
 		sh_tex = u(var_prog, "u_sh_tex"), sh_push = u(var_prog, "u_sh_push"), sh_cut = u(var_prog, "u_sh_cut"), sh_map = u(var_prog, "u_sh_map"),
 		sh_info = u(var_prog, "u_sh_info"), lamp_pos = u(var_prog, "u_lamp_pos"), lamp_col = u(var_prog, "u_lamp_col"), lamps = u(var_prog, "u_lamps"),
+		tex = u(var_prog, "u_tex"), tex_on = u(var_prog, "u_tex_on"), repeat = u(var_prog, "u_repeat"),
 		d_model = u(dp, "u_model"), d_right = u(dp, "u_sh_right"), d_up = u(dp, "u_sh_up"), d_dir = u(dp, "u_sh_dir"), d_org = u(dp, "u_sh_org"),
 		d_tex = u(dp, "u_sh_tex"), d_range = u(dp, "u_range"),
 	}
-	// geometry: the same primitives the software path uses
-	for shape in Mesh_Shape {
-		m := get_mesh(shape)
-		data := make([]f32, len(m.pos) * 6, context.temp_allocator)
-		for i in 0 ..< len(m.pos) {
-			data[i * 6 + 0], data[i * 6 + 1], data[i * 6 + 2] = m.pos[i].x, m.pos[i].y, m.pos[i].z
-			data[i * 6 + 3], data[i * 6 + 4], data[i * 6 + 5] = m.nrm[i].x, m.nrm[i].y, m.nrm[i].z
-		}
-		gm := &glr.meshes[shape]
-		gl.GenBuffers(1, &gm.vbo); gl.GenBuffers(1, &gm.ebo)
-		gl.BindBuffer(gl.ARRAY_BUFFER, gm.vbo)
-		gl.BufferData(gl.ARRAY_BUFFER, len(data) * 4, raw_data(data), gl.STATIC_DRAW)
-		gl.BindBuffer(gl.ELEMENT_ARRAY_BUFFER, gm.ebo)
-		gl.BufferData(gl.ELEMENT_ARRAY_BUFFER, len(m.idx) * 4, raw_data(m.idx[:]), gl.STATIC_DRAW)
-		gm.count = i32(len(m.idx))
-	}
+	gl.GetIntegerv(gl.MAX_TEXTURE_SIZE, &glr.max_tex)
 	quad := [8]f32{-1, -1, 1, -1, -1, 1, 1, 1}
 	gl.GenBuffers(1, &glr.sky_vbo)
 	gl.BindBuffer(gl.ARRAY_BUFFER, glr.sky_vbo)
@@ -321,6 +323,60 @@ gl_target :: proc(w, h: int, msaa: bool) {
 	} else {
 		glr.fbo_ms = glr.fbo_res
 	}
+}
+
+// The mesh on the GPU, uploaded the first time it is drawn. Leaves its buffers bound.
+@(private)
+gl_mesh :: proc(m: ^Mesh) -> GL_Mesh {
+	gm := &m.gpu
+	if gm.vbo != 0 {
+		gl.BindBuffer(gl.ARRAY_BUFFER, gm.vbo); gl.BindBuffer(gl.ELEMENT_ARRAY_BUFFER, gm.ebo)
+		return gm^
+	}
+	data := make([][8]f32, len(m.pos))
+	defer delete(data)
+	for p, i in m.pos { data[i] = {p.x, p.y, p.z, m.nrm[i].x, m.nrm[i].y, m.nrm[i].z, m.uv[i].x, m.uv[i].y} }
+	gl.GenBuffers(1, &gm.vbo); gl.GenBuffers(1, &gm.ebo)
+	gl.BindBuffer(gl.ARRAY_BUFFER, gm.vbo)
+	gl.BufferData(gl.ARRAY_BUFFER, len(data) * size_of([8]f32), raw_data(data), gl.STATIC_DRAW)
+	gl.BindBuffer(gl.ELEMENT_ARRAY_BUFFER, gm.ebo)
+	gl.BufferData(gl.ELEMENT_ARRAY_BUFFER, len(m.idx) * 4, raw_data(m.idx[:]), gl.STATIC_DRAW)
+	gm.count = i32(len(m.idx))
+	return gm^
+}
+
+// Binds a picture to the active texture unit, uploading it the first time.
+@(private)
+gl_image :: proc(img: ^Image3) {
+	if img.gl != 0 { gl.BindTexture(gl.TEXTURE_2D, img.gl); return }
+	gl.GenTextures(1, &img.gl)
+	gl.BindTexture(gl.TEXTURE_2D, img.gl)
+	align, row: i32 // SDL leaves its own row length here
+	gl.GetIntegerv(gl.UNPACK_ALIGNMENT, &align); gl.PixelStorei(gl.UNPACK_ALIGNMENT, 4)
+	if !glr.es2 { gl.GetIntegerv(gl.UNPACK_ROW_LENGTH, &row); gl.PixelStorei(gl.UNPACK_ROW_LENGTH, 0) }
+	defer { gl.PixelStorei(gl.UNPACK_ALIGNMENT, align); if !glr.es2 { gl.PixelStorei(gl.UNPACK_ROW_LENGTH, row) } }
+	first := 0
+	for first < len(img.levels) - 1 && max(img.levels[first].w, img.levels[first].h) > int(glr.max_tex) { first += 1 }
+	top := img.levels[first]
+	pot :: proc(v: int) -> bool { return v & (v - 1) == 0 }
+	if glr.es2 && (!pot(top.w) || !pot(top.h)) { // ES 2 only repeats pictures whose sides are powers of two
+		up :: proc(v: int) -> int { r := 1; for r < v { r *= 2 }; return r }
+		w, h := min(up(top.w), int(glr.max_tex)), min(up(top.h), int(glr.max_tex))
+		px := make([]u32, w * h)
+		defer delete(px)
+		for y in 0 ..< h { for x in 0 ..< w { px[y * w + x] = image_at(top, (f32(x) + 0.5) / f32(w), (f32(y) + 0.5) / f32(h)) } }
+		gl.TexImage2D(gl.TEXTURE_2D, 0, gl.RGBA, i32(w), i32(h), 0, gl.RGBA, gl.UNSIGNED_BYTE, raw_data(px))
+		gl.GenerateMipmap(gl.TEXTURE_2D)
+	} else {
+		for lv, i in img.levels[first:] { gl.TexImage2D(gl.TEXTURE_2D, i32(i), gl.RGBA, i32(lv.w), i32(lv.h), 0, gl.RGBA, gl.UNSIGNED_BYTE, raw_data(lv.px)) }
+	}
+	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT)
+}
+
+@(private)
+gl_image_free :: proc(img: ^Image3) {
+	if img.gl != 0 { gl.DeleteTextures(1, &img.gl); img.gl = 0 }
 }
 
 // Scale and offset from (right, up, dir) coordinates to texels and to heights 0..1 (casters use 0.02..0.98).
@@ -388,11 +444,9 @@ gl_shadow_pass :: proc(scene: ^Render_Scene, s: ^Shadow_View) -> bool {
 	for &m in scene.meshes {
 		if !mesh_casts_shadow(&m) { continue }
 		model := gl_model_matrix(&m)
-		gm := glr.meshes[m.shape]
+		gm := gl_mesh(m.mesh)
 		gl.UniformMatrix4fv(L.d_model, 1, false, &model[0, 0])
-		gl.BindBuffer(gl.ARRAY_BUFFER, gm.vbo)
-		gl.BindBuffer(gl.ELEMENT_ARRAY_BUFFER, gm.ebo)
-		gl.VertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0)
+		gl.VertexAttribPointer(0, 3, gl.FLOAT, false, 32, 0)
 		gl.DrawElements(gl.TRIANGLES, gm.count, gl.UNSIGNED_INT, nil)
 	}
 	return true
@@ -412,8 +466,8 @@ render_gl :: proc(scene: ^Render_Scene, dst: ^SDL.Rect, dst_w, dst_h: int, scale
 	gl.GetIntegerv(gl.ACTIVE_TEXTURE, &unit)
 	gl.GetIntegerv(gl.TEXTURE_BINDING_2D, &prev_tex); gl.GetIntegerv(gl.VIEWPORT, &vp_prev[0])
 	was_depth, was_cull, was_blend, was_scissor := gl.IsEnabled(gl.DEPTH_TEST), gl.IsEnabled(gl.CULL_FACE), gl.IsEnabled(gl.BLEND), gl.IsEnabled(gl.SCISSOR_TEST)
-	attr0, attr1: i32 // SDL's GLES2 renderer keeps these on for its own drawing
-	gl.GetVertexAttribiv(0, gl.VERTEX_ATTRIB_ARRAY_ENABLED, &attr0); gl.GetVertexAttribiv(1, gl.VERTEX_ATTRIB_ARRAY_ENABLED, &attr1)
+	attr0, attr1, attr2: i32 // SDL's GLES2 renderer keeps these on for its own drawing
+	gl.GetVertexAttribiv(0, gl.VERTEX_ATTRIB_ARRAY_ENABLED, &attr0); gl.GetVertexAttribiv(1, gl.VERTEX_ATTRIB_ARRAY_ENABLED, &attr1); gl.GetVertexAttribiv(2, gl.VERTEX_ATTRIB_ARRAY_ENABLED, &attr2)
 	prev_mask: bool
 	gl.GetBooleanv(gl.DEPTH_WRITEMASK, &prev_mask)
 	cc: [4]f32
@@ -500,9 +554,15 @@ render_gl :: proc(scene: ^Render_Scene, dst: ^SDL.Rect, dst_w, dst_h: int, scale
 		gl.Uniform3f(L.sh_info, 0, 0, 1)
 	}
 	gl.Uniform1i(L.sh_map, unit - i32(gl.TEXTURE0))
-	gl.EnableVertexAttribArray(0); gl.EnableVertexAttribArray(1)
+	gl.EnableVertexAttribArray(0); gl.EnableVertexAttribArray(1); gl.EnableVertexAttribArray(2)
+	// pictures go in the texture unit after the one SDL uses
+	pic_unit := u32(unit) + 1
+	prev_pic: i32
+	gl.ActiveTexture(pic_unit)
+	gl.GetIntegerv(gl.TEXTURE_BINDING_2D, &prev_pic)
+	gl.Uniform1i(L.tex, i32(pic_unit - gl.TEXTURE0))
 	for &m in scene.meshes {
-		gm := glr.meshes[m.shape]
+		gl_mesh(m.mesh)
 		gmat := m.world
 		sz := m.size
 		model := gl_model_matrix(&m)
@@ -527,14 +587,23 @@ render_gl :: proc(scene: ^Render_Scene, dst: ^SDL.Rect, dst_w, dst_h: int, scale
 		}
 		gl.UniformMatrix4fv(L.model, 1, false, &model[0, 0])
 		gl.UniformMatrix3fv(L.nrm, 1, false, &nm[0, 0])
-		gl.Uniform3f(L.color, m.color.x, m.color.y, m.color.z)
-		gl.BindBuffer(gl.ARRAY_BUFFER, gm.vbo)
-		gl.BindBuffer(gl.ELEMENT_ARRAY_BUFFER, gm.ebo)
-		gl.VertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0)
-		gl.VertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12)
-		gl.DrawElements(gl.TRIANGLES, gm.count, gl.UNSIGNED_INT, nil)
+		gl.Uniform2f(L.repeat, m.repeat.x, m.repeat.y)
+		gl.VertexAttribPointer(0, 3, gl.FLOAT, false, 32, 0)
+		gl.VertexAttribPointer(1, 3, gl.FLOAT, false, 32, 12)
+		gl.VertexAttribPointer(2, 2, gl.FLOAT, false, 32, 24)
+		for part in m.mesh.parts {
+			col := m.color * part.color
+			gl.Uniform3f(L.color, col.x, col.y, col.z)
+			image, cutout := part.image, part.cutout
+			if m.image != nil { image, cutout = m.image, m.image.cutout }
+			if image != nil { gl_image(image) }
+			gl.Uniform1f(L.tex_on, image == nil ? 0 : cutout ? 2 : 1)
+			gl.DrawElements(gl.TRIANGLES, i32(part.count), gl.UNSIGNED_INT, rawptr(uintptr(part.first * 4)))
+		}
 	}
-	gl.DisableVertexAttribArray(0); gl.DisableVertexAttribArray(1)
+	gl.BindTexture(gl.TEXTURE_2D, u32(prev_pic))
+	gl.ActiveTexture(u32(unit))
+	gl.DisableVertexAttribArray(0); gl.DisableVertexAttribArray(1); gl.DisableVertexAttribArray(2)
 
 	// resolve the multisampled image into the SDL texture
 	if glr.fbo_ms != glr.fbo_res {
@@ -556,6 +625,7 @@ render_gl :: proc(scene: ^Render_Scene, dst: ^SDL.Rect, dst_w, dst_h: int, scale
 	gl.DepthMask(prev_mask)
 	if attr0 != 0 { gl.EnableVertexAttribArray(0) }
 	if attr1 != 0 { gl.EnableVertexAttribArray(1) }
+	if attr2 != 0 { gl.EnableVertexAttribArray(2) }
 	gl.ClearColor(cc[0], cc[1], cc[2], cc[3])
 
 	SDL.RenderCopyEx(g.renderer, glr.tex, nil, dst, 0, nil, .VERTICAL) // GL rows are bottom-up

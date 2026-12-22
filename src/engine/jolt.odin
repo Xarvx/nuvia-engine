@@ -38,6 +38,7 @@ when JOLT {
 	Contact_Procs :: struct { validate, added, persisted, removed: rawptr }
 	Sub_Shape_Pair :: struct { body1: Body_ID, sub1: u32, body2: Body_ID, sub2: u32 }
 
+	Indexed_Triangle :: struct { i: [3]u32, material, user: u32 }
 	Mass_Properties :: struct { mass: f32, inertia: [16]f32 }
 
 	Validate_Accept_All :: i32(0)
@@ -165,6 +166,12 @@ when JOLT {
 		CapsuleShape_Create :: proc(half_height, radius: f32) -> rawptr ---
 		CylinderShape_Create :: proc(half_height, radius: f32) -> rawptr ---
 		RotatedTranslatedShape_Create :: proc(pos: ^JVec3, rot: ^JQuat, shape: rawptr) -> rawptr ---
+		ConvexHullShapeSettings_Create :: proc(points: [^]JVec3, count: u32, radius: f32) -> rawptr ---
+		ConvexHullShapeSettings_CreateShape :: proc(s: rawptr) -> rawptr ---
+		MeshShapeSettings_Create2 :: proc(verts: [^]JVec3, vert_count: u32, tris: [^]Indexed_Triangle, tri_count: u32) -> rawptr ---
+		MeshShapeSettings_Sanitize :: proc(s: rawptr) ---
+		MeshShapeSettings_CreateShape :: proc(s: rawptr) -> rawptr ---
+		ShapeSettings_Destroy :: proc(s: rawptr) ---
 		Shape_Destroy :: proc(shape: rawptr) ---
 		BodyCreationSettings_Create3 :: proc(shape: rawptr, pos: ^JVec3, rot: ^JQuat, motion: Motion_Type, layer: u32) -> rawptr ---
 		BodyCreationSettings_Destroy :: proc(s: rawptr) ---

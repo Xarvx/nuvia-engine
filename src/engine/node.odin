@@ -149,6 +149,9 @@ Node :: struct {
 	pos3, rot3, scale3: Vec3,  // Node3D transform (all 3D kinds)
 	size3:     Vec3,           // Mesh3D: box size / sphere diameter / ...
 	shape:     Mesh_Shape,     // Mesh3D
+	model:     ^Mesh,          // Mesh3D: drawn instead of the shape (model3d.odin); shared, never freed
+	model_path: string,        // Mesh3D: what the scene asked for, kept even when it cannot be read
+	texture_repeat: Vec2,      // Mesh3D: how many times the picture repeats
 	fov:       f32,            // Camera3D: vertical field of view
 	near_clip, far_clip: f32,  // Camera3D
 	color2:    Color,          // Sky3D: horizon colour (colour = zenith)
@@ -204,7 +207,7 @@ node_init_defaults :: proc(n: ^Node, kind: Node_Kind) {
 	if kind == .Joystick { n.action = JOYSTICK_DEFAULT_ACTIONS } // literal: node_new replaces it with a heap copy
 	n.hframes, n.vframes, n.fps, n.loop_anim = 1, 1, 10, true
 	n.tile_size = {16, 16}
-	n.scale3, n.size3 = {1, 1, 1}, {1, 1, 1}
+	n.scale3, n.size3, n.texture_repeat = {1, 1, 1}, {1, 1, 1}, {1, 1}
 	n.fov, n.near_clip, n.far_clip = 70, 0.1, 500
 	n.energy = 1
 	n.mass, n.friction, n.gravity_scale = 1, 0.5, 1

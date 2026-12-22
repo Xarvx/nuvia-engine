@@ -455,6 +455,11 @@ Double-click a file, or select it and press Choose.|双击文件，或选中后�
 Double-click a node, or select it and press Choose.|双击节点，或选中后点击“选择”。
 Open a folder, then press Choose to use it.|打开一个文件夹，然后点击“选择”来使用它。
 Choose an image|选择图片
+Model|模型
+Choose a 3D model|选择 3D 模型
+Repeat|重复
+Select a Mesh3D first to assign %s|请先选择一个 Mesh3D 再指定 %s
+cannot read the model %s (see Output)|无法读取模型 %s（见输出）
 Choose a tileset image|选择图块集图片
 Choose a font|选择字体
 Choose a script|选择脚本

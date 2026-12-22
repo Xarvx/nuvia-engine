@@ -1,7 +1,8 @@
 # Física 3D
 
 Sobre [Jolt Physics](https://github.com/jrouwe/JoltPhysics). En Nuvia **no hay nodos "cuerpo" y "forma" separados**: un
-`Mesh3D` con `body` distinto de `"none"` *es* el cuerpo, y su forma de colisión sale de su propio `shape` y `size`.
+`Mesh3D` con `body` distinto de `"none"` *es* el cuerpo, y su forma de colisión sale de su propio `shape` y `size`, o de su `model`:
+triángulo a triángulo si es `"static"` o `"kinematic"`, y como su contorno sin huecos si es `"dynamic"`.
 Ejemplo: `examples/physics3d`. La [física 2D](PHYSICS.md) usa el mismo modelo y los mismos nombres (`Shape2D`, `Walker2D`, `Zone2D`, `Joint2D`).
 
 ## Mesh3D como cuerpo
@@ -129,5 +130,4 @@ sueltan su cuerpo en el siguiente paso. En el editor la física no corre (solo a
 - Verificado en **Windows** (caída, apilado, rebote, rayos, caminar, saltar, aterrizar, capas, juntas; `tests/physics3d_test.odin`).
 - **Android**: verificado en un Galaxy S25 Ultra con `examples/joints3d` (bisagra, cadena que se rompe, ascensor, ventilador, muelle, `Walker3D` con controles táctiles, 60 fps). Gama media y baja, sin probar.
 - **Linux (x86-64) / macOS (arm64) / Windows**: el CI de plantillas compila Jolt (`tools/jolt/build_posix.sh`, `build_windows_ci.ps1`) y ejecuta `tests/ci/physics_smoke` (una caja 3D con Jolt y una 2D con Box2D deben caer y quedar en reposo, y una cuerda 2D y otra 3D aguantar): **verificado en los runners de CI** (cabeceras sin pantalla, SDL "dummy"), no en un equipo real de Linux/macOS. Sin Jolt `Physics3D.available` es `false` y los cuerpos no se mueven.
-- Falta: formas de malla.
 - Cómo obtener las librerías: `tools/jolt/README.md`.

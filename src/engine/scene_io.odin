@@ -65,8 +65,11 @@ write_node :: proc(sb: ^strings.Builder, n: ^Node, depth: int) {
 	#partial switch n.kind {
 	case .Mesh3D:
 		if n.shape != def.shape { prop(sb, pad2, "shape", quote(SHAPE_NAMES[n.shape])) }
+		if n.model_path != "" { prop(sb, pad2, "model", quote(n.model_path)) }
 		if n.size3 != def.size3 { prop(sb, pad2, "size", vec3(n.size3)) }
 		if n.color != def.color { prop(sb, pad2, "color", quote(color_to_hex(n.color))) }
+		if n.texture != nil { prop(sb, pad2, "texture", quote(n.texture.path)) }
+		if n.texture_repeat != def.texture_repeat { prop(sb, pad2, "texture_repeat", vec(n.texture_repeat)) }
 		if n.body != def.body { prop(sb, pad2, "body", quote(BODY_NAMES[n.body])) }
 		if n.mass != def.mass { prop(sb, pad2, "mass", fmt.tprintf("%v", n.mass)) }
 		if n.friction != def.friction { prop(sb, pad2, "friction", fmt.tprintf("%v", n.friction)) }

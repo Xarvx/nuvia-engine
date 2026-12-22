@@ -56,7 +56,7 @@ light_bands :: proc(t: f32, bands: int) -> f32 {
 }
 
 // Planes are left out: they are floors, and would make the map as big as the ground.
-mesh_casts_shadow :: proc(m: ^Render_Mesh) -> bool { return m.shape != .Plane }
+mesh_casts_shadow :: proc(m: ^Render_Mesh) -> bool { return !m.flat }
 
 @(private = "file")
 Bounds :: struct { lo, hi: Vec3 }
@@ -91,8 +91,8 @@ fit_shadow :: proc(scene: ^Render_Scene, aspect: f32, size: int) -> (s: Shadow_V
 	all := none
 	for &m in scene.meshes {
 		if !mesh_casts_shadow(&m) { continue }
-		c := mat_col(m.world, 3)
-		x, y, z := mat_col(m.world, 0) * m.size.x * 0.5, mat_col(m.world, 1) * m.size.y * 0.5, mat_col(m.world, 2) * m.size.z * 0.5
+		c, half := mesh_middle(&m)
+		x, y, z := mat_col(m.world, 0) * half.x, mat_col(m.world, 1) * half.y, mat_col(m.world, 2) * half.z
 		b := none
 		for i in 0 ..< 8 { bounds_add(&b, to_sun(&s, c + x * (i & 1 != 0 ? 1 : -1) + y * (i & 2 != 0 ? 1 : -1) + z * (i & 4 != 0 ? 1 : -1))) }
 		if b.hi.x < seen.lo.x || b.lo.x > seen.hi.x || b.hi.y < seen.lo.y || b.lo.y > seen.hi.y || b.hi.z < seen.lo.z { continue }
@@ -109,11 +109,17 @@ fit_shadow :: proc(scene: ^Render_Scene, aspect: f32, size: int) -> (s: Shadow_V
 	return
 }
 
+// Centre of a mesh's box in the world, and half its size along the node's own axes.
+mesh_middle :: proc(m: ^Render_Mesh) -> (centre, half: Vec3) {
+	mid := (m.mesh.lo + m.mesh.hi) * 0.5 * m.size
+	return mat_col(m.world, 3) + mat_col(m.world, 0) * mid.x + mat_col(m.world, 1) * mid.y + mat_col(m.world, 2) * mid.z, (m.mesh.hi - m.mesh.lo) * 0.5 * m.size
+}
+
 // The lamps that reach a mesh, strongest first (at most MAX_LAMPS).
 mesh_lamps :: proc(scene: ^Render_Scene, m: ^Render_Mesh, out: ^[MAX_LAMPS]Render_Lamp) -> int {
 	count := 0
 	score: [MAX_LAMPS]f32
-	c := mat_col(m.world, 3)
+	c, half := mesh_middle(m)
 	for lamp in scene.lamps {
 		// distance to the mesh's box
 		d := lamp.pos - c
@@ -121,9 +127,8 @@ mesh_lamps :: proc(scene: ^Render_Scene, m: ^Render_Mesh, out: ^[MAX_LAMPS]Rende
 		for i in 0 ..< 3 {
 			axis := mat_col(m.world, i)
 			len := max(vlen(axis), 1e-6)
-			away[i] = max(abs(vdot(d, axis / len)) - len * m.size[i] * 0.5, 0)
+			away[i] = max(abs(vdot(d, axis / len)) - len * half[i], 0)
 		}
-		if m.shape == .Plane { away.y = abs(vdot(d, vnorm(mat_col(m.world, 1)))) }
 		near := vlen(away)
 		if near >= lamp.reach { continue }
 		sc := (1 - near / lamp.reach) * max(lamp.color.r, lamp.color.g, lamp.color.b)
@@ -183,7 +188,7 @@ draw_shadow_map :: proc(scene: ^Render_Scene, s: ^Shadow_View) {
 	#no_bounds_check for i in 0 ..< n * n { shadow_map[i] = -1e30 }
 	for &m in scene.meshes {
 		if !mesh_casts_shadow(&m) { continue }
-		mesh := get_mesh(m.shape)
+		mesh := m.mesh
 		x, y, z, o := mat_col(m.world, 0) * m.size.x, mat_col(m.world, 1) * m.size.y, mat_col(m.world, 2) * m.size.z, mat_col(m.world, 3)
 		pts := make([]Vec3, len(mesh.pos), context.temp_allocator)
 		for p, i in mesh.pos { pts[i] = shadow_coord(s, o + x * p.x + y * p.y + z * p.z) }

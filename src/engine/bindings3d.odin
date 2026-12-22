@@ -34,6 +34,9 @@ node3d_get_prop :: proc(n: ^Node, name: string) -> (ks.Value, bool) {
 		switch name {
 		case "size": return ks.Vec3(n.size3), true
 		case "shape": return SHAPE_NAMES[n.shape], true
+		case "model": return n.model_path, true
+		case "texture": return n.texture != nil ? n.texture.path : "", true
+		case "texture_repeat": return n.texture_repeat, true
 		case "color": return color_value(n.color), true
 		case "body": return BODY_NAMES[n.body], true
 		case "mass": return f64(n.mass), true
@@ -115,6 +118,16 @@ node3d_set_prop :: proc(n: ^Node, name: string, v: ks.Value) -> bool {
 		case "size": if p, ok := vec3_of(v); ok { n.size3 = p; return true }
 		case "shape":
 			if s, ok := v.(string); ok { for nm, sh in SHAPE_NAMES { if nm == s { n.shape = sh; return true } } }
+		case "model": if s, ok := v.(string); ok { return mesh_set_model(n, s) }
+		case "texture":
+			if s, ok := v.(string); ok {
+				if s == "" { n.texture = nil; return true }
+				n.texture = load_texture(s)
+				return n.texture != nil
+			}
+		case "texture_repeat":
+			if p, ok := v.(ks.Vec2); ok { n.texture_repeat = p; return true }
+			if f, ok := ks.to_f64(v); ok { n.texture_repeat = {f32(f), f32(f)}; return true }
 		case "color": if c, ok := color_of(v); ok { n.color = c; return true }
 		case "body":
 			if s, ok := v.(string); ok { for nm, m in BODY_NAMES { if nm == s { n.body = m; return true } } }

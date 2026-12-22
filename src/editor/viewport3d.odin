@@ -146,13 +146,9 @@ draw_viewport3d :: proc() {
 		gm := engine.node_global_matrix3(sel)
 		o := engine.mat_col(gm, 3)
 		if sel.kind == .Mesh3D || sel.kind == .Zone3D {
-			cx, cy, cz := engine.mat_col(gm, 0) * sel.size3.x * 0.5, engine.mat_col(gm, 1) * sel.size3.y * 0.5, engine.mat_col(gm, 2) * sel.size3.z * 0.5
-			corner :: proc(o, cx, cy, cz: Vec3, i: int) -> Vec3 {
-				return o + cx * ((i & 1) != 0 ? 1 : -1) + cy * ((i & 2) != 0 ? 1 : -1) + cz * ((i & 4) != 0 ? 1 : -1)
-			}
 			for i in 0 ..< 8 {
 				for bit in ([]int{1, 2, 4}) {
-					if i & bit == 0 { seg(&cam, vp, w, h, corner(o, cx, cy, cz, i), corner(o, cx, cy, cz, i | bit), {255, 190, 90, 255}) }
+					if i & bit == 0 { seg(&cam, vp, w, h, engine.node_box_corner(sel, gm, i), engine.node_box_corner(sel, gm, i | bit), {255, 190, 90, 255}) }
 				}
 			}
 		}
