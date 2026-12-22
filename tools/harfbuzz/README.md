@@ -25,4 +25,4 @@ de `src/uni`. La librería **no se versiona** (decenas de MB); va en `third_part
 
 ## CI de plantillas
 El workflow de `Xarvx/nuvia-export-templates` ejecuta estos scripts (`continue-on-error`): si HarfBuzz no compila, el runtime sale igual,
-sin shaping complejo, y no se rompe la plantilla. Windows lo compila con `-Crt MD`, como Jolt.
+sin shaping complejo, y no se rompe la plantilla. Windows lo compila con `/MT` (el valor por defecto), como Jolt: mezclar `/MT` y `/MD` no enlaza.

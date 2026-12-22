@@ -4,7 +4,7 @@
  Uses the single-file build (src\harfbuzz.cc), static CRT (/MT, like the Jolt libraries), no ICU/GLib/FreeType.
 #>
 param(
-    [ValidateSet("MT", "MD")] [string] $Crt = "MT", # MT for the local build (like the Jolt libs there); the template CI links /MD
+    [ValidateSet("MT", "MD")] [string] $Crt = "MT", # must match the Jolt libraries, which are /MT both locally and in the template CI
     [string] $Work = (Join-Path $env:TEMP "nuvia-harfbuzz")
 )
 $ErrorActionPreference = "Stop"

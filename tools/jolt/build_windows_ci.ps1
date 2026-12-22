@@ -1,4 +1,4 @@
-# Builds JoltC + Jolt Physics 5.7 for Windows x64 (MSVC, static, /MD, no LTO, no AVX) into third_party/jolt/windows/.
+# Builds JoltC + Jolt Physics 5.7 for Windows x64 (MSVC, static, /MT, no LTO, no AVX) into third_party/jolt/windows/.
 # Needs git, cmake and Visual Studio Build Tools; run from a "x64 Native Tools" prompt or let CMake find VS. Used by the template CI.
 # (build_windows.bat is the same recipe with the paths of the author's machine.)
 param([string] $Work = (Join-Path $env:TEMP "nuvia-jolt"))
