@@ -66,6 +66,13 @@ write_node :: proc(sb: ^strings.Builder, n: ^Node, depth: int) {
 	case .Mesh3D:
 		if n.shape != def.shape { prop(sb, pad2, "shape", quote(SHAPE_NAMES[n.shape])) }
 		if n.model_path != "" { prop(sb, pad2, "model", quote(n.model_path)) }
+		if !n.loop_anim { prop(sb, pad2, "loop", "false") }
+		if n.play_speed != def.play_speed { prop(sb, pad2, "play_speed", fmt.tprintf("%v", n.play_speed)) }
+		if n.blend != def.blend { prop(sb, pad2, "blend", fmt.tprintf("%v", n.blend)) }
+		if n.animation != "" {
+			prop(sb, pad2, "animation", quote(n.animation))
+			if !n.playing { prop(sb, pad2, "playing", "false") }
+		}
 		if n.size3 != def.size3 { prop(sb, pad2, "size", vec3(n.size3)) }
 		if n.color != def.color { prop(sb, pad2, "color", quote(color_to_hex(n.color))) }
 		if n.texture != nil { prop(sb, pad2, "texture", quote(n.texture.path)) }

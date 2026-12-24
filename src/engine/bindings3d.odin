@@ -31,6 +31,7 @@ node3d_get_prop :: proc(n: ^Node, name: string) -> (ks.Value, bool) {
 	}
 	#partial switch n.kind {
 	case .Mesh3D:
+		if v, ok := mesh_anim_get(n, name); ok { return v, true }
 		switch name {
 		case "size": return ks.Vec3(n.size3), true
 		case "shape": return SHAPE_NAMES[n.shape], true
@@ -114,6 +115,7 @@ node3d_set_prop :: proc(n: ^Node, name: string, v: ks.Value) -> bool {
 	}
 	#partial switch n.kind {
 	case .Mesh3D:
+		if mesh_anim_set(n, name, v) { return true }
 		switch name {
 		case "size": if p, ok := vec3_of(v); ok { n.size3 = p; return true }
 		case "shape":
@@ -185,6 +187,7 @@ node3d_set_prop :: proc(n: ^Node, name: string, v: ks.Value) -> bool {
 }
 
 node3d_call :: proc(it: ^ks.Interp, n: ^Node, name: string, args: []ks.Value) -> (ks.Value, bool) {
+	if n.kind == .Mesh3D { if v, ok := mesh_anim_call(it, n, name, args); ok { return v, true } }
 	switch name {
 	case "translate": // move in world axes; use translate_local to move along the node's own axes
 		if len(args) == 1 { if p, ok := vec3_of(args[0]); ok { n.pos3 += p; return nil, true } }

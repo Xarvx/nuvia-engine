@@ -5073,6 +5073,39 @@ zh = 重复
 zh-TW = 重複
 ko = 반복
 
+[Animation]
+es = Animación
+pt = Animação
+fr = Animation
+de = Animation
+ru = Анимация
+ja = アニメーション
+zh = 动画
+zh-TW = 動畫
+ko = 애니메이션
+
+[Loop]
+es = En bucle
+pt = Em ciclo
+fr = En boucle
+de = Schleife
+ru = Зациклить
+ja = ループ
+zh = 循环
+zh-TW = 循環
+ko = 반복 재생
+
+[Speed]
+es = Velocidad
+pt = Velocidade
+fr = Vitesse
+de = Tempo
+ru = Скорость
+ja = 速度
+zh = 速度
+zh-TW = 速度
+ko = 속도
+
 [Select a Mesh3D first to assign %s]
 es = Selecciona primero un Mesh3D para asignar %s
 pt = Selecione um Mesh3D primeiro para atribuir %s

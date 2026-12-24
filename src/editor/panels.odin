@@ -667,7 +667,11 @@ file_row :: proc(ctx: ^mu.Context, path, name: string, depth: int, is_dir: bool,
 
 assign_model :: proc(n: ^Node, path: string) {
 	old := strings.clone(n.model_path, context.temp_allocator)
-	if engine.mesh_set_model(n, path) { ed.synced_for = nil; mark_changed(true) } else {
+	if engine.mesh_set_model(n, path) {
+		if engine.clip_find(n.model, n.animation) < 0 { engine.mesh_play(n, "", 0) } // the new model does not have it
+		ed.synced_for = nil
+		mark_changed(true)
+	} else {
 		engine.mesh_set_model(n, old)
 		set_status("cannot read the model %s (see Output)", path)
 	}
@@ -1077,6 +1081,23 @@ inspector_panel :: proc(ctx: ^mu.Context) {
 			}
 			if .SUBMIT in picker_field(ctx, T("Model"), ed.model_buf[:], &ed.model_len, .File, T("Choose a 3D model"), []string{".glb", ".gltf", ".obj"}) {
 				assign_model(n, string(ed.model_buf[:ed.model_len]))
+			}
+			if n.model != nil && n.model.rig != nil {
+				mu.layout_row(ctx, {LABEL_W, -1}, 0)
+				mu.label(ctx, T("Animation"))
+				clips := n.model.rig.clips[:]
+				now := engine.clip_find(n.model, n.animation)
+				if .SUBMIT in mu.button(ctx, fmt.tprintf(T("%s  (click: next)"), now < 0 ? T("(none)") : clips[now].name)) {
+					engine.mesh_play(n, now + 1 < len(clips) ? clips[now + 1].name : "", 0)
+					changed = true
+				}
+				if now >= 0 {
+					loop := n.loop_anim
+					mu.layout_row(ctx, {LABEL_W, -1}, 0)
+					mu.label(ctx, T("Loop"))
+					if .CHANGE in mu.checkbox(ctx, "", &loop) { n.loop_anim = loop; changed = true }
+					changed |= edit_float(ctx, T("Speed"), &n.play_speed, 0.01)
+				}
 			}
 			changed |= edit_vec3(ctx, T("Size"), &n.size3, 0.05)
 			changed |= edit_color(ctx, T("Color"), &n.color)

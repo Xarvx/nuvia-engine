@@ -207,6 +207,7 @@ run :: proc(exe_path, project_dir: string) {
 				if ed.tab == .Script { wait = 100 } // caret blink + hover documentation timer
 				if ed.playing { wait = min(wait, 50) } // poll the child's log
 				if ed.ui.tip_seen && now - ed.ui.tip_since < 800 { wait = min(wait, 30) } // tooltip delay
+				if anim3_moving() { wait = min(wait, 16) }
 				if ed.status_until > now { wait = min(wait, 200) }
 				if SDL.WaitEventTimeout(nil, i32(wait)) { settle = 8 }
 			}

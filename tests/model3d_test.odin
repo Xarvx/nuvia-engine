@@ -2,6 +2,7 @@ package tests
 
 import "base:runtime"
 import "core:os"
+import "core:strings"
 import "core:sync"
 import "core:testing"
 import "../src/engine"
@@ -153,4 +154,137 @@ model_bodies_3d :: proc(t: ^testing.T) {
 			testing.expect(t, ok && n == house)
 		})
 	}
+}
+
+@(private = "file") ANIMATED :: #directory + "/../examples/animation3d"
+
+// Channels: linear moves, the short way for turns, steps and curves.
+@(test)
+rig_channels :: proc(t: ^testing.T) {
+	context.allocator = context.temp_allocator
+	h := f32(0.70710678)
+	r := engine.Rig{nodes = make([]engine.Rig_Node, 4)}
+	for &n in r.nodes { n = {parent = -1, rest = {q = {0, 0, 0, 1}, s = {1, 1, 1}}} }
+	c := engine.Clip{name = "a", length = 2}
+	append(&c.channels,
+		engine.Channel{node = 0, path = .Move, times = {0, 1, 2}, values = {{0, 0, 0, 0}, {2, 0, 0, 0}, {2, 4, 0, 0}}},
+		engine.Channel{node = 1, path = .Turn, times = {0, 2}, values = {{0, 0, 0, 1}, {0, -h, 0, -h}}}, // 90 degrees about Y, written the long way
+		engine.Channel{node = 2, path = .Scale, kind = .Step, times = {0, 1}, values = {{1, 1, 1, 0}, {3, 3, 3, 0}}},
+		engine.Channel{node = 3, path = .Move, kind = .Cubic, times = {0, 2}, values = {{}, {}, {1, 0, 0, 0}, {1, 0, 0, 0}, {2, 0, 0, 0}, {}}})
+	append(&r.clips, c)
+	out: [4]engine.Local3
+	engine.rig_sample(&r, 0, 1.5, out[:])
+	testing.expectf(t, near3(out[0].t.x, 2, 1e-5) && near3(out[0].t.y, 2, 1e-5), "%v", out[0].t)
+	engine.rig_sample(&r, 0, 1, out[:])
+	testing.expectf(t, near3(out[1].q.y, 0.38268, 1e-4) && near3(out[1].q.w, 0.92388, 1e-4), "45 degrees: %v", out[1].q)
+	testing.expect(t, out[2].s == {3, 3, 3})
+	testing.expectf(t, near3(out[3].t.x, 1, 1e-5), "slopes that match a line give a line: %v", out[3].t)
+	engine.rig_sample(&r, 0, 0.99, out[:])
+	testing.expect(t, out[2].s == {1, 1, 1})
+	engine.rig_sample(&r, 0, 50, out[:])
+	testing.expect(t, out[0].t == {2, 4, 0}) // stays at the end
+}
+
+@(test)
+model_animation :: proc(t: ^testing.T) {
+	with_models(t, proc(t: ^testing.T, root: ^engine.Node) {
+		engine.vfs_mount_dir(ANIMATED)
+		// parts that turn: at 1/16 of a turn the sails (6 x 6, crossed) are narrower
+		mill := add3(root, .Mesh3D, "Mill", {})
+		testing.expect(t, engine.mesh_set_model(mill, "windmill.glb"))
+		_, rest := engine.node_box(mill)
+		testing.expectf(t, near3(rest.y, 7.2, 1e-3) && near3(rest.x, 3, 1e-3), "at rest: %v", rest)
+		testing.expect(t, engine.mesh_play(mill, "spin", 0))
+		_, start := engine.node_box(mill)
+		testing.expectf(t, near3(start.y, 7.2, 1e-3), "starts where it was: %v", start)
+		engine.mesh_animation_step(mill, 1) // 45 degrees
+		_, turned := engine.node_box(mill)
+		testing.expectf(t, turned.y < 6.95 && turned.y > 6.3, "turned: %v", turned)
+		engine.mesh_animation_step(mill, 7.5) // one whole turn and half a second
+		testing.expectf(t, near3(mill.anim_time, 0.5, 1e-3) && mill.playing, "goes round: %v", mill.anim_time)
+		testing.expect(t, mill.model.hi == rest) // the model itself is not touched
+
+		// a skeleton: at rest every vertex is where the file has it
+		a, b := add3(root, .Mesh3D, "A", {}), add3(root, .Mesh3D, "B", {3, 0, 0})
+		testing.expect(t, engine.mesh_set_model(a, "nubi.glb") && engine.mesh_set_model(b, "nubi.glb"))
+		m := a.model
+		testing.expect_value(t, len(m.rig.clips), 5)
+		testing.expect_value(t, len(m.rig.skin), len(m.pos))
+		for p, i in m.pos {
+			d := p - m.rig.pos[i]
+			if abs(d.x) + abs(d.y) + abs(d.z) > 1e-4 { testing.expectf(t, false, "vertex %v moved %v", i, d); break }
+		}
+		testing.expect(t, !engine.mesh_play(a, "fly", 0) && a.pose == nil)
+		testing.expect(t, engine.mesh_play(a, "RUN", 0) && a.animation == "run")
+		testing.expect(t, engine.mesh_play(b, "idle", 0))
+		engine.mesh_animation_step(a, 0.15)
+		na, nb := engine.node_mesh(a), engine.node_mesh(b)
+		testing.expect(t, na != nb && raw_data(na.idx) == raw_data(nb.idx)) // own vertices, shared triangles
+		testing.expectf(t, na.hi.z - na.lo.z > nb.hi.z - nb.lo.z + 0.2, "one runs, the other stands: %v %v", na.hi - na.lo, nb.hi - nb.lo)
+		for n in na.nrm { if !near3(n.x * n.x + n.y * n.y + n.z * n.z, 1, 1e-3) { testing.expectf(t, false, "normal %v", n); break } }
+
+		// changing takes `fade` seconds and starts from what was seen
+		before := na.pos[len(na.pos) - 1]
+		testing.expect(t, engine.mesh_play(a, "idle", 0.2, restart = false))
+		first := engine.node_mesh(a).pos[len(na.pos) - 1]
+		testing.expectf(t, near3(first.x, before.x, 1e-3) && near3(first.y, before.y, 1e-3) && near3(first.z, before.z, 1e-3), "no jump: %v %v", before, first)
+		engine.mesh_animation_step(a, 0.1)
+		time := a.anim_time
+		testing.expect(t, engine.mesh_play(a, "idle", 0.2, restart = false) && a.anim_time == time) // already playing: nothing happens
+		engine.mesh_animation_step(b, 0.1); engine.mesh_animation_step(a, 0.2); engine.mesh_animation_step(b, 0.2)
+		pa, pb := engine.node_mesh(a).pos[0], engine.node_mesh(b).pos[0]
+		testing.expectf(t, near3(pa.y, pb.y, 1e-3), "both stand now: %v %v", pa, pb)
+
+		// once, and back
+		testing.expect(t, engine.mesh_play_once(a, "jump", 0))
+		testing.expect(t, !engine.mesh_animation_step(a, 0.6) && a.animation == "jump")
+		testing.expect(t, engine.mesh_animation_step(a, 0.2) && a.animation == "idle" && a.playing)
+		a.loop_anim = false
+		engine.mesh_play(a, "wave", 0)
+		testing.expect(t, engine.mesh_animation_step(a, 9) && !a.playing && near3(a.anim_time, 1.8, 1e-3)) // stays at the end
+		testing.expect(t, !engine.mesh_animation_step(a, 9))
+		a.play_speed = -1
+		engine.mesh_play(a, "wave", 0)
+		testing.expect(t, near3(a.anim_time, 1.8, 1e-3) && engine.mesh_animation_step(a, 2) && a.anim_time == 0)
+
+		// it is saved; another model without that animation leaves it at rest
+		text := engine.scene_to_string(b)
+		testing.expectf(t, strings.contains(text, "animation = \"idle\"") && !strings.contains(text, "playing"), "%s", text)
+		engine.mesh_play(a, "", 0)
+		testing.expect(t, a.pose == nil && engine.node_mesh(a) == m)
+		testing.expect(t, engine.mesh_set_model(b, "windmill.glb") && b.pose == nil && b.animation == "idle")
+	})
+}
+
+@(test)
+model_animation_damaged :: proc(t: ^testing.T) {
+	with_models(t, proc(t: ^testing.T, root: ^engine.Node) {
+		data, err := os.read_entire_file(ANIMATED + "/nubi.glb", context.allocator)
+		testing.expect(t, err == nil)
+		if err != nil { return }
+		seed: u32 = 777
+		next :: proc(s: ^u32) -> int { s^ = s^ * 1664525 + 1013904223; return int(s^ >> 8) }
+		json_size := int(data[12]) | int(data[13]) << 8
+		copy_ := make([]u8, len(data))
+		digits := "0123456789-e.,"
+		read := 0
+		for round in 0 ..< 400 {
+			copy(copy_, data)
+			for _ in 0 ..< (round % 4 == 0 ? 3 : 1) {
+				i := 20 + next(&seed) % json_size
+				if copy_[i] >= '0' && copy_[i] <= '9' { copy_[i] = digits[next(&seed) % (round % 4 == 0 ? len(digits) : 10)] } else if round % 4 == 0 { copy_[i] = u8(next(&seed)) }
+			}
+			for _ in 0 ..< (round % 2) * 20 { copy_[20 + json_size + next(&seed) % (len(data) - 20 - json_size)] = u8(next(&seed)) }
+			m, e := engine.parse_model("odd.glb", copy_)
+			if e == "" && m.rig != nil {
+				read += 1
+				n := engine.node_new(.Mesh3D)
+				n.model = m
+				for c in m.rig.clips { engine.mesh_play(n, c.name, 0.1); engine.mesh_animation_step(n, 0.05); engine.node_mesh(n) }
+				engine.pose_free(n)
+			}
+			free_all(context.temp_allocator)
+		}
+		testing.expectf(t, read > 50, "only %v could be read", read)
+	})
 }

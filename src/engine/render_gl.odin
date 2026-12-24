@@ -329,16 +329,23 @@ gl_target :: proc(w, h: int, msaa: bool) {
 @(private)
 gl_mesh :: proc(m: ^Mesh) -> GL_Mesh {
 	gm := &m.gpu
-	if gm.vbo != 0 {
+	if m.base != nil { // a Pose: its own vertices, the triangles of the model
+		base := gl_mesh(m.base)
+		gm.ebo, gm.count = base.ebo, base.count
+	}
+	if gm.vbo != 0 && !m.moved {
 		gl.BindBuffer(gl.ARRAY_BUFFER, gm.vbo); gl.BindBuffer(gl.ELEMENT_ARRAY_BUFFER, gm.ebo)
 		return gm^
 	}
+	m.moved = false
 	data := make([][8]f32, len(m.pos))
 	defer delete(data)
 	for p, i in m.pos { data[i] = {p.x, p.y, p.z, m.nrm[i].x, m.nrm[i].y, m.nrm[i].z, m.uv[i].x, m.uv[i].y} }
-	gl.GenBuffers(1, &gm.vbo); gl.GenBuffers(1, &gm.ebo)
+	if gm.vbo == 0 { gl.GenBuffers(1, &gm.vbo) }
 	gl.BindBuffer(gl.ARRAY_BUFFER, gm.vbo)
-	gl.BufferData(gl.ARRAY_BUFFER, len(data) * size_of([8]f32), raw_data(data), gl.STATIC_DRAW)
+	gl.BufferData(gl.ARRAY_BUFFER, len(data) * size_of([8]f32), raw_data(data), m.base != nil ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW)
+	if m.base != nil { gl.BindBuffer(gl.ELEMENT_ARRAY_BUFFER, gm.ebo); return gm^ }
+	gl.GenBuffers(1, &gm.ebo)
 	gl.BindBuffer(gl.ELEMENT_ARRAY_BUFFER, gm.ebo)
 	gl.BufferData(gl.ELEMENT_ARRAY_BUFFER, len(m.idx) * 4, raw_data(m.idx[:]), gl.STATIC_DRAW)
 	gm.count = i32(len(m.idx))
@@ -372,6 +379,11 @@ gl_image :: proc(img: ^Image3) {
 	}
 	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
 	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT)
+}
+
+@(private)
+gl_pose_free :: proc(m: ^Mesh) {
+	if m.gpu.vbo != 0 { gl.DeleteBuffers(1, &m.gpu.vbo); m.gpu = {} }
 }
 
 @(private)

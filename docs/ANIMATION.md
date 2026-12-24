@@ -1,5 +1,7 @@
 # Animación
 
+Animaciones de modelos 3D: ver [3D.md](3D.md#animaciones-de-modelos).
+
 ## AnimatedSprite2D
 
 Hoja de sprites (`hframes` x `vframes` celdas, por filas) con animaciones por rangos de fotogramas.

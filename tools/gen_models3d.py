@@ -67,6 +67,7 @@ def pictures():
 class Glb:
     def __init__(self):
         self.bin, self.views, self.accessors = b"", [], []
+        self.roots = None  # nodes without parent, None = all
         self.doc = {"asset": {"version": "2.0", "generator": "Nuvia tools/gen_models3d.py"}, "materials": [], "images": [], "textures": [], "nodes": [], "meshes": []}
 
     def view(self, data):
@@ -77,9 +78,9 @@ class Glb:
 
     def accessor(self, a, kind):
         a = np.asarray(a)
-        ints = kind == "SCALAR"
-        a = a.astype(np.uint16 if ints else np.float32)
-        acc = {"bufferView": self.view(a.tobytes()), "componentType": 5123 if ints else 5126, "count": len(a), "type": kind}
+        number, code, kind = {"SCALAR": (np.uint16, 5123, kind), "JOINTS": (np.uint8, 5121, "VEC4"), "FLOAT": (np.float32, 5126, "SCALAR")}.get(kind, (np.float32, 5126, kind))
+        a = a.astype(number)
+        acc = {"bufferView": self.view(a.tobytes()), "componentType": code, "count": len(a), "type": kind}
         if kind == "VEC3":
             acc["min"], acc["max"] = a.min(0).tolist(), a.max(0).tolist()
         self.accessors.append(acc)
@@ -110,7 +111,7 @@ class Glb:
     def save(self, name):
         self.bin += b"\0" * (-len(self.bin) % 4)
         doc = {k: v for k, v in self.doc.items() if v}
-        doc.update(scene=0, scenes=[{"nodes": list(range(len(doc["nodes"])))}], bufferViews=self.views, accessors=self.accessors, buffers=[{"byteLength": len(self.bin)}])
+        doc.update(scene=0, scenes=[{"nodes": self.roots or list(range(len(doc["nodes"])))}], bufferViews=self.views, accessors=self.accessors, buffers=[{"byteLength": len(self.bin)}])
         js = json.dumps(doc, separators=(",", ":")).encode()
         js += b" " * (-len(js) % 4)
         total = 12 + 8 + len(js) + 8 + len(self.bin)
@@ -243,9 +244,10 @@ def rock():
     open(os.path.join(OUT, "rock.obj"), "w", newline="\n").write("# Nuvia tools/gen_models3d.py\n" + "".join("v %.4f %.4f %.4f\n" % p for p in v) + "".join("f " + " ".join(map(str, q)) + "\n" for q in f))
 
 
-os.makedirs(OUT, exist_ok=True)
-house(pictures())
-island()
-tree()
-rock()
-print({f: os.path.getsize(os.path.join(OUT, f)) for f in sorted(os.listdir(OUT))})
+if __name__ == "__main__":
+    os.makedirs(OUT, exist_ok=True)
+    house(pictures())
+    island()
+    tree()
+    rock()
+    print({f: os.path.getsize(os.path.join(OUT, f)) for f in sorted(os.listdir(OUT))})

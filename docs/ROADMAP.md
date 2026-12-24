@@ -11,4 +11,4 @@ Lista viva de lo que queremos hacer, en orden aproximado.
    Y 3D: ver docs/RENDER.md (render por GPU: diseño, sin implementar).
 3. Jolt en Linux/macOS: hecho en CI (plantillas con Physics3D y smoke test). Física 3D verificada en un móvil Android de gama alta. Falta verificarla en equipos reales con Linux y macOS.
 4. Física 3D: misma cobertura que en 2D, hecha (capas, `spin`, `on_wall`, `touched` en Walker3D, `Joint3D`; `examples/joints3d`). Modelos con colisión propia: hecho.
-5. 3D: hechas las luces puntuales (`Lamp3D`) y las sombras del sol (`examples/lamps3d`). Modelos `.glb`/`.gltf`/`.obj` y texturas (`examples/models3d`), y render por software en varios núcleos. Falta: animaciones de modelos, sombras de lámparas, probar texturas en Android, gizmos de mover/rotar en el editor 3D.
+5. 3D: hechas las luces puntuales (`Lamp3D`) y las sombras del sol (`examples/lamps3d`). Modelos `.glb`/`.gltf`/`.obj` y texturas (`examples/models3d`), y render por software en varios núcleos. Animaciones de modelos (`examples/animation3d`). Falta: colgar nodos de un hueso, shape keys, sombras de lámparas, probar texturas en Android, gizmos de mover/rotar en el editor 3D.

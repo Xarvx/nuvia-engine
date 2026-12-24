@@ -11,7 +11,7 @@ import stbi "vendor:stb/image"
 
 // 3D models from files: .glb / .gltf (glTF 2.0) and .obj + .mtl, reduced to the same `Mesh` the built-in shapes use.
 // Written here instead of using a C library so that every platform reads exactly the same (docs/3D.md lists what is read).
-// Not supported: skeletons, animations, morph targets, Draco compression.
+// Skeletons and animations: rig3d.odin. Not supported: morph targets, Draco compression.
 
 // Pictures for 3D surfaces: plain pixels with smaller and smaller copies, so that far away surfaces do not shimmer.
 Image3 :: struct {
@@ -111,7 +111,9 @@ load_model :: proc(path: string) -> ^Mesh {
 mesh_set_model :: proc(n: ^Node, path: string) -> bool {
 	delete(n.model_path)
 	n.model_path = strings.clone(normalize_path(path))
+	pose_free(n)
 	n.model = n.model_path == "" ? nil : load_model(n.model_path)
+	mesh_replay(n)
 	return n.model != nil || n.model_path == ""
 }
 
@@ -129,6 +131,7 @@ parse_model :: proc(path: string, data: []u8) -> (^Mesh, string) {
 @(private)
 mesh_free :: proc(m: ^Mesh) {
 	for img in m.images { image3_free(img) }
+	rig_free(m.rig)
 	delete(m.pos); delete(m.nrm); delete(m.uv); delete(m.idx); delete(m.parts); delete(m.images)
 	free(m)
 }
@@ -152,6 +155,8 @@ flat_normals :: proc(m: ^Mesh, first_vert, first_idx: int) {
 	idx := make([]u32, len(m.idx) - first_idx, tmp); copy(idx, m.idx[first_idx:])
 	pos, nrm := make([]Vec3, len(m.pos) - first_vert, tmp), make([]Vec3, len(m.pos) - first_vert, tmp)
 	uv := make([]Vec2, len(pos), tmp)
+	skin: []Skin_Vtx
+	if m.rig != nil { skin = make([]Skin_Vtx, len(pos), tmp); copy(skin, m.rig.skin[first_vert:]); resize(&m.rig.skin, first_vert) }
 	copy(pos, m.pos[first_vert:]); copy(nrm, m.nrm[first_vert:]); copy(uv, m.uv[first_vert:])
 	resize(&m.pos, first_vert); resize(&m.nrm, first_vert); resize(&m.uv, first_vert); resize(&m.idx, first_idx)
 	for i := 0; i + 2 < len(idx); i += 3 {
@@ -160,6 +165,7 @@ flat_normals :: proc(m: ^Mesh, first_vert, first_idx: int) {
 		for v in t {
 			append(&m.idx, u32(len(m.pos)))
 			append(&m.pos, pos[v]); append(&m.uv, uv[v]); append(&m.nrm, nrm[v] == {} ? flat : nrm[v])
+			if m.rig != nil { append(&m.rig.skin, skin[v]) }
 		}
 	}
 }
@@ -173,7 +179,11 @@ Gltf :: struct {
 	buffers: [][]u8,
 	mesh:    ^Mesh,
 	images:  map[int]^Image3,
+	seen:    []bool,      // nodes already read: each has one parent, damaged files may say otherwise
+	skins:   map[int]Skin,
 }
+@(private = "file")
+Skin :: struct { first, count: int } // in Rig.bones
 
 @(private = "file")
 num :: proc(o: json.Object, key: string, def: f64 = 0) -> f64 {
@@ -252,6 +262,13 @@ parse_gltf :: proc(m: ^Mesh, path: string, data: []u8) -> string {
 	}
 	gl := Gltf{root = root, dir = slashpath.dir(path, context.temp_allocator), mesh = m}
 	gl.images = make(map[int]^Image3, 8, context.temp_allocator)
+	gl.skins = make(map[int]Skin, 8, context.temp_allocator)
+	gl.seen = make([]bool, len(arr(root, "nodes")), context.temp_allocator)
+	if len(arr(root, "animations")) > 0 || len(arr(root, "skins")) > 0 {
+		m.rig = new(Rig)
+		m.rig.nodes = make([]Rig_Node, len(gl.seen))
+		for &n in m.rig.nodes { n.parent = -1; n.rest = {q = {0, 0, 0, 1}, s = {1, 1, 1}} }
+	}
 	list := arr(root, "buffers")
 	gl.buffers = make([][]u8, len(list), context.temp_allocator)
 	for i in 0 ..< len(list) {
@@ -266,44 +283,136 @@ parse_gltf :: proc(m: ^Mesh, path: string, data: []u8) -> string {
 	ident := Mat4(1)
 	scenes := arr(root, "scenes")
 	if scene, ok := at(scenes, int(num(root, "scene"))); ok {
-		for n in arr(scene, "nodes") { if i, is_int := n.(json.Integer); is_int { if e := gltf_node(&gl, int(i), ident, 0); e != "" { return e } } }
+		for n in arr(scene, "nodes") { if i, is_int := n.(json.Integer); is_int { if e := gltf_node(&gl, int(i), ident, -1, 0); e != "" { return e } } }
 	} else {
 		nodes := arr(root, "nodes") // no scene: start at the nodes that are nobody's child
 		child := make([]bool, len(nodes), context.temp_allocator)
 		for i in 0 ..< len(nodes) { n, _ := at(nodes, i); for c in arr(n, "children") { if k, is_int := c.(json.Integer); is_int && k >= 0 && int(k) < len(child) { child[k] = true } } }
-		for i in 0 ..< len(nodes) { if !child[i] { if e := gltf_node(&gl, i, ident, 0); e != "" { return e } } }
+		for i in 0 ..< len(nodes) { if !child[i] { if e := gltf_node(&gl, i, ident, -1, 0); e != "" { return e } } }
+	}
+	if m.rig != nil {
+		if e := gltf_clips(&gl); e != "" { return e }
+		r := m.rig
+		if len(m.pos) == 0 || len(m.idx) == 0 { return "" }
+		// the mesh itself is the model at rest
+		r.pos, r.nrm = m.pos, m.nrm
+		m.pos, m.nrm = make([dynamic]Vec3, len(r.pos)), make([dynamic]Vec3, len(r.pos))
+		rest := make([]Local3, len(r.nodes), context.temp_allocator)
+		rig_sample(r, -1, 0, rest)
+		rig_skin(r, rest, m.pos[:], m.nrm[:])
+		if len(r.clips) == 0 { rig_free(r); m.rig = nil }
 	}
 	return ""
 }
 
 @(private = "file")
-gltf_node :: proc(gl: ^Gltf, index: int, parent: Mat4, depth: int) -> string {
+gltf_node :: proc(gl: ^Gltf, index: int, parent: Mat4, parent_index: int, depth: int) -> string {
 	n, ok := at(arr(gl.root, "nodes"), index)
-	if !ok || depth > 64 { return "" }
+	if !ok || depth > 256 || gl.seen[index] { return "" }
+	gl.seen[index] = true
 	local := Mat4(1)
+	rest := Local3{q = {0, 0, 0, 1}, s = {1, 1, 1}}
 	mv: [16]f32
-	if floats(arr(n, "matrix"), mv[:]) {
+	fixed := floats(arr(n, "matrix"), mv[:])
+	if fixed {
 		for c in 0 ..< 4 { for r in 0 ..< 4 { local[r, c] = mv[c * 4 + r] } }
 	} else {
-		t, s := Vec3{}, Vec3{1, 1, 1}
-		q := [4]f32{0, 0, 0, 1}
-		floats(arr(n, "translation"), t[:]); floats(arr(n, "scale"), s[:]); floats(arr(n, "rotation"), q[:])
-		x, y, z, w := q.x, q.y, q.z, q.w
-		local = Mat4{
-			(1 - 2 * (y * y + z * z)) * s.x, 2 * (x * y - w * z) * s.y, 2 * (x * z + w * y) * s.z, t.x,
-			2 * (x * y + w * z) * s.x, (1 - 2 * (x * x + z * z)) * s.y, 2 * (y * z - w * x) * s.z, t.y,
-			2 * (x * z - w * y) * s.x, 2 * (y * z + w * x) * s.y, (1 - 2 * (x * x + y * y)) * s.z, t.z,
-			0, 0, 0, 1,
-		}
+		floats(arr(n, "translation"), rest.t[:]); floats(arr(n, "scale"), rest.s[:]); floats(arr(n, "rotation"), rest.q[:])
+		local = local3_matrix(rest)
 	}
 	world := parent * local
+	if r := gl.mesh.rig; r != nil {
+		r.nodes[index] = {parent = parent_index, rest = rest, fixed = fixed, mat = local}
+		append(&r.order, index)
+	}
 	if _, has := n["mesh"]; has {
 		if msh, found := at(arr(gl.root, "meshes"), int(num(n, "mesh", -1))); found {
+			skin := Skin{}
+			if gl.mesh.rig != nil {
+				if skin, ok = gltf_skin(gl, int(num(n, "skin", -1)), index); !ok { return "its skeleton does not add up (damaged file?)" }
+			}
 			prims := arr(msh, "primitives")
-			for i in 0 ..< len(prims) { if p, pok := at(prims, i); pok { if e := gltf_primitive(gl, p, world); e != "" { return e } } }
+			for i in 0 ..< len(prims) { if p, pok := at(prims, i); pok { if e := gltf_primitive(gl, p, world, skin); e != "" { return e } } }
 		}
 	}
-	for c in arr(n, "children") { if i, is_int := c.(json.Integer); is_int { if e := gltf_node(gl, int(i), world, depth + 1); e != "" { return e } } }
+	for c in arr(n, "children") { if i, is_int := c.(json.Integer); is_int { if e := gltf_node(gl, int(i), world, index, depth + 1); e != "" { return e } } }
+	return ""
+}
+
+// The bones that move a mesh: those of its skin or, without one, the node it is in (count = 1).
+@(private = "file")
+gltf_skin :: proc(gl: ^Gltf, index, node: int) -> (Skin, bool) {
+	r := gl.mesh.rig
+	s, has := at(arr(gl.root, "skins"), index)
+	if !has {
+		if len(r.bones) >= 65535 { return {}, false }
+		append(&r.bones, Rig_Bone{node, Mat4(1)})
+		return {len(r.bones) - 1, 0}, true
+	}
+	if done, ok := gl.skins[index]; ok { return done, true }
+	joints := arr(s, "joints")
+	out := Skin{len(r.bones), len(joints)}
+	if out.count == 0 || out.first + out.count > 65535 { return {}, false }
+	inv: Accessor
+	if _, given := s["inverseBindMatrices"]; given {
+		err: string
+		inv, err = accessor(gl, int(num(s, "inverseBindMatrices", -1)))
+		if err != "" || inv.comps != 16 || inv.kind != 5126 || inv.count < out.count { return {}, false }
+	}
+	for j, i in joints {
+		k, is_int := j.(json.Integer)
+		if !is_int || k < 0 || int(k) >= len(r.nodes) { return {}, false }
+		b := Rig_Bone{int(k), Mat4(1)}
+		if inv.data != nil { for c in 0 ..< 4 { for row in 0 ..< 3 { b.inv[row, c] = read_f32(&inv, i, c * 4 + row) } } }
+		append(&r.bones, b)
+	}
+	gl.skins[index] = out
+	return out, true
+}
+
+@(private = "file")
+gltf_clips :: proc(gl: ^Gltf) -> string {
+	r := gl.mesh.rig
+	list := arr(gl.root, "animations")
+	for i in 0 ..< len(list) {
+		a, _ := at(list, i)
+		append(&r.clips, Clip{name = strings.clone(str(a, "name") != "" ? str(a, "name") : fmt.tprintf("clip%d", i + 1))})
+		clip := &r.clips[i]
+		start, end := f32(1e30), f32(0)
+		channels, samplers := arr(a, "channels"), arr(a, "samplers")
+		for j in 0 ..< len(channels) {
+			o, _ := at(channels, j)
+			target := obj(o, "target")
+			c := Channel{node = int(num(target, "node", -1))}
+			if c.node < 0 || c.node >= len(r.nodes) { continue }
+			switch str(target, "path") {
+			case "translation": c.path = .Move
+			case "rotation": c.path = .Turn
+			case "scale": c.path = .Scale
+			case: continue // shape keys
+			}
+			s, found := at(samplers, int(num(o, "sampler", -1)))
+			if !found { return "its animations do not add up (damaged file?)" }
+			switch str(s, "interpolation") {
+			case "STEP": c.kind = .Step
+			case "CUBICSPLINE": c.kind = .Cubic
+			}
+			times, err := accessor(gl, int(num(s, "input", -1)))
+			if err != "" { return err }
+			values, err2 := accessor(gl, int(num(s, "output", -1)))
+			if err2 != "" { return err2 }
+			per := c.kind == .Cubic ? 3 : 1
+			if times.comps != 1 || values.comps != (c.path == .Turn ? 4 : 3) || values.count < times.count * per { return "its animations do not add up (damaged file?)" }
+			c.times, c.values = make([]f32, times.count), make([][4]f32, times.count * per)
+			for &t, k in c.times { t = read_f32(&times, k, 0) }
+			for &v, k in c.values { for m in 0 ..< values.comps { v[m] = read_f32(&values, k, m) } }
+			append(&clip.channels, c)
+			start, end = min(start, c.times[0]), max(end, c.times[times.count - 1])
+		}
+		if len(clip.channels) == 0 { continue }
+		for c in clip.channels { for &t in c.times { t -= start } } // many programs start at frame 1: that would be a pause
+		clip.length = max(end - start, 0)
+	}
 	return ""
 }
 
@@ -323,6 +432,7 @@ accessor :: proc(gl: ^Gltf, index: int) -> (a: Accessor, err: string) {
 	case "VEC2": a.comps = 2
 	case "VEC3": a.comps = 3
 	case "VEC4": a.comps = 4
+	case "MAT4": a.comps = 16
 	case: return a, BAD
 	}
 	size := 0
@@ -377,10 +487,11 @@ to_screen :: proc(v: f32) -> f32 {
 }
 
 @(private = "file")
-gltf_primitive :: proc(gl: ^Gltf, p: json.Object, world: Mat4) -> string {
+gltf_primitive :: proc(gl: ^Gltf, p: json.Object, node_world: Mat4, skin: Skin) -> string {
 	mode := int(num(p, "mode", 4))
 	if mode != 4 { return mode < 4 ? "" : "it uses triangle strips or fans, which Nuvia does not read" } // points and lines: skipped
 	m := gl.mesh
+	world := m.rig != nil ? Mat4(1) : node_world // with a rig, the bones place the vertices
 	attrs := obj(p, "attributes")
 	pos, err := accessor(gl, int(num(attrs, "POSITION", -1)))
 	if err != "" { return err }
@@ -413,6 +524,30 @@ gltf_primitive :: proc(gl: ^Gltf, p: json.Object, world: Mat4) -> string {
 		if e != "" { return e }
 		if a.count >= pos.count && a.comps == 2 { for i in 0 ..< pos.count { m.uv[first_vert + i] = {read_f32(&a, i, 0), read_f32(&a, i, 1)} } }
 	}
+	if m.rig != nil {
+		resize(&m.rig.skin, len(m.pos))
+		for &s in m.rig.skin[first_vert:] { s = {bone = {0 = u16(skin.first)}, weight = {0 = 1}} }
+		if skin.count > 0 {
+			j, e := accessor(gl, int(num(attrs, "JOINTS_0", -1)))
+			w, e2 := accessor(gl, int(num(attrs, "WEIGHTS_0", -1)))
+			if e != "" || e2 != "" || j.comps != 4 || w.comps != 4 || j.count < pos.count || w.count < pos.count { return "its skeleton does not add up (damaged file?)" }
+			j.normalized = false
+			for i in 0 ..< pos.count {
+				s := Skin_Vtx{bone = {0 ..< 4 = u16(skin.first)}}
+				sum: f32
+				for k in 0 ..< 4 {
+					weight := read_f32(&w, i, k)
+					if !(weight > 0 && weight < 1e6) { continue }
+					bone := int(read_f32(&j, i, k))
+					if bone < 0 || bone >= skin.count { return "its skeleton does not add up (damaged file?)" }
+					s.bone[k], s.weight[k] = u16(skin.first + bone), weight
+					sum += weight
+				}
+				if sum > 0 { s.weight /= sum } else { s.weight[0] = 1 }
+				m.rig.skin[first_vert + i] = s
+			}
+		}
+	}
 	if _, has := p["indices"]; has {
 		a, e := accessor(gl, int(num(p, "indices", -1)))
 		if e != "" { return e }
@@ -426,6 +561,10 @@ gltf_primitive :: proc(gl: ^Gltf, p: json.Object, world: Mat4) -> string {
 		for i := 0; i + 2 < pos.count; i += 3 { b := u32(first_vert + i); append(&m.idx, b, b + (mirrored ? 2 : 1), b + (mirrored ? 1 : 2)) }
 	}
 	if !has_normals { flat_normals(m, first_vert, first_idx) }
+	if m.rig != nil && skin.count == 0 { // mirrored by its bone: the triangles turn around
+		x, y, z := mat_col(node_world, 0), mat_col(node_world, 1), mat_col(node_world, 2)
+		if vdot(x, vcross(y, z)) < 0 { for i := first_idx; i + 2 < len(m.idx); i += 3 { m.idx[i + 1], m.idx[i + 2] = m.idx[i + 2], m.idx[i + 1] } }
+	}
 
 	part := Mesh_Part{first = first_idx, color = {1, 1, 1}}
 	mode_name := ""
@@ -455,7 +594,7 @@ gltf_primitive :: proc(gl: ^Gltf, p: json.Object, world: Mat4) -> string {
 two_sided :: proc(m: ^Mesh, first_vert, first_idx: int) {
 	verts, count := len(m.pos), len(m.idx)
 	off := u32(verts - first_vert)
-	for i in first_vert ..< verts { append(&m.pos, m.pos[i]); append(&m.nrm, -m.nrm[i]); append(&m.uv, m.uv[i]) }
+	for i in first_vert ..< verts { append(&m.pos, m.pos[i]); append(&m.nrm, -m.nrm[i]); append(&m.uv, m.uv[i]); if m.rig != nil { append(&m.rig.skin, m.rig.skin[i]) } }
 	for i := first_idx; i + 2 < count; i += 3 { append(&m.idx, m.idx[i] + off, m.idx[i + 2] + off, m.idx[i + 1] + off) }
 }
 

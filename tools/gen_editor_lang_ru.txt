@@ -458,6 +458,9 @@ Choose an image|Выберите изображение
 Model|Модель
 Choose a 3D model|Выберите 3D-модель
 Repeat|Повтор
+Animation|Анимация
+Loop|Зациклить
+Speed|Скорость
 Select a Mesh3D first to assign %s|Сначала выберите Mesh3D, чтобы назначить %s
 cannot read the model %s (see Output)|не удаётся прочитать модель %s (см. вывод)
 Choose a tileset image|Выберите изображение набора тайлов

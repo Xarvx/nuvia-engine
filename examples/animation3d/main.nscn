@@ -1,0 +1,64 @@
+[Node] Main
+    script = "main.ks"
+    [Sky3D] Sky
+        top = "#5c85db"
+        bottom = "#dbebff"
+        ambient = 0.45
+        fog = 0.01
+    [Sun3D] Sun
+        rotation = Vec3(-45, 30, 0)
+        color = "#fff4e0"
+    [Camera3D] Camera
+        position = Vec3(0, 4, 8)
+    [Mesh3D] Floor
+        shape = "plane"
+        size = Vec3(60, 1, 60)
+        color = "#8fbf78"
+        body = "static"
+    [Mesh3D] Windmill
+        model = "windmill.glb"
+        animation = "spin"
+        position = Vec3(-6, 0, -8)
+        rotation = Vec3(0, 20, 0)
+        body = "static"
+    [Mesh3D] FastWindmill
+        model = "windmill.glb"
+        play_speed = 2.5
+        animation = "spin"
+        position = Vec3(8, 0, -12)
+        rotation = Vec3(0, -15, 0)
+        body = "static"
+    [Mesh3D] Greeter
+        model = "nubi.glb"
+        animation = "wave"
+        position = Vec3(-2.5, 0, -1.5)
+        rotation = Vec3(0, 25, 0)
+        color = "#ffd0c0"
+    [Mesh3D] Runner
+        model = "nubi.glb"
+        animation = "run"
+        position = Vec3(2.8, 0, -1.5)
+        rotation = Vec3(0, -30, 0)
+        color = "#d8ffc8"
+    [Walker3D] Hero
+        position = Vec3(0, 0, 1)
+        radius = 0.3
+        height = 1.6
+        [Mesh3D] Model
+            model = "nubi.glb"
+            animation = "idle"
+    [TouchButton] Jump
+        position = Vec2(1150, 560)
+        size = Vec2(110, 110)
+        text = "JUMP"
+        action = "ui_accept"
+    [TouchButton] Wave
+        position = Vec2(1020, 610)
+        size = Vec2(90, 90)
+        text = "WAVE"
+        action = "wave"
+    [Joystick] Stick
+        position = Vec2(150, 570)
+    [Label] Help
+        position = Vec2(20, 14)
+        text = "Animation 3D  -  stick/arrows: run (Shift: walk), space: jump, F: wave"

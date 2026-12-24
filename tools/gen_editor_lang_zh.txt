@@ -458,6 +458,9 @@ Choose an image|选择图片
 Model|模型
 Choose a 3D model|选择 3D 模型
 Repeat|重复
+Animation|动画
+Loop|循环
+Speed|速度
 Select a Mesh3D first to assign %s|请先选择一个 Mesh3D 再指定 %s
 cannot read the model %s (see Output)|无法读取模型 %s（见输出）
 Choose a tileset image|选择图块集图片

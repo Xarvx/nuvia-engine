@@ -106,6 +106,12 @@ string_arg_candidates :: proc(d: ^Doc, fname, recv: string, set: ^map[string]boo
 		files_with(set, {".png", ".jpg", ".jpeg", ".bmp"})
 	case strings.contains(f, "model"):
 		files_with(set, {".glb", ".gltf", ".obj"})
+	case f == "play" || f == "play_once":
+		collect_clips :: proc(n: ^Node, set: ^map[string]bool) {
+			if n.model != nil && n.model.rig != nil { for c in n.model.rig.clips { set[c.name] = true } }
+			for c in n.children { collect_clips(c, set) }
+		}
+		if root := scene_root(); root != nil { collect_clips(root, set) }
 	case f == "load_font":
 		files_with(set, {".ttf"})
 	case f == "get_node" || f == "node_get" || f == "find_node":

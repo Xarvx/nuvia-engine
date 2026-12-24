@@ -473,6 +473,9 @@ Choose an image|Elige una imagen|Escolhe uma imagem|Choisissez une image|Bild w�
 Model|Modelo|Modelo|Modèle|Modell
 Choose a 3D model|Elige un modelo 3D|Escolhe um modelo 3D|Choisissez un modèle 3D|3D-Modell wählen
 Repeat|Repetir|Repetir|Répéter|Wiederholen
+Animation|Animación|Animação|Animation|Animation
+Loop|En bucle|Em ciclo|En boucle|Schleife
+Speed|Velocidad|Velocidade|Vitesse|Tempo
 Select a Mesh3D first to assign %s|Selecciona primero un Mesh3D para asignar %s|Selecione um Mesh3D primeiro para atribuir %s|Sélectionnez d'abord un Mesh3D pour assigner %s|Wähle zuerst einen Mesh3D, um %s zuzuweisen
 cannot read the model %s (see Output)|no se puede leer el modelo %s (mira Salida)|não é possível ler o modelo %s (veja Saída)|impossible de lire le modèle %s (voir Sortie)|Modell %s kann nicht gelesen werden (siehe Ausgabe)
 Choose a tileset image|Elige la imagen del tileset|Escolhe a imagem do tileset|Choisissez l'image du tileset|Tileset-Bild wählen

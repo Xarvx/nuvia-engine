@@ -101,6 +101,9 @@ Mesh :: struct {
 	path:     string, // model file; "" = built-in shape
 	id:       int,    // models: 1, 2, 3...
 	gpu:      GL_Mesh,
+	rig:      ^Rig,   // bones and animations (rig3d.odin); nil = it never moves
+	base:     ^Mesh,  // a Pose: the model it shares everything with but pos and nrm
+	moved:    bool,   // a Pose: pos and nrm changed since they were sent to the GPU
 }
 // Triangles that share a material.
 Mesh_Part :: struct {
@@ -589,8 +592,11 @@ image_at :: #force_inline proc "contextless" (lv: Image_Level, u, v: f32) -> u32
 
 // ---------------- helpers for tools (editor gizmos, picking) ----------------
 
-// The mesh a Mesh3D draws: its model or, without one, its shape.
-node_mesh :: proc(n: ^Node) -> ^Mesh { return n.model != nil ? n.model : get_mesh(n.shape) }
+// The mesh a Mesh3D draws: its model (as its animation has it now) or, without one, its shape.
+node_mesh :: proc(n: ^Node) -> ^Mesh {
+	if n.pose != nil { pose_update(n); return &n.pose.mesh }
+	return n.model != nil ? n.model : get_mesh(n.shape)
+}
 
 // Opposite corners of a Mesh3D (or Zone3D), before the node's own transform.
 node_box :: proc(n: ^Node) -> (lo, hi: Vec3) {

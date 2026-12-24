@@ -151,6 +151,8 @@ Node :: struct {
 	shape:     Mesh_Shape,     // Mesh3D
 	model:     ^Mesh,          // Mesh3D: drawn instead of the shape (model3d.odin); shared, never freed
 	model_path: string,        // Mesh3D: what the scene asked for, kept even when it cannot be read
+	pose:      ^Pose,          // Mesh3D: runtime, its model as it is now (rig3d.odin). Uses `animation`, `playing`, `loop_anim`, `anim_time` too
+	play_speed, blend: f32,    // Mesh3D: animation speed (1 = normal) / seconds to change from one to another
 	texture_repeat: Vec2,      // Mesh3D: how many times the picture repeats
 	fov:       f32,            // Camera3D: vertical field of view
 	near_clip, far_clip: f32,  // Camera3D
@@ -208,6 +210,7 @@ node_init_defaults :: proc(n: ^Node, kind: Node_Kind) {
 	n.hframes, n.vframes, n.fps, n.loop_anim = 1, 1, 10, true
 	n.tile_size = {16, 16}
 	n.scale3, n.size3, n.texture_repeat = {1, 1, 1}, {1, 1, 1}, {1, 1}
+	n.play_speed, n.blend = 1, 0.2
 	n.fov, n.near_clip, n.far_clip = 70, 0.1, 500
 	n.energy = 1
 	n.mass, n.friction, n.gravity_scale = 1, 0.5, 1
@@ -239,6 +242,7 @@ node_finalize :: proc(self: ^ks.Native) {
 		if len(s) > 0 { delete(s) }
 	}
 	for k, v in n.script_vars { delete(k); delete(v) }
+	pose_free(n)
 	delete(n.script_vars)
 	delete(n.children)
 	delete(n.prev_overlaps)
@@ -331,6 +335,7 @@ node_destroy :: proc(n: ^Node) {
 	if n.parent != nil { node_remove_child(n.parent, n) } else { node_exit_tree(n) }
 	for len(n.children) > 0 { node_destroy(n.children[len(n.children) - 1]) }
 	delete(n.children)
+	pose_free(n)
 	n.freed = true
 	n.native.instance = nil // the GC reclaims the script instance; a tombstone must not keep a dangling pointer
 	// NOTE: the Node memory is kept as a tombstone (scripts may still hold a ^Native pointing at it; every

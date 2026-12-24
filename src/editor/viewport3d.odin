@@ -92,6 +92,21 @@ pick3d :: proc(root: ^Node, cam: ^Node, o, d: Vec3, w, h, px, py: f32) -> ^Node 
 	return best
 }
 
+anim3_last: u64
+// The selected model moves in the view, so that its animation can be seen without playing the game.
+anim3_preview :: proc() {
+	now := SDL.GetTicks64()
+	dt := f32(min(now - anim3_last, 100)) / 1000
+	anim3_last = now
+	if !anim3_moving() { return }
+	n := ed.selected
+	if engine.mesh_animation_step(n, dt) { engine.mesh_play(n, n.animation, 0) } // without loop: start over
+}
+anim3_moving :: proc() -> bool {
+	n := ed.selected
+	return n != nil && !n.freed && n.pose != nil && n.playing && ed.tab == .Scene
+}
+
 draw_viewport3d :: proc() {
 	r := engine.g.renderer
 	vp := SDL.Rect{ed.viewport.x, ed.viewport.y, ed.viewport.w, ed.viewport.h}
@@ -99,6 +114,7 @@ draw_viewport3d :: proc() {
 	SDL.RenderFillRect(r, &vp)
 	SDL.RenderSetClipRect(r, &vp)
 	cam: Node; cam3_fill(&cam)
+	anim3_preview()
 	// While the camera is moving the scene is drawn at a lower resolution (the software rasteriser's cost is per pixel):
 	// navigation stays fluid and the full quality returns a moment after it stops.
 	scale := max(engine.g.render_scale, 0.5)

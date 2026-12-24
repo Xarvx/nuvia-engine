@@ -76,8 +76,13 @@ update_animations :: proc(dt: f64) {
 
 @(private = "file")
 anim_step :: proc(n: ^Node, data: rawptr) {
-	if n.kind != .AnimatedSprite2D || n.freed || !n.playing { return }
+	if n.freed { return }
 	dt := (cast(^f64)data)^
+	if n.pose != nil {
+		if mesh_animation_step(n, f32(dt)) && n.sig_finished != nil { ks.emit_signal(&g.interp, n.sig_finished) }
+		return
+	}
+	if n.kind != .AnimatedSprite2D || !n.playing { return }
 	count := n.anim_end - n.anim_start + 1
 	if count < 1 || n.fps <= 0 { return }
 	n.anim_time += f32(dt)
