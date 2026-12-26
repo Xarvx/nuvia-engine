@@ -17,11 +17,48 @@
         size = Vec3(60, 1, 60)
         color = "#8fa67a"
         body = "static"
-    [Mesh3D] House
-        position = Vec3(-5, 1.5, -5)
-        size = Vec3(4, 3, 4)
-        color = "#d9b99b"
-        body = "static"
+    [Node3D] House
+        position = Vec3(-5, 0, -5)
+        [Mesh3D] Back
+            position = Vec3(0, 1.5, -1.9)
+            size = Vec3(4, 3, 0.2)
+            color = "#d9b99b"
+            body = "static"
+        [Mesh3D] Left
+            position = Vec3(-1.9, 1.5, 0)
+            size = Vec3(0.2, 3, 3.6)
+            color = "#d9b99b"
+            body = "static"
+        [Mesh3D] Right
+            position = Vec3(1.9, 1.5, 0)
+            size = Vec3(0.2, 3, 3.6)
+            color = "#d9b99b"
+            body = "static"
+        [Mesh3D] FrontLeft
+            position = Vec3(-1.3, 1.5, 1.9)
+            size = Vec3(1.4, 3, 0.2)
+            color = "#d9b99b"
+            body = "static"
+        [Mesh3D] FrontRight
+            position = Vec3(1.3, 1.5, 1.9)
+            size = Vec3(1.4, 3, 0.2)
+            color = "#d9b99b"
+            body = "static"
+        [Mesh3D] OverDoor
+            position = Vec3(0, 2.65, 1.9)
+            size = Vec3(1.2, 0.7, 0.2)
+            color = "#d9b99b"
+            body = "static"
+        [Mesh3D] Ceiling
+            position = Vec3(0, 3.05, 0)
+            size = Vec3(4, 0.1, 4)
+            color = "#d9b99b"
+        [Lamp3D] Hearth
+            position = Vec3(0, 1.7, -0.6)
+            color = "#ffc070"
+            range = 9
+            energy = 1.6
+            shadow = 0.95
     [Mesh3D] Roof
         shape = "cone"
         position = Vec3(-5, 4, -5)
@@ -122,6 +159,7 @@
             position = Vec3(0.6, 1.6, 0.6)
             color = "#ff7a3c"
             range = 4
+            shadow = 0.8
     [Label] Hint
         position = Vec2(20, 16)
         text = "Lamps 3D  -  stick/arrows: walk, space: day or night"

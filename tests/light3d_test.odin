@@ -70,8 +70,45 @@ lamps_and_shadows_3d :: proc(t: ^testing.T) {
 	px = engine.render_to_pixels(cam, W, H)
 	testing.expect(t, light_of(px, at(2), H / 2) > night + 60)
 
+	// the shadows of a lamp: a box between it and the floor, in the six directions of its map
+	for c in root.children { if c.kind == .Lamp3D { c.energy = 0 } }
+	lamp.energy, lamp.pos3, lamp.color, lamp.radius = 1, {0, 3, 0}, {1, 1, 1, 1}, 8
+	box.visible, box.pos3, box.size3 = true, {1.5, 1.5, 0}, {0.6, 0.6, 0.6} // its shadow falls on x = 3
+	px = engine.render_to_pixels(cam, W, H)
+	open_, other := light_of(px, at(3), H / 2), light_of(px, at(-3), H / 2)
+	testing.expectf(t, abs(open_ - other) <= 3, "shadow = 0 goes through: %v %v", open_, other)
+	testing.expect(t, engine.node_set_prop(&lamp.native, "shadow", 1.0) && !engine.node_set_prop(&lamp.native, "shadow", 2.0))
+	px = engine.render_to_pixels(cam, W, H)
+	testing.expectf(t, light_of(px, at(3), H / 2) <= night + 6, "dark behind the box: %v, night %v", light_of(px, at(3), H / 2), night)
+	testing.expectf(t, abs(light_of(px, at(-3), H / 2) - other) <= 8, "the other side stays: %v %v", light_of(px, at(-3), H / 2), other)
+	box.visible = false
+	px = engine.render_to_pixels(cam, W, H)
+	for x in -5 ..= 5 { testing.expectf(t, light_of(px, at(f32(x)), H / 2) >= light_of(px, at(f32(x) < 0 ? -5 : 5), H / 2), "nothing shades itself at %v", x) }
+	flat := light_of(px, at(3), H / 2)
+	testing.expectf(t, abs(flat - other) <= 8, "the floor does not shade itself: %v %v", flat, other)
+	// a globe around the lamp does not cover it; a plane that looks at it does
+	box.visible, box.shape, box.pos3 = true, .Sphere, lamp.pos3
+	cam.pos3 = {0, 2.5, 0} // under the globe
+	px = engine.render_to_pixels(cam, W, H)
+	inside := light_of(px, W / 2, H / 2)
+	testing.expectf(t, inside > night + 100, "a globe lets its light out: %v", inside)
+	box.shape, box.pos3, box.size3, box.rot3 = .Plane, {0, 2.7, 0}, {2, 1, 2}, {}
+	px = engine.render_to_pixels(cam, W, H)
+	testing.expectf(t, light_of(px, W / 2, H / 2) <= night + 6, "a plane is a wall: %v", light_of(px, W / 2, H / 2))
+	cam.pos3, box.visible, box.shape = {0, 10, 0}, false, .Box
+
+	// more shadows than maps: each map goes to one lamp, the strongest first
+	scene := engine.Render_Scene{camera = {world = engine.node_global_matrix3(cam), fov = 70, near = 0.1, far = 100}, lamps = make([dynamic]engine.Render_Lamp, context.temp_allocator)}
+	for i in 0 ..< 7 { append(&scene.lamps, engine.Render_Lamp{pos = {f32(i) - 3, 1, 0}, color = f32(i + 1), reach = 4, shadow = i == 6 ? 0 : 1, slot = -1}) }
+	append(&scene.lamps, engine.Render_Lamp{pos = {0, 30, 0}, color = 50, reach = 4, shadow = 1, slot = -1}) // behind the camera
+	testing.expect_value(t, engine.choose_shadow_lamps(&scene, 1), engine.MAX_SHADOW_LAMPS)
+	for l, i in scene.lamps { testing.expectf(t, (l.slot >= 0) == (i >= 2 && i <= 5), "lamp %v has map %v", i, l.slot) }
+	testing.expect(t, scene.lamps[5].slot == 0 && scene.lamps[5].shadow == 1)
+
 	// what the editor writes
+	testing.expect(t, strings.contains(engine.scene_to_string(lamp), "shadow = 1"))
 	sun.shadow = 0.25
+	lamp.radius = 3
 	text := engine.scene_to_string(root)
 	testing.expect(t, strings.contains(text, "shadow = 0.25") && strings.contains(text, "shadow_range = 5") && strings.contains(text, "range = 3"))
 }

@@ -1189,7 +1189,8 @@ inspector_panel :: proc(ctx: ^mu.Context) {
 			c := edit_float(ctx, T("Energy"), &n.energy, 0.02)
 			c |= edit_float(ctx, T("Range"), &n.radius, 0.05)
 			c |= edit_color(ctx, T("Color"), &n.color)
-			n.energy, n.radius = max(n.energy, 0), max(n.radius, 0)
+			c |= edit_float(ctx, T("Shadow"), &n.shadow, 0.01)
+			n.energy, n.radius, n.shadow = max(n.energy, 0), max(n.radius, 0), clamp(n.shadow, 0, 1)
 			if c { mark_changed() }
 		}
 	case .Sky3D:

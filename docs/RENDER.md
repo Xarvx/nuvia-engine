@@ -93,6 +93,7 @@ PBR, post-proceso estilo cine, deferred, Vulkan, ray tracing. No encajan con la 
   depth/cull/blend/scissor, máscara de profundidad, color de limpieza, textura enlazada).
 - Sombras y lámparas (`engine/light3d.odin`): el mapa de sombras es una textura RGBA8 de 1024x1024 con la altura empaquetada (vale
   en OpenGL ES 2, que no garantiza texturas de profundidad); el *fragment shader* lo consulta y suma hasta 8 lámparas por malla.
+- Sombras de lámparas: hasta 4 mapas de seis caras en una sola textura RGBA8 (`gl_lamp_pass`), con las fórmulas de `lamp_shadow` en `light3d.odin`.
 - Mismas fórmulas que el software, en el *vertex shader* (GLSL 1.20): sol, ambiente hemisférico, niebla, `bands` toon; el cielo es un
   quad con el mismo degradado suavizado. Geometría = las mismas primitivas (`get_mesh`).
 - El editor sigue con el software (su viewport 3D no usa GL todavía).

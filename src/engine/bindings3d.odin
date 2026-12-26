@@ -84,6 +84,7 @@ node3d_get_prop :: proc(n: ^Node, name: string) -> (ks.Value, bool) {
 		case "color": return color_value(n.color), true
 		case "energy": return f64(n.energy), true
 		case "range": return f64(n.radius), true
+		case "shadow": return f64(n.shadow), true
 		}
 	case .Sky3D:
 		switch name {
@@ -175,6 +176,7 @@ node3d_set_prop :: proc(n: ^Node, name: string, v: ks.Value) -> bool {
 		case "color": if c, ok := color_of(v); ok { n.color = c; return true }
 		case "energy": if f, ok := ks.to_f64(v); ok && f >= 0 { n.energy = f32(f); return true }
 		case "range": if f, ok := ks.to_f64(v); ok && f >= 0 { n.radius = f32(f); return true }
+		case "shadow": if f, ok := ks.to_f64(v); ok && f >= 0 && f <= 1 { n.shadow = f32(f); return true }
 		}
 	case .Sky3D:
 		switch name {

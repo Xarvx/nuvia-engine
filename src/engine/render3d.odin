@@ -267,6 +267,7 @@ raster_scene :: proc(scene: ^Render_Scene) {
 	}
 	shadow := fit_shadow(scene, view.aspect, SHADOW_SIZE)
 	if shadow.on { draw_shadow_map(scene, &shadow) }
+	draw_lamp_maps(scene, choose_shadow_lamps(scene, view.aspect))
 	for &lamp in scene.lamps { lamp_rect(&lamp, &view) }
 	list := Draw_List{tris = make([dynamic]Draw_Tri, 0, 4096, context.temp_allocator), light = &scene.light}
 	for &m in scene.meshes { draw_mesh(&m, &view, scene, &shadow, &list) }
@@ -502,12 +503,13 @@ raster_tri :: proc(a, b, c: ^Vtx, sh: ^Shading, y0, y1: int, $LAMPS, $PICTURE: b
 			near: [MAX_LAMPS]^Render_Lamp // the ones that reach this row, and between which columns
 			near_count := 0
 			nx0, nx1 := w, -1
-			lit_x := -2
+			lit_x, skip := -2, 1
 			lit: Vec3
 			for &lamp in sh.lamps[:sh.lamp_count] {
 				if y < lamp.y0 || y > lamp.y1 { continue }
 				near[near_count] = &lamp
 				near_count += 1
+				if lamp.slot >= 0 { skip = 0 } // shadows have edges
 				nx0, nx1 = min(nx0, lamp.x0), max(nx1, lamp.x1)
 			}
 		}
@@ -540,7 +542,7 @@ raster_tri :: proc(a, b, c: ^Vtx, sh: ^Shading, y0, y1: int, $LAMPS, $PICTURE: b
 					}
 					when LAMPS {
 						if x >= nx0 && x <= nx1 {
-							if x > lit_x + 1 { // lamp light changes slowly: once every two pixels is enough
+							if x > lit_x + skip { // lamp light changes slowly: once every two pixels is enough
 								lit_x = x
 								lit = {}
 								q := transmute([8]f32)((a.b * V8(w0) + b.b * V8(w1) + c.b * V8(w2)) * V8(k))

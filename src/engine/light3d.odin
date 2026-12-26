@@ -6,7 +6,7 @@ import "core:math"
 //
 // Sun shadows: a depth map of the scene seen from the sun. A shadow keeps the same place in the sun's view whatever it falls
 // on, so the map only has to cover the casters that the camera could see, not the ground: small scenes get sharp shadows.
-// Lamps (Lamp3D) light per pixel and cast no shadows.
+// Lamps (Lamp3D) light per pixel. Those with `shadow` look at the scene in the six directions of a cube: see "lamp shadows".
 
 MAX_LAMPS :: 8         // per mesh: the ones that reach it with most strength
 SHADOW_SIZE :: 512     // texels per side, software
@@ -18,6 +18,8 @@ Render_Lamp :: struct {
 	color: Vec3, // times energy
 	reach: f32,
 	x0, x1, y0, y1: int, // software: pixels it can light
+	shadow: f32, // how dark its shadows are
+	slot:  int,  // which of the maps it has; -1 = none
 }
 
 // How to go from a world point to the shadow map: u, v = texels, d = height towards the sun.
@@ -151,7 +153,155 @@ lamp_light :: proc(lamp: ^Render_Lamp, p, n: Vec3, bands: int) -> f32 {
 	a := 1 - d2 / r2
 	t := vdot(n, l) / math.sqrt(max(d2, 1e-8)) * 0.75 + 0.25
 	if t <= 0 { return 0 }
-	return light_bands(t * a * a, bands)
+	lit := light_bands(t * a * a, bands)
+	if lamp.slot >= 0 && lit > 0.002 { lit *= 1 - lamp_shadow(lamp, p, n, vdot(n, l) / math.sqrt(max(d2, 1e-8))) }
+	return lit
+}
+
+// ---------------- lamp shadows ----------------
+//
+// Each lamp with a map sees the scene through the six faces of a cube, along the axes of the world. A point belongs to the
+// face of its longest coordinate `m`, and its place there is the other two divided by m. The map keeps the nearest thing
+// that looks at the lamp, so a lamp inside a globe is not covered by it. Planes do cast here: they make walls and ceilings.
+
+MAX_SHADOW_LAMPS :: 4    // at a time: the ones that matter most to the camera
+LAMP_MAP :: 160          // texels per side of a face, software
+LAMP_MAP_GL :: 256
+LAMP_NEAR :: 0.03        // what is closer to the lamp casts nothing
+LAMP_PUSH :: 2.0         // texels a surface is pushed before it is compared, so that it does not shade itself
+LAMP_GRAZE :: 0.15       // surfaces that hardly look at the lamp get less shadow, as with the sun
+
+Cube_Face :: struct { right, up, out: Vec3 } // right x up looks back at the lamp
+CUBE_FACES := [6]Cube_Face{
+	{{0, 0, 1}, {0, 1, 0}, {1, 0, 0}}, {{0, 0, -1}, {0, 1, 0}, {-1, 0, 0}},
+	{{1, 0, 0}, {0, 0, 1}, {0, 1, 0}}, {{1, 0, 0}, {0, 0, -1}, {0, -1, 0}},
+	{{-1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, {{1, 0, 0}, {0, 1, 0}, {0, 0, -1}},
+}
+
+// Gives a map to the lamps that matter most, and returns how many got one. When there are more than fit, the shadows of the
+// last ones fade out before they lose theirs.
+choose_shadow_lamps :: proc(scene: ^Render_Scene, aspect: f32) -> int {
+	cam := scene.camera.world
+	o, right, up, back := mat_col(cam, 3), vnorm(mat_col(cam, 0)), vnorm(mat_col(cam, 1)), vnorm(mat_col(cam, 2))
+	th := math.tan(clamp(scene.camera.fov, 5, 170) * DEG * 0.5)
+	best: [MAX_SHADOW_LAMPS + 1]int
+	score: [MAX_SHADOW_LAMPS + 1]f32
+	count := 0
+	for &lamp, i in scene.lamps {
+		if lamp.shadow <= 0 { continue }
+		// is any of what it lights in view?
+		d := lamp.pos - o
+		x, y, z := abs(vdot(d, right)), abs(vdot(d, up)), -vdot(d, back)
+		tx := th * aspect
+		if z < -lamp.reach || x - z * tx > lamp.reach * math.sqrt(1 + tx * tx) || y - z * th > lamp.reach * math.sqrt(1 + th * th) { continue }
+		sc := max(lamp.color.r, lamp.color.g, lamp.color.b) * lamp.reach / (vlen(d) + lamp.reach)
+		at := count
+		for at > 0 && score[at - 1] < sc { at -= 1 }
+		if at > MAX_SHADOW_LAMPS { continue }
+		count = min(count + 1, MAX_SHADOW_LAMPS + 1)
+		for k := count - 1; k > at; k -= 1 { score[k], best[k] = score[k - 1], best[k - 1] }
+		score[at], best[at] = sc, i
+	}
+	next := score[MAX_SHADOW_LAMPS]
+	used := min(count, MAX_SHADOW_LAMPS)
+	for k in 0 ..< used {
+		lamp := &scene.lamps[best[k]]
+		lamp.slot = k
+		lamp.shadow = min(lamp.shadow, 1)
+		if next > 0 { lamp.shadow *= clamp((score[k] - next) / (score[k] * 0.2), 0, 1) }
+	}
+	return used
+}
+
+// Centre and radius of a ball around a mesh.
+mesh_ball :: proc(m: ^Render_Mesh) -> (Vec3, f32) {
+	c, half := mesh_middle(m)
+	x, y, z := mat_col(m.world, 0) * half.x, mat_col(m.world, 1) * half.y, mat_col(m.world, 2) * half.z
+	return c, vlen(x) + vlen(y) + vlen(z)
+}
+
+// Whether something in that ball can be in the map of a face. `c` is measured from the lamp.
+ball_in_face :: proc(f: ^Cube_Face, c: Vec3, r, reach: f32) -> bool {
+	if vlen(c) - r > reach { return false }
+	m := vdot(c, f.out)
+	return m + r > LAMP_NEAR && abs(vdot(c, f.right)) - m <= r * 1.4143 && abs(vdot(c, f.up)) - m <= r * 1.4143
+}
+
+@(private) lamp_maps: []f32 // six faces per lamp, one after another: 1 / distance along the axis of the face; 0 = nothing
+
+@(private = "file")
+Lamp_Caster :: struct { pts: []Vec3, idx: []u32, c: Vec3, r: f32 }
+@(private = "file")
+Lamp_Job :: struct { casters: [dynamic]Lamp_Caster, lamps: [MAX_SHADOW_LAMPS]Render_Lamp }
+
+@(private)
+draw_lamp_maps :: proc(scene: ^Render_Scene, count: int) {
+	if count == 0 { return }
+	if lamp_maps == nil { lamp_maps = make([]f32, MAX_SHADOW_LAMPS * 6 * LAMP_MAP * LAMP_MAP) }
+	job := Lamp_Job{casters = make([dynamic]Lamp_Caster, context.temp_allocator)}
+	for lamp in scene.lamps { if lamp.slot >= 0 { job.lamps[lamp.slot] = lamp } }
+	for &m in scene.meshes {
+		c, r := mesh_ball(&m)
+		near := false
+		for &lamp in job.lamps[:count] { if vlen(c - lamp.pos) - r < lamp.reach { near = true; break } }
+		if !near { continue }
+		x, y, z, o := mat_col(m.world, 0) * m.size.x, mat_col(m.world, 1) * m.size.y, mat_col(m.world, 2) * m.size.z, mat_col(m.world, 3)
+		pts := make([]Vec3, len(m.mesh.pos), context.temp_allocator)
+		for p, i in m.mesh.pos { pts[i] = o + x * p.x + y * p.y + z * p.z }
+		append(&job.casters, Lamp_Caster{pts, m.mesh.idx[:], c, r})
+	}
+	parallel_rows(count * 6, rawptr(&job), draw_lamp_faces, 1)
+}
+
+@(private = "file")
+draw_lamp_faces :: proc(data: rawptr, f0, f1: int) {
+	job := cast(^Lamp_Job)data
+	N :: LAMP_MAP
+	for i in f0 ..< f1 {
+		lamp, f := &job.lamps[i / 6], &CUBE_FACES[i % 6]
+		out := lamp_maps[i * N * N:(i + 1) * N * N]
+		#no_bounds_check for &v in out { v = 0 }
+		for &c in job.casters {
+			if !ball_in_face(f, c.c - lamp.pos, c.r, lamp.reach) { continue }
+			#no_bounds_check for t := 0; t + 2 < len(c.idx); t += 3 {
+				v: [3]Vec3 // right, up, distance
+				for k in 0 ..< 3 { d := c.pts[c.idx[t + k]] - lamp.pos; v[k] = {vdot(d, f.right), vdot(d, f.up), vdot(d, f.out)} }
+				if v[0].z < LAMP_NEAR && v[1].z < LAMP_NEAR && v[2].z < LAMP_NEAR { continue }
+				if v[0].x > v[0].z && v[1].x > v[1].z && v[2].x > v[2].z { continue }
+				if -v[0].x > v[0].z && -v[1].x > v[1].z && -v[2].x > v[2].z { continue }
+				if v[0].y > v[0].z && v[1].y > v[1].z && v[2].y > v[2].z { continue }
+				if -v[0].y > v[0].z && -v[1].y > v[1].z && -v[2].y > v[2].z { continue }
+				poly: [4]Vec3 // cut at LAMP_NEAR
+				n := 0
+				for k in 0 ..< 3 {
+					a, b := v[k], v[(k + 1) % 3]
+					if a.z >= LAMP_NEAR { poly[n] = a; n += 1 }
+					if (a.z >= LAMP_NEAR) != (b.z >= LAMP_NEAR) { poly[n] = a + (b - a) * ((LAMP_NEAR - a.z) / (b.z - a.z)); n += 1 }
+				}
+				for &p in poly[:n] { iz := 1 / p.z; p = {(p.x * iz * (N - 2) + N) * 0.5, (p.y * iz * (N - 2) + N) * 0.5, iz} }
+				for k in 1 ..< n - 1 { shadow_tri(out, N, poly[0], poly[k], poly[k + 1]) }
+			}
+		}
+	}
+}
+
+// Share of the light of a lamp that something takes from a point. The faces leave a border of one texel, for soft edges.
+@(private)
+lamp_shadow :: proc(lamp: ^Render_Lamp, p, n: Vec3, facing: f32) -> f32 {
+	w := clamp(facing / LAMP_GRAZE, 0, 1)
+	if w <= 0 { return 0 }
+	N :: LAMP_MAP
+	d := p - lamp.pos
+	d += n * (max(abs(d.x), abs(d.y), abs(d.z)) * (2 * LAMP_PUSH / (N - 2)))
+	a := Vec3{abs(d.x), abs(d.y), abs(d.z)}
+	m, u, v: f32
+	face: int
+	if a.x >= a.y && a.x >= a.z { m, u, v, face = a.x, d.x > 0 ? d.z : -d.z, d.y, d.x > 0 ? 0 : 1 } else if a.y >= a.z { m, u, v, face = a.y, d.x, d.y > 0 ? d.z : -d.z, d.y > 0 ? 2 : 3 } else { m, u, v, face = a.z, d.z > 0 ? -d.x : d.x, d.y, d.z > 0 ? 4 : 5 }
+	if m < LAMP_NEAR { return 0 }
+	first := (lamp.slot * 6 + face) * N * N
+	k := f32(N - 2) / m
+	s := shadow_at(lamp_maps[first:first + N * N], N, {(u * k + N) * 0.5, (v * k + N) * 0.5, 1 / (m * (1 - 1.0 / (N - 2)))})
+	return s * w * w * (3 - 2 * w) * lamp.shadow
 }
 
 // The pixels a lamp can light: those of a box around its sphere.
@@ -192,14 +342,17 @@ draw_shadow_map :: proc(scene: ^Render_Scene, s: ^Shadow_View) {
 		x, y, z, o := mat_col(m.world, 0) * m.size.x, mat_col(m.world, 1) * m.size.y, mat_col(m.world, 2) * m.size.z, mat_col(m.world, 3)
 		pts := make([]Vec3, len(mesh.pos), context.temp_allocator)
 		for p, i in mesh.pos { pts[i] = shadow_coord(s, o + x * p.x + y * p.y + z * p.z) }
-		for i := 0; i + 2 < len(mesh.idx); i += 3 { shadow_tri(n, pts[mesh.idx[i]], pts[mesh.idx[i + 1]], pts[mesh.idx[i + 2]]) }
+		for i := 0; i + 2 < len(mesh.idx); i += 3 { shadow_tri(shadow_map, n, pts[mesh.idx[i]], pts[mesh.idx[i + 1]], pts[mesh.idx[i + 2]]) }
 	}
 }
 
 @(private = "file")
-shadow_tri :: proc(n: int, a, b, c: Vec3) {
+shadow_tri :: proc(out: []f32, n: int, a, b, c: Vec3) {
 	area := (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
-	if area < 1e-6 { return } // looks away from the sun
+	if area < 1e-6 { return } // looks away from the light
+	ab, bc, ca := b.xy - a.xy, c.xy - b.xy, a.xy - c.xy
+	// needles (the poles of a sphere): rounding decides which way they look
+	if area < 1e-4 * max(ab.x * ab.x + ab.y * ab.y, bc.x * bc.x + bc.y * bc.y, ca.x * ca.x + ca.y * ca.y) { return }
 	x0, x1 := max(int(math.ceil(min(a.x, b.x, c.x) - 0.5)), 0), min(int(math.floor(max(a.x, b.x, c.x) - 0.5)), n - 1)
 	y0, y1 := max(int(math.ceil(min(a.y, b.y, c.y) - 0.5)), 0), min(int(math.floor(max(a.y, b.y, c.y) - 0.5)), n - 1)
 	inv := 1 / area
@@ -208,7 +361,7 @@ shadow_tri :: proc(n: int, a, b, c: Vec3) {
 	dzy := ((c.z - a.z) * (b.x - a.x) - (b.z - a.z) * (c.x - a.x)) * inv
 	#no_bounds_check for y in y0 ..= y1 {
 		py := f32(y) + 0.5
-		row := shadow_map[y * n:(y + 1) * n]
+		row := out[y * n:(y + 1) * n]
 		for x in x0 ..= x1 {
 			px := f32(x) + 0.5
 			if (c.x - b.x) * (py - b.y) - (c.y - b.y) * (px - b.x) < 0 { continue }

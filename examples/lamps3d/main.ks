@@ -1,6 +1,7 @@
 extends Node
 
-# Lamp3D: street lamps, a torch that flickers and a coloured light that circles the fountain. The moon (a Sun3D) casts the shadows.
+# Lamp3D: street lamps, a torch that flickers and a coloured light that circles the fountain. The moon (a Sun3D) casts
+# shadows, and so do the lamps with shadow > 0: the one in the house only gets out through the door.
 var t = 0.0
 var day = false
 var fairy
@@ -9,6 +10,7 @@ func _ready():
     fairy = Lamp3D.new()
     fairy.color = "#58d0ff"
     fairy.range = 5
+    fairy.shadow = 0.8
     add_child(fairy)
 
 func _process(delta):

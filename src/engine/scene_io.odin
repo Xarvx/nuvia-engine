@@ -106,6 +106,7 @@ write_node :: proc(sb: ^strings.Builder, n: ^Node, depth: int) {
 		if n.color != def.color { prop(sb, pad2, "color", quote(color_to_hex(n.color))) }
 		if n.energy != def.energy { prop(sb, pad2, "energy", fmt.tprintf("%v", n.energy)) }
 		if n.radius != def.radius { prop(sb, pad2, "range", fmt.tprintf("%v", n.radius)) }
+		if n.shadow != def.shadow { prop(sb, pad2, "shadow", fmt.tprintf("%v", n.shadow)) }
 	case .Sky3D:
 		if n.color != def.color { prop(sb, pad2, "top", quote(color_to_hex(n.color))) }
 		if n.color2 != def.color2 { prop(sb, pad2, "bottom", quote(color_to_hex(n.color2))) }

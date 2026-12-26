@@ -27,13 +27,16 @@ GL_Locs :: struct {
 	sky_top2, sky_bot2: i32,
 	sh_right, sh_up, sh_dir, sh_org, sh_tex, sh_push, sh_cut, sh_map, sh_info: i32, // light3d.odin
 	lamp_pos, lamp_col, lamps: i32,
+	lamp_map, lamp_info, l_model, l_vp, l_reach: i32, // lamp shadows
 	tex, tex_on, repeat: i32,
 	d_model, d_right, d_up, d_dir, d_org, d_tex, d_range: i32, // shadow map pass
 }
 
 GLR :: struct {
 	tried, ok: bool,
-	prog, sky_prog, depth_prog: u32,
+	prog, sky_prog, depth_prog, lamp_prog: u32,
+	lm_fbo, lm_tex, lm_rb: u32, // maps of the lamps: 2 x 2 blocks of 3 x 2 faces
+	lm_bad: bool,
 	sh_fbo, sh_tex, sh_rb: u32, // shadow map: heights packed in RGBA8, so that it works on OpenGL ES 2 too
 	sh_bad: bool,
 	es2: bool,          // OpenGL ES 2: no multisampling, 16-bit depth
@@ -106,7 +109,9 @@ uniform float u_bands;
 uniform sampler2D u_sh_map;
 uniform vec3 u_sh_info; // texels per side (0 = no shadows), 1 / that, how far shadows reach
 uniform vec4 u_lamp_pos[8]; // w = 1 / reach^2
-uniform vec3 u_lamp_col[8];
+uniform vec4 u_lamp_col[8]; // w = which map + how dark its shadows are; negative = no shadows
+uniform sampler2D u_lamp_map;
+uniform vec3 u_lamp_info; // texels per side of a face, 1 / width and 1 / height of all the maps
 uniform float u_lamps;
 varying vec2 v_uv;
 uniform vec3 u_sky_bot;
@@ -116,6 +121,34 @@ float covers(vec2 texel, float h) {
 	vec4 p = texture2D(u_sh_map, (texel + 0.5) * u_sh_info.y);
 	float d = dot(p, vec4(1.0, 1.0 / 255.0, 1.0 / 65025.0, 1.0 / 16581375.0));
 	return d > 0.01 && d > h ? 1.0 : 0.0; // 0 = no caster there
+}
+float blocks(vec2 texel, float h) {
+	vec4 p = texture2D(u_lamp_map, (texel + 0.5) * u_lamp_info.yz);
+	float d = dot(p, vec4(1.0, 1.0 / 255.0, 1.0 / 65025.0, 1.0 / 16581375.0));
+	return d > h ? 1.0 : 0.0;
+}
+// lamp_shadow() of light3d.odin. d = from the lamp to the point
+float lamp_shadow(vec3 d, vec3 n, float facing, float map, float reach) {
+	float w = clamp(facing / 0.15, 0.0, 1.0);
+	if (map < 0.0 || w <= 0.0) return 0.0;
+	float inner = u_lamp_info.x - 2.0;
+	vec3 a = abs(d);
+	d += n * (max(a.x, max(a.y, a.z)) * 4.0 / inner);
+	a = abs(d);
+	float m; vec2 q; vec2 face;
+	if (a.x >= a.y && a.x >= a.z) { m = a.x; q = vec2(d.x > 0.0 ? d.z : -d.z, d.y); face = vec2(d.x > 0.0 ? 0.0 : 1.0, 0.0); }
+	else if (a.y >= a.z) { m = a.y; q = vec2(d.x, d.y > 0.0 ? d.z : -d.z); face = d.y > 0.0 ? vec2(2.0, 0.0) : vec2(0.0, 1.0); }
+	else { m = a.z; q = vec2(d.z > 0.0 ? -d.x : d.x, d.y); face = vec2(d.z > 0.0 ? 1.0 : 2.0, 1.0); }
+	if (m < 0.03) return 0.0;
+	float slot = floor(map);
+	vec2 first = (face + vec2(3.0 * mod(slot, 2.0), 2.0 * floor(slot * 0.5))) * u_lamp_info.x;
+	vec2 at = (q * inner / m + u_lamp_info.x) * 0.5 - 0.5;
+	vec2 i = floor(at);
+	vec2 f = at - i;
+	i += first;
+	float h = max(1.0 - m * (1.0 - 1.0 / inner) / reach, 0.004);
+	float s = mix(mix(blocks(i, h), blocks(i + vec2(1.0, 0.0), h), f.x), mix(blocks(i + vec2(0.0, 1.0), h), blocks(i + vec2(1.0, 1.0), h), f.x), f.y);
+	return s * w * w * (3.0 - 2.0 * w) * (map - slot) / 0.99;
 }
 float bands(float t) {
 	if (u_bands < 0.5) return t;
@@ -142,8 +175,10 @@ void main() {
 		vec3 l = u_lamp_pos[k].xyz - v_wp;
 		float d2 = dot(l, l);
 		float a = max(1.0 - d2 * u_lamp_pos[k].w, 0.0);
-		float t = max(dot(v_nw, l) / sqrt(max(d2, 1e-8)) * 0.75 + 0.25, 0.0);
-		sum += u_lamp_col[k] * bands(t * a * a);
+		float facing = dot(v_nw, l) / sqrt(max(d2, 1e-8));
+		float t = max(facing * 0.75 + 0.25, 0.0);
+		float b = bands(t * a * a);
+		if (b > 0.002) sum += u_lamp_col[k].rgb * b * (1.0 - lamp_shadow(-l, v_nw, facing, u_lamp_col[k].w, 1.0 / sqrt(u_lamp_pos[k].w)));
 	}
 	col += u_color * sum * v_keep.x;
 	if (u_tex_on > 0.5) { // the picture colours the light, not the fog
@@ -169,6 +204,19 @@ void main() {
 DEPTH_FRAG :: `varying float v_h;
 void main() {
 	vec4 p = fract(clamp(v_h, 0.0, 0.9999) * vec4(1.0, 255.0, 65025.0, 16581375.0));
+	gl_FragColor = p - p.yzww * vec4(1.0 / 255.0, 1.0 / 255.0, 1.0 / 255.0, 0.0);
+}
+`
+// One face of the map of a lamp: 1 = at the lamp, 0 = out of its reach or nothing there.
+LAMP_VERT :: `attribute vec3 a_pos;
+uniform mat4 u_model, u_vp;
+varying float v_m;
+void main() { gl_Position = u_vp * (u_model * vec4(a_pos, 1.0)); v_m = gl_Position.w; }
+`
+LAMP_FRAG :: `varying float v_m;
+uniform float u_reach;
+void main() {
+	vec4 p = fract(clamp(1.0 - v_m / u_reach, 0.0, 0.9999) * vec4(1.0, 255.0, 65025.0, 16581375.0));
 	gl_FragColor = p - p.yzww * vec4(1.0 / 255.0, 1.0 / 255.0, 1.0 / 255.0, 0.0);
 }
 `
@@ -253,7 +301,9 @@ gl_backend_ready :: proc() -> bool {
 	if !ok2 { return false }
 	dp, ok3 := gl_compile(DEPTH_VERT, DEPTH_FRAG)
 	if !ok3 { return false }
-	glr.prog, glr.sky_prog, glr.depth_prog = var_prog, sky, dp
+	lm, ok4 := gl_compile(LAMP_VERT, LAMP_FRAG)
+	if !ok4 { return false }
+	glr.prog, glr.sky_prog, glr.depth_prog, glr.lamp_prog = var_prog, sky, dp, lm
 	u :: proc(p: u32, n: cstring) -> i32 { return gl.GetUniformLocation(p, n) }
 	glr.loc = GL_Locs{
 		model = u(var_prog, "u_model"), nrm = u(var_prog, "u_nrm"), vp = u(var_prog, "u_vp"), campos = u(var_prog, "u_campos"),
@@ -263,6 +313,7 @@ gl_backend_ready :: proc() -> bool {
 		sh_right = u(var_prog, "u_sh_right"), sh_up = u(var_prog, "u_sh_up"), sh_dir = u(var_prog, "u_sh_dir"), sh_org = u(var_prog, "u_sh_org"),
 		sh_tex = u(var_prog, "u_sh_tex"), sh_push = u(var_prog, "u_sh_push"), sh_cut = u(var_prog, "u_sh_cut"), sh_map = u(var_prog, "u_sh_map"),
 		sh_info = u(var_prog, "u_sh_info"), lamp_pos = u(var_prog, "u_lamp_pos"), lamp_col = u(var_prog, "u_lamp_col"), lamps = u(var_prog, "u_lamps"),
+		lamp_map = u(var_prog, "u_lamp_map"), lamp_info = u(var_prog, "u_lamp_info"), l_model = u(lm, "u_model"), l_vp = u(lm, "u_vp"), l_reach = u(lm, "u_reach"),
 		tex = u(var_prog, "u_tex"), tex_on = u(var_prog, "u_tex_on"), repeat = u(var_prog, "u_repeat"),
 		d_model = u(dp, "u_model"), d_right = u(dp, "u_sh_right"), d_up = u(dp, "u_sh_up"), d_dir = u(dp, "u_sh_dir"), d_org = u(dp, "u_sh_org"),
 		d_tex = u(dp, "u_sh_tex"), d_range = u(dp, "u_range"),
@@ -409,41 +460,91 @@ gl_model_matrix :: proc(m: ^Render_Mesh) -> Mat4 {
 	}
 }
 
-// Draws the shadow map. The caller has already saved the GL state and leaves its own framebuffer for later.
+// Something to draw a map into. False = this GPU cannot.
 @(private)
-gl_shadow_pass :: proc(scene: ^Render_Scene, s: ^Shadow_View) -> bool {
-	if glr.sh_bad { return false }
-	n := i32(s.size)
-	if glr.sh_fbo == 0 {
-		gl.GenTextures(1, &glr.sh_tex)
-		gl.BindTexture(gl.TEXTURE_2D, glr.sh_tex)
-		gl.TexImage2D(gl.TEXTURE_2D, 0, gl.RGBA, n, n, 0, gl.RGBA, gl.UNSIGNED_BYTE, nil)
-		gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
-		gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
-		gl.GenRenderbuffers(1, &glr.sh_rb)
-		gl.BindRenderbuffer(gl.RENDERBUFFER, glr.sh_rb)
-		gl.RenderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, n, n)
-		gl.GenFramebuffers(1, &glr.sh_fbo)
-		gl.BindFramebuffer(gl.FRAMEBUFFER, glr.sh_fbo)
-		gl.FramebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, glr.sh_tex, 0)
-		gl.FramebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, glr.sh_rb)
-		if gl.CheckFramebufferStatus(gl.FRAMEBUFFER) != gl.FRAMEBUFFER_COMPLETE {
-			fmt.eprintln("gl: this GPU cannot draw the shadow map, shadows are off")
-			glr.sh_bad = true
-			return false
-		}
+gl_map_target :: proc(w, h: i32, fbo, tex, rb: ^u32) -> bool {
+	gl.GenTextures(1, tex)
+	gl.BindTexture(gl.TEXTURE_2D, tex^)
+	gl.TexImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, nil)
+	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
+	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+	gl.GenRenderbuffers(1, rb)
+	gl.BindRenderbuffer(gl.RENDERBUFFER, rb^)
+	gl.RenderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, w, h)
+	gl.GenFramebuffers(1, fbo)
+	gl.BindFramebuffer(gl.FRAMEBUFFER, fbo^)
+	gl.FramebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex^, 0)
+	gl.FramebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb^)
+	if gl.CheckFramebufferStatus(gl.FRAMEBUFFER) != gl.FRAMEBUFFER_COMPLETE {
+		fmt.eprintln("gl: this GPU cannot draw a shadow map, those shadows are off")
+		return false
 	}
+	return true
+}
+
+// Clears a map and gets ready to draw it.
+@(private)
+gl_map_begin :: proc(fbo, prog: u32) {
 	// the map must not be bound for reading while it is drawn
 	gl.BindTexture(gl.TEXTURE_2D, 0)
-	gl.BindFramebuffer(gl.FRAMEBUFFER, glr.sh_fbo)
-	gl.Viewport(0, 0, n, n)
+	gl.BindFramebuffer(gl.FRAMEBUFFER, fbo)
 	gl.Disable(gl.BLEND); gl.Disable(gl.SCISSOR_TEST)
 	gl.DepthMask(true)
 	gl_clear_depth(); gl.ClearColor(0, 0, 0, 0)
 	gl.Clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
 	gl.Enable(gl.DEPTH_TEST); gl.DepthFunc(gl.LEQUAL)
 	gl.Enable(gl.CULL_FACE); gl.CullFace(gl.BACK); gl.FrontFace(gl.CCW)
-	gl.UseProgram(glr.depth_prog)
+	gl.UseProgram(prog)
+	gl.EnableVertexAttribArray(0)
+}
+
+// Draws the maps of the lamps that got one (light3d.odin).
+@(private)
+gl_lamp_pass :: proc(scene: ^Render_Scene) -> bool {
+	N :: i32(LAMP_MAP_GL)
+	if glr.lm_bad { return false }
+	if glr.lm_fbo == 0 && !gl_map_target(N * 6, N * 4, &glr.lm_fbo, &glr.lm_tex, &glr.lm_rb) { glr.lm_bad = true; return false }
+	gl_map_begin(glr.lm_fbo, glr.lamp_prog)
+	L := &glr.loc
+	for &lamp in scene.lamps {
+		if lamp.slot < 0 { continue }
+		gl.Uniform1f(L.l_reach, lamp.reach)
+		far := max(lamp.reach, LAMP_NEAR * 2)
+		s := f32(N - 2) / f32(N)
+		za, zb := (far + LAMP_NEAR) / (far - LAMP_NEAR), -2 * far * LAMP_NEAR / (far - LAMP_NEAR)
+		for &f, i in CUBE_FACES {
+			slot, face := i32(lamp.slot), i32(i)
+			gl.Viewport((face % 3 + 3 * (slot % 2)) * N, (face / 3 + 2 * (slot / 2)) * N, N, N)
+			r, u, o, p := f.right * s, f.up * s, f.out, lamp.pos
+			vp := Mat4{
+				r.x, r.y, r.z, -vdot(r, p),
+				u.x, u.y, u.z, -vdot(u, p),
+				o.x * za, o.y * za, o.z * za, -vdot(o, p) * za + zb,
+				o.x, o.y, o.z, -vdot(o, p),
+			}
+			gl.UniformMatrix4fv(L.l_vp, 1, false, &vp[0, 0])
+			for &m in scene.meshes {
+				c, ball := mesh_ball(&m)
+				if !ball_in_face(&f, c - p, ball, lamp.reach) { continue }
+				model := gl_model_matrix(&m)
+				gm := gl_mesh(m.mesh)
+				gl.UniformMatrix4fv(L.l_model, 1, false, &model[0, 0])
+				gl.VertexAttribPointer(0, 3, gl.FLOAT, false, 32, 0)
+				gl.DrawElements(gl.TRIANGLES, gm.count, gl.UNSIGNED_INT, nil)
+			}
+		}
+	}
+	return true
+}
+
+// Draws the shadow map. The caller has already saved the GL state and leaves its own framebuffer for later.
+@(private)
+gl_shadow_pass :: proc(scene: ^Render_Scene, s: ^Shadow_View) -> bool {
+	if glr.sh_bad { return false }
+	n := i32(s.size)
+	if glr.sh_fbo == 0 && !gl_map_target(n, n, &glr.sh_fbo, &glr.sh_tex, &glr.sh_rb) { glr.sh_bad = true; return false }
+	gl_map_begin(glr.sh_fbo, glr.depth_prog)
+	gl.Viewport(0, 0, n, n)
 	L := &glr.loc
 	mul, add := gl_shadow_scale(s)
 	gl.Uniform3f(L.d_right, s.right.x, s.right.y, s.right.z)
@@ -452,7 +553,6 @@ gl_shadow_pass :: proc(scene: ^Render_Scene, s: ^Shadow_View) -> bool {
 	gl.Uniform3f(L.d_tex, mul.x, mul.y, mul.z)
 	gl.Uniform3f(L.d_org, add.x, add.y, add.z)
 	gl.Uniform2f(L.d_range, 1 / s.size, 0)
-	gl.EnableVertexAttribArray(0)
 	for &m in scene.meshes {
 		if !mesh_casts_shadow(&m) { continue }
 		model := gl_model_matrix(&m)
@@ -496,6 +596,8 @@ render_gl :: proc(scene: ^Render_Scene, dst: ^SDL.Rect, dst_w, dst_h: int, scale
 	}
 	shadow := fit_shadow(scene, f32(w) / f32(h), SHADOW_SIZE_GL)
 	if shadow.on { shadow.on = gl_shadow_pass(scene, &shadow) }
+	lamp_maps_on := choose_shadow_lamps(scene, f32(w) / f32(h)) > 0
+	if lamp_maps_on && !gl_lamp_pass(scene) { lamp_maps_on = false; for &lamp in scene.lamps { lamp.slot = -1 } }
 	gl.BindFramebuffer(gl.FRAMEBUFFER, glr.fbo_ms)
 	gl.Viewport(0, 0, i32(w), i32(h))
 	gl.Disable(gl.BLEND); gl.Disable(gl.SCISSOR_TEST)
@@ -573,6 +675,14 @@ render_gl :: proc(scene: ^Render_Scene, dst: ^SDL.Rect, dst_w, dst_h: int, scale
 	gl.ActiveTexture(pic_unit)
 	gl.GetIntegerv(gl.TEXTURE_BINDING_2D, &prev_pic)
 	gl.Uniform1i(L.tex, i32(pic_unit - gl.TEXTURE0))
+	// and the maps of the lamps in the next one
+	prev_lm: i32
+	gl.ActiveTexture(pic_unit + 1)
+	gl.GetIntegerv(gl.TEXTURE_BINDING_2D, &prev_lm)
+	if lamp_maps_on { gl.BindTexture(gl.TEXTURE_2D, glr.lm_tex) }
+	gl.ActiveTexture(pic_unit)
+	gl.Uniform1i(L.lamp_map, i32(pic_unit + 1 - gl.TEXTURE0))
+	gl.Uniform3f(L.lamp_info, LAMP_MAP_GL, 1.0 / (LAMP_MAP_GL * 6), 1.0 / (LAMP_MAP_GL * 4))
 	for &m in scene.meshes {
 		gl_mesh(m.mesh)
 		gmat := m.world
@@ -583,10 +693,10 @@ render_gl :: proc(scene: ^Render_Scene, dst: ^SDL.Rect, dst_w, dst_h: int, scale
 		gl.Uniform1f(L.lamps, f32(count))
 		if count > 0 {
 			lp: [MAX_LAMPS][4]f32
-			lc: [MAX_LAMPS]Vec3
-			for k in 0 ..< count { lp[k], lc[k] = {lamps[k].pos.x, lamps[k].pos.y, lamps[k].pos.z, 1 / (lamps[k].reach * lamps[k].reach)}, lamps[k].color }
+			lc: [MAX_LAMPS][4]f32
+			for k in 0 ..< count { lp[k], lc[k] = {lamps[k].pos.x, lamps[k].pos.y, lamps[k].pos.z, 1 / (lamps[k].reach * lamps[k].reach)}, {lamps[k].color.r, lamps[k].color.g, lamps[k].color.b, lamps[k].slot < 0 ? -1 : f32(lamps[k].slot) + lamps[k].shadow * 0.99} }
 			gl.Uniform4fv(L.lamp_pos, i32(count), &lp[0][0])
-			gl.Uniform3fv(L.lamp_col, i32(count), &lc[0][0])
+			gl.Uniform4fv(L.lamp_col, i32(count), &lc[0][0])
 		}
 		lx, ly, lz := max(vlen(mat_col(gmat, 0)), 1e-6), max(vlen(mat_col(gmat, 1)), 1e-6), max(vlen(mat_col(gmat, 2)), 1e-6)
 		nx, ny, nz := mat_col(gmat, 0) / lx, mat_col(gmat, 1) / ly, mat_col(gmat, 2) / lz
@@ -613,6 +723,9 @@ render_gl :: proc(scene: ^Render_Scene, dst: ^SDL.Rect, dst_w, dst_h: int, scale
 			gl.DrawElements(gl.TRIANGLES, i32(part.count), gl.UNSIGNED_INT, rawptr(uintptr(part.first * 4)))
 		}
 	}
+	gl.ActiveTexture(pic_unit + 1)
+	gl.BindTexture(gl.TEXTURE_2D, u32(prev_lm))
+	gl.ActiveTexture(pic_unit)
 	gl.BindTexture(gl.TEXTURE_2D, u32(prev_pic))
 	gl.ActiveTexture(u32(unit))
 	gl.DisableVertexAttribArray(0); gl.DisableVertexAttribArray(1); gl.DisableVertexAttribArray(2)

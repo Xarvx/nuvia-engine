@@ -15,6 +15,7 @@ Rows_Job :: struct {
 	work:       proc(data: rawptr, y0, y1: int),
 	data:       rawptr,
 	rows:       int,
+	strip:      int,
 	next:       int, // atomic
 	start:      [MAX_WORKERS]sync.Sema,
 	done:       sync.Sema,
@@ -26,9 +27,9 @@ Rows_Job :: struct {
 @(private = "file")
 take_rows :: proc() {
 	for {
-		y := sync.atomic_add(&job.next, STRIP)
+		y := sync.atomic_add(&job.next, job.strip)
 		if y >= job.rows { return }
-		job.work(job.data, y, min(y + STRIP, job.rows))
+		job.work(job.data, y, min(y + job.strip, job.rows))
 	}
 }
 
@@ -43,7 +44,7 @@ worker :: proc(index: int) {
 
 // Calls work(data, y0, y1) until rows 0..<rows are done. `work` must not allocate. One caller at a time.
 @(private)
-parallel_rows :: proc(rows: int, data: rawptr, work: proc(data: rawptr, y0, y1: int)) {
+parallel_rows :: proc(rows: int, data: rawptr, work: proc(data: rawptr, y0, y1: int), strip := STRIP) {
 	if !job.ready {
 		job.ready = true
 		for i in 0 ..< clamp(os.get_processor_core_count() - 1, 0, MAX_WORKERS) {
@@ -51,7 +52,7 @@ parallel_rows :: proc(rows: int, data: rawptr, work: proc(data: rawptr, y0, y1: 
 			job.workers += 1
 		}
 	}
-	job.work, job.data, job.rows = work, data, rows
+	job.work, job.data, job.rows, job.strip = work, data, rows, strip
 	sync.atomic_store(&job.next, 0)
 	for i in 0 ..< job.workers { sync.sema_post(&job.start[i]) }
 	take_rows()

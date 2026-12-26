@@ -162,7 +162,7 @@ Node :: struct {
 	color2:    Color,          // Sky3D: horizon colour (colour = zenith)
 	energy:    f32,            // Sun3D / Lamp3D: light strength (Lamp3D range = `radius`). Sky3D: ambient strength
 	fog:       f32,            // Sky3D: fog density towards the horizon colour
-	shadow, shadow_range: f32, // Sun3D: how dark shadows are (0 = none) and how far from the camera they reach
+	shadow, shadow_range: f32, // Sun3D, Lamp3D: how dark shadows are (0 = none). Sun3D: how far from the camera they reach
 	bands:     int,            // Sun3D: 0 = smooth light, N = N soft toon steps
 
 	// Physics3D (physics3d.odin)
