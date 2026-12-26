@@ -3,16 +3,21 @@ package kscript
 import "core:fmt"
 import "core:strings"
 
+MAX_NESTING :: 64  // blocks and parentheses inside one another
+MAX_CHAIN   :: 256 // operators, calls or indexes one after another in the same expression
+
 Parser :: struct {
-	toks: []Token,
-	pos:  int,
-	err:  string,
-	script: ^Script,
+	toks:    []Token,
+	pos:     int,
+	err:     string, // "path:line: what is wrong"
+	script:  ^Script,
+	nesting: int,
 }
 
 parse_script :: proc(src: string, path: string) -> (script: ^Script, err: string) {
-	toks, lerr, lok := tokenize(src)
-	if !lok { return nil, lerr }
+	toks, lerr, line := tokenize(src)
+	defer delete(toks) // the texts stay: the tree uses them
+	if lerr != "" { return nil, fmt.aprintf("%s:%d: %s", path, line, lerr) }
 	p := Parser{toks = toks[:]}
 	script = new(Script)
 	script.path = path
@@ -25,15 +30,13 @@ parse_script :: proc(src: string, path: string) -> (script: ^Script, err: string
 		skip_newlines(&p)
 	}
 	if p.err != "" { return nil, p.err }
+	if bad := resolve_script(script); bad != "" { return nil, bad }
 	return script, ""
 }
 
-@(private) peek :: proc(p: ^Parser, off := 0) -> Token {
-	i := min(p.pos + off, len(p.toks) - 1)
-	return p.toks[i]
-}
-@(private) advance :: proc(p: ^Parser) -> Token {
-	t := p.toks[p.pos]
+@(private) peek :: proc(p: ^Parser, off := 0) -> ^Token { return &p.toks[min(p.pos + off, len(p.toks) - 1)] }
+@(private) advance :: proc(p: ^Parser) -> ^Token {
+	t := &p.toks[p.pos]
 	if p.pos < len(p.toks) - 1 { p.pos += 1 }
 	return t
 }
@@ -42,19 +45,22 @@ parse_script :: proc(src: string, path: string) -> (script: ^Script, err: string
 	if check(p, k) { advance(p); return true }
 	return false
 }
-@(private) fail :: proc(p: ^Parser, msg: string) {
-	if p.err == "" { p.err = fmt.aprintf("%s:%d: %s", p.script.path, peek(p).line, msg) }
+@(private) fail :: proc(p: ^Parser, msg: string, line := 0) {
+	if p.err == "" { p.err = fmt.aprintf("%s:%d: %s", p.script.path, line > 0 ? line : peek(p).line, msg) }
 }
-@(private) expect :: proc(p: ^Parser, k: Token_Kind, what: string) -> Token {
+@(private) expect :: proc(p: ^Parser, k: Token_Kind, what := "") -> ^Token {
 	if check(p, k) { return advance(p) }
-	fail(p, fmt.tprintf("expected %s, found %v", what, peek(p).kind))
+	fail(p, fmt.tprintf("expected %s, found %s", what != "" ? what : token_text(k), token_text(peek(p).kind)))
 	return peek(p)
 }
 @(private) skip_newlines :: proc(p: ^Parser) { for check(p, .Newline) { advance(p) } }
+@(private) expect_ident :: proc(p: ^Parser, what: string) -> string { return expect(p, .Ident, what).text }
 
-@(private) expect_ident :: proc(p: ^Parser, what: string) -> string {
-	t := expect(p, .Ident, what)
-	return t.text
+// One level deeper (a block, a parenthesis...). Without a limit, a file with thousands of '(' would run out of stack.
+@(private) deeper :: proc(p: ^Parser) -> bool {
+	p.nesting += 1
+	if p.nesting > MAX_NESTING { fail(p, "too many things inside one another: split this in smaller parts") }
+	return p.err == ""
 }
 
 parse_top_level :: proc(p: ^Parser) {
@@ -63,22 +69,22 @@ parse_top_level :: proc(p: ^Parser) {
 	case .KW_Extends:
 		advance(p)
 		p.script.extends = expect_ident(p, "class name")
-		expect(p, .Newline, "end of line")
+		expect(p, .Newline)
 	case .KW_Signal:
 		advance(p)
-		sd := Signal_Decl{name = expect_ident(p, "signal name")}
+		sd := Signal_Decl{name = expect_ident(p, "signal name"), line = t.line}
 		if match(p, .LParen) {
 			for !check(p, .RParen) && p.err == "" {
 				append(&sd.params, expect_ident(p, "parameter"))
+				if match(p, .Colon) { expect_ident(p, "type name") } // signal hit(damage: int): only a note for whoever reads it
 				if !match(p, .Comma) { break }
 			}
-			expect(p, .RParen, "')'")
+			expect(p, .RParen)
 		}
 		append(&p.script.signals, sd)
-		expect(p, .Newline, "end of line")
+		expect(p, .Newline)
 	case .KW_Var, .KW_Const:
-		d := parse_var_decl(p)
-		if d != nil { append(&p.script.members, d) }
+		append(&p.script.members, parse_var_decl(p))
 	case .At: // annotations: @ready var x = $Child   /   @export var speed: float = 5.0
 		deferred, exported := false, false
 		for check(p, .At) && p.err == "" {
@@ -87,22 +93,30 @@ parse_top_level :: proc(p: ^Parser) {
 			switch name {
 			case "ready":  deferred = true
 			case "export": exported = true
-			case: fail(p, fmt.tprintf("unknown annotation @%s (known: @ready, @export)", name))
+			case: fail(p, fmt.tprintf("unknown annotation @%s (known: @ready, @export)", name), t.line)
 			}
 			skip_newlines(p)
 		}
-		if p.err == "" && check(p, .KW_Var) {
-			d := parse_var_decl(p)
-			if d != nil { d.deferred, d.exported = deferred, exported; append(&p.script.members, d) }
-		} else if p.err == "" { fail(p, "an annotation must be followed by 'var'"); advance(p) }
+		if p.err != "" { return }
+		if !check(p, .KW_Var) { fail(p, "an annotation must be followed by 'var'"); return }
+		d := parse_var_decl(p)
+		d.deferred, d.exported = deferred, exported
+		append(&p.script.members, d)
 	case .KW_Func:
 		f := parse_func(p)
-		if f != nil { p.script.funcs[f.name] = f }
-	case:
-		fail(p, fmt.tprintf("unexpected %v at top level", t.kind))
-		advance(p)
+		append(&p.script.order, f)
+	case .Ident:
+		switch t.text {
+		case "def", "function", "fn", "fun": fail(p, fmt.tprintf("functions are written with 'func', not '%s'", t.text))
+		case "let", "int", "float", "bool", "String": fail(p, fmt.tprintf("'%s' cannot start a line: variables are written 'var name = value'", t.text))
+		case "class", "import", "from", "include": fail(p, fmt.tprintf("KScript has no '%s': each file is one class", t.text))
+		case: fail(p, fmt.tprintf("'%s' cannot be here: %s", t.text, TOP_ONLY))
+		}
+	case .Indent: fail(p, "inconsistent indentation")
+	case:         fail(p, fmt.tprintf("%s cannot be here: %s", token_text(t.kind), TOP_ONLY))
 	}
 }
+@(private) TOP_ONLY :: "outside the functions there are only extends, var, const, signal and func"
 
 parse_var_decl :: proc(p: ^Parser) -> ^Var_Decl {
 	kw := advance(p)
@@ -113,10 +127,11 @@ parse_var_decl :: proc(p: ^Parser) -> ^Var_Decl {
 	if match(p, .ColonAssign) {
 		d.init = parse_expr(p)
 	} else {
-		if match(p, .Colon) { d.type_name = expect_ident(p, "type name") }
+		if match(p, .Colon) { d.type_name = expect_ident(p, "type name"); d.type = type_from_name(d.type_name) }
 		if match(p, .Assign) { d.init = parse_expr(p) }
 	}
-	expect(p, .Newline, "end of line")
+	if d.is_const && d.init == nil { fail(p, fmt.tprintf("the constant '%s' needs a value", d.name), d.line) }
+	expect(p, .Newline)
 	return d
 }
 
@@ -124,28 +139,30 @@ parse_func :: proc(p: ^Parser) -> ^Func_Decl {
 	kw := advance(p)
 	f := new(Func_Decl)
 	f.line = kw.line
+	f.script = p.script
 	f.name = expect_ident(p, "function name")
-	expect(p, .LParen, "'('")
+	expect(p, .LParen)
 	for !check(p, .RParen) && p.err == "" {
 		prm := Param{name = expect_ident(p, "parameter name")}
-		if match(p, .Colon) { prm.type_name = expect_ident(p, "type name") }
-		if match(p, .Assign) { prm.default = parse_expr(p) }
+		if match(p, .Colon) { prm.type_name = expect_ident(p, "type name"); prm.type = type_from_name(prm.type_name) }
+		if match(p, .Assign) { prm.default = parse_expr(p) } else { f.required = len(f.params) + 1 }
 		append(&f.params, prm)
 		if !match(p, .Comma) { break }
 	}
-	expect(p, .RParen, "')'")
-	if match(p, .Arrow) { f.ret_type = expect_ident(p, "return type") }
+	expect(p, .RParen)
+	if match(p, .Arrow) { f.ret_type = expect_ident(p, "return type"); f.ret = type_from_name(f.ret_type) }
 	f.body = parse_block(p)
 	return f
 }
 
-parse_block :: proc(p: ^Parser) -> Block {
-	expect(p, .Colon, "':'")
-	block: Block
+parse_block :: proc(p: ^Parser) -> (block: Block) {
+	expect(p, .Colon)
+	defer p.nesting -= 1
+	if !deeper(p) { return }
 	if !match(p, .Newline) {
 		// single-line block: `if x: return 1`
 		if s := parse_stmt(p); s != nil { append(&block, s) }
-		return block
+		return
 	}
 	expect(p, .Indent, "indented block")
 	for !check(p, .Dedent) && !check(p, .EOF) && p.err == "" {
@@ -154,7 +171,7 @@ parse_block :: proc(p: ^Parser) -> Block {
 		if s := parse_stmt(p); s != nil { append(&block, s) }
 	}
 	match(p, .Dedent)
-	return block
+	return
 }
 
 parse_stmt :: proc(p: ^Parser) -> Stmt {
@@ -168,12 +185,13 @@ parse_stmt :: proc(p: ^Parser) -> Stmt {
 		s.line = t.line
 		append(&s.conds, parse_expr(p))
 		append(&s.blocks, parse_block(p))
-		for check(p, .KW_Elif) {
+		for check(p, .KW_Elif) && p.err == "" {
 			advance(p)
 			append(&s.conds, parse_expr(p))
 			append(&s.blocks, parse_block(p))
 		}
 		if match(p, .KW_Else) {
+			if check(p, .KW_If) { fail(p, "write 'elif' instead of 'else if'"); return nil }
 			s.has_else = true
 			s.else_ = parse_block(p)
 		}
@@ -199,19 +217,19 @@ parse_stmt :: proc(p: ^Parser) -> Stmt {
 		s := new(Match_Stmt)
 		s.line = t.line
 		s.subject = parse_expr(p)
-		expect(p, .Colon, "':'")
-		expect(p, .Newline, "newline")
+		expect(p, .Colon)
+		expect(p, .Newline)
 		expect(p, .Indent, "indented match body")
 		for !check(p, .Dedent) && !check(p, .EOF) && p.err == "" {
 			skip_newlines(p)
 			if check(p, .Dedent) { break }
-			if check(p, .Ident) && peek(p).text == "_" {
-				advance(p)
-				append(&s.patterns, nil)
-			} else {
-				append(&s.patterns, parse_expr(p))
+			arm: Match_Arm
+			for p.err == "" { // 1, 2, 3:   several values for the same block
+				if check(p, .Ident) && peek(p).text == "_" { advance(p); arm.any = true } else { append(&arm.patterns, parse_expr(p)) }
+				if !match(p, .Comma) { break }
 			}
-			append(&s.blocks, parse_block(p))
+			arm.block = parse_block(p)
+			append(&s.arms, arm)
 		}
 		match(p, .Dedent)
 		return s
@@ -220,157 +238,197 @@ parse_stmt :: proc(p: ^Parser) -> Stmt {
 		s := new(Return_Stmt)
 		s.line = t.line
 		if !check(p, .Newline) { s.value = parse_expr(p) }
-		expect(p, .Newline, "end of line")
+		expect(p, .Newline)
 		return s
 	case .KW_Break:
-		advance(p); expect(p, .Newline, "end of line")
+		advance(p); expect(p, .Newline)
 		s := new(Break_Stmt); s.line = t.line
 		return s
 	case .KW_Continue:
-		advance(p); expect(p, .Newline, "end of line")
+		advance(p); expect(p, .Newline)
 		s := new(Continue_Stmt); s.line = t.line
 		return s
 	case .KW_Pass:
-		advance(p); expect(p, .Newline, "end of line")
+		advance(p); expect(p, .Newline)
 		s := new(Pass_Stmt); s.line = t.line
 		return s
+	case .KW_Func: fail(p, "a function cannot be written inside another one"); return nil
+	case .Indent:  fail(p, "inconsistent indentation"); return nil
 	}
 
 	// expression or assignment
 	e := parse_expr(p)
-	#partial switch peek(p).kind {
-	case .Assign, .PlusAssign, .MinusAssign, .StarAssign, .SlashAssign, .PercentAssign:
-		op := advance(p).kind
+	if op := assign_operator(peek(p).kind); op != .EOF && p.err == "" {
+		#partial switch _ in e {
+		case ^Ident_Expr, ^Member, ^Index_Expr:
+		case: fail(p, "only a variable, a property or an element of a list can be on the left of '='", t.line); return nil
+		}
+		advance(p)
 		a := new(Assign)
 		a.line = t.line
 		a.target = e
 		a.op = op
 		a.value = parse_expr(p)
-		expect(p, .Newline, "end of line")
+		expect(p, .Newline)
 		return a
 	}
 	s := new(Expr_Stmt)
 	s.line = t.line
 	s.expr = e
-	expect(p, .Newline, "end of line")
+	expect(p, .Newline)
 	return s
+}
+
+// += gives .Plus and so on; .Assign = nothing to work out first; .EOF = not an assignment.
+@(private)
+assign_operator :: proc(k: Token_Kind) -> Token_Kind {
+	#partial switch k {
+	case .Assign:        return .Assign
+	case .PlusAssign:    return .Plus
+	case .MinusAssign:   return .Minus
+	case .StarAssign:    return .Star
+	case .SlashAssign:   return .Slash
+	case .PercentAssign: return .Percent
+	}
+	return .EOF
 }
 
 // ---------- expressions ----------
 
 parse_expr :: proc(p: ^Parser) -> Expr {
-	e := parse_or(p)
-	if check(p, .KW_If) { // ternary: value if cond else other
-		line := advance(p).line
-		cond := parse_or(p)
-		expect(p, .KW_Else, "'else'")
-		other := parse_expr(p)
+	defer p.nesting -= 1
+	if !deeper(p) { return nil }
+	e := parse_operators(p, 1)
+	if check(p, .KW_If) { // value if cond else other
 		t := new(Ternary)
-		t^ = {cond = cond, then_ = e, else_ = other, line = line}
+		t.line = advance(p).line
+		t.then_ = e
+		t.cond = parse_operators(p, 1)
+		expect(p, .KW_Else, "'else'")
+		t.else_ = parse_expr(p)
 		return t
 	}
 	return e
 }
 
-@(private) bin :: proc(op: Token_Kind, l, r: Expr, line: int) -> Expr {
-	b := new(Binary)
-	b^ = {op = op, left = l, right = r, line = line}
-	return b
+// How tight each operator binds; `not` is 3 and goes in front.
+@(private) binds :: proc(k: Token_Kind) -> int {
+	#partial switch k {
+	case .KW_Or:  return 1
+	case .KW_And: return 2
+	case .Eq, .Neq, .Lt, .Le, .Gt, .Ge, .KW_In: return COMPARES
+	case .Plus, .Minus: return 5
+	case .Star, .Slash, .Percent: return 6
+	}
+	return 0
 }
+@(private) COMPARES :: 4
 
-parse_or :: proc(p: ^Parser) -> Expr {
-	l := parse_and(p)
-	for check(p, .KW_Or) { line := advance(p).line; l = bin(.KW_Or, l, parse_and(p), line) }
-	return l
-}
-parse_and :: proc(p: ^Parser) -> Expr {
-	l := parse_not(p)
-	for check(p, .KW_And) { line := advance(p).line; l = bin(.KW_And, l, parse_not(p), line) }
-	return l
-}
-parse_not :: proc(p: ^Parser) -> Expr {
-	if check(p, .KW_Not) {
+@(private)
+parse_operators :: proc(p: ^Parser, least: int) -> Expr {
+	left: Expr
+	if check(p, .KW_Not) && least <= 3 {
+		defer p.nesting -= 1
+		if !deeper(p) { return nil }
 		line := advance(p).line
 		u := new(Unary)
-		u^ = {op = .KW_Not, operand = parse_not(p), line = line}
-		return u
+		u^ = {op = .KW_Not, operand = parse_operators(p, 3), line = line}
+		left = u
+	} else {
+		left = parse_unary(p)
 	}
-	return parse_cmp(p)
-}
-parse_cmp :: proc(p: ^Parser) -> Expr {
-	l := parse_add(p)
-	for {
-		#partial switch peek(p).kind {
-		case .Eq, .Neq, .Lt, .Le, .Gt, .Ge, .KW_In:
-			t := advance(p)
-			l = bin(t.kind, l, parse_add(p), t.line)
+	compared: ^Binary // the last thing made was this comparison: one more makes a chain, a < b < c
+	chain: ^Compare
+	for n := 0; p.err == ""; n += 1 {
+		k := peek(p).kind
+		negated := k == .KW_Not && peek(p, 1).kind == .KW_In // x not in list
+		if negated { k = .KW_In }
+		if binds(k) == 0 || binds(k) < least { break }
+		if n >= MAX_CHAIN { fail(p, "this expression is too long: split it in several lines"); break }
+		line := advance(p).line
+		if negated { advance(p) }
+		right := parse_operators(p, binds(k) + 1)
+		if binds(k) == COMPARES && !negated && (compared != nil || chain != nil) {
+			if chain == nil {
+				chain = new(Compare)
+				chain.line = compared.line
+				append(&chain.items, compared.left, compared.right)
+				append(&chain.ops, compared.op)
+				left = chain
+			}
+			append(&chain.items, right)
+			append(&chain.ops, k)
 			continue
 		}
-		break
+		b := new(Binary)
+		b^ = {op = k, left = left, right = right, line = line}
+		left = b
+		compared, chain = nil, nil
+		if negated {
+			u := new(Unary)
+			u^ = {op = .KW_Not, operand = b, line = line}
+			left = u
+		} else if binds(k) == COMPARES { compared = b }
 	}
-	return l
+	return left
 }
-parse_add :: proc(p: ^Parser) -> Expr {
-	l := parse_mul(p)
-	for check(p, .Plus) || check(p, .Minus) {
-		t := advance(p)
-		l = bin(t.kind, l, parse_mul(p), t.line)
-	}
-	return l
-}
-parse_mul :: proc(p: ^Parser) -> Expr {
-	l := parse_unary(p)
-	for check(p, .Star) || check(p, .Slash) || check(p, .Percent) {
-		t := advance(p)
-		l = bin(t.kind, l, parse_unary(p), t.line)
-	}
-	return l
-}
+
 parse_unary :: proc(p: ^Parser) -> Expr {
-	if check(p, .Minus) {
-		line := advance(p).line
-		u := new(Unary)
-		u^ = {op = .Minus, operand = parse_unary(p), line = line}
-		return u
+	if !check(p, .Minus) && !check(p, .Plus) { return parse_power(p) }
+	defer p.nesting -= 1
+	if !deeper(p) { return nil }
+	t := advance(p)
+	operand := parse_unary(p)
+	if t.kind == .Plus { return operand }
+	if lit, ok := operand.(^Lit); ok { // -5 is a number like any other
+		#partial switch v in lit.value {
+		case i64: lit.value = -v; return lit
+		case f64: lit.value = -v; return lit
+		}
 	}
-	return parse_pow(p)
+	u := new(Unary)
+	u^ = {op = .Minus, operand = operand, line = t.line}
+	return u
 }
-parse_pow :: proc(p: ^Parser) -> Expr {
-	l := parse_postfix(p)
-	if check(p, .StarStar) {
-		t := advance(p)
-		return bin(.StarStar, l, parse_unary(p), t.line) // right-assoc
-	}
-	return l
+
+parse_power :: proc(p: ^Parser) -> Expr {
+	base := parse_postfix(p)
+	if !check(p, .StarStar) { return base }
+	b := new(Binary)
+	b^ = {op = .StarStar, left = base, line = advance(p).line}
+	b.right = parse_unary(p) // 2 ** 3 ** 2 = 2 ** (3 ** 2)
+	return b
 }
 
 parse_postfix :: proc(p: ^Parser) -> Expr {
 	e := parse_primary(p)
-	for p.err == "" {
+	for n := 0; p.err == ""; n += 1 {
+		if n >= MAX_CHAIN { fail(p, "this expression is too long: split it in several lines"); break }
 		#partial switch peek(p).kind {
 		case .LParen:
-			line := advance(p).line
 			c := new(Call)
+			c.line = advance(p).line
 			c.callee = e
-			c.line = line
 			for !check(p, .RParen) && p.err == "" {
 				append(&c.args, parse_expr(p))
 				if !match(p, .Comma) { break }
 			}
-			expect(p, .RParen, "')'")
+			expect(p, .RParen)
 			e = c
 			continue
 		case .Dot:
-			line := advance(p).line
 			m := new(Member)
-			m^ = {object = e, name = expect_ident(p, "member name"), line = line}
+			m.line = advance(p).line
+			m.object = e
+			m.name = expect_ident(p, "member name")
 			e = m
 			continue
 		case .LBracket:
-			line := advance(p).line
 			ix := new(Index_Expr)
-			ix^ = {object = e, index = parse_expr(p), line = line}
-			expect(p, .RBracket, "']'")
+			ix.line = advance(p).line
+			ix.object = e
+			ix.index = parse_expr(p)
+			expect(p, .RBracket)
 			e = ix
 			continue
 		}
@@ -380,16 +438,17 @@ parse_postfix :: proc(p: ^Parser) -> Expr {
 }
 
 parse_primary :: proc(p: ^Parser) -> Expr {
+	literal :: proc(v: Value, line: int) -> Expr { l := new(Lit); l^ = {value = v, line = line}; return l }
 	t := advance(p)
 	#partial switch t.kind {
-	case .Int:    l := new(Lit); l^ = {value = t.i, line = t.line}; return l
-	case .Float:  l := new(Lit); l^ = {value = t.f, line = t.line}; return l
-	case .String: l := new(Lit); l^ = {value = t.text, line = t.line}; return l
-	case .KW_True:  l := new(Lit); l^ = {value = true, line = t.line}; return l
-	case .KW_False: l := new(Lit); l^ = {value = false, line = t.line}; return l
-	case .KW_Null:  l := new(Lit); l^ = {value = nil, line = t.line}; return l
+	case .Int:      return literal(t.i, t.line)
+	case .Float:    return literal(t.f, t.line)
+	case .String:   return literal(t.text, t.line)
+	case .KW_True:  return literal(true, t.line)
+	case .KW_False: return literal(false, t.line)
+	case .KW_Null:  return literal(nil, t.line)
 	case .KW_Self:  s := new(Self_Expr); s.line = t.line; return s
-	case .Ident:    i := new(Ident_Expr); i^ = {name = t.text, line = t.line}; return i
+	case .Ident:    i := new(Ident_Expr); i.name, i.line = t.text, t.line; return i
 	case .Dollar: // $Child, $Child/Sub, $"path with spaces", $../Sibling  ==  get_node("...")
 		sb := strings.builder_make()
 		for p.err == "" {
@@ -399,15 +458,16 @@ parse_primary :: proc(p: ^Parser) -> Expr {
 			nn := peek(p, 1).kind
 			if nk == .Slash && (nn == .Ident || nn == .String || nn == .Dot) { strings.write_byte(&sb, '/'); advance(p) } else { break }
 		}
-		if strings.builder_len(sb) == 0 { fail(p, "expected a node name after '$'"); return nil }
-		callee := new(Ident_Expr); callee^ = {name = "get_node", line = t.line}
-		lit := new(Lit); lit^ = {value = strings.to_string(sb), line = t.line}
-		c := new(Call); c.callee = callee; c.line = t.line
-		append(&c.args, lit)
+		if strings.builder_len(sb) == 0 { fail(p, "expected a node name after '$'", t.line); return nil }
+		callee := new(Ident_Expr)
+		callee.name, callee.line = "get_node", t.line
+		c := new(Call)
+		c.callee, c.line = callee, t.line
+		append(&c.args, literal(strings.to_string(sb), t.line))
 		return c
 	case .LParen:
 		e := parse_expr(p)
-		expect(p, .RParen, "')'")
+		expect(p, .RParen)
 		return e
 	case .LBracket:
 		a := new(Array_Lit)
@@ -416,20 +476,20 @@ parse_primary :: proc(p: ^Parser) -> Expr {
 			append(&a.items, parse_expr(p))
 			if !match(p, .Comma) { break }
 		}
-		expect(p, .RBracket, "']'")
+		expect(p, .RBracket)
 		return a
 	case .LBrace:
 		d := new(Dict_Lit)
 		d.line = t.line
 		for !check(p, .RBrace) && p.err == "" {
 			append(&d.keys, parse_expr(p))
-			expect(p, .Colon, "':'")
+			expect(p, .Colon)
 			append(&d.values, parse_expr(p))
 			if !match(p, .Comma) { break }
 		}
-		expect(p, .RBrace, "'}'")
+		expect(p, .RBrace)
 		return d
 	}
-	fail(p, fmt.tprintf("unexpected token %v in expression", t.kind))
+	fail(p, fmt.tprintf("expected a value, found %s", token_text(t.kind)), t.line)
 	return nil
 }

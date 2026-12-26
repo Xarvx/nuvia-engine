@@ -16,8 +16,8 @@ save_and_pause :: proc(t: ^testing.T) {
 	engine.g = new(engine.Engine)
 	defer { free(engine.g); engine.g = old }
 	engine.g.headless = true
-	ks.gc = {} // what earlier tests made is theirs
-	defer ks.gc = {}
+	ks.gc_forget() // what earlier tests made is theirs
+	defer ks.gc_forget()
 	ks.interp_init(&engine.g.interp)
 	it := &engine.g.interp
 	call :: proc(name: string, args: ..ks.Value) -> ks.Value { v, _ := engine.save_call(&engine.g.interp, &engine.save_native, name, args); return v }
@@ -93,7 +93,7 @@ save_and_pause :: proc(t: ^testing.T) {
 
 	// so does what the scripts replace, and nodes with children are freed just once
 	word := strings.clone("abc")
-	same, _ := ks.string_method(it, word, "replace", {"x", "y"}, 0)
+	same, _ := ks.string_method(it, word, .replace, {"x", "y"}, 0)
 	testing.expect(t, raw_data(same.(string)) != raw_data(word))
 	for _ in 0 ..< 50 {
 		parent := engine.node_new(.Node2D)

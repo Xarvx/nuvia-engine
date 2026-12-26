@@ -4,7 +4,9 @@ Mark & sweep preciso sobre todo lo que un script puede crear en el heap: `Array`
 
 ## Cuándo se ejecuta
 
-Sólo en un **punto seguro**: al final de cada fotograma (`engine.step`), cuando no hay ningún marco de script activo. Se dispara cuando la presión de asignación desde la última recogida supera `max(20 000, vivo tras la última)`. Un script no puede recolectar a mitad de una llamada: `Game.gc_collect()` sólo *solicita* una recogida que se hace al final del fotograma.
+Sólo en un **punto seguro**: al final de cada fotograma (`engine.step`), cuando no hay ningún marco de script activo. Se dispara cuando la presión de asignación desde la última recogida (`gc.since`) supera `max(20 000, vivo tras la última)`. Un script no puede recolectar a mitad de una llamada: `Game.gc_collect()` sólo *solicita* una recogida que se hace al final del fotograma.
+
+Como nada se recoge hasta que la llamada termina, hay un tope de lo que una sola puede dejar atrás (`MAX_GARBAGE`, unos 128 MB): al pasarlo, la llamada acaba con un error.
 
 `Game.gc_objects` (objetos rastreados vivos) y `Game.gc_collections` (nº de recogidas) sirven para depurar.
 
@@ -13,7 +15,8 @@ Sólo en un **punto seguro**: al final de cada fotograma (`engine.step`), cuando
 - Las globales del intérprete.
 - `Interp.gc_roots` (el motor marca ahí el árbol de nodos y los tweens activos).
 - Los nodos no son del GC (siguen siendo *tombstones*): se recorren mediante `Native_VTable.trace` (hijos y señales) y su `instance` (script adjunto).
-- Una instancia de script vive mientras viva su nodo (o alguien la referencie). Al liberar un nodo (`queue_free`) el motor pone `native.instance = nil` y el GC reclama la instancia en la siguiente recogida; acceder a propiedades de script de un nodo ya liberado deja de funcionar.
+- El marcado no es recursivo: lo que se alcanza se apunta en una lista (`gc.found`) y se mira después, así que una cadena de un millón de objetos no gasta pila.
+- Una instancia de script vive mientras viva su nodo (o alguien la referencie), y **mantiene vivo a su nodo**: una función conectada a la señal de otro nodo nunca apunta a memoria liberada. Al liberar un nodo (`queue_free`) el motor pone `native.instance = nil` y el GC reclama la instancia en la siguiente recogida; el nodo queda marcado (`native.dead`) y para los scripts cuenta como `null`.
 
 ## Nodos y tweens (objetos del motor)
 
@@ -33,7 +36,7 @@ Nodos y `Tween`s se registran con `ks.gc_track_native(&n.native, finalizador)` (
 1. Objetos nuevos para scripts: `ks.new_array()`, `ks.new_dict()`, `ks.new_callable()`, `ks.new_signal(name)`. Strings que se devuelven a un script y son una asignación nueva: `ks.gc_string(s)`. **Nunca** registrar un literal, un slice de otro string ni memoria del temp allocator.
 2. Un string recibido de un script **no se guarda** sin `strings.clone` (puede liberarse en la siguiente recogida). Lo mismo para punteros a `Value`s.
 3. Lo que el motor devuelva y viva en memoria propia (nombres, textos de nodo...) se entrega como copia: `node_get_prop_gc` ya lo hace para las propiedades de nodo.
-4. Si una estructura del motor retiene `Value`s entre fotogramas, debe marcarlos desde `gc_roots` o desde el `trace` de su `Native`. Las señales propias del motor (`body_entered`, tweens...) son objetos no rastreados (`new(ks.Signal)`) que se marcan por `trace`.
+4. Si una estructura del motor retiene `Value`s entre fotogramas, debe marcarlos desde `gc_roots` o desde el `trace` de su `Native`. Las señales propias del motor se crean con `ks.new_signal` y se marcan por `trace`.
 5. Los strings que devuelven métodos de strings/arrays no deben alias de otro string (`split`, indexar, `keys()` ya copian).
 
 ## Verificación
@@ -44,7 +47,7 @@ Nodos y `Tween`s se registran con `ks.gc_track_native(&n.native, finalizador)` (
 
 ## Limitaciones conocidas
 
-- Los AST/tokens de scripts compilados (`.ks`) viven mientras viva el intérprete (están cacheados por ruta); el código fuente de cada script también, porque el AST lo referencia.
+- Los AST de los scripts compilados (`.ks`) viven mientras viva el intérprete (están cacheados por ruta, y un archivo que no ha cambiado no se vuelve a compilar).
 - En el editor (`edit_mode`) el GC no corre: los nodos se acumulan hasta cerrar (el editor no pasa por `step`).
 - Sólo hay un GC global (un intérprete por proceso).
 - No es incremental: una recogida recorre todo lo vivo (milisegundos con decenas de miles de objetos).

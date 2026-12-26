@@ -78,10 +78,13 @@ reload_scripts :: proc() -> (reloaded, failed: int) {
 				src, ok := vfs_read_string(n.script_path)
 				fresh[key] = nil
 				if ok {
-					if s, err := ks.compile(&g.interp, src, key); err == "" { fresh[key] = s; reloaded^ += 1 } else {
+					s, err := ks.compile(&g.interp, src, key)
+					vfs_release(transmute([]byte)src)
+					if err == "" { fresh[key] = s; reloaded^ += 1 } else {
 						failed^ += 1
 						fmt.eprintfln("reload failed: %s", err)
 						konsole_log(fmt.tprintf("reload failed: %s", err))
+						delete(err)
 					}
 				}
 			}

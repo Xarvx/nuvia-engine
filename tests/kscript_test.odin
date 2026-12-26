@@ -17,8 +17,10 @@ capture_error :: proc(msg: string) { last_error = strings.clone(msg) }
 run_script :: proc(src: string) -> (out: string, err: string) {
 	captured = strings.builder_make()
 	last_error = ""
+	ks.gc_forget() // what earlier tests made is in memory of theirs
 	it: ks.Interp
 	ks.interp_init(&it)
+	it.max_steps, it.max_garbage = 200_000, 400_000 // the limits work the same, and the tests end sooner
 	it.on_print = capture_print
 	it.on_error = capture_error
 	script, cerr := ks.compile(&it, src, "test.ks")
@@ -135,7 +137,7 @@ gc_test_inst: ^ks.Instance
 gc_setup :: proc(src: string) -> (it: ^ks.Interp, inst: ^ks.Instance) {
 	captured = strings.builder_make()
 	last_error = ""
-	ks.gc = {}
+	ks.gc_forget()
 	it = new(ks.Interp)
 	ks.interp_init(it)
 	it.on_print = capture_print
@@ -216,10 +218,10 @@ finalized: int
 	keep := new(ks.Native)
 	drop1, drop2 := new(ks.Native), new(ks.Native)
 	for n in ([]^ks.Native{keep, drop1, drop2}) { ks.gc_track_native(n, fin) }
-	gc_test_inst.fields["held"] = keep // reachable through the instance
+	ks.field_of(gc_test_inst, "held")^ = keep // reachable through the instance
 	ks.gc_collect(it)
 	testing.expectf(t, finalized == 2, "finalized %d, want 2", finalized)
-	gc_test_inst.fields["held"] = nil
+	ks.field_of(gc_test_inst, "held")^ = nil
 	ks.gc_collect(it)
 	testing.expectf(t, finalized == 3, "finalized %d, want 3 after dropping the last reference", finalized)
 }

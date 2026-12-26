@@ -32,7 +32,7 @@ testing_note: string
 DBG_SRC :: "func add(a, b):\n    var s = a + b\n    return s\n\nfunc _ready():\n    var x = 2\n    var y = add(x, 3)\n    print(y)\n"
 
 run_debug :: proc(breaks: []int, steps: []Dbg_Step) -> []string {
-	ks.gc = {} // the collector keeps global lists allocated by earlier tests (whose memory the runner reuses)
+	ks.gc_forget() // the collector keeps global lists allocated by earlier tests (whose memory the runner reuses)
 	dbg_seen = make([dynamic]string) // fresh each run: a global dynamic array would keep the allocator of an earlier test
 	dbg_script = make([dynamic]Dbg_Step)
 	append(&dbg_script, ..steps)

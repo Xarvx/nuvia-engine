@@ -87,23 +87,20 @@ short_value :: proc(v: Value) -> string {
 
 // What the debugger shows while paused, one record per line, tab separated:
 //   F  function  path  line            call stack, innermost first
-//   L  name  type  value               locals of the innermost frame
-//   S  name  type  value               variables of the script's instance (self)
+//   L  name  type  value               variables of the innermost function
+//   S  name  type  value               variables of the script (self)
 debug_snapshot :: proc(it: ^Interp) -> string {
 	sb := strings.builder_make(context.temp_allocator)
-	for i := len(it.frames) - 1; i >= 0; i -= 1 {
-		f := it.frames[i]
-		name := f.fn != nil ? f.fn.name : "?"
-		path := f.script != nil ? f.script.path : ""
-		fmt.sbprintf(&sb, "F\t%s\t%s\t%d\n", name, path, f.line)
-	}
-	if f := cur_frame(it); f != nil {
-		for sc in f.scopes {
-			for k, slot in sc { fmt.sbprintf(&sb, "L\t%s\t%s\t%s\n", k, slot.type_name == "" ? type_name_of(slot.value) : slot.type_name, short_value(slot.value)) }
-		}
-		if f.self != nil {
-			for k, v in f.self.fields { fmt.sbprintf(&sb, "S\t%s\t%s\t%s\n", k, type_name_of(v), short_value(v)) }
+	#reverse for f in it.frames { fmt.sbprintf(&sb, "F\t%s\t%s\t%d\n", f.fn != nil ? f.fn.name : "?", f.script != nil ? f.script.path : "", f.line) }
+	f := cur_frame(it)
+	if f == nil { return strings.to_string(sb) }
+	if f.fn != nil {
+		for l, i in f.fn.locals {
+			if i >= len(f.fn.params) && (f.line <= l.from || f.line > l.to) { continue } // not there yet, or no longer
+			v := it.stack[f.base + l.index]
+			fmt.sbprintf(&sb, "L\t%s\t%s\t%s\n", l.name, l.type_name != "" ? l.type_name : type_name_of(v), short_value(v))
 		}
 	}
+	if f.self != nil { for v, i in f.self.fields { fmt.sbprintf(&sb, "S\t%s\t%s\t%s\n", f.self.script.fields[i].name, type_name_of(v), short_value(v)) } }
 	return strings.to_string(sb)
 }

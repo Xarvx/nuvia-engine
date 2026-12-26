@@ -12,33 +12,43 @@ Doc_Entry :: struct { name, sig, desc, example: string }
 DOC_TABLE :: `
 print|print(value, ...)|Writes the values to the console (Output tab / logcat on Android).|print("hp = ", hp)
 str|str(value) -> String|Converts any value to text.|var s = str(42)   # "42"
-int|int(value) -> int|Converts to an integer (floats are truncated, strings are parsed).|var n = int(3.9)   # 3
+int|int(value) -> int|Converts to an integer: floats lose their decimals, texts are read (null when the text is not a number).|var n = int(3.9)   # 3\nif int(text) == null: print("not a number")
 float|float(value) -> float|Converts to a float. Use it for decimal division: int / int is integer division.|var r = float(a) / b
 bool|bool(value) -> bool|Truthiness of a value.|if bool(items): print("not empty")
 typeof|typeof(value) -> String|Name of the value's type.|print(typeof(1.5))   # float
-len|len(x) -> int|Length of an Array, Dict or String.|for i in range(len(items)): print(items[i])
-range|range(n) / range(from, to) / range(from, to, step)|Sequence of integers for 'for' loops.|for i in range(3): print(i)   # 0 1 2
+len|len(x) -> int|Elements of an Array or Dict, or characters of a String.|print(len(items), len("niño"))   # 4 characters
+range|range(n) / range(from, to) / range(from, to, step)|The numbers from 0 (or from) up to, but not including, the last one. In a for loop it makes no list: it just counts.|for i in range(3): print(i)   # 0 1 2\nfor i in range(10, 0, -2): print(i)
 sqrt|sqrt(x) -> float|Square root.|var d = sqrt(dx * dx + dy * dy)
-sin|sin(radians) -> float|Sine.|y = base + sin(t * 2.0) * 10.0
+sin|sin(radians) -> float|Sine. For an angle in degrees: sin(deg_to_rad(a)).|y = base + sin(t * 2.0) * 10.0
 cos|cos(radians) -> float|Cosine.|x = cos(angle) * radius
 tan|tan(radians) -> float|Tangent.|var slope = tan(angle)
+asin|asin(x) -> float|The angle (radians) whose sine is x.|var a = rad_to_deg(asin(0.5))   # 30
+acos|acos(x) -> float|The angle (radians) whose cosine is x.|var a = rad_to_deg(acos(dir.dot(forward)))
+atan|atan(x) -> float|The angle (radians) whose tangent is x. For the angle of a direction use dir.angle(), in degrees.|var a = atan(slope)
 atan2|atan2(y, x) -> float|Angle in radians of the vector (x, y). For a node's rotation use dir.angle(), in degrees.|var a = atan2(dir.y, dir.x)
 floor|floor(x) -> float|Rounds down.|var cell = floor(pos.x / 16.0)
 ceil|ceil(x) -> float|Rounds up.|var pages = ceil(count / 10.0)
 round|round(x) -> float|Rounds to the nearest integer.|var px = round(x)
 pow|pow(base, exponent) -> float|Power.|var area = pow(r, 2)
+exp|exp(x) -> float|e raised to x. exp(-k * delta) is how much is left of something that fades.|speed *= exp(-3.0 * delta)
+log|log(x) -> float|Natural logarithm of a number greater than 0.|var level = int(log(xp) / log(2))
 deg_to_rad|deg_to_rad(degrees) -> float|Degrees to radians: node angles are degrees, but sin, cos and tan take radians.|var x = cos(deg_to_rad(rotation)) * 100
 rad_to_deg|rad_to_deg(radians) -> float|Radians to degrees.|print(rad_to_deg(PI))   # 180
 abs|abs(x)|Absolute value (int or float).|var dist = abs(a - b)
-sign|sign(x)|-1, 0 or 1 according to the sign.|dir = sign(target.x - position.x)
-min|min(a, b)|Smaller of two numbers.|hp = min(hp + 1, max_hp)
-max|max(a, b)|Larger of two numbers.|hp = max(hp - dmg, 0)
+sign|sign(x)|-1, 0 or 1 according to the sign (int for an int, float for a float).|dir = sign(target.x - position.x)
+min|min(a, b, ...) / min(list)|The smallest of several values, or of a list.|hp = min(hp + 1, max_hp)\nvar worst = min(scores)
+max|max(a, b, ...) / max(list)|The largest of several values, or of a list.|hp = max(hp - dmg, 0)\nvar best = max(scores)
 clamp|clamp(x, lo, hi)|Limits x to the range [lo, hi].|speed = clamp(speed, 0, 300)
-lerp|lerp(a, b, t)|Linear interpolation between a and b (t from 0 to 1). Works with numbers and Vec2.|position = lerp(position, target, 0.1)
+lerp|lerp(a, b, t)|A point between a and b: t = 0 is a, 1 is b, 0.5 halfway. Works with numbers, Vec2, Vec3 and colors (lists).|position = lerp(position, target, 0.1)\ncolor = lerp([1, 1, 1, 1], [1, 0, 0, 1], heat)
+toward|toward(x, goal, step)|x a step closer to goal, without going past it. Works with numbers, Vec2 and Vec3.|velocity.x = toward(velocity.x, 0, 900 * delta)\nposition = toward(position, target, speed * delta)
+snap|snap(x, step)|The multiple of step that is nearest to x. Works with numbers, Vec2 and Vec3.|position = snap(position, 16)\nprint(snap(3.14159, 0.01))   # 3.14
+wrap|wrap(x, from, to)|Keeps x between from and to going round: past one end, it comes in by the other.|angle = wrap(angle + 5, 0, 360)\nposition.x = wrap(position.x, 0, Game.screen_size.x)
+remap|remap(x, from1, to1, from2, to2) -> float|Takes x from one range to another.|bar.size.x = remap(hp, 0, 100, 0, 240)
 randf|randf() -> float|Random float in [0, 1).|if randf() < 0.25: spawn()
-randi|randi() -> int|Random non-negative integer.|var pick = randi() % 4
+randi|randi() -> int|Random integer from 0 to 4294967295. For a range use randi_range.|var pick = randi() % 4
 randf_range|randf_range(lo, hi) -> float|Random float between lo and hi.|var wait = randf_range(0.5, 2.0)
 randi_range|randi_range(lo, hi) -> int|Random integer between lo and hi (inclusive).|var dice = randi_range(1, 6)
+seed|seed(number)|Starts the random numbers from a known point: with the same seed, the same ones come out.|seed(1234)\nvar map = make_map()
 layer|layer / mask|Bodies, walkers and zones: layer = what I am, mask = what I collide with (32 layers; int bitmask, a list of layer numbers, or names given in Project settings > Physics). Two bodies collide when each mask holds the other's layer.|enemy.layer = [3]\nenemy.mask = [1, 2]
 Joint2D|Joint2D|Ties two Physics2D bodies: type pin (hinge), spring, rope, slider, weld or wheel. Its position is the anchor; a = body that moves, b = what it hangs from (empty = world), both paths relative to the joint. Props: limit, motor_speed, motor_force, length, hertz, damping, collide, break_force (0 = never breaks); read angle, offset, stretch, force, active, broken. Signal snapped.|var j = Joint2D.new()\nj.type = "rope"\nj.position = Vec2(260, 40)\nj.a = "../Ball"\nadd_child(j)
 Shape2D|Shape2D|A flat shape with a color: shape "box", "circle" (both from size) or "polygon" (points, a list of Vec2; dents are fine, crossing lines are not). Set body = "static", "dynamic" or "kinematic" (+ mass, friction, bounce, velocity) to make it a physics body, like Mesh3D.|var s = Shape2D.new()\ns.shape = "polygon"\ns.points = [Vec2(0, 0), Vec2(80, 40), Vec2(0, 40)]\ns.body = "static"
@@ -55,7 +65,7 @@ Walker3D|Walker3D|3D character (capsule, origin at the feet). Set velocity x/z t
 Physics3D|Physics3D|Global for 3D physics. gravity (Vec3), available, raycast(from, to, mask) -> null or {position, normal, distance, node}. Give a Mesh3D body = "static", "dynamic" or "kinematic" to make it solid.|var hit = Physics3D.raycast(a, b)\nif hit != null:\n    hit.node.push(Vec3(0, 5, 0))
 push|push(impulse)|Kicks a dynamic body (Mesh3D in 3D, ColorRect/Sprite2D in 2D) with an instant impulse.|crate.push(Vec3(0, 6, 0))
 jump|jump(speed)|Walker2D / Walker3D: jumps if standing on something; returns whether it did. The speed is positive: up.|if Input.is_action_just_pressed("ui_accept"):\n    hero.jump(520)      # 3D: hero.jump(8)
-Vec3|Vec3(x, y, z)|3D vector (same operators as Vec2). Fields x, y, z; methods length(), normalized(), dot(), cross(), distance_to(), lerp(), abs().|var v = Vec3(1, 2, 3)\nprint(v.cross(Vec3(0, 1, 0)))
+Vec3|Vec3(x, y, z)|3D vector (same operators as Vec2). Fields x, y, z; methods length(), normalized(), limit(), dot(), cross(), distance_to(), lerp(), abs().|var v = Vec3(1, 2, 3)\nprint(v.cross(Vec3(0, 1, 0)))
 Node3D|Node3D|Empty 3D node: a position, rotation (degrees) and scale that its children inherit. +Y is up, a node looks along its -Z.|var pivot = Node3D.new()
 Mesh3D|Mesh3D|A solid primitive: shape "box", "sphere", "plane", "cylinder" or "cone", with size (Vec3) and color. Set body = "static", "dynamic" or "kinematic" (+ mass, friction, bounce, velocity) to make it a physics body.|var m = Mesh3D.new()\nm.shape = "sphere"\nm.color = "#f2cc8f"
 model|mesh.model = file|Draws a .glb, .gltf or .obj file instead of the shape of a Mesh3D ("" = the shape again). size multiplies it. A static or kinematic body is solid triangle by triangle; a dynamic one collides like its outline, without dents.|var house = Mesh3D.new()\nhouse.model = "house.glb"\nhouse.body = "static"\nadd_child(house)
@@ -69,7 +79,7 @@ Sky3D|Sky3D|Sky gradient + ambient light + fog. Properties: top, bottom, ambient
 orbit|orbit(target, yaw, pitch, distance)|3D: places the node around a target point and looks at it (angles in degrees). Perfect for cameras.|get_node("Camera").orbit(Vec3(0, 1, 0), 30, 20, 10)
 translate_local|translate_local(offset)|3D: moves along the node's own axes (x = right, y = up, -z = forward).|translate_local(Vec3(0, 0, -speed * delta))
 forward|forward -> Vec3|3D: the direction the node is looking (global).|position += forward * 5 * delta
-Vec2|Vec2(x, y)|2D vector. Fields x, y; methods length(), normalized(), dot(), distance_to(), angle(), rotated(), lerp(), abs().|var v = Vec2(3, 4)\nprint(v.length())   # 5
+Vec2|Vec2(x, y)|2D vector. Fields x, y; methods length(), normalized(), limit(), dot(), cross(), distance_to(), angle(), rotated(), lerp(), abs().|var v = Vec2(3, 4)\nprint(v.length())   # 5
 push_error|push_error(message)|Logs an error with the script line, the game keeps running.|push_error("missing target")
 assert|assert(condition, message = "")|Logs an error when the condition is false (does not stop the game).|assert(hp >= 0, "negative hp")
 PI|PI|The constant 3.14159...|var half = PI / 2
@@ -81,11 +91,15 @@ const|const NAME = value|Declares a constant. It cannot be reassigned.|const GRA
 func|func name(args) -> Type:|Declares a function. Parameters may have a type and a default value.|func add(a: int, b = 1) -> int:\n    return a + b
 @ready|@ready var name = $Child|Fills the variable when the node and its children exist (just before _ready). $Child is short for get_node("Child"); $A/B reaches deeper.|@ready var title = $Title\n@ready var box = $Pivot/Box
 @export|@export var name: Type = value|Shows the variable in the inspector under "Script variables"; each node can set its own value (saved in the scene).|@export var speed: float = 40.0
-signal|signal name(args)|Declares a signal. Emit it with name.emit(...), listen with name.connect(callable).|signal died(reason)\n...\ndied.emit("fell")
+signal|signal name(args)|Declares a signal. Emit it with name.emit(...), listen with name.connect(self.function), stop listening with name.disconnect(self.function).|signal died(reason)\n...\ndied.emit("fell")
+connect|signal.connect(self.function)|From now on the function is called each time the signal is emitted. Without parentheses: it is the function itself, not its result. Connecting it twice is the same as once.|get_node("Coin").body_entered.connect(self.on_coin)
+disconnect|signal.disconnect(self.function)|The signal stops calling that function.|died.disconnect(self.on_died)
+is_connected|signal.is_connected(self.function) -> bool|Does the signal call that function?|if not died.is_connected(self.on_died): died.connect(self.on_died)
+emit|signal.emit(args...)|Calls every function connected to the signal, with those arguments (a function can leave out the last ones).|signal hit(damage)\n...\nhit.emit(3)
 if|if cond: ... elif ...: ... else: ...|Conditional. Indentation defines the block.|if hp <= 0:\n    die()\nelse:\n    print("alive")
-while|while cond:|Repeats while the condition is true. Make sure something can end it (break / change the condition).|while t < 1.0:\n    t += 0.1
-for|for x in <array / dict / string / int>:|Iterates over a collection or over range(n).|for e in enemies:\n    e.queue_free()
-match|match value:|Compares a value against several patterns; _ is the wildcard.|match state:\n    "idle": print("zzz")\n    _: print("?")
+while|while cond:|Repeats while the condition is true. Make sure something can end it: a script that never ends is stopped, with an error.|while t < 1.0:\n    t += 0.1
+for|for x in <array / dict / string / int>:|Goes through a list, the keys of a dictionary, the characters of a text, or range(n).|for e in enemies:\n    e.queue_free()
+match|match value:|Compares a value against several patterns; _ is anything else. A line can have several patterns.|match state:\n    "idle", "wait": print("zzz")\n    _: print("?")
 return|return value|Leaves the function, optionally giving back a value.|return hp > 0
 break|break|Leaves the innermost loop.|if found: break
 continue|continue|Skips to the next loop iteration.|if x % 2 == 0: continue
@@ -101,7 +115,7 @@ get_children|get_children() -> Array|Array with the direct children.|for c in ge
 get_child_count|get_child_count() -> int|Number of direct children.|print(get_child_count())
 add_child|add_child(node)|Adds a node (e.g. from Game.instantiate) as a child.|add_child(Game.instantiate("coin.nscn"))
 remove_child|remove_child(node)|Detaches a child without freeing it.|remove_child(old)
-queue_free|queue_free()|Removes the node at the end of the frame. Never touch it afterwards.|queue_free()
+queue_free|queue_free()|Removes the node at the end of the frame. After that it counts as null for whoever kept it: ask with "if node:" before using it.|queue_free()
 translate|translate(offset)|Moves the node by a Vec2 (2D) or a Vec3 in world axes (3D).|translate(Vec2(10, 0))
 rotate|rotate(degrees)|Turns the node by an angle (a Vec3 of degrees in 3D).|rotate(90 * delta)
 look_at|look_at(point)|Rotates the node to face a point. In 3D: look_at(target, up = Vec3(0, 1, 0)) points the node's -Z at the target.|look_at(target.global_position)
@@ -145,7 +159,7 @@ Nuvia.project_name|Nuvia.project_name -> String|The project's name (Project sett
 Nuvia.fps|Nuvia.fps -> float|Current frames per second.|print(Nuvia.fps)
 Nuvia.is_editor|Nuvia.is_editor -> bool|True when the scene runs inside the editor (scripts do not run there).|print(Nuvia.is_editor)
 Input.mouse_delta|Input.mouse_delta -> Vec2|Mouse movement since the last frame (also while the mouse is captured).|camera.rotation += Input.mouse_delta.x * 0.1
-Input.mouse_mode|Input.mouse_mode = "visible" | "hidden" | "confined" | "captured"|Cursor mode: hidden, kept inside the window, or captured (endless movement, read it with mouse_delta).|Input.mouse_mode = "captured"
+Input.mouse_mode|Input.mouse_mode = "visible"|Cursor mode: visible, hidden, confined (kept inside the window) or captured (endless movement, read it with mouse_delta).|Input.mouse_mode = "captured"
 Input.touch_count|Input.touch_count -> int|Number of fingers on the screen.|if Input.touch_count >= 2: zoom_out()
 Input.is_touch_down|Input.is_touch_down(finger) -> bool|True while that finger is down.|if Input.is_touch_down(1): second_finger()
 Input.is_touch_just_pressed|Input.is_touch_just_pressed(finger) -> bool|True on the frame the finger touched.|if Input.is_touch_just_pressed(0): tap()
@@ -154,7 +168,7 @@ Input.get_touch_position|Input.get_touch_position(finger) -> Vec2|Finger positio
 Game.quit|Game.quit()|Closes the game.|if Input.is_action_pressed("ui_cancel"): Game.quit()
 Game.change_scene|Game.change_scene(path)|Loads another scene at the end of the frame.|Game.change_scene("level2.nscn")
 Game.instantiate|Game.instantiate(path) -> Node|Creates the nodes of a scene file. Add the result with add_child.|var coin = Game.instantiate("coin.nscn")\nadd_child(coin)
-Game.tween|Game.tween(node, "property", target, seconds, ease = "linear") -> Tween|One-line animation of a float / Vec2 property. For sequences use Flux.|Game.tween(self, "position", Vec2(200, 100), 1.0, "out")
+Game.tween|Game.tween(node, "property", target, seconds, ease = "linear") -> Tween|Takes a property to a value little by little: a number, a vector or a color. For sequences use Flux.|Game.tween(self, "position", Vec2(200, 100), 1.0, "out")
 Game.time|Game.time -> float|Seconds since the game started.|print(Game.time)
 Game.fps|Game.fps -> float|Current frames per second.|print(Game.fps)
 Game.screen_size|Game.screen_size -> Vec2|Size of the game view in game units.|position = Game.screen_size / 2
@@ -185,7 +199,7 @@ go|go(node, "property", target, seconds) -> Flux|Flux: animates a float, Vec2 or
 then|then() -> Flux|Flux: starts a new stage that runs after the previous one finished.|f.go(a, "position", p1, 1.0).then().go(a, "position", p2, 1.0)
 wait|wait(seconds) -> Flux|Flux: pauses the timeline.|f.go(a, "scale", s, 0.3).wait(0.5).go(a, "scale", Vec2(1, 1), 0.3)
 call|call(callable) -> Flux|Flux: runs a function when the timeline reaches this point.|f.call(self.on_hit)
-ease|ease(name) -> Flux|Flux: easing of the last go(). linear, in/out/in_out, or <mode>_<sine|cubic|quart|expo|back|bounce|elastic>.|f.go(a, "position", p, 1.0).ease("out_bounce")
+ease|ease(name) -> Flux|Flux: easing of the last go(). linear, in, out, in_out, or one of those with a shape: sine, cubic, quart, expo, back, bounce, elastic (out_bounce, in_out_sine...).|f.go(a, "position", p, 1.0).ease("out_bounce")
 delay|delay(seconds) -> Flux|Flux: delays the start of the last go().|f.go(a, "scale", s, 0.3).delay(0.2)
 loop|loop(count = 0) -> Flux|Flux: repeats the timeline count times (0 = forever).|f.loop(3)
 yoyo|yoyo() -> Flux|Flux: every other loop runs backwards.|f.loop(0).yoyo()
@@ -194,21 +208,26 @@ pause|pause()|Flux: pauses the timeline.|f.pause()
 restart|restart()|Flux: starts again from the beginning.|f.restart()
 kill|kill()|Flux / Tween: stops it for good.|f.kill()
 finished|signal finished|Flux / Tween: emitted when it ends.|f.finished.connect(self.on_done)
-append|append(value)|Array: adds an element at the end.|items.append(5)
+append|append(value, ...)|Array: adds elements at the end.|items.append(5)
 pop_back|pop_back()|Array: removes and returns the last element.|var last = items.pop_back()
 pop_front|pop_front()|Array: removes and returns the first element.|var first = items.pop_front()
 size|size() -> int|Number of elements (Array, Dict) or characters (String).|print(items.size())
 has|has(value)|Array: contains the value? Dict: has the key?|if items.has(3): print("found")
-find|find(value) -> int|Array / String: index of the first match, -1 if none.|var i = items.find("x")
-insert|insert(index, value)|Array: inserts before index.|items.insert(0, "first")
-remove_at|remove_at(index)|Array: removes the element at index.|items.remove_at(2)
-erase|erase(value)|Array: removes the first match. Dict: removes the key.|items.erase("x")
+find|find(value, from = 0) -> int|Array / String: place of the first match, -1 if there is none.|var i = items.find("x")
+insert|insert(index, value)|Array: puts a value before that place.|items.insert(0, "first")
+remove_at|remove_at(index)|Array: removes the element at index (-1 = the last one) and returns it.|items.remove_at(2)
+erase|erase(value) -> bool|Array: removes the first match. Dict: removes the key. Returns whether it was there.|items.erase("x")
 clear|clear()|Empties an Array, Dict or TileMap.|items.clear()
 is_empty|is_empty() -> bool|True when it has no elements.|if items.is_empty(): return
 front|front()|Array: first element.|var f = items.front()
 back|back()|Array: last element.|var l = items.back()
-duplicate|duplicate()|Array: shallow copy.|var copy = items.duplicate()
+duplicate|duplicate()|Array / Dict: a copy. The lists inside it are still shared.|var copy = items.duplicate()
 reverse|reverse()|Array: reverses it in place.|items.reverse()
+sort|sort()|Array of numbers or of texts: puts it in order, from least to greatest. For the opposite, reverse() afterwards.|scores.sort()\nscores.reverse()
+sort_by|sort_by("property") / sort_by(self.function)|Array: puts it in order by a property of each element, or by what a function gives for each one.|enemies.sort_by("hp")\nenemies.sort_by(self.distance)\n\nfunc distance(e):\n    return position.distance_to(e.position)
+slice|slice(from, to = end) -> Array|Array: the elements from one place up to (not including) another. Negative places count from the end.|var top = scores.slice(0, 3)\nvar last = scores.slice(-2)
+count|count(value) -> int|Array: how many times it is there.|if hand.count("ace") == 4: print("wow")
+sum|sum()|Array: all its elements added up (0 when it is empty).|var average = float(scores.sum()) / scores.size()
 shuffle|shuffle()|Array: random order.|deck.shuffle()
 pick_random|pick_random()|Array: random element.|var card = deck.pick_random()
 join|join(separator) -> String|Array: joins the elements into a string.|print(names.join(", "))
@@ -224,12 +243,14 @@ contains|contains(text) -> bool|String: contains text?|if line.contains("error")
 replace|replace(from, to) -> String|String: replaces every occurrence.|var s = path.replace("\\", "/")
 to_int|to_int() -> int|String: parses an integer.|var n = "42".to_int()
 to_float|to_float() -> float|String: parses a float.|var f = "1.5".to_float()
-split|split(separator) -> Array|String: splits into an Array.|var parts = "a,b,c".split(",")
-substr|substr(from, length) -> String|String: substring.|var head = name.substr(0, 3)
-length|length() -> float|Vec2: its length. String: number of characters.|var d = (b - a).length()
-normalized|normalized() -> Vec2|Vec2: same direction with length 1.|var dir = (target - position).normalized()
-dot|dot(other) -> float|Vec2: dot product.|var facing = dir.dot(forward)
-distance_to|distance_to(other) -> float|Vec2: distance to another point.|if position.distance_to(target) < 4: arrive()
+split|split(separator) -> Array|String: splits into an Array. Without arguments, by spaces.|var parts = "a,b,c".split(",")
+substr|substr(from, how_many) -> String|String: part of it. Without how_many, up to the end; a negative from counts from the end.|var head = name.substr(0, 3)
+length|length() -> float|Vec2, Vec3: how long it is. String: number of characters.|var d = (b - a).length()
+normalized|normalized() -> Vec2|Vec2, Vec3: same direction with length 1.|var dir = (target - position).normalized()
+limit|limit(most) -> Vec2|Vec2, Vec3: the same, but never longer than that.|velocity = (velocity + push).limit(300)
+dot|dot(other) -> float|Vec2, Vec3: how much two directions agree: 1 the same, 0 at right angles, -1 opposite (when both have length 1).|var facing = dir.dot(forward)
+cross|cross(other)|Vec3: a direction at right angles to both. Vec2: a number, positive when other is to one side and negative to the other.|var side = forward.cross(Vec3(0, 1, 0))
+distance_to|distance_to(other) -> float|Vec2, Vec3: distance to another point.|if position.distance_to(target) < 4: arrive()
 angle|angle() -> float|Vec2: angle of the vector in degrees.|rotation = dir.angle()
 rotated|rotated(degrees) -> Vec2|Vec2: the vector turned by an angle.|var side = dir.rotated(90)
 position|position (Vec2)|Local position of a 2D node.|position += Vec2(10, 0)

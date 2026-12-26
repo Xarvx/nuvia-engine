@@ -108,13 +108,14 @@ KEYWORDS := []string{
 	"break", "continue", "pass", "and", "or", "not", "true", "false", "null", "self", "match",
 }
 TYPES := []string{
-	"int", "float", "bool", "String", "Vec2", "Array", "Dict", "Variant", "Color",
-	"Node", "Node2D", "Sprite2D", "ColorRect", "Camera2D", "Label", "Shape2D", "Walker2D", "Zone2D", "AnimatedSprite2D", "TileMap", "TouchButton", "Joystick", "Node3D", "Mesh3D", "Camera3D", "Sun3D", "Lamp3D", "Sky3D", "Walker3D", "Zone3D", "Joint2D", "Joint3D", "Physics2D", "Physics3D", "Vec3", "Input", "Game", "Audio", "Save", "Flux", "Tween",
+	"int", "float", "bool", "String", "Vec2", "Array", "Dict", "Callable", "Signal", "Color",
+	"Node", "Node2D", "Sprite2D", "ColorRect", "Camera2D", "Label", "Shape2D", "Walker2D", "Zone2D", "AnimatedSprite2D", "TileMap", "TouchButton", "Joystick", "Node3D", "Mesh3D", "Camera3D", "Sun3D", "Lamp3D", "Sky3D", "Walker3D", "Zone3D", "Joint2D", "Joint3D", "Physics2D", "Physics3D", "Vec3", "Input", "Game", "Audio", "Save", "Flux", "Tween", "Locale", "Nuvia",
 }
 BUILTINS := []string{
-	"print", "str", "len", "range", "abs", "sign", "min", "max", "clamp", "lerp", "sqrt", "sin", "cos", "tan",
-	"atan2", "floor", "ceil", "round", "pow", "deg_to_rad", "rad_to_deg", "randf", "randi", "randf_range",
-	"randi_range", "push_error", "assert", "typeof", "get_node", "get_parent", "add_child", "queue_free",
+	"print", "str", "len", "range", "abs", "sign", "min", "max", "clamp", "lerp", "toward", "snap", "wrap", "remap",
+	"sqrt", "sin", "cos", "tan", "asin", "acos", "atan", "atan2", "floor", "ceil", "round", "pow", "exp", "log",
+	"deg_to_rad", "rad_to_deg", "randf", "randi", "randf_range", "randi_range", "seed", "push_error", "assert", "typeof",
+	"tr", "tr_n", "get_node", "get_parent", "add_child", "queue_free",
 	"PI", "TAU", "INF",
 }
 

@@ -1,10 +1,11 @@
 package kscript
 
-import "core:strings"
-import "core:strconv"
 import "core:fmt"
+import "core:strconv"
+import "core:strings"
+import "core:unicode/utf8"
 
-Token_Kind :: enum {
+Token_Kind :: enum u8 {
 	EOF, Newline, Indent, Dedent,
 	Ident, Int, Float, String,
 	// keywords
@@ -20,6 +21,36 @@ Token_Kind :: enum {
 	At, Dollar, // @annotation and $NodePath
 }
 
+// How each keyword and sign is written.
+@(rodata)
+TOKEN_SIGN := [Token_Kind]string{
+	.EOF = "", .Newline = "", .Indent = "", .Dedent = "", .Ident = "", .Int = "", .Float = "", .String = "",
+	.KW_Extends = "extends", .KW_Var = "var", .KW_Const = "const", .KW_Func = "func", .KW_Signal = "signal", .KW_If = "if",
+	.KW_Elif = "elif", .KW_Else = "else", .KW_While = "while", .KW_For = "for", .KW_In = "in", .KW_Return = "return",
+	.KW_Break = "break", .KW_Continue = "continue", .KW_Pass = "pass", .KW_And = "and", .KW_Or = "or", .KW_Not = "not",
+	.KW_True = "true", .KW_False = "false", .KW_Null = "null", .KW_Self = "self", .KW_Match = "match",
+	.LParen = "(", .RParen = ")", .LBracket = "[", .RBracket = "]", .LBrace = "{", .RBrace = "}",
+	.Comma = ",", .Colon = ":", .Dot = ".", .Arrow = "->", .ColonAssign = ":=",
+	.Plus = "+", .Minus = "-", .Star = "*", .Slash = "/", .Percent = "%", .StarStar = "**",
+	.Assign = "=", .PlusAssign = "+=", .MinusAssign = "-=", .StarAssign = "*=", .SlashAssign = "/=", .PercentAssign = "%=",
+	.Eq = "==", .Neq = "!=", .Lt = "<", .Le = "<=", .Gt = ">", .Ge = ">=", .At = "@", .Dollar = "$",
+}
+
+// What a token is for whoever reads an error message.
+token_text :: proc(k: Token_Kind) -> string {
+	#partial switch k {
+	case .EOF:         return "the end of the file"
+	case .Newline:     return "the end of the line"
+	case .Indent:      return "extra indentation"
+	case .Dedent:      return "less indentation"
+	case .Ident:       return "a name"
+	case .Int, .Float: return "a number"
+	case .String:      return "a text"
+	case .KW_Extends ..= .KW_Match: return fmt.tprintf("the keyword '%s'", TOKEN_SIGN[k])
+	}
+	return fmt.tprintf("'%s'", TOKEN_SIGN[k])
+}
+
 Token :: struct {
 	kind: Token_Kind,
 	text: string, // for Ident / String (already unescaped)
@@ -29,63 +60,37 @@ Token :: struct {
 }
 
 keyword_kind :: proc(word: string) -> (Token_Kind, bool) {
-	switch word {
-	case "extends":  return .KW_Extends, true
-	case "var":      return .KW_Var, true
-	case "const":    return .KW_Const, true
-	case "func":     return .KW_Func, true
-	case "signal":   return .KW_Signal, true
-	case "if":       return .KW_If, true
-	case "elif":     return .KW_Elif, true
-	case "else":     return .KW_Else, true
-	case "while":    return .KW_While, true
-	case "for":      return .KW_For, true
-	case "in":       return .KW_In, true
-	case "return":   return .KW_Return, true
-	case "break":    return .KW_Break, true
-	case "continue": return .KW_Continue, true
-	case "pass":     return .KW_Pass, true
-	case "and":      return .KW_And, true
-	case "or":       return .KW_Or, true
-	case "not":      return .KW_Not, true
-	case "true":     return .KW_True, true
-	case "false":    return .KW_False, true
-	case "null":     return .KW_Null, true
-	case "self":     return .KW_Self, true
-	case "match":    return .KW_Match, true
-	}
+	for k in Token_Kind.KW_Extends ..= Token_Kind.KW_Match { if TOKEN_SIGN[k] == word { return k, true } }
 	return .EOF, false
 }
 
-// Tokenize source. On error returns ok=false and a message.
-tokenize :: proc(src: string, allocator := context.allocator) -> (tokens: [dynamic]Token, err: string, ok: bool) {
+// Splits the source in tokens. On error `err` is not empty and `line` says where. Texts are made with `allocator`.
+tokenize :: proc(src: string, allocator := context.allocator) -> (tokens: [dynamic]Token, err: string, line: int) {
 	context.allocator = allocator
-	tokens = make([dynamic]Token)
-	indents := make([dynamic]int)
+	tokens = make([dynamic]Token, 0, len(src) / 4 + 8)
+	indents := make([dynamic]int, context.temp_allocator)
 	append(&indents, 0)
-	defer delete(indents)
+	Open :: struct { kind: Token_Kind, line: int }
+	open := make([dynamic]Open, context.temp_allocator) // brackets waiting for theirs: line ends do not count inside
 
 	i := 0
-	line := 1
-	depth := 0 // bracket depth: newlines ignored when > 0
+	line = 1
 	at_line_start := true
 	n := len(src)
+	if strings.has_prefix(src, "\uFEFF") { i = 3 } // some editors put an invisible mark at the start of the file
 
-	emit :: proc(t: ^[dynamic]Token, k: Token_Kind, line: int) {
-		append(t, Token{kind = k, line = line})
-	}
+	emit :: proc(t: ^[dynamic]Token, k: Token_Kind, line: int) { append(t, Token{kind = k, line = line}) }
 
 	for i < n {
-		if at_line_start && depth == 0 {
-			// measure indentation
+		if at_line_start && len(open) == 0 {
 			col := 0
 			j := i
 			for j < n && (src[j] == ' ' || src[j] == '\t') {
 				col += src[j] == '\t' ? 4 : 1
 				j += 1
 			}
-			// blank line or comment-only line: skip entirely
-			if j >= n { i = j; break }
+			// blank line or only a comment: it does not count
+			if j >= n { break }
 			if src[j] == '\n' || src[j] == '\r' || src[j] == '#' {
 				for j < n && src[j] != '\n' { j += 1 }
 				if j < n { j += 1 }
@@ -104,9 +109,7 @@ tokenize :: proc(src: string, allocator := context.allocator) -> (tokens: [dynam
 					pop(&indents)
 					emit(&tokens, .Dedent, line)
 				}
-				if col != indents[len(indents) - 1] {
-					return tokens, fmt.aprintf("line %d: inconsistent indentation", line), false
-				}
+				if col != indents[len(indents) - 1] { return tokens, "inconsistent indentation", line }
 			}
 		}
 
@@ -114,10 +117,8 @@ tokenize :: proc(src: string, allocator := context.allocator) -> (tokens: [dynam
 		switch {
 		case c == '\n':
 			i += 1
-			if depth == 0 {
-				if len(tokens) > 0 && tokens[len(tokens) - 1].kind != .Newline {
-					emit(&tokens, .Newline, line)
-				}
+			if len(open) == 0 {
+				if len(tokens) > 0 && tokens[len(tokens) - 1].kind != .Newline { emit(&tokens, .Newline, line) }
 				at_line_start = true
 			}
 			line += 1
@@ -125,112 +126,165 @@ tokenize :: proc(src: string, allocator := context.allocator) -> (tokens: [dynam
 			i += 1
 		case c == '#':
 			for i < n && src[i] != '\n' { i += 1 }
-		case c == '\\' && i + 1 < n && src[i + 1] == '\n':
-			i += 2; line += 1
-		case is_alpha(c):
-			s := i
-			for i < n && (is_alpha(src[i]) || is_digit(src[i])) { i += 1 }
-			word := src[s:i]
-			if k, found := keyword_kind(word); found {
-				emit(&tokens, k, line)
-			} else {
-				append(&tokens, Token{kind = .Ident, text = strings.clone(word), line = line})
-			}
+		case c == '\\' && (strings.has_prefix(src[i + 1:], "\n") || strings.has_prefix(src[i + 1:], "\r\n")): // goes on in the next line
+			i += src[i + 1] == '\r' ? 3 : 2
+			line += 1
 		case is_digit(c) || (c == '.' && i + 1 < n && is_digit(src[i + 1])):
-			s := i
-			is_float := false
-			if c == '0' && i + 1 < n && (src[i + 1] == 'x' || src[i + 1] == 'X') {
-				i += 2
-				for i < n && is_hex(src[i]) { i += 1 }
-				v, _ := strconv.parse_i64(src[s:i])
-				append(&tokens, Token{kind = .Int, i = v, line = line})
-				continue
-			}
-			for i < n && (is_digit(src[i]) || src[i] == '_') { i += 1 }
-			if i < n && src[i] == '.' && i + 1 < n && is_digit(src[i + 1]) {
-				is_float = true
-				i += 1
-				for i < n && (is_digit(src[i]) || src[i] == '_') { i += 1 }
-			}
-			if i < n && (src[i] == 'e' || src[i] == 'E') {
-				k := i + 1
-				if k < n && (src[k] == '+' || src[k] == '-') { k += 1 }
-				if k < n && is_digit(src[k]) {
-					is_float = true
-					i = k
-					for i < n && is_digit(src[i]) { i += 1 }
-				}
-			}
-			text, _ := strings.remove_all(src[s:i], "_", context.temp_allocator)
-			if is_float {
-				v, _ := strconv.parse_f64(text)
-				append(&tokens, Token{kind = .Float, f = v, line = line})
-			} else {
-				v, _ := strconv.parse_i64(text)
-				append(&tokens, Token{kind = .Int, i = v, line = line})
-			}
+			t, size, bad := read_number(src[i:])
+			if bad != "" { return tokens, bad, line }
+			t.line = line
+			append(&tokens, t)
+			i += size
 		case c == '"' || c == '\'':
-			q := c
-			i += 1
-			sb := strings.builder_make()
-			closed := false
-			for i < n {
-				ch := src[i]
-				if ch == q { i += 1; closed = true; break }
-				if ch == '\n' { break }
-				if ch == '\\' && i + 1 < n {
-					i += 1
-					switch src[i] {
-					case 'n': strings.write_byte(&sb, '\n')
-					case 't': strings.write_byte(&sb, '\t')
-					case 'r': strings.write_byte(&sb, '\r')
-					case '0': strings.write_byte(&sb, 0)
-					case: strings.write_byte(&sb, src[i])
-					}
-					i += 1
-					continue
-				}
-				strings.write_byte(&sb, ch)
-				i += 1
+			text, size, bad := read_text(src[i:])
+			if bad != "" { return tokens, bad, line }
+			append(&tokens, Token{kind = .String, text = text, line = line})
+			i += size
+		case name_char(src[i:]) > 0:
+			from := i
+			for i < n { w := name_char(src[i:]); if w == 0 && !is_digit(src[i]) { break }; i += max(w, 1) }
+			word := src[from:i]
+			if k, found := keyword_kind(word); found { emit(&tokens, k, line) } else { append(&tokens, Token{kind = .Ident, text = strings.clone(word), line = line}) }
+		case c >= 0x80:
+			r, w := utf8.decode_rune_in_string(src[i:])
+			switch r {
+			case '\u00A0', '\u200B', '\u2060', '\uFEFF', '\u3000': i += w // invisible spaces that come with text copied from a web page
+			case '“', '”', '„', '‘', '’': return tokens, "these quotes come from a text editor: write plain \" or '", line
+			case: return tokens, fmt.aprintf("unexpected character '%c'", r), line
 			}
-			if !closed { return tokens, fmt.aprintf("line %d: unterminated string", line), false }
-			append(&tokens, Token{kind = .String, text = strings.to_string(sb), line = line})
 		case:
-			k, len_ := match_punct(src[i:])
-			if len_ == 0 {
-				return tokens, fmt.aprintf("line %d: unexpected character '%c'", line, c), false
+			k, size := match_punct(src[i:])
+			if size == 0 {
+				switch {
+				case strings.has_prefix(src[i:], "&&"): return tokens, "unexpected character '&': write 'and'", line
+				case strings.has_prefix(src[i:], "||"): return tokens, "unexpected character '|': write 'or'", line
+				case c == '!': return tokens, "unexpected character '!': write 'not'", line
+				case c == ';': return tokens, "unexpected character ';': write one statement per line", line
+				}
+				return tokens, fmt.aprintf("unexpected character '%c'", rune(c)), line
 			}
 			#partial switch k {
-			case .LParen, .LBracket, .LBrace: depth += 1
-			case .RParen, .RBracket, .RBrace: depth = max(0, depth - 1)
+			case .LParen, .LBracket, .LBrace: append(&open, Open{k, line})
+			case .RParen, .RBracket, .RBrace:
+				opener := k == .RParen ? Token_Kind.LParen : (k == .RBracket ? .LBracket : .LBrace)
+				if len(open) == 0 { return tokens, fmt.aprintf("this '%s' closes nothing", TOKEN_SIGN[k]), line }
+				o := pop(&open)
+				if o.kind != opener { return tokens, fmt.aprintf("this '%s' cannot close the '%s' of line %d", TOKEN_SIGN[k], TOKEN_SIGN[o.kind], o.line), line }
 			}
-			i += len_
+			i += size
 			emit(&tokens, k, line)
 		}
 	}
+	if len(open) > 0 { return tokens, fmt.aprintf("this '%s' is never closed", TOKEN_SIGN[open[len(open) - 1].kind]), open[len(open) - 1].line }
 
 	if len(tokens) > 0 && tokens[len(tokens) - 1].kind != .Newline { emit(&tokens, .Newline, line) }
 	for len(indents) > 1 { pop(&indents); emit(&tokens, .Dedent, line) }
 	emit(&tokens, .EOF, line)
-	return tokens, "", true
+	return tokens, "", line
+}
+
+// 12, 1_000, 0xFF, 0b1010, 3.5, .5, 2e-3
+@(private)
+read_number :: proc(s: string) -> (t: Token, size: int, err: string) {
+	i := 0
+	base := u64(10)
+	if len(s) > 1 && s[0] == '0' {
+		switch s[1] {
+		case 'x', 'X': base, i = 16, 2
+		case 'b', 'B': base, i = 2, 2
+		}
+	}
+	whole := true
+	from := i
+	for i < len(s) && (is_digit(s[i]) || s[i] == '_' || (base == 16 && is_hex(s[i]))) { i += 1 }
+	if base == 10 {
+		if i + 1 < len(s) && s[i] == '.' && is_digit(s[i + 1]) {
+			whole = false
+			i += 1
+			for i < len(s) && (is_digit(s[i]) || s[i] == '_') { i += 1 }
+		}
+		if i < len(s) && (s[i] == 'e' || s[i] == 'E') {
+			k := i + 1
+			if k < len(s) && (s[k] == '+' || s[k] == '-') { k += 1 }
+			if k < len(s) && is_digit(s[k]) {
+				whole = false
+				i = k
+				for i < len(s) && is_digit(s[i]) { i += 1 }
+			}
+		}
+	}
+	if w := i < len(s) ? name_char(s[i:]) : 0; w > 0 || i == from {
+		for i < len(s) { x := name_char(s[i:]); if x == 0 && !is_digit(s[i]) { break }; i += max(x, 1) }
+		return {}, 0, fmt.aprintf("'%s' is not a number (names cannot start with a digit)", s[:i])
+	}
+	if !whole {
+		text, _ := strings.remove_all(s[:i], "_", context.temp_allocator)
+		v, ok := strconv.parse_f64(text)
+		if !ok { return {}, 0, fmt.aprintf("'%s' is not a number", s[:i]) }
+		return Token{kind = .Float, f = v}, i, ""
+	}
+	v: u64
+	for k in from ..< i {
+		if s[k] == '_' { continue }
+		d := u64(hex_digit(s[k]))
+		if d >= base { return {}, 0, fmt.aprintf("'%s' is not a number", s[:i]) }
+		if v > (u64(max(i64)) - d) / base { return {}, 0, fmt.aprintf("%s is too big for an int", s[:i]) }
+		v = v * base + d
+	}
+	return Token{kind = .Int, i = i64(v)}, i, ""
+}
+
+// "text" or 'text', with \n \t \r \0 \" \' \\ and \u00e1
+@(private)
+read_text :: proc(s: string) -> (text: string, size: int, err: string) {
+	quote := s[0]
+	i := 1
+	sb := strings.builder_make()
+	for i < len(s) && s[i] != '\n' {
+		c := s[i]
+		i += 1
+		if c == quote { return strings.to_string(sb), i, "" }
+		if c != '\\' || i >= len(s) { strings.write_byte(&sb, c); continue }
+		c = s[i]
+		i += 1
+		switch c {
+		case 'n': strings.write_byte(&sb, '\n')
+		case 't': strings.write_byte(&sb, '\t')
+		case 'r': strings.write_byte(&sb, '\r')
+		case '0': strings.write_byte(&sb, 0)
+		case 'u':
+			code := 0
+			for k in 0 ..< 4 {
+				if i + k >= len(s) || !is_hex(s[i + k]) { strings.builder_destroy(&sb); return "", 0, "\\u needs four hexadecimal digits, like \\u00e1" }
+				code = code * 16 + hex_digit(s[i + k])
+			}
+			i += 4
+			strings.write_rune(&sb, rune(code))
+		case '\n': strings.builder_destroy(&sb); return "", 0, "unterminated string"
+		case: strings.write_byte(&sb, c)
+		}
+	}
+	strings.builder_destroy(&sb)
+	return "", 0, "unterminated string"
 }
 
 @(private)
 match_punct :: proc(s: string) -> (Token_Kind, int) {
-	two :: proc(s: string, a: string) -> bool { return len(s) >= 2 && s[:2] == a }
-	switch {
-	case two(s, "->"): return .Arrow, 2
-	case two(s, ":="): return .ColonAssign, 2
-	case two(s, "**"): return .StarStar, 2
-	case two(s, "+="): return .PlusAssign, 2
-	case two(s, "-="): return .MinusAssign, 2
-	case two(s, "*="): return .StarAssign, 2
-	case two(s, "/="): return .SlashAssign, 2
-	case two(s, "%="): return .PercentAssign, 2
-	case two(s, "=="): return .Eq, 2
-	case two(s, "!="): return .Neq, 2
-	case two(s, "<="): return .Le, 2
-	case two(s, ">="): return .Ge, 2
+	if len(s) >= 2 {
+		switch s[:2] {
+		case "->": return .Arrow, 2
+		case ":=": return .ColonAssign, 2
+		case "**": return .StarStar, 2
+		case "+=": return .PlusAssign, 2
+		case "-=": return .MinusAssign, 2
+		case "*=": return .StarAssign, 2
+		case "/=": return .SlashAssign, 2
+		case "%=": return .PercentAssign, 2
+		case "==": return .Eq, 2
+		case "!=": return .Neq, 2
+		case "<=": return .Le, 2
+		case ">=": return .Ge, 2
+		}
 	}
 	switch s[0] {
 	case '(': return .LParen, 1
@@ -256,6 +310,18 @@ match_punct :: proc(s: string) -> (Token_Kind, int) {
 	return .EOF, 0
 }
 
-@(private) is_alpha :: proc(c: u8) -> bool { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || c >= 0x80 }
+// Bytes of the letter (of any alphabet) or _ that `s` starts with; 0 = it is not one.
+@(private)
+name_char :: proc(s: string) -> int {
+	c := s[0]
+	if c < 0x80 { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' ? 1 : 0 }
+	r, w := utf8.decode_rune_in_string(s)
+	switch r {
+	case utf8.RUNE_ERROR, '×', '÷', '\uFEFF', 0x2000 ..= 0x2BFF, 0x3000 ..= 0x3004, 0x3008 ..= 0x3030, 0xFF00 ..= 0xFF0F, 0xFF1A ..= 0xFF20: return 0 // signs and spaces
+	case 0x80 ..= 0xBF: return r == 'ª' || r == 'º' || r == 'µ' ? w : 0
+	}
+	return w
+}
+@(private) hex_digit :: proc(c: u8) -> int { return is_digit(c) ? int(c - '0') : int(c | 0x20 - 'a') + 10 }
 @(private) is_digit :: proc(c: u8) -> bool { return c >= '0' && c <= '9' }
 @(private) is_hex   :: proc(c: u8) -> bool { return is_digit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F') }

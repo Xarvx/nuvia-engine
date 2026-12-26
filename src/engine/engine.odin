@@ -206,6 +206,8 @@ init :: proc(headless := false, editor := false, no_project := false) -> bool {
 	g.headless = headless
 	g.edit_mode = editor
 	ks.interp_init(&g.interp)
+	// scripts may use the stack this thread has, but for what the engine needs when the deepest of them calls it
+	g.interp.native_stack = clamp(stack_room() - 256 << 10, 128 << 10, 4 << 20)
 	g.interp.on_print = proc(msg: string) { fmt.println(msg); konsole_log(msg) }
 	g.interp.gc_roots = gc_roots
 	register_bindings()
@@ -418,6 +420,7 @@ attach_script :: proc(n: ^Node, path: string) -> string {
 		src, ok := vfs_read_string(path)
 		if !ok { return fmt.aprintf("script not found: %s", path) }
 		s, err := ks.compile(&g.interp, src, normalize_path(path))
+		vfs_release(transmute([]byte)src)
 		if err != "" { return err }
 		script = s
 	}

@@ -2,11 +2,12 @@
  Nuvia Engine build script.
    .\build.ps1                    build the editor/runtime  -> build\nuvia.exe (+ SDL2.dll)
    .\build.ps1 -Release           optimised build
-   .\build.ps1 -Test              run the KScript test-suite
+   .\build.ps1 -Test              run the tests
+   .\build.ps1 -Bench             measure how long KScript takes for each thing (tests\bench)
    .\build.ps1 -Template linux    build an export template for a target (windows|linux|android)
  Odin is looked up in $env:NUVIA_ODIN, then PATH, then ..\_sdk\odin\dist.
 #>
-param([switch]$Release, [switch]$Test, [string]$Template = "")
+param([switch]$Release, [switch]$Test, [switch]$Bench, [string]$Template = "")
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot
 $odin = $null
@@ -38,9 +39,21 @@ if ($Test) {
     exit $LASTEXITCODE
 }
 
+if ($Bench) {
+    New-Item -ItemType Directory -Force (Join-Path $root "build") | Out-Null
+    & $odin build (Join-Path $root "tests\bench") $opt.Replace("-o:none -debug", "-o:speed").Split(" ") "-out:$root\build\bench.exe"
+    if ($LASTEXITCODE -ne 0) { throw "build failed" }
+    Copy-Item (Join-Path $odinDir "vendor\sdl2\SDL2.dll") (Join-Path $root "build") -Force
+    & "$root\build\bench.exe"
+    exit $LASTEXITCODE
+}
+
+# scripts that call themselves many times need more than the usual megabyte of stack
+$stack = "-extra-linker-flags:/STACK:8388608"
+
 if ($Template) {
     switch ($Template) {
-        "windows" { $dir = "windows_x86_64"; $args_ = @("-target:windows_amd64", "-resource:$root\src\nuvia.rc"); $out = "nuvia.exe" }
+        "windows" { $dir = "windows_x86_64"; $args_ = @("-target:windows_amd64", "-resource:$root\src\nuvia.rc", $stack); $out = "nuvia.exe" }
         "linux"   { $dir = "linux_x86_64";   $args_ = @("-target:linux_amd64");   $out = "nuvia" }
         "android" { & (Join-Path $root "tools\android\build_template.ps1"); exit $LASTEXITCODE }
         default   { throw "unknown template '$Template'" }
@@ -55,7 +68,7 @@ if ($Template) {
 }
 
 New-Item -ItemType Directory -Force (Join-Path $root "build") | Out-Null
-& $odin build (Join-Path $root "src") $opt.Split(" ") "-out:$root\build\nuvia.exe" "-resource:$root\src\nuvia.rc" -vet -strict-style
+& $odin build (Join-Path $root "src") $opt.Split(" ") "-out:$root\build\nuvia.exe" "-resource:$root\src\nuvia.rc" $stack -vet -strict-style
 if ($LASTEXITCODE -ne 0) { throw "build failed" }
 Copy-Item (Join-Path $odinDir "vendor\sdl2\SDL2.dll") (Join-Path $root "build") -Force
 # windows export template = this very binary

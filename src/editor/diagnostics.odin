@@ -8,9 +8,9 @@ import "../engine"
 import ks "../kscript"
 
 // Live diagnostics for the script editor. Runs a few seconds after the user stops typing (see draw_code):
-//  1. the real parser (syntax errors), with the message translated into plain words + a suggested fix;
-//  2. a light static pass over the AST (unknown names, wrong argument counts, constant reassignment, dead code,
-//     `while true` without break, integer division of literals). Approximate by design: warnings, never blocking.
+//  1. the real parser (syntax, constants that change, wrong number of arguments...), with a suggested fix;
+//  2. a light static pass over the AST (unknown names, dead code, `while true` without break, integer division of literals).
+//     Approximate by design: warnings, never blocking.
 
 Severity :: enum { Error, Warning, Info }
 
@@ -30,101 +30,39 @@ diag_free :: proc(list: ^[dynamic]Diag) {
 	clear(list)
 }
 
-// ---------------- helpers ----------------
+// ---------------- mistakes the parser finds ----------------
 
-tok_name :: proc(s: string) -> string {
-	switch s {
-	case "Newline": return "the end of the line"
-	case "EOF":     return "the end of the file"
-	case "Indent":  return "extra indentation"
-	case "Dedent":  return "less indentation"
-	case "Ident":   return "a name"
-	case "Int", "Float": return "a number"
-	case "String":  return "a text"
-	case "Colon":   return "':'"
-	case "Comma":   return "','"
-	case "Assign":  return "'='"
-	case "LParen":  return "'('"
-	case "RParen":  return "')'"
-	case "LBracket": return "'['"
-	case "RBracket": return "']'"
-	case "RBrace":  return "'}'"
-	case "Dot":     return "'.'"
-	case "Arrow":   return "'->'"
-	}
-	if strings.has_prefix(s, "KW_") { return fmt.tprintf("the keyword '%s'", strings.to_lower(s[3:], context.temp_allocator)) }
-	return s
+// What to do about each one, by how its message starts. The first that fits.
+@(private = "file", rodata)
+PARSE_HINTS := [][2]string {
+	{"expected ':', found '='", "To compare use '==' (if hp == 3:), or '!=' for not equal. '=' only gives a value to a variable."},
+	{"expected ':'", "Lines that open a block (if, elif, else, for, while, func, match) end with ':'."},
+	{"expected ')'", "Close the parenthesis, or check that there is a comma between the arguments."},
+	{"expected ']'", "Close the list with ']' and separate its elements with commas."},
+	{"expected '}'", "Close the dictionary with '}' and separate its entries with commas."},
+	{"expected '('", "Functions are written with parentheses: func name(args):"},
+	{"expected indented", "Indent the next line by 4 spaces, or write 'pass' if the block should do nothing yet."},
+	{"expected the end of the line", "Write one statement per line. A missing operator, comma or ':' before this point is the usual cause."},
+	{"expected 'in'", "A for loop reads: for item in collection:"},
+	{"expected 'else'", "It is written: a if condition else b"},
+	{"expected a value, found '='", "To compare values use '=='. '=' only assigns, as a statement of its own."},
+	{"expected a value, found the end", "Something is missing after the last operator or comma."},
+	{"expected a value", "Add the missing value, or remove what is left over."},
+	{"inconsistent indentation", "Use 4 spaces per level and do not mix tabs and spaces: this line should line up with an earlier one."},
+	{"unterminated string", "Add the matching \" (or ') at the end of the text."},
+	{"unexpected character", "Remove it, or put it inside quotes if it is meant to be text."},
+	{"cannot assign to constant", "Declare it with 'var' if it needs to change."},
+	{"missing argument", "Give it that argument, or a value of its own where the function is written: func f(a = 0):"},
 }
 
-// "…: expected X, found Y" -> (plain message, suggestion)
+// "path:line: what is wrong" -> what the card says, and what to do about it.
 friendly_parse_error :: proc(raw: string) -> (msg, hint: string) {
-	// strip "file:line: " / "line N: "
 	text := raw
-	if i := strings.index(text, ": "); i >= 0 {
-		rest := text[i + 2:]
-		if j := strings.index(rest, ": "); j >= 0 && strings.contains(text[:i], ".ks") { rest = rest[j + 2:] }
-		text = rest
-	}
-	if text == "" { text = raw }
-	switch {
-	case strings.has_prefix(text, "expected ") && strings.contains(text, ", found "):
-		k := strings.index(text, ", found ")
-		what, found := text[9:k], text[k + 8:]
-		fname := tok_name(found)
-		switch what {
-		case "':'":
-			if found == "Assign" {
-				return strings.clone("'=' assigns a value; it can't be used to compare"),
-				       strings.clone("In a condition use '==' (for example: if hp == 3:), or '!=' for not equal.")
-			}
-			return fmt.aprintf("A ':' is missing here (found %s)", fname),
-			       strings.clone("Lines that open a block (if, elif, else, for, while, func, match) must end with ':'.")
-		case "')'":
-			return fmt.aprintf("Missing ')' (found %s)", fname),
-			       strings.clone("Close the parenthesis you opened, or check that the commas between arguments are in place.")
-		case "']'":
-			return fmt.aprintf("Missing ']' (found %s)", fname), strings.clone("Close the bracket of the array / index.")
-		case "'}'":
-			return fmt.aprintf("Missing '}' (found %s)", fname), strings.clone("Close the dictionary with '}' and separate entries with commas.")
-		case "'('":
-			return fmt.aprintf("Expected '(' (found %s)", fname), strings.clone("Function declarations and calls need parentheses: func name(args):")
-		case "indented block", "indented match body":
-			return strings.clone("The block after this line is missing or not indented"),
-			       strings.clone("Indent the next line by 4 spaces, or write 'pass' if the block should do nothing yet.")
-		case "end of line", "newline":
-			return fmt.aprintf("Unexpected %s after a complete statement", fname),
-			       strings.clone("Write one statement per line. A missing operator, comma or ':' before this point is the usual cause.")
-		case "'in'":
-			return fmt.aprintf("Expected 'in' (found %s)", fname), strings.clone("A for loop reads: for item in collection:")
-		case "'else'":
-			return fmt.aprintf("Expected 'else' (found %s)", fname), strings.clone("A ternary is written: a if condition else b")
-		}
-		return fmt.aprintf("Expected %s but found %s", what, fname), strings.clone("Check the syntax of this line against docs/KSCRIPT.md.")
-	case strings.contains(text, "in expression"):
-		tk := ""
-		if strings.has_prefix(text, "unexpected token ") { tk = text[17:strings.index(text, " in expression")] }
-		switch tk {
-		case "Assign":
-			return strings.clone("'=' can't be used inside an expression"), strings.clone("To compare values use '=='. '=' only assigns, as its own statement.")
-		case "Newline", "EOF":
-			return strings.clone("The expression is incomplete: the line ends too early"),
-			       strings.clone("An operand is missing after the last operator or comma.")
-		case "RParen", "RBracket", "RBrace", "Comma":
-			return fmt.aprintf("A value is missing before %s", tok_name(tk)), strings.clone("Add the missing value, or remove the extra separator.")
-		}
-		return fmt.aprintf("Unexpected %s in an expression", tok_name(tk)), strings.clone("A value, a name or '(' was expected here.")
-	case strings.contains(text, "at top level"):
-		return strings.clone("This statement can't be at the top of the script"),
-		       strings.clone("Only extends, var, const, signal and func go at the top level. Move the statement inside a function such as _ready().")
-	case strings.contains(text, "inconsistent indentation"):
-		return strings.clone("The indentation doesn't match any open block"),
-		       strings.clone("Use 4 spaces per level and don't mix tabs and spaces; this line should line up with an earlier one.")
-	case strings.contains(text, "unterminated string"):
-		return strings.clone("The text is missing its closing quote"), strings.clone("Add the matching \" (or ') at the end of the text.")
-	case strings.contains(text, "unexpected character"):
-		return strings.clone(text), strings.clone("Remove the character, or put it inside quotes if it is meant to be text.")
-	}
-	return strings.clone(text), strings.clone("Check the syntax near this line.")
+	if i := strings.index(text, ".ks:"); i >= 0 { if j := strings.index(text[i:], ": "); j >= 0 { text = text[i + j + 2:] } }
+	hint = strings.contains(text, "cannot be here") ? "Move it inside a function such as _ready()." : "See the KScript guide (docs/KSCRIPT.md)."
+	for h in PARSE_HINTS { if strings.has_prefix(text, h[0]) { hint = h[1]; break } }
+	first := strings.to_upper(text[:min(1, len(text))], context.temp_allocator)
+	return strings.concatenate({first, text[min(1, len(text)):]}), strings.clone(hint)
 }
 
 levenshtein :: proc(a, b: string) -> int {
@@ -146,14 +84,12 @@ levenshtein :: proc(a, b: string) -> int {
 // ---------------- the static pass ----------------
 
 Checker :: struct {
-	script:  ^ks.Script,
-	kind:    engine.Node_Kind,
-	lines:   []string,
-	out:     ^[dynamic]Diag,
-	members: map[string]bool,
-	consts:  map[string]bool,
-	locals:  [dynamic]map[string]bool,
-	probe:   engine.Node,
+	script: ^ks.Script,
+	fn:     ^ks.Func_Decl, // the one being looked at
+	kind:   engine.Node_Kind,
+	lines:  []string,
+	out:    ^[dynamic]Diag,
+	probe:  engine.Node,
 }
 
 node_has_prop :: proc(c: ^Checker, name: string) -> bool {
@@ -164,20 +100,6 @@ node_has_prop :: proc(c: ^Checker, name: string) -> bool {
 	if ok { return true }
 	// methods / signals of the node classes live in the doc table
 	return doc_known_name(name)
-}
-
-is_local :: proc(c: ^Checker, name: string) -> bool {
-	for i := len(c.locals) - 1; i >= 0; i -= 1 { if c.locals[i][name] { return true } }
-	return false
-}
-
-name_known :: proc(c: ^Checker, name: string) -> bool {
-	if is_local(c, name) || c.members[name] { return true }
-	if name in c.script.funcs { return true }
-	for s in c.script.signals { if s.name == name { return true } }
-	if name in engine.g.interp.globals { return true }
-	if name == "_" || name == "Tween" { return true }
-	return node_has_prop(c, name)
 }
 
 add_diag :: proc(c: ^Checker, line: int, name: string, sev: Severity, msg, hint: string) {
@@ -208,33 +130,33 @@ suggest :: proc(c: ^Checker, name: string) -> string {
 		d := levenshtein(cand, name)
 		if d < best_d^ { best^, best_d^ = cand, d }
 	}
-	for k in c.members { consider(k, name, &best, &best_d) }
-	for k in c.script.funcs { consider(k, name, &best, &best_d) }
-	for i := len(c.locals) - 1; i >= 0; i -= 1 { for k in c.locals[i] { consider(k, name, &best, &best_d) } }
+	for f in c.script.fields { consider(f.name, name, &best, &best_d) }
+	for f in c.script.order { consider(f.name, name, &best, &best_d) }
+	if c.fn != nil { for l in c.fn.locals { consider(l.name, name, &best, &best_d) } }
 	for k in engine.g.interp.globals { consider(k, name, &best, &best_d) }
 	for e in doc_all() { if !strings.contains(e.name, ".") && !strings.contains(e.name, "(") { consider(e.name, name, &best, &best_d) } }
 	return best
 }
 
-unknown_name :: proc(c: ^Checker, name: string, line: int, is_call: bool) {
-	if name_known(c, name) { return }
+// Names of the script itself were already found by the parser: only the ones from outside are left.
+check_name :: proc(c: ^Checker, x: ^ks.Ident_Expr, is_call, assigned: bool) {
+	name := x.name
+	if x.kind != .Other || name in engine.g.interp.globals || name == "Tween" || node_has_prop(c, name) { return }
 	s := suggest(c, name)
-	what := is_call ? "function" : "name"
 	hint: string
-	if s != "" {
-		hint = fmt.aprintf("Did you mean '%s'? Otherwise declare it first (var %s = ...).", s, name)
-	} else if is_call {
-		hint = fmt.aprintf("Define it with 'func %s():' in this script, or check the spelling.", name)
-	} else {
-		hint = fmt.aprintf("Declare it first with 'var %s = ...', or check the spelling.", name)
+	switch {
+	case s != "":  hint = fmt.aprintf("Did you mean '%s'? Otherwise declare it first (%s %s).", s, is_call ? "func" : "var", name)
+	case is_call:  hint = fmt.aprintf("Define it with 'func %s():' in this script, or check the spelling.", name)
+	case:          hint = fmt.aprintf("Declare it first with 'var %s = ...', or check the spelling.", name)
 	}
-	add_diag(c, line, name, .Warning, fmt.aprintf("Unknown %s '%s'", what, name), hint)
+	msg := assigned ? fmt.aprintf("Assignment to undeclared variable '%s'", name) : fmt.aprintf("Unknown %s '%s'", is_call ? "function" : "name", name)
+	add_diag(c, x.line, name, .Warning, msg, hint)
 }
 
 check_expr :: proc(c: ^Checker, e: ks.Expr) {
 	switch x in e {
 	case ^ks.Lit, ^ks.Self_Expr:
-	case ^ks.Ident_Expr: unknown_name(c, x.name, x.line, false)
+	case ^ks.Ident_Expr: check_name(c, x, false, false)
 	case ^ks.Unary: check_expr(c, x.operand)
 	case ^ks.Binary:
 		if x.op == .Slash {
@@ -247,23 +169,9 @@ check_expr :: proc(c: ^Checker, e: ks.Expr) {
 			}
 		}
 		check_expr(c, x.left); check_expr(c, x.right)
+	case ^ks.Compare: for i in x.items { check_expr(c, i) }
 	case ^ks.Call:
-		if id, ok := x.callee.(^ks.Ident_Expr); ok {
-			if fn, isfn := c.script.funcs[id.name]; isfn {
-				required := 0
-				for p in fn.params { if p.default == nil { required += 1 } }
-				n := len(x.args)
-				if n > len(fn.params) || n < required {
-					want := required == len(fn.params) ? fmt.tprintf("%d", required) : fmt.tprintf("%d to %d", required, len(fn.params))
-					add_diag(c, x.line, id.name, .Error, fmt.aprintf("'%s' takes %s argument(s) but %d were given", id.name, want, n),
-						fmt.aprintf("Call it as %s(%s).", id.name, params_text(fn)))
-				}
-			} else {
-				unknown_name(c, id.name, x.line, true)
-			}
-		} else {
-			check_expr(c, x.callee)
-		}
+		if id, ok := x.callee.(^ks.Ident_Expr); ok { check_name(c, id, true, false) } else { check_expr(c, x.callee) }
 		for a in x.args { check_expr(c, a) }
 	case ^ks.Member: check_expr(c, x.object)
 	case ^ks.Index_Expr: check_expr(c, x.object); check_expr(c, x.index)
@@ -271,16 +179,6 @@ check_expr :: proc(c: ^Checker, e: ks.Expr) {
 	case ^ks.Dict_Lit: for k in x.keys { check_expr(c, k) }; for v in x.values { check_expr(c, v) }
 	case ^ks.Ternary: check_expr(c, x.cond); check_expr(c, x.then_); check_expr(c, x.else_)
 	}
-}
-
-params_text :: proc(fn: ^ks.Func_Decl) -> string {
-	sb := strings.builder_make(context.temp_allocator)
-	for p, i in fn.params {
-		if i > 0 { strings.write_string(&sb, ", ") }
-		strings.write_string(&sb, p.name)
-		if p.default != nil { strings.write_string(&sb, " = ...") }
-	}
-	return strings.to_string(sb)
 }
 
 block_has_break :: proc(b: ks.Block) -> bool {
@@ -291,36 +189,17 @@ block_has_break :: proc(b: ks.Block) -> bool {
 			for blk in x.blocks { if block_has_break(blk) { return true } }
 			if block_has_break(x.else_) { return true }
 		case ^ks.Match_Stmt:
-			for blk in x.blocks { if block_has_break(blk) { return true } }
+			for arm in x.arms { if block_has_break(arm.block) { return true } }
 		}
 	}
 	return false
 }
 
-stmt_line :: proc(s: ks.Stmt) -> int {
-	switch x in s {
-	case ^ks.Var_Decl: return x.line
-	case ^ks.Assign: return x.line
-	case ^ks.Expr_Stmt: return x.line
-	case ^ks.If_Stmt: return x.line
-	case ^ks.While_Stmt: return x.line
-	case ^ks.For_Stmt: return x.line
-	case ^ks.Return_Stmt: return x.line
-	case ^ks.Break_Stmt: return x.line
-	case ^ks.Continue_Stmt: return x.line
-	case ^ks.Pass_Stmt: return x.line
-	case ^ks.Match_Stmt: return x.line
-	}
-	return 0
-}
-
 check_block :: proc(c: ^Checker, b: ks.Block) {
-	append(&c.locals, make(map[string]bool, context.temp_allocator))
-	defer pop(&c.locals)
 	ended := false
 	for s, i in b {
 		if ended {
-			add_diag(c, stmt_line(s), "", .Warning, strings.clone("Unreachable code"), strings.clone("Nothing after return / break / continue in the same block runs. Remove it or move it before."))
+			add_diag(c, ks.stmt_line(s), "", .Warning, strings.clone("Unreachable code"), strings.clone("Nothing after return / break / continue in the same block runs. Remove it or move it before."))
 			break
 		}
 		check_stmt(c, s)
@@ -332,22 +211,9 @@ check_block :: proc(c: ^Checker, b: ks.Block) {
 
 check_stmt :: proc(c: ^Checker, s: ks.Stmt) {
 	switch x in s {
-	case ^ks.Var_Decl:
-		if x.init != nil { check_expr(c, x.init) }
-		c.locals[len(c.locals) - 1][x.name] = true
-		if x.is_const { c.consts[x.name] = true }
+	case ^ks.Var_Decl: check_expr(c, x.init)
 	case ^ks.Assign:
-		if id, ok := x.target.(^ks.Ident_Expr); ok {
-			if c.consts[id.name] && !is_local(c, id.name) {
-				add_diag(c, x.line, id.name, .Error, fmt.aprintf("Can't assign to the constant '%s'", id.name), strings.clone("Declare it with 'var' if it needs to change."))
-			} else if !name_known(c, id.name) {
-				s := suggest(c, id.name)
-				hint := s != "" ? fmt.aprintf("Did you mean '%s'? Otherwise declare it first with 'var %s = ...'.", s, id.name) : fmt.aprintf("Declare it first with 'var %s = ...'.", id.name)
-				add_diag(c, x.line, id.name, .Warning, fmt.aprintf("Assignment to undeclared variable '%s'", id.name), hint)
-			}
-		} else {
-			check_expr(c, x.target)
-		}
+		if id, ok := x.target.(^ks.Ident_Expr); ok { check_name(c, id, false, true) } else { check_expr(c, x.target) }
 		check_expr(c, x.value)
 	case ^ks.Expr_Stmt: check_expr(c, x.expr)
 	case ^ks.If_Stmt:
@@ -365,33 +231,21 @@ check_stmt :: proc(c: ^Checker, s: ks.Stmt) {
 		check_block(c, x.body)
 	case ^ks.For_Stmt:
 		check_expr(c, x.iter)
-		append(&c.locals, make(map[string]bool, context.temp_allocator))
-		c.locals[len(c.locals) - 1][x.var_name] = true
 		check_block(c, x.body)
-		pop(&c.locals)
-	case ^ks.Return_Stmt: if x.value != nil { check_expr(c, x.value) }
+	case ^ks.Return_Stmt: check_expr(c, x.value)
 	case ^ks.Break_Stmt, ^ks.Continue_Stmt, ^ks.Pass_Stmt:
 	case ^ks.Match_Stmt:
 		check_expr(c, x.subject)
-		for blk in x.blocks { check_block(c, blk) }
+		for arm in x.arms { for p in arm.patterns { check_expr(c, p) }; check_block(c, arm.block) }
 	}
 }
 
 check_script :: proc(c: ^Checker) {
-	for m in c.script.members {
-		c.members[m.name] = true
-		if m.is_const { c.consts[m.name] = true }
-	}
-	append(&c.locals, make(map[string]bool, context.temp_allocator))
-	for m in c.script.members { if m.init != nil { check_expr(c, m.init) } }
-	for _, fn in c.script.funcs {
-		append(&c.locals, make(map[string]bool, context.temp_allocator))
-		for p in fn.params {
-			c.locals[len(c.locals) - 1][p.name] = true
-			if p.default != nil { check_expr(c, p.default) }
-		}
+	for m in c.script.members { check_expr(c, m.init) }
+	for fn in c.script.order {
+		c.fn = fn
+		for p in fn.params { check_expr(c, p.default) }
 		check_block(c, fn.body)
-		pop(&c.locals)
 	}
 }
 
@@ -424,9 +278,6 @@ doc_diagnose :: proc(d: ^Doc) {
 
 	c := Checker{script = script, out = &d.diags}
 	c.lines = strings.split_lines(text, context.temp_allocator)
-	c.members = make(map[string]bool, context.temp_allocator)
-	c.consts = make(map[string]bool, context.temp_allocator)
-	c.locals = make([dynamic]map[string]bool, context.temp_allocator)
 	c.kind, _ = engine.node_kind_from_name(script.extends)
 	engine.node_init_defaults(&c.probe, c.kind)
 	context.allocator = virtual.arena_allocator(&arena) // map iteration helpers may allocate

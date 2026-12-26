@@ -33,8 +33,8 @@ GC_State :: struct {
 	signals:     [dynamic]^Signal,
 	instances:   [dynamic]^Instance,
 	strings:     map[rawptr]GC_String, // data pointer -> owned string
-	natives:     map[rawptr]u32,       // natives already traversed in the current cycle
 	tracked:     [dynamic]GC_Native,   // host objects (nodes, tweens) reclaimed through a finalizer
+	found:       [dynamic]Value,       // while marking: reached, but not looked inside yet
 	since:       int,                  // allocation pressure since the last collection
 	live:        int,                  // pressure units alive after the last collection
 	requested:   bool,
@@ -46,8 +46,12 @@ gc: GC_State
 
 GC_MIN_THRESHOLD :: 20_000
 
+// Starts from nothing, without freeing: for tests, where every one has a memory of its own.
+gc_forget :: proc() { gc = GC_State{epoch = gc.epoch} }
+
 new_callable :: proc() -> ^Callable {
 	c := new(Callable)
+	c.most = -1
 	append(&gc.callables, c)
 	gc.since += 1
 	return c
@@ -88,36 +92,41 @@ gc_request :: proc() { gc.requested = true }
 
 // ---------------- marking ----------------
 
+// Marks a value as reachable. What it holds is looked at later, from a list: a chain of a million objects does not need a
+// million nested calls.
 gc_mark_value :: proc(v: Value) {
+	mark :: proc(epoch: ^u32) -> bool {
+		if epoch^ == gc.epoch { return false }
+		epoch^ = gc.epoch
+		return true
+	}
 	switch x in v {
 	case nil, bool, i64, f64, Vec2, Vec3:
-	case string:
-		if len(x) > 0 { if e, ok := &gc.strings[raw_data(x)]; ok { e.epoch = gc.epoch } }
-	case ^Array:
-		if x == nil || x.gc_epoch == gc.epoch { return }
-		x.gc_epoch = gc.epoch
-		for item in x.items { gc_mark_value(item) }
-	case ^Dict:
-		if x == nil || x.gc_epoch == gc.epoch { return }
-		x.gc_epoch = gc.epoch
-		for _, item in x.items { gc_mark_value(item) }
-	case ^Callable:
-		if x == nil || x.gc_epoch == gc.epoch { return }
-		x.gc_epoch = gc.epoch
-		if x.bound != nil { gc_mark_value(x.bound) }
-	case ^Signal:
-		if x == nil || x.gc_epoch == gc.epoch { return }
-		x.gc_epoch = gc.epoch
-		for l in x.listeners { gc_mark_value(l) }
-	case ^Instance:
-		if x == nil || x.gc_epoch == gc.epoch { return }
-		x.gc_epoch = gc.epoch
-		for _, f in x.fields { gc_mark_value(f) }
-	case ^Native:
-		if x == nil || gc.natives[rawptr(x)] == gc.epoch { return }
-		gc.natives[rawptr(x)] = gc.epoch
-		if x.instance != nil { gc_mark_value(x.instance) }
-		if x.vt != nil && x.vt.trace != nil { x.vt.trace(x) }
+	case string:    if len(x) > 0 { if e, ok := &gc.strings[raw_data(x)]; ok { e.epoch = gc.epoch } }
+	case ^Array:    if x != nil && mark(&x.gc_epoch) && len(x.items) > 0 { append(&gc.found, v) }
+	case ^Dict:     if x != nil && mark(&x.gc_epoch) && len(x.items) > 0 { append(&gc.found, v) }
+	case ^Callable: if x != nil && mark(&x.gc_epoch) && x.bound != nil { append(&gc.found, v) }
+	case ^Signal:   if x != nil && mark(&x.gc_epoch) && len(x.listeners) > 0 { append(&gc.found, v) }
+	case ^Instance: if x != nil && mark(&x.gc_epoch) { append(&gc.found, v) }
+	case ^Native:   if x != nil && mark(&x.gc_epoch) { append(&gc.found, v) }
+	}
+}
+
+@(private = "file")
+look_inside :: proc() {
+	for len(gc.found) > 0 {
+		#partial switch x in pop(&gc.found) {
+		case ^Array:    for item in x.items { gc_mark_value(item) }
+		case ^Dict:     for _, item in x.items { gc_mark_value(item) }
+		case ^Callable: gc_mark_value(x.bound)
+		case ^Signal:   for l in x.listeners { gc_mark_value(l) }
+		case ^Instance:
+			for f in x.fields { gc_mark_value(f) }
+			if x.owner != nil { gc_mark_value(x.owner) } // whoever can still run its code needs its node
+		case ^Native:
+			if x.instance != nil { gc_mark_value(x.instance) }
+			if x.vt != nil && x.vt.trace != nil { x.vt.trace(x) }
+		}
 	}
 }
 
@@ -128,8 +137,9 @@ gc_collect :: proc(it: ^Interp) -> int {
 	if it.depth != 0 || len(it.frames) != 0 { return 0 }
 	gc.requested = false
 	gc.epoch += 1
-	for _, v in it.globals { gc_mark_value(v) }
+	for _, g in it.globals { gc_mark_value(g.value) }
 	if it.gc_roots != nil { it.gc_roots() }
+	look_inside()
 
 	freed := 0
 	live := 0
@@ -168,23 +178,16 @@ gc_collect :: proc(it: ^Interp) -> int {
 
 	n = 0
 	for i in gc.instances {
-		if i.gc_epoch == gc.epoch { gc.instances[n] = i; n += 1; live += 4 } else {
-			delete(i.fields)
-			delete(i.types)
-			delete(i.consts)
-			free(i)
-			freed += 1
-		}
+		if i.gc_epoch == gc.epoch { gc.instances[n] = i; n += 1; live += 4 } else { delete(i.fields); free(i); freed += 1 }
 	}
 	resize(&gc.instances, n)
 
 	// host objects: unreachable ones are finalized (nodes, tweens)
 	n = 0
 	for t in gc.tracked {
-		if gc.natives[rawptr(t.n)] == gc.epoch { gc.tracked[n] = t; n += 1; live += 2 } else { t.finalize(t.n); freed += 1 }
+		if t.n.gc_epoch == gc.epoch { gc.tracked[n] = t; n += 1; live += 2 } else { t.finalize(t.n); freed += 1 }
 	}
 	resize(&gc.tracked, n)
-	clear(&gc.natives)
 
 	// strings
 	dead := make([dynamic]rawptr, context.temp_allocator)

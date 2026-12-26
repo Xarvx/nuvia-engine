@@ -346,6 +346,7 @@ node_destroy :: proc(n: ^Node) {
 	n.children = nil // node_finalize frees it too
 	pose_free(n)
 	n.freed = true
+	n.native.dead = true // for a script it is now like null
 	n.native.instance = nil // the GC reclaims the script instance; a tombstone must not keep a dangling pointer
 	// NOTE: the Node memory is kept as a tombstone (scripts may still hold a ^Native pointing at it; every
 	// native accessor checks `freed`). The GC finalizes it (node_finalize) once nothing references it.

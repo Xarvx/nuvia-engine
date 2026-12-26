@@ -1,14 +1,14 @@
 # KScript
 
-Lenguaje de scripting de Nuvia. Sintaxis tipo Python, modelo de objetos tipo GDScript/Godot.
+El lenguaje de scripting de Nuvia. Se escribe como Python; se organiza en nodos, escenas y señales. Un archivo `.ks` es una clase.
 
 ```gdscript
-extends Node2D            # clase base nativa (opcional)
+extends Node2D            # el tipo de nodo al que se pone (opcional)
 
 signal hit(damage)        # señal
 const MAX_HP: int = 100
-var hp: int = MAX_HP      # tipado opcional, verificado en runtime
-var pos := Vec2(1, 2)     # `:=` infiere
+var hp: int = MAX_HP      # con tipo (opcional): se comprueba al asignar
+var pos := Vec2(1, 2)
 
 func take(d: int = 1) -> int:
     hp -= d
@@ -16,42 +16,141 @@ func take(d: int = 1) -> int:
     return hp
 ```
 
+## Variables y tipos
+
+`int` (64 bits), `float`, `bool`, `String`, `Vec2`, `Vec3`, `Array`, `Dict` (claves `String`), `Callable` (una función), `Signal`, `null` y los nodos.
+
+- `var x` admite cualquier cosa; `var x: float` solo eso (un `int` pasa a `float` solo; lo demás es un error). Sin valor, empieza en el cero de su tipo: `0`, `""`, `[]`...
+- `const X = 1` no cambia. Los tipos valen también para los parámetros y para lo que devuelve una función: `func f(a: int, b = 2) -> bool:`.
+- Una variable declarada dentro de un bloque (`if`, `for`...) solo existe en él, y puede llamarse como otra de fuera. Dos veces en el mismo bloque es un error.
+- Números: `1_000`, `0xFF`, `0b1010`, `.5`, `2e-3`. Textos: `"..."` o `'...'`, con `\n \t \" \\ \u00e1`.
+- Una línea larga sigue en la siguiente dentro de `( )`, `[ ]`, `{ }`, o acabándola en `\`.
+
+## Operadores
+
+| | |
+|---|---|
+| `+ - * / % **` | `int / int` es una división entera (`7 / 2` = 3): escribe `7.0 / 2` o `float(a) / b`. `%` da siempre un resultado con el signo del divisor (`-1 % 4` = 3). Dividir por cero es un error |
+| `== != < <= > >=` | se encadenan: `0 <= x < ancho`. Dos listas o diccionarios son iguales si lo que contienen lo es |
+| `and or not` | |
+| `in`, `not in` | `3 in lista`, `"clave" in diccionario`, `"la" in "hola"` |
+| `a if c else b` | |
+| `"..." % valor` | `"%d %s %.2f" % [a, b, c]`: `%d` entero, `%f` decimales, `%s` cualquier cosa, `%x` hexadecimal, `%%` el signo. `%5d` reserva 5 caracteres, `%-5s` rellena por la derecha, `%02d` con ceros |
+
+Los vectores se suman y restan entre sí, y se multiplican y dividen por un número o por otro vector. `texto + texto` los une (`str()` convierte lo demás); `texto * 3` lo repite; `lista + lista` da una lista nueva.
+
+## Control de flujo
+
+```gdscript
+if hp <= 0:
+    die()
+elif hp < 20:
+    warn()
+
+for i in range(3):          # 0, 1, 2 — también range(desde, hasta) y range(desde, hasta, paso)
+    print(i)
+for enemy in enemies:       # una lista; con un diccionario, sus claves; con un texto, sus caracteres
+    enemy.hp -= 1
+while t < 1.0:
+    t += 0.1
+
+match state:
+    "idle", "wait":         # varios valores para el mismo bloque
+        play("idle")
+    "run":
+        play("run")
+    _:                      # cualquier otro
+        pass
+```
+
+Además: `break`, `continue`, `pass`, `return`.
+
+## Listas, diccionarios, textos y vectores
+
+`lista[0]` es el primero y `lista[-1]` el último; fuera de rango es un error. `dict["clave"]` o `dict.clave`; si puede faltar, `dict.get("clave", otro)`. Los textos se cuentan en caracteres, no en bytes (`len("niño")` = 4), y no se cambian letra a letra: se hace uno nuevo.
+
+| | Métodos |
+|---|---|
+| `Array` | `size() is_empty() clear() append(v...) insert(i, v) remove_at(i) erase(v) pop_back() pop_front() front() back() has(v) find(v, desde) count(v) slice(desde, hasta) duplicate() reverse() shuffle() pick_random() sort() sort_by(propiedad o función) sum() join(separador)` |
+| `Dict` | `size() is_empty() clear() has(k) get(k, otro) erase(k) keys() values() duplicate()` |
+| `String` | `length() is_empty() to_upper() to_lower() strip() begins_with(t) ends_with(t) contains(t) find(t, desde) replace(a, b) split(separador) substr(desde, cuántos) to_int() to_float()` |
+| `Vec2`, `Vec3` | `length() length_squared() normalized() limit(máximo) dot(v) cross(v) distance_to(v) lerp(v, t) abs()`; `Vec2` además `angle()` y `rotated(grados)` |
+
+```gdscript
+enemies.sort_by("hp")                 # por una propiedad de cada uno
+enemies.sort_by(self.distance)        # o por lo que dé una función
+
+func distance(e):
+    return position.distance_to(e.position)
+```
+
+Las listas y los diccionarios se comparten: `var b = a` es la misma lista; `a.duplicate()`, una copia. Los vectores, los números y los textos se copian solos.
+
+## Funciones incluidas
+
+- Conversión: `str int float bool typeof len`. `int("x")` y `float("x")` dan `null` si el texto no es un número.
+- Números: `abs sign min max clamp floor ceil round sqrt pow exp log sin cos tan asin acos atan atan2 deg_to_rad rad_to_deg`. `min` y `max` admiten varios valores o una lista.
+- Movimiento: `lerp(a, b, t)` (números, vectores y colores), `toward(x, meta, paso)` (se acerca sin pasarse), `snap(x, paso)` (el múltiplo más cercano), `wrap(x, desde, hasta)` (da la vuelta), `remap(x, desde1, hasta1, desde2, hasta2)`.
+- Azar: `randf()`, `randi()`, `randf_range(a, b)`, `randi_range(a, b)` (los dos incluidos), `seed(n)` para que salgan siempre los mismos.
+- Otras: `print range Vec2 Vec3 Color push_error assert(condición, mensaje)`. Constantes: `PI TAU INF`.
+
+Los ángulos de los nodos, `Vec2.angle()` y `rotated()` van en **grados**; `sin`, `cos`, `tan` y sus inversas, en radianes (`cos(deg_to_rad(rotation))`).
+
+## Señales
+
+```gdscript
+signal died(reason)
+
+func _ready():
+    died.connect(self.on_died)        # sin paréntesis: la función, no su resultado
+    died.emit("fell")
+
+func on_died(reason):                 # puede dejarse los últimos argumentos que no use
+    print(reason)
+```
+
+`disconnect(f)` e `is_connected(f)`. Conectar dos veces la misma función es como una. Si una de las que escuchan falla, las demás siguen. Un nodo que deja de existir deja de escuchar.
+
 ## Anotaciones y atajo de ruta (`@ready`, `@export`, `$`)
+
 - `$Hijo` equivale a `get_node("Hijo")`; `$Pivot/Caja` baja más; `$"Mi nodo"` (con comillas) admite espacios; `$../Hermano` sube. (`$A/b` se lee como ruta; para dividir un nodo por algo escribe `$A / b` con espacios o usa `get_node`.)
 - `@ready var caja = $Pivot/Caja`: el inicializador se evalúa **cuando el nodo y sus hijos existen**, justo antes de `_ready` (para las variables normales corre al adjuntar el script, cuando los hijos aún no están). Se puede combinar con tipo: `@ready var etiqueta: Label = $Titulo`.
 - `@export var velocidad: float = 40.0`: la variable aparece en el inspector (sección *Variables del script*), cada nodo puede fijar su valor y se guarda en la escena como una línea más (`velocidad = 90.0`). El valor del `.nscn` sustituye al del script antes de `_ready`; el tipo declarado se comprueba al asignar.
 - Cualquier otra `@nombre` es un error (`unknown annotation`). Ejemplo: `examples/exports`. En el editor, arrastra un nodo del árbol al script: suelta = `$Ruta` en el cursor; con **Ctrl** también declara `@ready var nombre = $Ruta`; con **Ctrl+Mayús** declara `@export var nombre_path: String = "Ruta"`.
 
-## Tipos
-`int` (64 bit), `float`, `bool`, `String`, `Vec2`, `Vec3` (3D, ver 3D.md), `Array`, `Dict` (claves String), `null`, nodos.
-`int/int` = división entera. `"%d %s %.2f" % [a, b, c]` formatea (`%5d` reserva 5 caracteres, `%-5s` rellena por la derecha, `%02d` rellena con ceros). `Color("#rrggbb")`/`Color(r,g,b,a)`.
-
-## Control de flujo
-`if/elif/else`, `while`, `for i in range(n)`, `for k in dict`, `match x:` con `_` comodín, `break`, `continue`, `pass`, `a if c else b`.
-
 ## Ciclo de vida
+
 `_ready()`, `_process(delta)`, `_physics_process(delta)` (60 Hz), `_exit_tree()`.
 
-## Nodos (API actual)
+## Nodos
+
+`self` es el nodo del script; sus propiedades y métodos se usan sin nada delante (`position`, `get_node("X")`).
 Propiedades: `name, parent, visible, text, font, font_size, align, position, global_position, rotation, scale, z_index, size, color, centered, zoom, texture(set)`.
 Métodos: `get_node(path), get_parent(), get_children(), add_child(n), remove_child(n), queue_free(), translate(v), rotate(grados), look_at(p)`.
-Los ángulos van en **grados**: `rotation`, `rotate()`, `Vec2.angle()` y `Vec2.rotated()`. Sólo `sin`, `cos`, `tan` y `atan2` usan radianes
-(`cos(deg_to_rad(rotation))`).
-### Label (texto)
-`text`, `font` (ruta a `.ttf` del proyecto; vacío = fuente integrada), `font_size` (px), `align` (`"left"|"center"|"right"`), `color`, `size` (ancho de caja para alinear; 0 = ajustar al texto), `text_size` (solo lectura).
-La fuente integrada es ASCII y tosca (acentos se pliegan: á→a); para juegos reales incluye un `.ttf` (cubre Latin-1: español completo).
-Llamadas sin objeto (`get_node("X")`) se resuelven contra el nodo dueño del script.
 
 Crear: `var n = ColorRect.new()`. Escenas: `Game.instantiate("enemy.nscn")`, `Game.change_scene("level2.nscn")`.
 
+**Un nodo liberado cuenta como `null`** para quien lo guardara: `if target:` basta para saber si sigue ahí, y `target == null` es cierto. Usarlo (leer una propiedad, llamar a un método) es un error que dice qué nodo era.
+
+### Label (texto)
+`text`, `font` (ruta a `.ttf` del proyecto; vacío = fuente integrada), `font_size` (px), `align` (`"left"|"center"|"right"`), `color`, `size` (ancho de caja para alinear; 0 = ajustar al texto), `text_size` (solo lectura).
+La fuente integrada es ASCII y tosca (acentos se pliegan: á→a); para juegos reales incluye un `.ttf` (cubre Latin-1: español completo).
+
 ## Globales
+
 `Input` (`is_action_pressed/just_pressed/just_released`, `is_key_pressed("A")`, `get_axis`, `get_vector`, `mouse_position`, `is_mouse_button_pressed`, táctil: `touch_count`, `is_touch_down(i)`, `is_touch_just_pressed(i)`, `is_touch_just_released(i)`, `get_touch_position(i)`; nodos `Joystick`/`TouchButton`, ver INPUT.md), `Flux` (líneas de tiempo de animación, ver FLUX.md), `Save` (guardar partidas, ver SAVE.md), `Game` (`quit()`, `paused` (ver SAVE.md), `time`, `fps`, `screen_size`, `root`, `gc_collect()`, `gc_objects`, `gc_collections`). La memoria de arrays, dicts, strings y demás valores la gestiona un recolector automático (ver GC.md); no hay que liberar nada a mano.
 Acciones por defecto: `ui_left/right/up/down` (flechas + WASD), `ui_accept`, `ui_cancel` (Esc / botón Atrás de Android), `click` (ratón o primer dedo; `just_pressed/just_released` solo en el fotograma del cambio).
-Funciones: `print str int float bool typeof len range abs sign min max clamp lerp sqrt sin cos tan atan2 floor ceil round pow deg_to_rad rad_to_deg randf randi randf_range randi_range Vec2 Color push_error assert`. Constantes: `PI TAU INF`.
+
+`Nuvia` tiene datos de solo lectura del motor y del juego en marcha: `Nuvia.version`, `Nuvia.platform` ("windows" | "linux" | "macos" | "android" | "other"), `Nuvia.project_name`, `Nuvia.fps`, `Nuvia.is_editor`. El nombre es corto y propio del motor para no reservar palabras comunes como `Globals` o `Config`. Las globales del proyecto se declaran con autoloads (Ajustes del proyecto), con el nombre que elija cada desarrollador.
 
 ## Errores
-Errores de sintaxis => el script no carga (con `archivo:línea`). Errores de runtime => se registran y el frame continúa.
 
-## `Nuvia`
+**Antes de ejecutar** (`nuvia check`, el editor y la exportación los enseñan con `archivo:línea`): los de sintaxis, y también nombres declarados dos veces, constantes que cambian, funciones del script llamadas con argumentos de más o de menos, `break` fuera de un bucle, parámetros con valor por defecto antes de otros sin él, y variables usadas antes de tener valor. Un script con uno de estos no carga.
 
-Datos de solo lectura del motor y del juego en marcha: `Nuvia.version`, `Nuvia.platform` ("windows" | "linux" | "macos" | "android" | "other"), `Nuvia.project_name`, `Nuvia.fps`, `Nuvia.is_editor`. El nombre es corto y propio del motor para no reservar palabras comunes como `Globals` o `Config`; las variables globales del proyecto irán por autoloads con el nombre que elija cada desarrollador (ver `docs/EDITOR_PLAN.md`).
+**En marcha**: la función donde ocurre termina, el error se escribe con su línea y con quién la llamó, y el juego sigue. El mismo error repetido cada fotograma se escribe una vez, y otra al llegar a 100, 1 000...
+
+**Límites**, para que un script nunca cuelgue el juego: 20 millones de pasos (vueltas de bucle y llamadas) y unos 128 MB de listas y textos por llamada del motor, y 1 000 llamadas unas dentro de otras (menos en Android, donde la pila es más pequeña). Al pasarse, esa llamada termina con un error.
+
+## Rendimiento
+
+Las variables se resuelven al cargar el script, no al ejecutarlo. En un portátil de 2017 (Intel i7-7700HQ), por cada operación: una suma en un bucle, 25–45 ns; una llamada a una función del script, unos 100 ns; leer `position`, 40 ns; `str(i) + "a"`, 500 ns. Para medirlo: `.\build.ps1 -Bench` (`tests/bench`).
