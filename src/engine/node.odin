@@ -152,6 +152,7 @@ Node :: struct {
 	model:     ^Mesh,          // Mesh3D: drawn instead of the shape (model3d.odin); shared, never freed
 	model_path: string,        // Mesh3D: what the scene asked for, kept even when it cannot be read
 	pose:      ^Pose,          // Mesh3D: runtime, its model as it is now (rig3d.odin). Uses `animation`, `playing`, `loop_anim`, `anim_time` too
+	morph_values: [dynamic]Morph_Value, // Mesh3D: what set_morph was told, by name
 	bone:      string,         // any 3D node inside a Mesh3D: name of the bone of its model that it follows ("" = the model itself)
 	bone_id, bone_seen: int,   // runtime: that bone in the rig (-1 = there is none) / Mesh.id it was looked up in (0 = not yet)
 	bone_turn: Mat4,           // runtime: undoes the turn the bone has at rest
@@ -246,6 +247,8 @@ node_finalize :: proc(self: ^ks.Native) {
 	}
 	for k, v in n.script_vars { delete(k); delete(v) }
 	pose_free(n)
+	for v in n.morph_values { delete(v.name) }
+	delete(n.morph_values)
 	delete(n.script_vars)
 	delete(n.children)
 	delete(n.prev_overlaps)

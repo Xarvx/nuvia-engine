@@ -168,7 +168,8 @@ def windmill():
     g.save(os.path.join(OUT, "windmill.glb"))
 
 
-os.makedirs(OUT, exist_ok=True)
-nubi()
-windmill()
-print({f: os.path.getsize(os.path.join(OUT, f)) for f in sorted(os.listdir(OUT))})
+if __name__ == "__main__":
+    os.makedirs(OUT, exist_ok=True)
+    nubi()
+    windmill()
+    print({f: os.path.getsize(os.path.join(OUT, f)) for f in sorted(os.listdir(OUT))})

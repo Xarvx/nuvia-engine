@@ -19,7 +19,12 @@ Rig :: struct {
 	skin:  [dynamic]Skin_Vtx, // per vertex
 	pos, nrm: [dynamic]Vec3,  // vertices before any bone moves them
 	clips: [dynamic]Clip,
+	morphs: [dynamic]Rig_Morph,
 }
+// A shape the model can take (shape key, morph target): where each vertex goes when it is fully on. Meshes of the same model
+// that use the same name (the face and the eyelashes) move together.
+Rig_Morph :: struct { name: string, rest: f32, deltas: [dynamic]Morph_Delta }
+Morph_Delta :: struct { vert: u32, pos, nrm: Vec3 } // only the vertices that move
 Rig_Node :: struct {
 	name:   string,     // "" = it has none, or it is a mesh moved by bones
 	parent: int,        // -1 = none
@@ -36,10 +41,10 @@ Clip :: struct {
 	length:   f32, // seconds
 	channels: [dynamic]Channel,
 }
-Channel_Path :: enum { Move, Turn, Scale }
+Channel_Path :: enum { Move, Turn, Scale, Morph }
 Channel_Kind :: enum { Linear, Step, Cubic }
 Channel :: struct {
-	node:   int,
+	node:   int,      // Morph: which of Rig.morphs
 	path:   Channel_Path,
 	kind:   Channel_Kind,
 	times:  []f32,    // from 0
@@ -48,13 +53,17 @@ Channel :: struct {
 
 Pose :: struct {
 	mesh:       Mesh,     // what is drawn: shares everything with the model but pos and nrm
-	clip:       int,
+	clip:       int,      // -1 = none, only morphs
 	now, from:  []Local3, // nodes as shown; and as they were when this clip started
 	fade, fade_len: f32,  // seconds since then / that the change lasts
 	once:       bool,     // play_once
 	back:       int,      // clip to go back to after it, -1 = none
 	shown_time, shown_fade: f32,
-	shown_clip: int,      // -1 = nothing yet
+	shown_clip: int,      // -2 = nothing yet
+	weights, from_w: []f32, // morphs, as `now` and `from`
+	extra:      []f32,    // what set_morph adds to them
+	applied:    []f32,    // what `base_pos` and `base_nrm` have
+	base_pos, base_nrm: []Vec3, // the vertices with the morphs, before the bones; nil until needed
 	moved:      bool,     // `now` changed and the vertices have not followed yet
 }
 
@@ -64,6 +73,8 @@ rig_free :: proc(r: ^Rig) {
 		for ch in c.channels { delete(ch.times); delete(ch.values) }
 		delete(c.channels); delete(c.name)
 	}
+	for m in r.morphs { delete(m.name); delete(m.deltas) }
+	delete(r.morphs)
 	for n in r.nodes { delete(n.name) }
 	delete(r.nodes); delete(r.order); delete(r.bones); delete(r.skin); delete(r.pos); delete(r.nrm); delete(r.clips)
 	free(r)
@@ -117,9 +128,10 @@ channel_at :: proc(c: ^Channel, time: f32) -> [4]f32 {
 	return a
 }
 
-// The nodes of a model at a moment of a clip.
-rig_sample :: proc(r: ^Rig, clip: int, time: f32, out: []Local3) {
+// The nodes and the morphs of a model at a moment of a clip.
+rig_sample :: proc(r: ^Rig, clip: int, time: f32, out: []Local3, weights: []f32) {
 	for n, i in r.nodes { out[i] = n.rest }
+	for m, i in r.morphs { weights[i] = m.rest }
 	if clip < 0 { return }
 	for &c in r.clips[clip].channels {
 		v := channel_at(&c, time)
@@ -127,17 +139,28 @@ rig_sample :: proc(r: ^Rig, clip: int, time: f32, out: []Local3) {
 		case .Move: out[c.node].t = v.xyz
 		case .Turn: out[c.node].q = quat_unit(v)
 		case .Scale: out[c.node].s = v.xyz
+		case .Morph: weights[c.node] = v.x
 		}
 	}
 }
 
 @(private = "file") F4 :: #simd[4]f32
 @(private = "file")
-Skin_Job :: struct { rig: ^Rig, bones: [][4]F4, pos, nrm: []Vec3 }
+Skin_Job :: struct { rig: ^Rig, bones: [][4]F4, from_pos, from_nrm, pos, nrm: []Vec3 }
 @(private = "file") SKIN_BLOCK :: 64 // vertices
 
-// Moves the vertices of a model to where its nodes put them.
-rig_skin :: proc(r: ^Rig, locals: []Local3, pos, nrm: []Vec3) {
+// The vertices of a model with its morphs.
+rig_morph :: proc(r: ^Rig, weights: []f32, pos, nrm: []Vec3) {
+	copy(pos, r.pos[:]); copy(nrm, r.nrm[:])
+	for m, i in r.morphs {
+		w := weights[i]
+		if w == 0 { continue }
+		#no_bounds_check for d in m.deltas { pos[d.vert] += d.pos * w; nrm[d.vert] += d.nrm * w }
+	}
+}
+
+// Moves the vertices of a model (as they are in the file, or with their morphs) to where its nodes put them.
+rig_skin :: proc(r: ^Rig, locals: []Local3, from_pos, from_nrm, pos, nrm: []Vec3) {
 	world := make([]Mat4, len(r.nodes), context.temp_allocator)
 	for &m in world { m = Mat4(1) }
 	for i in r.order {
@@ -145,7 +168,7 @@ rig_skin :: proc(r: ^Rig, locals: []Local3, pos, nrm: []Vec3) {
 		world[i] = n.fixed ? n.mat : local3_matrix(locals[i])
 		if n.parent >= 0 { world[i] = world[n.parent] * world[i] }
 	}
-	job := Skin_Job{r, make([][4]F4, len(r.bones), context.temp_allocator), pos, nrm}
+	job := Skin_Job{r, make([][4]F4, len(r.bones), context.temp_allocator), from_pos, from_nrm, pos, nrm}
 	for b, i in r.bones {
 		m := world[b.node] * b.inv
 		for c in 0 ..< 4 { job.bones[i][c] = F4{m[0, c], m[1, c], m[2, c], 0} }
@@ -170,7 +193,7 @@ skin_blocks :: proc(data: rawptr, b0, b1: int) {
 				for c in 0 ..< 4 { m[c] += b[c] * w }
 			}
 		}
-		p, n := r.pos[i], r.nrm[i]
+		p, n := job.from_pos[i], job.from_nrm[i]
 		job.pos[i] = xyz(m[0] * F4(p.x) + m[1] * F4(p.y) + m[2] * F4(p.z) + m[3])
 		// normals go with the inverse transpose, so that squashed parts are lit well
 		x, y, z := xyz(m[0]), xyz(m[1]), xyz(m[2])
@@ -210,6 +233,7 @@ pose_free :: proc(n: ^Node) {
 	gl_pose_free(&p.mesh)
 	delete(p.mesh.pos); delete(p.mesh.nrm)
 	delete(p.now); delete(p.from)
+	delete(p.weights); delete(p.from_w); delete(p.extra); delete(p.applied); delete(p.base_pos); delete(p.base_nrm)
 	free(p)
 }
 
@@ -218,6 +242,7 @@ pose_free :: proc(n: ^Node) {
 mesh_play :: proc(n: ^Node, name: string, fade: f32, restart := true) -> bool {
 	if name == "" || n.model == nil {
 		pose_free(n)
+		if len(n.morph_values) > 0 { pose_for_morphs(n) }
 		set_animation_name(n, name)
 		n.playing, n.anim_time = name != "", 0
 		return true
@@ -229,24 +254,39 @@ mesh_play :: proc(n: ^Node, name: string, fade: f32, restart := true) -> bool {
 }
 
 @(private = "file")
+pose_make :: proc(n: ^Node) -> ^Pose {
+	rig := n.model.rig
+	p := new(Pose)
+	p.mesh = n.model^
+	p.mesh.base, p.mesh.gpu = n.model, {}
+	p.mesh.pos, p.mesh.nrm = make([dynamic]Vec3, len(rig.pos)), make([dynamic]Vec3, len(rig.pos))
+	p.now, p.from = make([]Local3, len(rig.nodes)), make([]Local3, len(rig.nodes))
+	k := len(rig.morphs)
+	p.weights, p.from_w, p.extra, p.applied = make([]f32, k), make([]f32, k), make([]f32, k), make([]f32, k)
+	for v in n.morph_values { if i := morph_find(n.model, v.name); i >= 0 { p.extra[i] = v.value } }
+	p.clip, p.shown_clip, p.back = -1, -2, -1
+	n.pose = p
+	return p
+}
+
+// A model that no clip moves still needs its own vertices when set_morph has changed something.
+@(private = "file")
+pose_for_morphs :: proc(n: ^Node) {
+	if n.pose != nil || n.model == nil || n.model.rig == nil { return }
+	for v in n.morph_values { if v.value != 0 && morph_find(n.model, v.name) >= 0 { pose_make(n); return } }
+}
+
+@(private = "file")
 pose_start :: proc(n: ^Node, clip: int, fade: f32, restart: bool) {
 	rig := n.model.rig
-	if p := n.pose; p != nil {
+	if p := n.pose; p != nil && p.clip >= 0 {
 		if p.clip == clip && n.playing && !restart { return }
 		pose_nodes(n) // from what is seen now
-		copy(p.from, p.now)
+		copy(p.from, p.now); copy(p.from_w, p.weights)
 		p.fade, p.fade_len = 0, max(fade, 0)
-	} else {
-		p = new(Pose)
-		p.mesh = n.model^
-		p.mesh.base, p.mesh.gpu = n.model, {}
-		p.mesh.pos, p.mesh.nrm = make([dynamic]Vec3, len(rig.pos)), make([dynamic]Vec3, len(rig.pos))
-		p.now, p.from = make([]Local3, len(rig.nodes)), make([]Local3, len(rig.nodes))
-		p.shown_clip = -1
-		n.pose = p
-	}
+	} else if p == nil { pose_make(n) }
 	n.pose.clip, n.pose.once, n.pose.back = clip, false, -1
-	n.pose.shown_clip = -1
+	n.pose.shown_clip = -2
 	n.anim_time = n.play_speed < 0 ? rig.clips[clip].length : 0
 	n.playing = true
 	set_animation_name(n, rig.clips[clip].name)
@@ -266,6 +306,10 @@ mesh_play_once :: proc(n: ^Node, name: string, fade: f32) -> bool {
 // After the model of a node changes: its animation starts again if the new one has it.
 mesh_replay :: proc(n: ^Node) {
 	pose_free(n)
+	if n.model != nil {
+		for v in n.morph_values { if v.value != 0 && morph_find(n.model, v.name) < 0 { fmt.eprintfln("warning: %s: the model %s has no morph \"%s\" (it has: %s)", n.name, n.model_path, v.name, morph_names(n.model)) } }
+		pose_for_morphs(n)
+	}
 	if n.animation == "" || n.model == nil { return }
 	playing := n.playing
 	if !mesh_play(n, strings.clone(n.animation, context.temp_allocator), 0) {
@@ -277,7 +321,7 @@ mesh_replay :: proc(n: ^Node) {
 // Moves the clock of a Mesh3D. True = its animation has just ended.
 mesh_animation_step :: proc(n: ^Node, dt: f32) -> bool {
 	p := n.pose
-	if p == nil { return false }
+	if p == nil || p.clip < 0 { return false }
 	p.fade = min(p.fade + dt, p.fade_len)
 	if !n.playing { return false }
 	length := n.model.rig.clips[p.clip].length
@@ -297,7 +341,7 @@ pose_nodes :: proc(n: ^Node) {
 	p := n.pose
 	if p.shown_clip == p.clip && p.shown_time == n.anim_time && p.shown_fade == p.fade { return }
 	rig := n.model.rig
-	rig_sample(rig, p.clip, n.anim_time, p.now)
+	rig_sample(rig, p.clip, n.anim_time, p.now, p.weights)
 	if p.fade < p.fade_len {
 		t := p.fade / p.fade_len
 		t = t * t * (3 - 2 * t)
@@ -305,6 +349,7 @@ pose_nodes :: proc(n: ^Node) {
 			f := p.from[i]
 			l = Local3{f.t + (l.t - f.t) * t, quat_mix(f.q, l.q, t), f.s + (l.s - f.s) * t}
 		}
+		for &w, i in p.weights { w = p.from_w[i] + (w - p.from_w[i]) * t }
 	}
 	p.moved = true
 	p.shown_clip, p.shown_time, p.shown_fade = p.clip, n.anim_time, p.fade
@@ -316,10 +361,65 @@ pose_update :: proc(n: ^Node) {
 	p := n.pose
 	if !p.moved { return }
 	p.moved = false
-	rig_skin(n.model.rig, p.now, p.mesh.pos[:], p.mesh.nrm[:])
+	rig := n.model.rig
+	pos, nrm := rig.pos[:], rig.nrm[:]
+	any, changed := false, p.base_pos == nil
+	for w, i in p.weights {
+		v := clamp(w + p.extra[i], -MORPH_MAX, MORPH_MAX)
+		if v != p.applied[i] { p.applied[i] = v; changed = true }
+		if v != 0 { any = true }
+	}
+	if any {
+		if p.base_pos == nil { p.base_pos, p.base_nrm = make([]Vec3, len(pos)), make([]Vec3, len(pos)) }
+		if changed { rig_morph(rig, p.applied, p.base_pos, p.base_nrm) }
+		pos, nrm = p.base_pos, p.base_nrm
+	}
+	rig_skin(rig, p.now, pos, nrm, p.mesh.pos[:], p.mesh.nrm[:])
 	p.mesh.lo, p.mesh.hi = p.mesh.pos[0], p.mesh.pos[0]
 	for v in p.mesh.pos { for i in 0 ..< 3 { p.mesh.lo[i], p.mesh.hi[i] = min(p.mesh.lo[i], v[i]), max(p.mesh.hi[i], v[i]) } }
 	p.mesh.moved = true
+}
+
+// ---------------- morphs ----------------
+
+MORPH_MAX :: 10 // how far beyond its full shape a morph can go
+Morph_Value :: struct { name: string, value: f32 }
+
+// The morph called `name`, in any case. -1 = none.
+morph_find :: proc(m: ^Mesh, name: string) -> int {
+	if m == nil || m.rig == nil { return -1 }
+	for q, i in m.rig.morphs { if q.name == name { return i } }
+	for q, i in m.rig.morphs { if strings.equal_fold(q.name, name) { return i } }
+	return -1
+}
+
+morph_names :: proc(m: ^Mesh) -> string {
+	if m == nil || m.rig == nil || len(m.rig.morphs) == 0 { return "none" }
+	sb := strings.builder_make(context.temp_allocator)
+	for q, i in m.rig.morphs { if i > 0 { strings.write_string(&sb, ", ") }; strings.write_string(&sb, q.name) }
+	return strings.to_string(sb)
+}
+
+// What set_morph gave it: animations and the model itself go apart. ok = false: nobody knows that name.
+node_get_morph :: proc(n: ^Node, name: string) -> (value: f32, ok: bool) {
+	i := morph_find(n.model, name)
+	key := i >= 0 ? n.model.rig.morphs[i].name : name
+	for v in n.morph_values { if v.name == key { return v.value, true } }
+	return 0, i >= 0
+}
+
+// False = the model has no such morph. The value is kept by name, for when the model changes.
+node_set_morph :: proc(n: ^Node, name: string, value: f32) -> bool {
+	i := morph_find(n.model, name)
+	key := i >= 0 ? n.model.rig.morphs[i].name : name
+	value := value
+	value = value == value ? clamp(value, -MORPH_MAX, MORPH_MAX) : 0
+	found := false
+	for &v in n.morph_values { if v.name == key { v.value = value; found = true; break } }
+	if !found && value != 0 { append(&n.morph_values, Morph_Value{strings.clone(key), value}) }
+	if i < 0 { return n.model == nil }
+	if p := n.pose; p == nil { pose_for_morphs(n) } else if p.extra[i] != value { p.extra[i], p.moved = value, true }
+	return true
 }
 
 // ---------------- things that hang from a bone ----------------
@@ -400,8 +500,16 @@ bone_matrix :: proc(n: ^Node) -> (m: Mat4, ok: bool) {
 
 @(private)
 mesh_anim_get :: proc(n: ^Node, name: string) -> (ks.Value, bool) {
+	if strings.has_prefix(name, "morph.") { // for scenes and tweens: Game.tween(face, "morph.smile", 1.0, 0.3)
+		v, ok := node_get_morph(n, name[6:])
+		return f64(v), ok
+	}
 	switch name {
 	case "animation": return n.animation, true
+	case "morphs":
+		a := ks.new_array()
+		if n.model != nil && n.model.rig != nil { for m in n.model.rig.morphs { append(&a.items, ks.Value(ks.gc_string(strings.clone(m.name)))) } }
+		return a, true
 	case "animations":
 		a := ks.new_array()
 		if n.model != nil && n.model.rig != nil { for c in n.model.rig.clips { append(&a.items, ks.Value(c.name)) } }
@@ -415,7 +523,7 @@ mesh_anim_get :: proc(n: ^Node, name: string) -> (ks.Value, bool) {
 	case "play_speed": return f64(n.play_speed), true
 	case "blend": return f64(n.blend), true
 	case "animation_time": return f64(n.anim_time), true
-	case "animation_length": return n.pose != nil ? f64(n.model.rig.clips[n.pose.clip].length) : 0.0, true
+	case "animation_length": return n.pose != nil && n.pose.clip >= 0 ? f64(n.model.rig.clips[n.pose.clip].length) : 0.0, true
 	case "animation_finished":
 		if n.sig_finished == nil { n.sig_finished = ks.new_signal("animation_finished") }
 		return n.sig_finished, true
@@ -425,10 +533,15 @@ mesh_anim_get :: proc(n: ^Node, name: string) -> (ks.Value, bool) {
 
 @(private)
 mesh_anim_set :: proc(n: ^Node, name: string, v: ks.Value) -> bool {
+	if strings.has_prefix(name, "morph.") {
+		f, ok := ks.to_f64(v)
+		if ok && !node_set_morph(n, name[6:], f32(f)) { fmt.eprintfln("warning: %s: no morph \"%s\" in %s (it has: %s)", n.name, name[6:], n.model_path, morph_names(n.model)) }
+		return ok
+	}
 	switch name {
 	case "animation":
 		if s, ok := v.(string); ok {
-			if n.pose != nil && n.playing && !n.pose.once && clip_find(n.model, s) == n.pose.clip { return true } // already on it
+			if n.pose != nil && n.pose.clip >= 0 && n.playing && !n.pose.once && clip_find(n.model, s) == n.pose.clip { return true } // already on it
 			if !mesh_play(n, s, n.blend) { fmt.eprintfln("%s: no animation \"%s\" in %s (it has: %s)", n.name, s, n.model_path, clip_names(n.model)) }
 			return true
 		}
@@ -436,7 +549,7 @@ mesh_anim_set :: proc(n: ^Node, name: string, v: ks.Value) -> bool {
 	case "loop": if b, ok := v.(bool); ok { n.loop_anim = b; return true }
 	case "play_speed": if f, ok := ks.to_f64(v); ok { n.play_speed = f32(f); return true }
 	case "blend": if f, ok := ks.to_f64(v); ok && f >= 0 { n.blend = f32(f); return true }
-	case "animation_time": if f, ok := ks.to_f64(v); ok && f >= 0 { n.anim_time = n.pose != nil ? min(f32(f), n.model.rig.clips[n.pose.clip].length) : 0; return true }
+	case "animation_time": if f, ok := ks.to_f64(v); ok && f >= 0 { n.anim_time = n.pose != nil && n.pose.clip >= 0 ? min(f32(f), n.model.rig.clips[n.pose.clip].length) : 0; return true }
 	}
 	return false
 }
@@ -456,6 +569,19 @@ mesh_anim_call :: proc(it: ^ks.Interp, n: ^Node, name: string, args: []ks.Value)
 		} else { ok = mesh_play(n, clip, fade, len(args) == 0) }
 		if !ok { ks.rt_error(it, 0, "no animation '%s' in %s (it has: %s)", clip, n.model_path == "" ? "a Mesh3D without model" : n.model_path, clip_names(n.model)) }
 		return nil, true
+	case "set_morph": // set_morph(name, value): 0 = as it was, 1 = all the way
+		if len(args) != 2 { return nil, false }
+		s, ok1 := args[0].(string)
+		f, ok2 := ks.to_f64(args[1])
+		if !ok1 || !ok2 { return nil, false }
+		if !node_set_morph(n, s, f32(f)) { ks.rt_error(it, 0, "no morph '%s' in %s (it has: %s)", s, n.model_path, morph_names(n.model)) }
+		return nil, true
+	case "get_morph":
+		if len(args) != 1 { return nil, false }
+		s, ok := args[0].(string)
+		if !ok { return nil, false }
+		f, _ := node_get_morph(n, s)
+		return f64(f), true
 	case "stop": // stays as it is; animation = "" goes back to rest
 		n.playing = false
 		if n.pose != nil { n.pose.once = false }

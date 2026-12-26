@@ -74,6 +74,7 @@ write_node :: proc(sb: ^strings.Builder, n: ^Node, depth: int) {
 			prop(sb, pad2, "animation", quote(n.animation))
 			if !n.playing { prop(sb, pad2, "playing", "false") }
 		}
+		for v in n.morph_values { if v.value != 0 { prop(sb, pad2, fmt.tprintf("morph.%s", v.name), fmt.tprintf("%v", v.value)) } }
 		if n.size3 != def.size3 { prop(sb, pad2, "size", vec3(n.size3)) }
 		if n.color != def.color { prop(sb, pad2, "color", quote(color_to_hex(n.color))) }
 		if n.texture != nil { prop(sb, pad2, "texture", quote(n.texture.path)) }

@@ -1,6 +1,7 @@
 package tests
 
 import "base:runtime"
+import "core:encoding/base64"
 import "core:os"
 import "core:strings"
 import "core:sync"
@@ -158,6 +159,7 @@ model_bodies_3d :: proc(t: ^testing.T) {
 }
 
 @(private = "file") ANIMATED :: #directory + "/../examples/animation3d"
+@(private = "file") FACE :: #directory + "/../examples/face3d"
 
 // Channels: linear moves, the short way for turns, steps and curves.
 @(test)
@@ -174,15 +176,15 @@ rig_channels :: proc(t: ^testing.T) {
 		engine.Channel{node = 3, path = .Move, kind = .Cubic, times = {0, 2}, values = {{}, {}, {1, 0, 0, 0}, {1, 0, 0, 0}, {2, 0, 0, 0}, {}}})
 	append(&r.clips, c)
 	out: [4]engine.Local3
-	engine.rig_sample(&r, 0, 1.5, out[:])
+	engine.rig_sample(&r, 0, 1.5, out[:], nil)
 	testing.expectf(t, near3(out[0].t.x, 2, 1e-5) && near3(out[0].t.y, 2, 1e-5), "%v", out[0].t)
-	engine.rig_sample(&r, 0, 1, out[:])
+	engine.rig_sample(&r, 0, 1, out[:], nil)
 	testing.expectf(t, near3(out[1].q.y, 0.38268, 1e-4) && near3(out[1].q.w, 0.92388, 1e-4), "45 degrees: %v", out[1].q)
 	testing.expect(t, out[2].s == {3, 3, 3})
 	testing.expectf(t, near3(out[3].t.x, 1, 1e-5), "slopes that match a line give a line: %v", out[3].t)
-	engine.rig_sample(&r, 0, 0.99, out[:])
+	engine.rig_sample(&r, 0, 0.99, out[:], nil)
 	testing.expect(t, out[2].s == {1, 1, 1})
-	engine.rig_sample(&r, 0, 50, out[:])
+	engine.rig_sample(&r, 0, 50, out[:], nil)
 	testing.expect(t, out[0].t == {2, 4, 0}) // stays at the end
 }
 
@@ -324,36 +326,147 @@ model_bones :: proc(t: ^testing.T) {
 }
 
 @(test)
+model_morphs :: proc(t: ^testing.T) {
+	with_models(t, proc(t: ^testing.T, root: ^engine.Node) {
+		engine.vfs_mount_dir(FACE)
+		face := add3(root, .Mesh3D, "Face", {})
+		testing.expect(t, engine.mesh_set_model(face, "face.glb"))
+		if face.model == nil { return }
+		m := face.model
+		testing.expect_value(t, engine.morph_names(m), "smile, sad, open, blink, wide, frown, brows_up")
+		same :: proc(a, b: []engine.Vec3) -> f32 { worst: f32; for v, i in a { d := v - b[i]; worst = max(worst, abs(d.x) + abs(d.y) + abs(d.z)) }; return worst }
+		testing.expect(t, engine.node_mesh(face) == m, "nothing on: the model itself is drawn")
+
+		// one by hand: each vertex goes where the file says, half way with 0.5
+		smile := m.rig.morphs[engine.morph_find(m, "SMILE")]
+		testing.expect(t, len(smile.deltas) > 50 && len(smile.deltas) < len(m.pos) / 2)
+		testing.expect(t, engine.node_set_morph(face, "Smile", 0.5))
+		half := engine.node_mesh(face)
+		testing.expect(t, half != m)
+		d := smile.deltas[len(smile.deltas) / 2]
+		testing.expect(t, near3(half.pos[d.vert].y, m.pos[d.vert].y + d.pos.y * 0.5, 1e-5))
+		for n in half.nrm { l := n.x * n.x + n.y * n.y + n.z * n.z; if abs(l - 1) > 1e-3 { testing.expectf(t, false, "normal %v", n); break } }
+		testing.expect(t, engine.node_set_morph(face, "smile", 0))
+		testing.expect(t, same(engine.node_mesh(face).pos[:], m.pos[:]) < 1e-5)
+
+		// unknown names, silly values
+		testing.expect(t, !engine.node_set_morph(face, "grin", 1))
+		testing.expect(t, engine.node_set_morph(face, "sad", 1e30))
+		v, _ := engine.node_get_morph(face, "sad")
+		testing.expect_value(t, v, f32(engine.MORPH_MAX))
+		engine.node_set_morph(face, "sad", 0)
+
+		// an animation blinks, and what the script says goes on top
+		blink := m.rig.morphs[engine.morph_find(m, "blink")].deltas[0]
+		rig := m.rig
+		engine.mesh_play(face, "idle", 0)
+		face.anim_time = 1.0 // eyes closed
+		out, w := make([]engine.Local3, len(rig.nodes)), make([]f32, len(rig.morphs))
+		engine.rig_sample(rig, 0, 1.0, out, w)
+		testing.expectf(t, near3(w[3], 1, 0.01) && w[0] == 0, "%v", w)
+		engine.node_mesh(face)
+		testing.expect(t, near3(face.pose.applied[3], 1, 0.01))
+		p := face.pose.base_pos[blink.vert] - rig.pos[blink.vert]
+		testing.expectf(t, near3(p.x, blink.pos.x, 1e-3) && near3(p.y, blink.pos.y, 1e-3), "%v %v", p, blink.pos)
+		engine.node_set_morph(face, "smile", 1)
+		engine.node_mesh(face)
+		testing.expect(t, near3(face.pose.applied[3], 1, 0.01) && face.pose.applied[0] == 1)
+		// changing to another one is smooth: half way, half closed
+		face.playing = false
+		engine.mesh_play(face, "talk", 1)
+		engine.mesh_animation_step(face, 0.5)
+		engine.rig_sample(rig, 1, face.anim_time, out, w)
+		engine.node_mesh(face)
+		testing.expectf(t, near3(face.pose.applied[3], 0.5 + w[3] / 2, 0.02), "%v, %v", face.pose.applied[3], w[3])
+		// back to rest: the smile stays
+		engine.mesh_play(face, "", 0)
+		engine.node_mesh(face)
+		testing.expect(t, face.pose != nil && face.pose.applied[0] == 1 && face.pose.applied[3] == 0)
+		testing.expect(t, engine.mesh_play_once(face, "talk", 0) && face.pose.back == -1)
+		engine.mesh_play(face, "", 0)
+
+		// scenes and tweens; another model and back
+		text := engine.scene_to_string(face)
+		testing.expectf(t, strings.contains(text, "morph.smile = 1") && !strings.contains(text, "morph.sad"), "%s", text)
+		other := engine.node_new(.Mesh3D)
+		testing.expect(t, engine.set_scene_property(other, "model", "\"face.glb\"") == "" && engine.set_scene_property(other, "morph.smile", "0.25") == "")
+		got, ok := engine.node_get_prop(&other.native, "morph.smile")
+		testing.expect(t, ok && got.(f64) == 0.25)
+		_, ok = engine.node_get_prop(&other.native, "morph.grin")
+		testing.expect(t, !ok)
+		engine.mesh_set_model(face, "")
+		testing.expect(t, face.pose == nil)
+		engine.mesh_set_model(face, "face.glb")
+		testing.expect(t, face.pose != nil && face.pose.extra[0] == 1)
+	})
+}
+
+@(test)
+model_morph_kinds :: proc(t: ^testing.T) {
+	with_models(t, proc(t: ^testing.T, root: ^engine.Node) {
+		// a triangle without normals, seen from both sides, on from the start, without names; the second one leaves it as it is
+		f := []f32{0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0} // positions; 0 0 1 goes to a single vertex
+		bytes := make([dynamic]u8)
+		append(&bytes, ..(cast([^]u8)raw_data(f))[:len(f) * 4])
+		append(&bytes, 1, 0, 0, 0) // the place of the only change
+		data := base64.encode(bytes[:])
+		json := strings.concatenate({`{"asset":{"version":"2.0"},"nodes":[{"mesh":0},{"mesh":0,"translation":[0,0,5]}],"meshes":[{"weights":[1,0],"primitives":[{"attributes":{"POSITION":0},"material":0,"targets":[{"POSITION":1},{"POSITION":2}]}]}],
+			"materials":[{"doubleSided":true}],
+			"accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"},
+				{"componentType":5126,"count":3,"type":"VEC3","sparse":{"count":1,"indices":{"bufferView":2,"componentType":5123},"values":{"bufferView":1}}},
+				{"componentType":5126,"count":3,"type":"VEC3"}],
+			"bufferViews":[{"buffer":0,"byteLength":36},{"buffer":0,"byteOffset":36,"byteLength":12},{"buffer":0,"byteOffset":72,"byteLength":4}],
+			"buffers":[{"byteLength":76,"uri":"data:application/octet-stream;base64,`, data, `"}]}`})
+		m, err := engine.parse_model("tri.gltf", transmute([]u8)json)
+		testing.expectf(t, err == "", "%s", err)
+		if err != "" { return }
+		testing.expect_value(t, engine.morph_names(m), "morph1, morph2, morph1_2, morph2_2") // two nodes: each has its own
+		testing.expect_value(t, len(m.pos), 12)
+		testing.expectf(t, m.pos[1] == {1, 0, 1} && m.pos[4] == {1, 0, 1} && m.pos[7] == {1, 0, 6}, "it starts with its first shape on: %v", m.pos)
+		h := f32(0.70710678)
+		testing.expectf(t, near3(m.nrm[0].x, -h, 1e-4) && near3(m.nrm[0].z, h, 1e-4) && near3(m.nrm[3].z, -h, 1e-4), "faces turn with it: %v", m.nrm)
+		testing.expect_value(t, len(m.rig.morphs[1].deltas), 0)
+		n := add3(root, .Mesh3D, "Tri", {})
+		n.model = m
+		testing.expect(t, engine.node_set_morph(n, "morph1", -1))
+		testing.expect(t, engine.node_mesh(n).pos[1] == {1, 0, 0} && engine.node_mesh(n).pos[7] == {1, 0, 6})
+	})
+}
+
+@(test)
 model_animation_damaged :: proc(t: ^testing.T) {
 	with_models(t, proc(t: ^testing.T, root: ^engine.Node) {
-		data, err := os.read_entire_file(ANIMATED + "/nubi.glb", context.allocator)
-		testing.expect(t, err == nil)
-		if err != nil { return }
-		seed: u32 = 777
-		next :: proc(s: ^u32) -> int { s^ = s^ * 1664525 + 1013904223; return int(s^ >> 8) }
-		json_size := int(data[12]) | int(data[13]) << 8
-		copy_ := make([]u8, len(data))
-		digits := "0123456789-e.,"
-		read := 0
-		for round in 0 ..< 400 {
-			copy(copy_, data)
-			for _ in 0 ..< (round % 4 == 0 ? 3 : 1) {
-				i := 20 + next(&seed) % json_size
-				if copy_[i] >= '0' && copy_[i] <= '9' { copy_[i] = digits[next(&seed) % (round % 4 == 0 ? len(digits) : 10)] } else if round % 4 == 0 { copy_[i] = u8(next(&seed)) }
+		for file in ([]string{ANIMATED + "/nubi.glb", FACE + "/face.glb"}) {
+			data, err := os.read_entire_file(file, context.allocator)
+			testing.expect(t, err == nil)
+			if err != nil { return }
+			seed: u32 = 777
+			next :: proc(s: ^u32) -> int { s^ = s^ * 1664525 + 1013904223; return int(s^ >> 8) }
+			json_size := int(data[12]) | int(data[13]) << 8
+			copy_ := make([]u8, len(data))
+			digits := "0123456789-e.,"
+			read := 0
+			for round in 0 ..< 400 {
+				copy(copy_, data)
+				for _ in 0 ..< (round % 4 == 0 ? 3 : 1) {
+					i := 20 + next(&seed) % json_size
+					if copy_[i] >= '0' && copy_[i] <= '9' { copy_[i] = digits[next(&seed) % (round % 4 == 0 ? len(digits) : 10)] } else if round % 4 == 0 { copy_[i] = u8(next(&seed)) }
+				}
+				for _ in 0 ..< (round % 2) * 20 { copy_[20 + json_size + next(&seed) % (len(data) - 20 - json_size)] = u8(next(&seed)) }
+				m, e := engine.parse_model("odd.glb", copy_)
+				if e == "" && m.rig != nil {
+					read += 1
+					n := engine.node_new(.Mesh3D)
+					n.model = m
+					for c in m.rig.clips { engine.mesh_play(n, c.name, 0.1); engine.mesh_animation_step(n, 0.05); engine.node_mesh(n) }
+					for q in m.rig.morphs { engine.node_set_morph(n, q.name, 0.5); engine.node_mesh(n) }
+					hung := add3(n, .Node3D, "Hung", {})
+					for b in engine.bone_names(m) { engine.node_set_bone(hung, b); engine.node_global_matrix3(hung) }
+					engine.pose_free(n)
+				}
+				free_all(context.temp_allocator)
 			}
-			for _ in 0 ..< (round % 2) * 20 { copy_[20 + json_size + next(&seed) % (len(data) - 20 - json_size)] = u8(next(&seed)) }
-			m, e := engine.parse_model("odd.glb", copy_)
-			if e == "" && m.rig != nil {
-				read += 1
-				n := engine.node_new(.Mesh3D)
-				n.model = m
-				for c in m.rig.clips { engine.mesh_play(n, c.name, 0.1); engine.mesh_animation_step(n, 0.05); engine.node_mesh(n) }
-				hung := add3(n, .Node3D, "Hung", {})
-				for b in engine.bone_names(m) { engine.node_set_bone(hung, b); engine.node_global_matrix3(hung) }
-				engine.pose_free(n)
-			}
-			free_all(context.temp_allocator)
+			testing.expectf(t, read > 50, "only %v could be read", read)
 		}
-		testing.expectf(t, read > 50, "only %v could be read", read)
 	})
 }

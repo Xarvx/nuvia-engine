@@ -474,6 +474,7 @@ Model|Modelo|Modelo|Modèle|Modell
 Choose a 3D model|Elige un modelo 3D|Escolhe um modelo 3D|Choisissez un modèle 3D|3D-Modell wählen
 Repeat|Repetir|Repetir|Répéter|Wiederholen
 Bone|Hueso|Osso|Os|Knochen
+Morphs|Deformaciones|Deformações|Déformations|Verformungen
 Choose the bone it follows|Elige el hueso al que sigue|Escolhe o osso que segue|Choisissez l'os qu'il suit|Knochen wählen, dem er folgt
 Double-click a name, or select it and press Choose.|Doble clic en un nombre, o selecciónalo y pulsa Elegir.|Duplo clique num nome, ou selecione-o e prima Escolher.|Double-cliquez sur un nom, ou sélectionnez-le et cliquez sur Choisir.|Doppelklick auf einen Namen, oder auswählen und Wählen drücken.
 the model has no bone '%s'|el modelo no tiene ningún hueso '%s'|o modelo não tem nenhum osso '%s'|le modèle n'a pas d'os '%s'|das Modell hat keinen Knochen '%s'

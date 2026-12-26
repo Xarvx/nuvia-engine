@@ -1,0 +1,9 @@
+name = "Face 3D"
+main_scene = "main.nscn"
+width = 1280
+height = 720
+input.happy = 1
+input.sad = 2
+input.angry = 3
+input.wow = 4
+input.talk = Space, Pad A

@@ -459,6 +459,7 @@ Model|모델
 Choose a 3D model|3D 모델 선택
 Repeat|반복
 Bone|본
+Morphs|모프
 Choose the bone it follows|따라갈 본 선택
 Double-click a name, or select it and press Choose.|이름을 더블 클릭하거나 선택한 뒤 선택을 누르세요.
 the model has no bone '%s'|모델에 '%s' 본이 없습니다

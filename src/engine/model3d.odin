@@ -11,7 +11,7 @@ import stbi "vendor:stb/image"
 
 // 3D models from files: .glb / .gltf (glTF 2.0) and .obj + .mtl, reduced to the same `Mesh` the built-in shapes use.
 // Written here instead of using a C library so that every platform reads exactly the same (docs/3D.md lists what is read).
-// Skeletons and animations: rig3d.odin. Not supported: morph targets, Draco compression.
+// Skeletons, animations and morphs: rig3d.odin. Not supported: Draco compression.
 
 // Pictures for 3D surfaces: plain pixels with smaller and smaller copies, so that far away surfaces do not shimmer.
 Image3 :: struct {
@@ -150,7 +150,7 @@ mesh_finish :: proc(m: ^Mesh) {
 
 // Vertices without a normal get the one of their triangle (flat faces), which means one vertex per corner.
 @(private)
-flat_normals :: proc(m: ^Mesh, first_vert, first_idx: int) {
+flat_normals :: proc(m: ^Mesh, first_vert, first_idx: int, origin: ^[dynamic]u32 = nil) { // origin: which vertex each one was
 	tmp := context.temp_allocator
 	idx := make([]u32, len(m.idx) - first_idx, tmp); copy(idx, m.idx[first_idx:])
 	pos, nrm := make([]Vec3, len(m.pos) - first_vert, tmp), make([]Vec3, len(m.pos) - first_vert, tmp)
@@ -164,6 +164,7 @@ flat_normals :: proc(m: ^Mesh, first_vert, first_idx: int) {
 		flat := vnorm(vcross(pos[t[1]] - pos[t[0]], pos[t[2]] - pos[t[0]]))
 		for v in t {
 			append(&m.idx, u32(len(m.pos)))
+			if origin != nil { append(origin, u32(v)) }
 			append(&m.pos, pos[v]); append(&m.uv, uv[v]); append(&m.nrm, nrm[v] == {} ? flat : nrm[v])
 			if m.rig != nil { append(&m.rig.skin, skin[v]) }
 		}
@@ -181,6 +182,7 @@ Gltf :: struct {
 	images:  map[int]^Image3,
 	seen:    []bool,      // nodes already read: each has one parent, damaged files may say otherwise
 	skins:   map[int]Skin,
+	morphs:  map[int][]int, // of each node with a mesh: its shape keys, in Rig.morphs
 }
 @(private = "file")
 Skin :: struct { first, count: int } // in Rig.bones
@@ -264,7 +266,10 @@ parse_gltf :: proc(m: ^Mesh, path: string, data: []u8) -> string {
 	gl.images = make(map[int]^Image3, 8, context.temp_allocator)
 	gl.skins = make(map[int]Skin, 8, context.temp_allocator)
 	gl.seen = make([]bool, len(arr(root, "nodes")), context.temp_allocator)
-	if len(arr(root, "animations")) > 0 || len(arr(root, "skins")) > 0 {
+	gl.morphs = make(map[int][]int, 8, context.temp_allocator)
+	has_morphs := false
+	for i in 0 ..< len(arr(root, "meshes")) { msh, _ := at(arr(root, "meshes"), i); if morph_count(msh) > 0 { has_morphs = true } }
+	if has_morphs || len(arr(root, "animations")) > 0 || len(arr(root, "skins")) > 0 {
 		m.rig = new(Rig)
 		m.rig.nodes = make([]Rig_Node, len(gl.seen))
 		for &n in m.rig.nodes { n.parent = -1; n.rest = {q = {0, 0, 0, 1}, s = {1, 1, 1}} }
@@ -298,9 +303,12 @@ parse_gltf :: proc(m: ^Mesh, path: string, data: []u8) -> string {
 		r.pos, r.nrm = m.pos, m.nrm
 		m.pos, m.nrm = make([dynamic]Vec3, len(r.pos)), make([dynamic]Vec3, len(r.pos))
 		rest := make([]Local3, len(r.nodes), context.temp_allocator)
-		rig_sample(r, -1, 0, rest)
-		rig_skin(r, rest, m.pos[:], m.nrm[:])
-		if len(r.clips) == 0 { // nothing will move the vertices: only the bones are kept, for what hangs from them
+		weights := make([]f32, len(r.morphs), context.temp_allocator)
+		rig_sample(r, -1, 0, rest, weights)
+		pos, nrm := make([]Vec3, len(r.pos), context.temp_allocator), make([]Vec3, len(r.pos), context.temp_allocator)
+		rig_morph(r, weights, pos, nrm)
+		rig_skin(r, rest, pos, nrm, m.pos[:], m.nrm[:])
+		if len(r.clips) == 0 && len(r.morphs) == 0 { // nothing will move the vertices: only the bones are kept, for what hangs from them
 			delete(r.pos); delete(r.nrm); delete(r.skin); delete(r.bones)
 			r.pos, r.nrm, r.skin, r.bones = nil, nil, nil, nil
 		}
@@ -336,12 +344,59 @@ gltf_node :: proc(gl: ^Gltf, index: int, parent: Mat4, parent_index: int, depth:
 			if gl.mesh.rig != nil {
 				if skin, ok = gltf_skin(gl, int(num(n, "skin", -1)), index); !ok { return "its skeleton does not add up (damaged file?)" }
 			}
+			morphs := gltf_morphs(gl, msh, n)
+			if morphs != nil { gl.morphs[index] = morphs }
 			prims := arr(msh, "primitives")
-			for i in 0 ..< len(prims) { if p, pok := at(prims, i); pok { if e := gltf_primitive(gl, p, world, skin); e != "" { return e } } }
+			for i in 0 ..< len(prims) { if p, pok := at(prims, i); pok { if e := gltf_primitive(gl, p, world, skin, morphs); e != "" { return e } } }
 		}
 	}
 	for c in arr(n, "children") { if i, is_int := c.(json.Integer); is_int { if e := gltf_node(gl, int(i), world, index, depth + 1); e != "" { return e } } }
 	return ""
+}
+
+@(private = "file")
+morph_count :: proc(msh: json.Object) -> int {
+	count := 0
+	prims := arr(msh, "primitives")
+	for i in 0 ..< len(prims) { p, _ := at(prims, i); count = max(count, len(arr(p, "targets"))) }
+	return count
+}
+
+// The shape keys of a mesh as places in Rig.morphs. Names come from `extras`, where every program puts them.
+@(private = "file")
+gltf_morphs :: proc(gl: ^Gltf, msh, node: json.Object) -> []int {
+	count := morph_count(msh)
+	if count == 0 { return nil }
+	r := gl.mesh.rig
+	out := make([]int, count, context.temp_allocator)
+	names := arr(obj(msh, "extras"), "targetNames")
+	rest := arr(node, "weights")
+	if len(rest) == 0 { rest = arr(msh, "weights") }
+	for &id, i in out {
+		name := ""
+		if i < len(names) { s, _ := names[i].(json.String); name = string(s) }
+		clean := make([]u8, len(name), context.temp_allocator) // it must fit in a line of a scene
+		for c, k in transmute([]u8)name { clean[k] = c < 32 || c == '=' || c == '#' || c == '"' ? '_' : c }
+		name = strings.trim_space(string(clean))
+		given := name != ""
+		if !given { name = fmt.tprintf("morph%d", i + 1) }
+		id = -1
+		for try := 2; ; try += 1 {
+			taken := -1
+			for m, k in r.morphs { if m.name == name { taken = k; break } }
+			if taken < 0 { break }
+			if given { id = taken; break }
+			name = fmt.tprintf("morph%d_%d", i + 1, try)
+		}
+		if id < 0 { id = len(r.morphs); append(&r.morphs, Rig_Morph{name = strings.clone(name)}) }
+		if i < len(rest) {
+			#partial switch v in rest[i] {
+			case json.Integer: r.morphs[id].rest = f32(clamp(f64(v), -MORPH_MAX, MORPH_MAX))
+			case json.Float: r.morphs[id].rest = f32(clamp(f64(v), -MORPH_MAX, MORPH_MAX))
+			}
+		}
+	}
+	return out
 }
 
 // The bones that move a mesh: those of its skin or, without one, the node it is in (count = 1).
@@ -394,7 +449,8 @@ gltf_clips :: proc(gl: ^Gltf) -> string {
 			case "translation": c.path = .Move
 			case "rotation": c.path = .Turn
 			case "scale": c.path = .Scale
-			case: continue // shape keys
+			case "weights": c.path = .Morph
+			case: continue
 			}
 			s, found := at(samplers, int(num(o, "sampler", -1)))
 			if !found { return "its animations do not add up (damaged file?)" }
@@ -407,6 +463,19 @@ gltf_clips :: proc(gl: ^Gltf) -> string {
 			values, err2 := accessor(gl, int(num(s, "output", -1)))
 			if err2 != "" { return err2 }
 			per := c.kind == .Cubic ? 3 : 1
+			if c.path == .Morph { // the values of all the shape keys of the mesh, time after time: one channel for each
+				ids := gl.morphs[c.node]
+				if len(ids) == 0 { continue }
+				if times.comps != 1 || values.comps != 1 || values.count < times.count * per * len(ids) { return "its animations do not add up (damaged file?)" }
+				for id, which in ids {
+					one := Channel{node = id, path = .Morph, kind = c.kind, times = make([]f32, times.count), values = make([][4]f32, times.count * per)}
+					for &t, k in one.times { t = read_f32(&times, k, 0) }
+					for &v, k in one.values { v[0] = read_f32(&values, k * len(ids) + which, 0) }
+					append(&clip.channels, one)
+				}
+				start, end = min(start, read_f32(&times, 0, 0)), max(end, read_f32(&times, times.count - 1, 0))
+				continue
+			}
 			if times.comps != 1 || values.comps != (c.path == .Turn ? 4 : 3) || values.count < times.count * per { return "its animations do not add up (damaged file?)" }
 			c.times, c.values = make([]f32, times.count), make([][4]f32, times.count * per)
 			for &t, k in c.times { t = read_f32(&times, k, 0) }
@@ -425,11 +494,24 @@ gltf_clips :: proc(gl: ^Gltf) -> string {
 Accessor :: struct { data: []u8, count, stride, comps, kind: int, normalized: bool }
 
 @(private = "file")
-accessor :: proc(gl: ^Gltf, index: int) -> (a: Accessor, err: string) {
+view_data :: proc(gl: ^Gltf, index, offset, size, count: int) -> (data: []u8, stride: int, ok: bool) {
+	view := at(arr(gl.root, "bufferViews"), index) or_return
+	bi := int(num(view, "buffer", -1))
+	if bi < 0 || bi >= len(gl.buffers) { return }
+	buf := gl.buffers[bi]
+	stride = int(num(view, "byteStride"))
+	if stride == 0 { stride = size }
+	start := int(num(view, "byteOffset")) + offset
+	if count <= 0 || count > 50_000_000 || start < 0 || stride < size || stride > 4096 || start + stride * (count - 1) + size > len(buf) { return }
+	return buf[start:], stride, true
+}
+
+// blank: it may have no data at all, which means zeros (shape keys that leave a part of the mesh as it is).
+@(private = "file")
+accessor :: proc(gl: ^Gltf, index: int, blank := false) -> (a: Accessor, err: string) {
 	BAD :: "its data does not add up (damaged file?)"
 	o, ok := at(arr(gl.root, "accessors"), index)
 	if !ok { return a, BAD }
-	if _, sparse := o["sparse"]; sparse { return a, "it uses sparse data, which Nuvia does not read" }
 	a.count, a.kind = int(num(o, "count")), int(num(o, "componentType"))
 	a.normalized, _ = o["normalized"].(json.Boolean)
 	switch str(o, "type") {
@@ -447,16 +529,34 @@ accessor :: proc(gl: ^Gltf, index: int) -> (a: Accessor, err: string) {
 	case 5125, 5126: size = 4
 	case: return a, BAD
 	}
-	view, vok := at(arr(gl.root, "bufferViews"), int(num(o, "bufferView", -1)))
-	if !vok { return a, BAD }
-	bi := int(num(view, "buffer", -1))
-	if bi < 0 || bi >= len(gl.buffers) { return a, BAD }
-	buf := gl.buffers[bi]
-	a.stride = int(num(view, "byteStride"))
-	if a.stride == 0 { a.stride = size * a.comps }
-	start := int(num(view, "byteOffset")) + int(num(o, "byteOffset"))
-	if a.count <= 0 || a.count > 50_000_000 || start < 0 || a.stride < size * a.comps || a.stride > 4096 || start + a.stride * (a.count - 1) + size * a.comps > len(buf) { return a, BAD }
-	a.data = buf[start:]
+	size *= a.comps
+	_, has_view := o["bufferView"]
+	sparse, is_sparse := o["sparse"].(json.Object)
+	if has_view {
+		if a.data, a.stride, ok = view_data(gl, int(num(o, "bufferView", -1)), int(num(o, "byteOffset")), size, a.count); !ok { return a, BAD }
+	} else {
+		@(static) zeros: [64]u8
+		if !(blank || is_sparse) || a.count <= 0 { return a, BAD }
+		a.data = zeros[:]
+	}
+	if !is_sparse { return a, "" }
+	// sparse: all of that, but for a few values that come apart
+	changes := int(num(sparse, "count"))
+	at_, what := obj(sparse, "indices"), obj(sparse, "values")
+	if a.count > 4_000_000 || changes <= 0 || changes > a.count { return a, BAD }
+	places := Accessor{kind = int(num(at_, "componentType"))}
+	values: []u8
+	stride: int
+	if places.data, places.stride, ok = view_data(gl, int(num(at_, "bufferView", -1)), int(num(at_, "byteOffset")), places.kind == 5125 ? 4 : (places.kind == 5123 ? 2 : 1), changes); !ok { return a, BAD }
+	if values, stride, ok = view_data(gl, int(num(what, "bufferView", -1)), int(num(what, "byteOffset")), size, changes); !ok { return a, BAD }
+	full := make([]u8, a.count * size, context.temp_allocator)
+	if has_view { for i in 0 ..< a.count { copy(full[i * size:][:size], a.data[i * a.stride:][:size]) } }
+	for i in 0 ..< changes {
+		place := int(read_index(&places, i))
+		if place >= a.count { return a, BAD }
+		copy(full[place * size:][:size], values[i * stride:][:size])
+	}
+	a.data, a.stride = full, size
 	return a, ""
 }
 
@@ -492,7 +592,7 @@ to_screen :: proc(v: f32) -> f32 {
 }
 
 @(private = "file")
-gltf_primitive :: proc(gl: ^Gltf, p: json.Object, node_world: Mat4, skin: Skin) -> string {
+gltf_primitive :: proc(gl: ^Gltf, p: json.Object, node_world: Mat4, skin: Skin, morphs: []int) -> string {
 	mode := int(num(p, "mode", 4))
 	if mode != 4 { return mode < 4 ? "" : "it uses triangle strips or fans, which Nuvia does not read" } // points and lines: skipped
 	m := gl.mesh
@@ -565,10 +665,12 @@ gltf_primitive :: proc(gl: ^Gltf, p: json.Object, node_world: Mat4, skin: Skin) 
 	} else {
 		for i := 0; i + 2 < pos.count; i += 3 { b := u32(first_vert + i); append(&m.idx, b, b + (mirrored ? 2 : 1), b + (mirrored ? 1 : 2)) }
 	}
-	if !has_normals { flat_normals(m, first_vert, first_idx) }
+	origin := make([dynamic]u32, context.temp_allocator)
+	if !has_normals { flat_normals(m, first_vert, first_idx, &origin) }
+	verts, corners, flipped := len(m.pos) - first_vert, len(m.idx), false
 	if m.rig != nil && skin.count == 0 { // mirrored by its bone: the triangles turn around
 		x, y, z := mat_col(node_world, 0), mat_col(node_world, 1), mat_col(node_world, 2)
-		if vdot(x, vcross(y, z)) < 0 { for i := first_idx; i + 2 < len(m.idx); i += 3 { m.idx[i + 1], m.idx[i + 2] = m.idx[i + 2], m.idx[i + 1] } }
+		if vdot(x, vcross(y, z)) < 0 { flipped = true; for i := first_idx; i + 2 < len(m.idx); i += 3 { m.idx[i + 1], m.idx[i + 2] = m.idx[i + 2], m.idx[i + 1] } }
 	}
 
 	part := Mesh_Part{first = first_idx, color = {1, 1, 1}}
@@ -588,9 +690,56 @@ gltf_primitive :: proc(gl: ^Gltf, p: json.Object, node_world: Mat4, skin: Skin) 
 		}
 		if both, _ := mat["doubleSided"].(json.Boolean); both { two_sided(m, first_vert, first_idx) }
 	}
+	targets := arr(p, "targets")
+	for id, k in morphs {
+		target, found := at(targets, k)
+		if !found { continue }
+		if e := gltf_target(gl, target, &m.rig.morphs[id], pos.count, first_vert, verts, m.idx[first_idx:corners], origin[:], flipped); e != "" { return e }
+	}
 	part.count = len(m.idx) - first_idx
 	part.cutout = part.image != nil && part.image.cutout && (mode_name == "MASK" || mode_name == "BLEND")
 	append(&m.parts, part)
+	return ""
+}
+
+// One shape key of a primitive. verts: its vertices, without the copy that two_sided adds after them.
+@(private = "file")
+gltf_target :: proc(gl: ^Gltf, target: json.Object, morph: ^Rig_Morph, count, first_vert, verts: int, idx: []u32, origin: []u32, flipped: bool) -> string {
+	m := gl.mesh
+	move, turn := make([]Vec3, verts, context.temp_allocator), make([]Vec3, verts, context.temp_allocator)
+	read :: proc(gl: ^Gltf, target: json.Object, key: string, count: int, origin: []u32, out: []Vec3) -> string {
+		a, e := accessor(gl, int(num(target, key, -1)), blank = true)
+		if e != "" { return e }
+		if a.comps != 3 || a.count < count { return "its shape keys do not add up (damaged file?)" }
+		for &v, i in out { from := len(origin) > 0 ? int(origin[i]) : i; v = {read_f32(&a, from, 0), read_f32(&a, from, 1), read_f32(&a, from, 2)} }
+		return ""
+	}
+	if _, has := target["POSITION"]; has { if e := read(gl, target, "POSITION", count, origin, move); e != "" { return e } }
+	if _, has := target["NORMAL"]; has && len(origin) == 0 {
+		if e := read(gl, target, "NORMAL", count, origin, turn); e != "" { return e }
+	} else { // as much as the surface turns
+		faces :: proc(pos, move: []Vec3, idx: []u32, first: int, out: []Vec3) {
+			for i := 0; i + 2 < len(idx); i += 3 {
+				a, b, c := int(idx[i]) - first, int(idx[i + 1]) - first, int(idx[i + 2]) - first
+				p := pos[a] + move[a]
+				n := vcross(pos[b] + move[b] - p, pos[c] + move[c] - p)
+				out[a] += n; out[b] += n; out[c] += n
+			}
+		}
+		before, still := make([]Vec3, verts, context.temp_allocator), make([]Vec3, verts, context.temp_allocator)
+		pos := m.pos[first_vert:first_vert + verts]
+		faces(pos, still, idx, first_vert, before)
+		faces(pos, move, idx, first_vert, turn)
+		for &t, i in turn { t = vnorm(t) - vnorm(before[i]); if flipped { t = -t } }
+	}
+	both := len(m.pos) - first_vert > verts
+	for d, i in move {
+		n := turn[i]
+		if abs(n.x) + abs(n.y) + abs(n.z) < 1e-4 { n = {} }
+		if d == {} && n == {} { continue }
+		append(&morph.deltas, Morph_Delta{u32(first_vert + i), d, n})
+		if both { append(&morph.deltas, Morph_Delta{u32(first_vert + verts + i), d, -n}) }
+	}
 	return ""
 }
 

@@ -122,6 +122,9 @@ stop|stop()|AnimatedSprite2D, Mesh3D: stops the animation where it is. In 3D, an
 animations|mesh.animations|Mesh3D: names of the animations of its model (a list). animation is the one playing; loop, play_speed (1 = normal, negative = backwards), blend, animation_time and animation_length control it.|print(get_node("Hero").animations)
 bone|node.bone|Any 3D node inside a Mesh3D: name of the bone of the model that it follows (a sword in a hand, a hat on a head). Its position is measured from the bone, with the axes of the model at rest. "" = it follows the model itself.|get_node("Hero/Sword").bone = "hand.R"
 bones|mesh.bones|Mesh3D: names of the bones and moving parts of its model (a list).|print(get_node("Hero").bones)
+morphs|mesh.morphs|Mesh3D: names of the shapes its model can take (shape keys in Blender, morph targets elsewhere): smile, blink... Change them with set_morph.|print(get_node("Face").morphs)
+set_morph|set_morph(name, value)|Mesh3D: how much of a shape the model takes: 0 = none, 1 = all of it. It adds to what the animation does with it. To change it little by little, tween the property "morph.name".|get_node("Face").set_morph("smile", 1)\nGame.tween(get_node("Face"), "morph.smile", 1.0, 0.3)
+get_morph|get_morph(name) -> float|Mesh3D: the value that set_morph gave to a shape of the model.|if get_node("Face").get_morph("smile") > 0.5: print("happy")
 animation_finished|signal animation_finished|AnimatedSprite2D, Mesh3D: emitted when an animation that does not loop ends.|animation_finished.connect(self.on_anim_done)
 pressed|signal pressed|TouchButton: emitted when a finger presses the button.|pressed.connect(self.on_jump)
 released|signal released|TouchButton: emitted when the finger lifts.|released.connect(self.on_release)

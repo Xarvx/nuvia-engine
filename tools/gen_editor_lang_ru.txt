@@ -459,6 +459,7 @@ Model|Модель
 Choose a 3D model|Выберите 3D-модель
 Repeat|Повтор
 Bone|Кость
+Morphs|Деформации
 Choose the bone it follows|Выберите кость, за которой он следует
 Double-click a name, or select it and press Choose.|Дважды щёлкните имя или выделите его и нажмите «Выбрать».
 the model has no bone '%s'|в модели нет кости '%s'

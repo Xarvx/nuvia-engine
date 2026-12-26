@@ -112,6 +112,12 @@ string_arg_candidates :: proc(d: ^Doc, fname, recv: string, set: ^map[string]boo
 			for c in n.children { collect_clips(c, set) }
 		}
 		if root := scene_root(); root != nil { collect_clips(root, set) }
+	case f == "set_morph" || f == "get_morph":
+		collect_morphs :: proc(n: ^Node, set: ^map[string]bool) {
+			if n.model != nil && n.model.rig != nil { for m in n.model.rig.morphs { set[m.name] = true } }
+			for c in n.children { collect_morphs(c, set) }
+		}
+		if root := scene_root(); root != nil { collect_morphs(root, set) }
 	case f == "load_font":
 		files_with(set, {".ttf"})
 	case f == "get_node" || f == "node_get" || f == "find_node":

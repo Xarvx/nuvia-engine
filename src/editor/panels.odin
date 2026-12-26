@@ -1112,6 +1112,18 @@ inspector_panel :: proc(ctx: ^mu.Context) {
 					changed |= edit_float(ctx, T("Speed"), &n.play_speed, 0.01)
 				}
 			}
+			if n.model != nil && n.model.rig != nil && len(n.model.rig.morphs) > 0 {
+				mu.layout_row(ctx, {-1}, 0)
+				mu.label(ctx, T("Morphs"))
+				for m in n.model.rig.morphs {
+					v, _ := engine.node_get_morph(n, m.name)
+					mu.layout_row(ctx, {LABEL_W, -1}, 0)
+					prop_label(ctx, m.name)
+					mu.push_id(ctx, m.name)
+					if .CHANGE in mu.slider(ctx, &v, min(v, 0), max(v, 1), 0.01, "%.2f") { engine.node_set_morph(n, m.name, v); changed = true }
+					mu.pop_id(ctx)
+				}
+			}
 			changed |= edit_vec3(ctx, T("Size"), &n.size3, 0.05)
 			changed |= edit_color(ctx, T("Color"), &n.color)
 			if .SUBMIT in picker_field(ctx, T("Texture"), ed.tex_buf[:], &ed.tex_len, .File, T("Choose an image"), []string{".png", ".jpg", ".jpeg", ".bmp"}) {

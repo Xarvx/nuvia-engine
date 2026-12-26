@@ -5084,6 +5084,17 @@ zh = 骨骼
 zh-TW = 骨骼
 ko = 본
 
+[Morphs]
+es = Deformaciones
+pt = Deformações
+fr = Déformations
+de = Verformungen
+ru = Деформации
+ja = モーフ
+zh = 变形
+zh-TW = 變形
+ko = 모프
+
 [Choose the bone it follows]
 es = Elige el hueso al que sigue
 pt = Escolhe o osso que segue
