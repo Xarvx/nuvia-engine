@@ -33,7 +33,7 @@ Las plantillas se publican como assets de las *releases* de <https://github.com/
 |---|---|
 | Windows x64 | **Verificado**: exe autocontenido, icono de Nuvia incrustado |
 | Android arm64 | **Verificado en un Galaxy S25 Ultra (Android 16)**: instala, arranca, render GLES2, táctil multitouch y mando virtual responden. Mínimo API 29, solo arm64 (Odin no genera armv7). **No probado en gama baja/media**: ver abajo |
-| Linux x64 | Plantilla compilada por CI (GitHub Actions); **no ejecutado** en una máquina Linux real todavía |
+| Linux x64 | **Verificado en Ubuntu 26.04 dentro de WSL2** (2026-12-26): los 25 ejemplos y una partida entera de `examples/sparks` exportado, por software, con OpenGL (Mesa) y con la GPU (Mesa D3D12). Sonido: se decodifica y mezcla, pero **sin probar con un dispositivo real**. No ejecutado en un PC con Linux instalado. El sistema debe tener `libasound2`, `libpulse0`, `libxss1` y `libdecor-0-0` (los traen los escritorios habituales, no un Ubuntu mínimo) |
 | macOS arm64 | Plantilla compilada por CI (incluye Jolt, Box2D es de Odin; el CI la arranca sin pantalla y corre `physics_smoke`); **no ejecutado** en un Mac real todavía. Sin firmar ni notarizar (clic derecho > Abrir) |
 
 ### Android en dispositivos modestos

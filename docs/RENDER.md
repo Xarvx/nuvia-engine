@@ -109,5 +109,5 @@ imagen, frente a 11 ms del software**; colores, 2D encima, salir a inicio y volv
 `glClearDepthf`, textura ABGR (SDL intercambia rojo y azul en las ARGB) y restaurar los atributos 0 y 1, que SDL deja activos.
 En OpenGL ES 2 se dibuja sin MSAA y con profundidad de 16 bits.
 
-**Sin verificar:** móviles con OpenGL ES 2 y otras GPU (Mali, PowerVR). Linux: mismo código que Windows, sin probar. macOS: su contexto 3.3 core no acepta `#version 120` (haría falta `#version 150`
+**Sin verificar:** móviles con OpenGL ES 2 y otras GPU (Mali, PowerVR). Linux: verificado en Ubuntu dentro de WSL2 (Mesa, por software y con la GPU de Intel); falta un PC con Linux instalado. macOS: su contexto 3.3 core no acepta `#version 120` (haría falta `#version 150`
 y VAO). Pendiente: fase 2 (batcher 2D propio) y usarlo en el editor.

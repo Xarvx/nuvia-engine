@@ -21,6 +21,6 @@ Audio.available                             # false si no hay dispositivo de aud
 
 ## Estado
 
-Verificado en Windows: carga de WAV, reproducción, fin de la voz, error por archivo inexistente, export. **No se ha podido comprobar auditivamente** (sólo estado de las voces). OGG: compilado y enlazado, **sin probar** (no hay archivo de prueba). Linux/Android: sin verificar.
+Verificado en Windows: carga de WAV, reproducción, fin de la voz, error por archivo inexistente, export. **No se ha podido comprobar auditivamente** (sólo estado de las voces). OGG: se carga y se reproduce en juegos exportados de Windows y Linux (antes de 2026-12-26 cargar cualquier sonido en un juego exportado lo cerraba). Android: los sonidos cargan sin errores en un Galaxy S25 Ultra. Linux (WSL2): sin probar con un dispositivo de sonido real.
 
 Límites: sin paneo/pitch/buses, sin streaming (los archivos se decodifican enteros: evitar músicas muy largas en WAV).

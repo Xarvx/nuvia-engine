@@ -9,7 +9,7 @@ Lista viva de lo que queremos hacer, en orden aproximado.
    weld, wheel; `examples/joints`). Capas y máscaras hechas (`layer`/`mask`, con nombres). Formas círculo/polígono (`examples/shapes2d`) y juntas que se rompen
    (`break_force`) hechas. Falta: verificarlo en Android, Linux y macOS.
    Y 3D: ver docs/RENDER.md (render por GPU: diseño, sin implementar).
-3. Jolt en Linux/macOS: hecho en CI (plantillas con Physics3D y smoke test). Física 3D verificada en un móvil Android de gama alta. Falta verificarla en equipos reales con Linux y macOS.
+3. Jolt en Linux/macOS: hecho en CI (plantillas con Physics3D y smoke test). Física 3D verificada en un móvil Android de gama alta. Linux: verificada en Ubuntu dentro de WSL2. Falta un PC con Linux instalado y un Mac.
 4. Física 3D: misma cobertura que en 2D, hecha (capas, `spin`, `on_wall`, `touched` en Walker3D, `Joint3D`; `examples/joints3d`). Modelos con colisión propia: hecho.
 5. 3D: hechas las luces puntuales (`Lamp3D`) y las sombras del sol y de las lámparas (`examples/lamps3d`). Modelos `.glb`/`.gltf`/`.obj` y texturas (`examples/models3d`), y render por software en varios núcleos. Animaciones de modelos y nodos que siguen a un hueso (`bone`, `examples/animation3d`), y deformaciones o *shape keys* (`morphs`, `examples/face3d`). Luz propia (`glow`). Mover, girar y escalar en el editor 3D: hecho.
 6. Un juego entero: `examples/sparks` (3D, menú, nivel, partida guardada y final). De él salieron `Save`, `Game.paused` y las plataformas que llevan al personaje. Carencias que dejó a la vista: escenas dentro de escenas, imágenes en los `TouchButton`, tono y posición de los sonidos, y una columna de botones ya hecha (`panel.ks` la hace a mano).
