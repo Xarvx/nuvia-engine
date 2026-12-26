@@ -295,12 +295,13 @@ texture_fill :: proc(tex: ^Texture) -> bool {
 	file := localized_path(tex.path)
 	data, ok := vfs_read(file)
 	if !ok { fmt.eprintfln("texture not found: %s", file); return false }
+	defer vfs_release(data)
 	w, h, ch: i32
 	pixels := stbi.load_from_memory(raw_data(data), i32(len(data)), &w, &h, &ch, 4)
 	if pixels == nil { fmt.eprintfln("cannot decode image: %s", file); return false }
 	defer stbi.image_free(pixels)
 	tex.size = {f32(w), f32(h)}
-	tex.file = file
+	if tex.file != file { delete(tex.file); tex.file = strings.clone(file) } // the cache of localized_path empties when the language changes
 	image3_free(tex.image3)
 	tex.image3, tex.no_image3 = nil, false
 	if !g.headless {

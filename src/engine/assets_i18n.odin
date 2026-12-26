@@ -20,7 +20,7 @@ vfs_exists :: proc(path: string) -> bool {
 // The file to use for `base` in the current language (`base` itself when there is no version for it). The result stays valid.
 localized_path :: proc(base: string) -> string {
 	if loc_cache_version != i18n.version {
-		for _, v in loc_cache { delete(v) }
+		for k, v in loc_cache { delete(k); delete(v) }
 		clear(&loc_cache)
 		loc_cache_version = i18n.version
 	}

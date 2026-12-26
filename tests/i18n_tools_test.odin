@@ -1,5 +1,6 @@
 package tests
 
+import "base:runtime"
 import "core:sync"
 import "core:testing"
 import "core:strings"
@@ -195,6 +196,7 @@ shaping_runs_split_by_script :: proc(t: ^testing.T) {
 }
 
 @(test) localized_assets_pick_the_language_version :: proc(t: ^testing.T) {
+	context.allocator = runtime.default_allocator() // the cache of localized_path outlives this test
 	engine.vfs_mount_dir("examples/languages")
 	engine.i18n.fallback = ""
 	check :: proc(t: ^testing.T, locale, want: string) {

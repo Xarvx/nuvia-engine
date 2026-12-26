@@ -40,4 +40,4 @@ Lo que deba seguir vivo, como el menú de pausa, lleva `while_paused = true` (en
 dentro. Las señales de los botones llegan siempre. Cambiar de escena quita la pausa.
 
 ## Estado
-Probado en Windows con una partida entera de `examples/sparks` jugada de principio a fin con toques simulados. Android, Linux y macOS: sin verificar.
+Probado en Windows con una partida entera de `examples/sparks` jugada de principio a fin con toques simulados. En un Galaxy S25 Ultra: la partida sigue ahí después de cerrar la app a la fuerza. Linux y macOS: sin verificar.

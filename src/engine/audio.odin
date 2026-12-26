@@ -1,6 +1,7 @@
 package engine
 
 import "base:runtime"
+import "core:c/libc"
 import "core:fmt"
 import "core:strings"
 import SDL "vendor:sdl2"
@@ -145,7 +146,7 @@ decode_ogg :: proc(data: []byte) -> []f32 {
 	pcm: [^]i16
 	n := vorbis.decode_memory(raw_data(data), i32(len(data)), &ch, &rate, &pcm)
 	if n <= 0 || pcm == nil { return nil }
-	defer runtime.free(rawptr(pcm))
+	defer libc.free(pcm) // it comes from malloc, not from our allocator
 	count := int(n) * int(ch)
 	samples := make([]f32, count, context.temp_allocator)
 	for i in 0 ..< count { samples[i] = f32(pcm[i]) / 32768 }
@@ -157,7 +158,7 @@ load_sound :: proc(path: string) -> ^Sound {
 	if s, ok := audio.sounds[p]; ok { return s }
 	data, ok := vfs_read(p)
 	if !ok { return nil }
-	defer delete(data)
+	defer vfs_release(data) // in an exported game it is a slice of the pack
 	frames: []f32
 	if strings.has_suffix(strings.to_lower(p, context.temp_allocator), ".ogg") { frames = decode_ogg(data) } else { frames = decode_wav(data) }
 	if frames == nil { return nil }
