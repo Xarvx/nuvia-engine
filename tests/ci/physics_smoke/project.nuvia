@@ -1,2 +1,3 @@
 name = "physics smoke"
 main_scene = "main.nscn"
+max_fps = 60
