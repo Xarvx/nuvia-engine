@@ -35,6 +35,7 @@ Una acción cuenta como pulsada con fuerza ≥ 0,35. `Game.touch_available` indi
 Limitaciones: no hay texturas propias (se dibujan círculos/rectángulos planos), ni joystick flotante (que aparezca donde se toca), ni escalado por pantalla; un clic en un control también llega como `click`.
 
 ## Estado de verificación
+- `_physics_process` ve cada pulsación (tecla, ratón, mando o control en pantalla) exactamente una vez, a cualquier número de imágenes por segundo: hay un test que lo comprueba de 60 a 240.
 - Verificado: eventos inyectados por la cola de SDL en Windows (1 y 2 dedos, mover, soltar, emulación de ratón, `click` de un solo fotograma, conversión ventana→viewport sin escalado).
 - Toque muy corto (baja y sube entre dos fotogramas): cuenta como pulsado durante un fotograma y se suelta en el siguiente, para `TouchButton`, `click` e `Input.is_touch_*`.
 - Verificado en un Galaxy S25 Ultra (2026-12-22): `TouchButton` con toques enviados por adb (`examples/languages`).

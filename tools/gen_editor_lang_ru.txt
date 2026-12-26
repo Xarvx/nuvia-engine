@@ -114,6 +114,7 @@ Nothing selected|Ничего не выбрано
 Name|Имя
 Type|Тип
 Visible|Видимость
+While paused|На паузе
 Transform|Трансформация
 Position|Позиция
 Rotation|Поворот
@@ -458,6 +459,7 @@ Choose an image|Выберите изображение
 Model|Модель
 Choose a 3D model|Выберите 3D-модель
 Repeat|Повтор
+Glow|Свечение
 Bone|Кость
 Morphs|Деформации
 Choose the bone it follows|Выберите кость, за которой он следует

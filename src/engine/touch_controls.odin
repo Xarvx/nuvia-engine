@@ -22,8 +22,20 @@ virt_find :: proc(list: []Virt_Action, name: string) -> f32 {
 
 virt_push :: proc(name: string, strength: f32) {
 	if name == "" || strength <= 0 { return }
-	for &v in g.input.virt_now { if v.name == name { v.strength = max(v.strength, strength); return } }
-	append(&g.input.virt_now, Virt_Action{strings.clone(name), strength})
+	virt_add(&g.input.virt_now, {{name, strength}})
+}
+
+// The strongest of both for each action. The names are copied.
+virt_add :: proc(list: ^[dynamic]Virt_Action, more: []Virt_Action) {
+	next: for m in more {
+		for &v in list { if v.name == m.name { v.strength = max(v.strength, m.strength); continue next } }
+		append(list, Virt_Action{strings.clone(m.name), m.strength})
+	}
+}
+
+virt_clear :: proc(list: ^[dynamic]Virt_Action) {
+	for v in list { delete(v.name) }
+	clear(list)
 }
 
 // Start of a frame: last frame's virtual actions become "previous" (for just_pressed / just_released).
@@ -37,7 +49,7 @@ virt_rotate :: proc() {
 // Keyboard (1.0) or virtual (0..1) strength of an action.
 action_strength :: proc(name: string) -> f32 {
 	s := virt_find(g.input.virt_now[:], name)
-	if action_state_keys(name, &g.input.keys_now) {
+	if action_state_keys(name, false) {
 		analog := f32(0) // a stick or trigger bound to the action gives its own strength; any other held key gives 1
 		digital := false
 		for a in actions {

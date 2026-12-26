@@ -38,6 +38,7 @@ write_node :: proc(sb: ^strings.Builder, n: ^Node, depth: int) {
 		for k in keys { prop(sb, pad2, k, n.script_vars[k]) }
 	}
 	if !n.visible { prop(sb, pad2, "visible", "false") }
+	if n.while_paused { prop(sb, pad2, "while_paused", "true") }
 	if n.locked { prop(sb, pad2, "locked", "true") }
 	if is_3d(n) {
 		if n.bone != "" { prop(sb, pad2, "bone", quote(n.bone)) }
@@ -78,6 +79,7 @@ write_node :: proc(sb: ^strings.Builder, n: ^Node, depth: int) {
 		if n.size3 != def.size3 { prop(sb, pad2, "size", vec3(n.size3)) }
 		if n.color != def.color { prop(sb, pad2, "color", quote(color_to_hex(n.color))) }
 		if n.texture != nil { prop(sb, pad2, "texture", quote(n.texture.path)) }
+		if n.glow != def.glow { prop(sb, pad2, "glow", fmt.tprintf("%v", n.glow)) }
 		if n.texture_repeat != def.texture_repeat { prop(sb, pad2, "texture_repeat", vec(n.texture_repeat)) }
 		if n.body != def.body { prop(sb, pad2, "body", quote(BODY_NAMES[n.body])) }
 		if n.mass != def.mass { prop(sb, pad2, "mass", fmt.tprintf("%v", n.mass)) }
@@ -151,6 +153,7 @@ write_node :: proc(sb: ^strings.Builder, n: ^Node, depth: int) {
 		if n.text != "" { prop(sb, pad2, "text", quote(n.text)) }
 		if n.no_translate { prop(sb, pad2, "translate", "false") }
 		if n.action != "" { prop(sb, pad2, "action", quote(n.action)) }
+		if n.font_path != "" { prop(sb, pad2, "font", quote(n.font_path)) }
 		if n.font_size != def.font_size { prop(sb, pad2, "font_size", fmt.tprintf("%d", n.font_size)) }
 		if n.color != def.color { prop(sb, pad2, "color", quote(color_to_hex(n.color))) }
 	case .Joystick:

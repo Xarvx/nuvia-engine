@@ -1,0 +1,89 @@
+[Node] Menu
+    script = "menu.ks"
+    [Sky3D] Sky
+        top = "#0d1230"
+        bottom = "#39406e"
+        ambient = 0.56
+        fog = 0.011
+    [Sun3D] Moon
+        rotation = Vec3(-62, 28, 0)
+        color = "#a9bdf2"
+        energy = 0.8
+        shadow = 0.7
+        shadow_range = 34
+    [Camera3D] Camera
+        position = Vec3(0, 3, 9)
+        fov = 55
+    [Mesh3D] Isle
+        model = "isle.glb"
+        size = Vec3(5, 4, 5)
+    [Mesh3D] Lighthouse
+        model = "lighthouse.glb"
+        position = Vec3(3.2, 0, -2.2)
+        size = Vec3(0.6, 0.6, 0.6)
+    [Mesh3D] Pine1
+        model = "pine.glb"
+        position = Vec3(-3.4, 0, -2)
+    [Mesh3D] Pine2
+        model = "pine.glb"
+        position = Vec3(-2, 0, -3.4)
+        size = Vec3(1.2, 1.2, 1.2)
+    [Mesh3D] Nubi
+        model = "nubi.glb"
+        animation = "wave"
+        position = Vec3(-1.9, 0, 1.2)
+        rotation = Vec3(0, 15, 0)
+    [Mesh3D] Grump
+        model = "grump.glb"
+        animation = "dance"
+        position = Vec3(-3.3, 0, 0.4)
+        rotation = Vec3(0, 25, 0)
+        morph.happy = 1.0
+    [Mesh3D] Star
+        model = "star.glb"
+        position = Vec3(-1.1, 2.4, 1.2)
+        color = "#ffd860"
+        glow = 0.75
+        [Lamp3D] Glow
+            color = "#ffc860"
+            energy = 1.2
+            range = 6
+    [Sprite2D] Logo
+        position = Vec2(900, 150)
+        texture = "logo.png"
+    [Node2D] Panel
+        script = "panel.ks"
+        position = Vec2(900, 300)
+        [TouchButton] Continue
+            position = Vec2(0, 0)
+            size = Vec2(360, 58)
+            text = "menu.continue"
+            font_size = 28
+        [TouchButton] New
+            position = Vec2(0, 72)
+            size = Vec2(360, 58)
+            text = "menu.new"
+            font_size = 28
+        [TouchButton] Sound
+            position = Vec2(0, 144)
+            size = Vec2(360, 58)
+            text = "menu.sound"
+            font_size = 28
+        [TouchButton] Language
+            position = Vec2(0, 216)
+            size = Vec2(360, 58)
+            translate = false
+            text = "English"
+            font_size = 28
+        [TouchButton] Quit
+            position = Vec2(0, 288)
+            size = Vec2(360, 58)
+            text = "menu.quit"
+            font_size = 28
+    [Label] Best
+        position = Vec2(700, 640)
+        size = Vec2(400, 0)
+        align = "center"
+        translate = false
+        font_size = 26
+        color = "#ffc860"

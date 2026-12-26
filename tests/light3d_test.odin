@@ -54,6 +54,10 @@ lamps_and_shadows_3d :: proc(t: ^testing.T) {
 	sun.energy, box.visible = 0, false
 	px = engine.render_to_pixels(cam, W, H)
 	night := light_of(px, W / 2, H / 2)
+	floor.glow = 0.5
+	px = engine.render_to_pixels(cam, W, H)
+	testing.expect(t, abs(light_of(px, W / 2, H / 2) - night - 3 * 64) <= 6) // light of its own, tinted by its colour
+	floor.glow = 0
 	lamp := add(root, .Lamp3D, {2, 1, 0})
 	lamp.color, lamp.radius = {1, 0, 0, 1}, 3
 	px = engine.render_to_pixels(cam, W, H)

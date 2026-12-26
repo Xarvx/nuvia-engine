@@ -113,3 +113,26 @@ angles_2d_are_degrees :: proc(t: ^testing.T) {
 	testing.expectf(t, abs(free_box.rotation - 30) < 0.001, "mirrored box at %v", free_box.rotation)
 	testing.expectf(t, abs(wheel.rotation - 45) < 1, "half a second at 90 degrees per second: %v", wheel.rotation)
 }
+
+@(test)
+platforms_carry_walkers_2d :: proc(t: ^testing.T) {
+	sync.guard(&engine_g_lock)
+	old := engine.g
+	context.allocator = runtime.default_allocator()
+	engine.g = new(engine.Engine)
+	defer { free(engine.g); engine.g = old }
+	defer { engine.g.root = engine.node_new(.Node2D); steps(1) }
+	root := engine.node_new(.Node2D)
+	engine.g.root = root
+	raft := add(root, .Shape2D, {0, 100}, {200, 20}, .Kinematic)
+	hero := add(root, .Walker2D, {40, 60})
+	steps(60)
+	testing.expect(t, hero.on_floor && abs(hero.position.x - 40) < 0.5)
+	off := 0
+	for i in 0 ..< 120 { raft.position += {2, i < 60 ? -1 : 1}; steps(1); if !hero.on_floor { off += 1 } }
+	testing.expectf(t, abs(hero.position.x - raft.position.x - 40) < 5 && abs(hero.position.y - (raft.position.y - 10)) < 4 && off <= 2, "goes with it: hero %v raft %v, %v steps in the air", hero.position, raft.position, off)
+	hero.velocity.y = -300
+	up := f32(0)
+	for _ in 0 ..< 90 { raft.position.x += 2; steps(1); up = max(up, 90 - hero.position.y) }
+	testing.expectf(t, up > 30 && hero.on_floor && abs(hero.position.x - raft.position.x - 40) < 8, "up %v hero %v raft %v", up, hero.position, raft.position)
+}

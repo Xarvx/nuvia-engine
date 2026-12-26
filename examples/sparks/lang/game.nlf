@@ -1,0 +1,83 @@
+# Nuvia Language File - edit with any text editor (docs/I18N.md)
+nlf = 1
+languages = en, es
+name.en = English
+name.es = Español
+
+[menu.continue]
+en = Continue
+es = Continuar
+
+[menu.new]
+en = New game
+es = Partida nueva
+
+[menu.sound]
+en = Sound: {n}%
+es = Sonido: {n} %
+
+[menu.quit]
+en = Quit
+es = Salir
+
+[menu.best]
+en = Best time: {time}
+es = Mejor tiempo: {time}
+
+[pad.jump]
+en = JUMP
+es = SALTAR
+
+[pause.title]
+en = Pause
+es = Pausa
+
+[pause.resume]
+en = Go on
+es = Seguir
+
+[pause.menu]
+en = Menu
+es = Menú
+
+[rest.title]
+en = Nubi needs a rest
+es = Nubi necesita descansar
+
+[rest.again]
+en = From the last lamp
+es = Desde la última farola
+
+[end.title]
+en = Good morning!
+es = ¡Buenos días!
+
+[end.time]
+en = The lighthouse shone after {time}
+es = El faro brilló a los {time}
+
+[end.record]
+en = Your best time!
+es = ¡Tu mejor tiempo!
+
+[hint.start]
+en = The lighthouse is out. Find the five sparks!
+es = El faro está apagado. ¡Busca las cinco chispas!
+
+[hint.spark]
+en = A spark!
+es = ¡Una chispa!
+
+[hint.all]
+en = That was the last one. To the lighthouse!
+es = Era la última. ¡Al faro!
+
+[hint.lamp]
+en = If you fall, you will come back here
+es = Si te caes, volverás aquí
+
+[hint.missing]
+en.one = One spark is missing
+en.other = {n} sparks are missing
+es.one = Falta una chispa
+es.other = Faltan {n} chispas

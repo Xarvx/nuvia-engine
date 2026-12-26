@@ -157,3 +157,32 @@ joints_3d :: proc(t: ^testing.T) {
 		testing.expect(t, !engine.joint3d_active(pin))
 	})
 }
+
+@(test)
+platforms_carry_walkers_3d :: proc(t: ^testing.T) {
+	with_world(t, proc(t: ^testing.T, root: ^engine.Node) {
+		raft := add3(root, .Mesh3D, "Raft", {0, -0.25, 0}, {4, 0.5, 4}, .Kinematic)
+		hero := add3(root, .Walker3D, "Hero", {1, 0.1, 0})
+		steps3(30)
+		testing.expect(t, hero.on_floor && near3(hero.pos3.x, 1, 0.01))
+		off := 0
+		for i in 0 ..< 120 { raft.pos3 += {2.0 / 60, i < 60 ? 1.0 / 60 : -1.0 / 60, 0}; steps3(1); if !hero.on_floor { off += 1 } }
+		testing.expectf(t, near3(hero.pos3.x - raft.pos3.x, 1, 0.08) && near3(hero.pos3.y, 0, 0.06) && off == 0, "goes with it: hero %v raft %v, %v steps in the air", hero.pos3, raft.pos3, off)
+		// a jump lands on the same place
+		hero.vel3.y = 7
+		up := f32(0)
+		for _ in 0 ..< 60 { raft.pos3.x += 2.0 / 60; steps3(1); up = max(up, hero.pos3.y) }
+		testing.expectf(t, up > 0.8 && hero.on_floor && near3(hero.pos3.x - raft.pos3.x, 1, 0.12), "up %v, hero %v raft %v", up, hero.pos3, raft.pos3)
+		// walking on it adds up
+		from := hero.pos3.x - raft.pos3.x
+		for _ in 0 ..< 30 { hero.vel3.x = -2; raft.pos3.x += 2.0 / 60; steps3(1) }
+		testing.expectf(t, near3(hero.pos3.x - raft.pos3.x, from - 1, 0.1), "%v from %v", hero.pos3.x - raft.pos3.x, from)
+		// a merry-go-round
+		hero.vel3.x = 0
+		for _ in 0 ..< 30 { steps3(1) }
+		raft.pos3 = {0, -0.25, 0}; hero.pos3 = {1.5, 0.05, 0}
+		for _ in 0 ..< 20 { steps3(1) }
+		for _ in 0 ..< 60 { raft.rot3.y += 1.5; steps3(1) }
+		testing.expectf(t, near3(hero.pos3.x, 0, 0.15) && near3(hero.pos3.z, -1.5, 0.15), "a quarter turn: %v", hero.pos3)
+	})
+}

@@ -49,6 +49,7 @@ el motor. Sube escalones pequeños, se pega a rampas y se frena en pendientes de
 | `mask` | Capas con las que choca. En un Walker3D manda solo su propia máscara. |
 
 Un Walker3D **empuja** los cuerpos dinámicos contra los que camina, en cualquier dirección (fuerza limitada), y **no pesa** sobre lo que pisa (a propósito: con masa, Jolt le suma su peso como impulso a lo que pisa y una caja ligera sale disparada o tiembla). Los cuerpos dinámicos llevan un pequeño amortiguamiento, así que una bola empujada termina parando.
+Una plataforma `"kinematic"` que se mueve o gira **lo lleva encima**, y si salta conserva la velocidad de la plataforma (`examples/sparks`, `raft.ks`).
 Tampoco tiene malla: ponle un `Mesh3D` hijo para dibujarlo.
 
 ```

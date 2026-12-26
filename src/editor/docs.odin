@@ -60,6 +60,7 @@ Node3D|Node3D|Empty 3D node: a position, rotation (degrees) and scale that its c
 Mesh3D|Mesh3D|A solid primitive: shape "box", "sphere", "plane", "cylinder" or "cone", with size (Vec3) and color. Set body = "static", "dynamic" or "kinematic" (+ mass, friction, bounce, velocity) to make it a physics body.|var m = Mesh3D.new()\nm.shape = "sphere"\nm.color = "#f2cc8f"
 model|mesh.model = file|Draws a .glb, .gltf or .obj file instead of the shape of a Mesh3D ("" = the shape again). size multiplies it. A static or kinematic body is solid triangle by triangle; a dynamic one collides like its outline, without dents.|var house = Mesh3D.new()\nhouse.model = "house.glb"\nhouse.body = "static"\nadd_child(house)
 texture_repeat|mesh.texture = file|A picture on a Mesh3D (shape or model), tinted by color. texture_repeat (a number or a Vec2) says how many times it repeats. Pixels that are less than half opaque are not drawn.|crate.texture = "crate.png"\nfloor.texture = "grass.png"\nfloor.texture_repeat = 12
+glow|mesh.glow = 0.8|Mesh3D: light of its own, from 0 (none) to 1 or more: a lit bulb, a star, a screen. It does not light what is around it: put a Lamp3D inside for that.|star.glow = 0.8
 Camera3D|Camera3D|Looks at the scene. The first Camera3D in the tree draws the 3D layer. Properties: fov (degrees), near, far.|get_node("Camera").fov = 60
 Sun3D|Sun3D|Directional light that shines along its -Z. Properties: color, energy, bands (0 = smooth, 3-5 = soft toon steps), shadow (0 = none, 1 = darkest), shadow_range (how far from the camera there are shadows).|get_node("Sun").bands = 4
 Lamp3D|Lamp3D|Light that shines all around, up to its range. Properties: color, energy, range, shadow (0 = its light goes through walls; 1 = darkest). Up to 8 lamps light each mesh, and up to 4 cast shadows at a time.|var lamp = Lamp3D.new()\nlamp.position = Vec3(0, 2, 0)\nlamp.color = "#ffb060"\nlamp.range = 8\nadd_child(lamp)
@@ -139,7 +140,7 @@ Input.get_vector|Input.get_vector(left, right, up, down) -> Vec2|Direction from 
 Physics2D.gravity|Physics2D.gravity -> Vec2|World gravity in pixels/s² (default (0, 980); the project default is set in Project settings).|Physics2D.gravity = Vec2(0, 500)
 Physics2D.raycast|Physics2D.raycast(from, to) -> null or {position, normal, distance, node}|First solid hit on the segment, or null.|var hit = Physics2D.raycast(a, b)
 Nuvia.version|Nuvia.version -> String|Engine version.|print(Nuvia.version)
-Nuvia.platform|Nuvia.platform -> String|"windows", "linux", "macos" or "other".|if Nuvia.platform == "windows": pass
+Nuvia.platform|Nuvia.platform -> String|"windows", "linux", "macos", "android" or "other".|if Nuvia.platform == "windows": pass
 Nuvia.project_name|Nuvia.project_name -> String|The project's name (Project settings).|print(Nuvia.project_name)
 Nuvia.fps|Nuvia.fps -> float|Current frames per second.|print(Nuvia.fps)
 Nuvia.is_editor|Nuvia.is_editor -> bool|True when the scene runs inside the editor (scripts do not run there).|print(Nuvia.is_editor)
@@ -164,6 +165,16 @@ tr|tr(key, args...)|Looks a text up in the .nlf files in the current language.|v
 tr_n|tr_n(key, count, args...)|Same, choosing the plural form for count.|tr_n("shop.coins", 5)
 Locale.language|Locale.language = "es"|Reads or changes the game language.|Locale.language = "es"
 Locale.asset|Locale.asset(path) -> String|The file to use in the current language: logo.png becomes logo.es.png if it exists (textures and sounds do it by themselves).|var f = Locale.asset("intro.ogg")
+Game.paused|Game.paused = true|Stops scripts, physics, animations and tweens (music goes on). Nodes with while_paused = true, and what is inside them, keep working: put it in the pause menu. Changing scene ends the pause.|Game.paused = not Game.paused
+while_paused|node.while_paused = true|This node and what it holds keep working while Game.paused is true.|get_node("PauseMenu").while_paused = true
+Save.set|Save.set(key, value)|Remembers a value for the next time the game is opened: numbers, texts, true/false, vectors, lists and dictionaries. It is written to disk by itself.|Save.set("best", 120)
+Save.get|Save.get(key, default = null)|What was saved with that key, or the default.|var best = Save.get("best", 0)
+Save.has|Save.has(key) -> bool|Is there something saved with that key?|if Save.has("level"): pass
+Save.erase|Save.erase(key) -> bool|Forgets one key.|Save.erase("level")
+Save.clear|Save.clear()|Forgets everything.|Save.clear()
+Save.keys|Save.keys() -> Array|The saved keys.|print(Save.keys())
+Save.write|Save.write() -> bool|Writes to disk right now instead of a moment later. Returns whether it worked.|Save.write()
+Save.path|Save.path -> String|The file where this game saves.|print(Save.path)
 Audio.play|Audio.play(path, volume = 1.0)|Plays a sound effect (.wav / .ogg).|Audio.play("jump.wav")
 Audio.play_music|Audio.play_music(path, volume = 1.0, loop = true)|Plays background music.|Audio.play_music("theme.ogg")
 Audio.stop_music|Audio.stop_music()|Stops the music.|Audio.stop_music()

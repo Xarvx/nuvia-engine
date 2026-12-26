@@ -9,7 +9,7 @@ import ks "../kscript"
 // Vec2/Vec3 properties copy only the components that changed (editing X does not reset Y elsewhere).
 
 MULTI_PROPS :: [?]string{
-	"visible", "locked", "position", "rotation", "scale", "z_index", "size", "color", "layer", "mask",
+	"visible", "while_paused", "locked", "position", "rotation", "scale", "z_index", "size", "color", "layer", "mask",
 	"body", "shape", "mass", "friction", "bounce", "gravity_scale", "lock_rotation", "spin",
 	"centered", "zoom", "tile_size", "hframes", "vframes", "frame", "fps", "playing", "loop", "animation", "play_speed", "blend", "bone",
 	"font_size", "align", "radius", "height", "gravity", "max_slope", "deadzone",

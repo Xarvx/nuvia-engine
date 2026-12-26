@@ -124,7 +124,7 @@ flux_call :: proc(it: ^ks.Interp, self: ^ks.Native, name: string, args: []ks.Val
 		if n == nil || !ok1 || !ok2 { ks.rt_error(it, 0, "go(node, \"property\", target, seconds): invalid node, property or duration"); return self, true }
 		if _, ok := node_get_prop(&n.native, prop); !ok { ks.rt_error(it, 0, "go: %s has no property '%s'", NODE_KIND_NAMES[n.kind], prop); return self, true }
 		s := Flux_Step{kind = .Prop, node = n, prop = strings.clone(prop), dur = max(dur, 0), ease = strings.clone("linear")}
-		if v, ok := flux_convert(args[2], &s); !ok { ks.rt_error(it, 0, "go '%s': target must be a number, a Vec2 or a color [r, g, b, a]", prop); delete(s.prop); delete(s.ease); return self, true } else { s.to0 = v }
+		if v, ok := flux_convert(args[2], &s); !ok { ks.rt_error(it, 0, "go '%s': target must be a number, a Vec2, a Vec3 or a color like \"#ff8800\"", prop); delete(s.prop); delete(s.ease); return self, true } else { s.to0 = v }
 		append(&f.stages[f.build], s)
 	case "wait":
 		d, ok := arg_num(args, 0)
@@ -184,6 +184,10 @@ flux_convert :: proc(v: ks.Value, s: ^Flux_Step) -> (out: [4]f32, ok: bool) {
 	case f64: s.vk = .Float; return {f32(x), 0, 0, 0}, true
 	case i64: s.vk = .Float; return {f32(x), 0, 0, 0}, true
 	case ks.Vec2: s.vk = .Vec; return {x.x, x.y, 0, 0}, true
+	case string: // "#ff8800", like everywhere else
+		c, good := color_from_hex(x)
+		s.vk = .Color
+		return ([4]f32)(c), good
 	case ks.Vec3: s.vk = .Vec3; return {x.x, x.y, x.z, 0}, true
 	case ^ks.Array:
 		if len(x.items) == 4 {
@@ -253,11 +257,18 @@ flux_step :: proc(f: ^Flux, s: ^Flux_Step, dt: f32, reverse: bool) -> (left: f32
 	return -1
 }
 
+// While the game is paused: only the timelines that move something with while_paused.
+flux_goes_on :: proc(f: ^Flux) -> bool {
+	if !g.game_paused { return true }
+	for stage in f.stages { for s in stage { if s.node != nil && !s.node.freed && goes_on(s.node) { return true } } }
+	return false
+}
+
 update_fluxes :: proc(dt: f64) {
 	for i := 0; i < len(fluxes); i += 1 {
 		f := fluxes[i]
 		if f.state == .Idle && f.autostart { f.state = .Playing }
-		if f.state != .Playing { continue }
+		if f.state != .Playing || !flux_goes_on(f) { continue }
 		rem := f32(dt) * f.speed
 		guard := 0
 		for f.state == .Playing && guard < 4096 {

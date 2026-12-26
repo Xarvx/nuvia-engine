@@ -26,6 +26,7 @@ Flow :: enum { Normal, Break, Continue, Return }
 Interp :: struct {
 	globals:  map[string]Value,
 	frames:   [dynamic]^Frame,
+	call_line: int, // line of the last call to the engine: its errors do not know theirs
 	scripts:  map[string]^Script,
 	failed:   bool,
 	error:    string,
@@ -61,7 +62,10 @@ register_builtin :: proc(it: ^Interp, name: string, fn: Builtin_Proc) {
 rt_error :: proc(it: ^Interp, line: int, format: string, args: ..any) {
 	if it.failed { return }
 	it.failed = true
-	it.error = fmt.aprintf("line %d: %s", line, fmt.tprintf(format, ..args))
+	at := line > 0 ? line : it.call_line
+	msg := fmt.tprintf(format, ..args)
+	if f := cur_frame(it); f != nil && f.script != nil && f.script.path != "" { it.error = fmt.aprintf("%s:%d: %s", f.script.path, at, msg); return }
+	it.error = fmt.aprintf("line %d: %s", at, msg)
 }
 
 // ---------------- public API ----------------
@@ -771,6 +775,7 @@ call_member :: proc(it: ^Interp, obj: Value, name: string, args: []Value, line: 
 			if fn, ok := o.instance.script.funcs[name]; ok { return call_func(it, fn, o.instance, args) }
 		}
 		if o.vt.call != nil {
+			it.call_line = line
 			if v, ok := o.vt.call(it, o, name, args); ok { return v }
 		}
 	case ^Instance:
@@ -779,6 +784,7 @@ call_member :: proc(it: ^Interp, obj: Value, name: string, args: []Value, line: 
 			if cb, isc := v.(^Callable); isc { return call_callable(it, cb, args, line) }
 		}
 		if o.owner != nil && o.owner.vt.call != nil {
+			it.call_line = line
 			if v, ok := o.owner.vt.call(it, o.owner, name, args); ok { return v }
 		}
 	case ^Signal:
@@ -991,8 +997,9 @@ value_in :: proc(it: ^Interp, needle, hay: Value, line: int) -> Value {
 
 // "%d items, %s" % [3, "x"]   (GDScript-style formatting)
 format_percent :: proc(fmt_str: string, arg: Value) -> Value {
-	args: []Value
-	if arr, ok := arg.(^Array); ok { args = arr.items[:] } else { tmp := [1]Value{arg}; args = tmp[:] }
+	one := [1]Value{arg}
+	args := one[:]
+	if arr, ok := arg.(^Array); ok { args = arr.items[:] }
 	sb := strings.builder_make()
 	ai := 0
 	i := 0
@@ -1002,24 +1009,38 @@ format_percent :: proc(fmt_str: string, arg: Value) -> Value {
 		i += 1
 		if i >= len(fmt_str) { break }
 		if fmt_str[i] == '%' { strings.write_byte(&sb, '%'); i += 1; continue }
+		// like C: %5d leaves room for 5 characters, %-5s fills on the right, %02d fills with zeros
+		left, zeros := false, false
+		for i < len(fmt_str) && (fmt_str[i] == '-' || fmt_str[i] == '0') { if fmt_str[i] == '-' { left = true } else { zeros = true }; i += 1 }
+		width := 0
+		for i < len(fmt_str) && fmt_str[i] >= '0' && fmt_str[i] <= '9' { width = min(width * 10 + int(fmt_str[i] - '0'), 1000); i += 1 }
 		prec := -1
 		if fmt_str[i] == '.' {
 			i += 1
 			prec = 0
-			for i < len(fmt_str) && fmt_str[i] >= '0' && fmt_str[i] <= '9' { prec = prec * 10 + int(fmt_str[i] - '0'); i += 1 }
+			for i < len(fmt_str) && fmt_str[i] >= '0' && fmt_str[i] <= '9' { prec = min(prec * 10 + int(fmt_str[i] - '0'), 100); i += 1 }
 		}
 		if i >= len(fmt_str) { break }
 		spec := fmt_str[i]
 		i += 1
 		v: Value
 		if ai < len(args) { v = args[ai]; ai += 1 }
+		from := len(sb.buf)
+		number := false
 		switch spec {
 		case 'd':
-			if f, ok := to_f64(v); ok { fmt.sbprintf(&sb, "%d", i64(f)) } else { strings.write_string(&sb, to_string(v)) }
+			if f, ok := to_f64(v); ok { fmt.sbprintf(&sb, "%d", i64(f)); number = true } else { strings.write_string(&sb, to_string(v)) }
 		case 'f':
 			f, _ := to_f64(v)
 			fmt.sbprintf(&sb, "%.*f", prec < 0 ? 6 : prec, f)
+			number = true
 		case: strings.write_string(&sb, to_string(v))
+		}
+		if room := width - strings.rune_count(string(sb.buf[from:])); room > 0 {
+			zeros &&= number && !left
+			at := left ? len(sb.buf) : from
+			if zeros && sb.buf[from] == '-' { at += 1 }
+			for _ in 0 ..< room { inject_at(&sb.buf, at, zeros ? '0' : ' ') }
 		}
 	}
 	return gc_string(strings.to_string(sb))

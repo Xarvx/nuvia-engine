@@ -96,6 +96,7 @@ body2d_set_prop :: proc(n: ^Node, name: string, v: ks.Value) -> bool {
 LENGTH_UNITS :: 100 // pixels per Box2D meter
 
 Rec2 :: struct {
+	carry: Vec2, // Walker2D: speed of the platform it stands on, or jumped from
 	node: ^Node,
 	body: b2.BodyId,
 	kind: Node_Kind,
@@ -206,6 +207,23 @@ walker2d_ground :: proc(origin: Vec2, cap: b2.Capsule, filter: b2.QueryFilter, r
 	return
 }
 
+// Speed of the kinematic body the capsule stands on, turns included: it takes the walker along.
+walker2d_carry :: proc(origin: Vec2, cap: b2.Capsule, filter: b2.QueryFilter, floor_cos: f32) -> Vec2 {
+	ctx: Mover_Ctx
+	b2.World_CollideMover(p2.world, origin + {0, 2}, cap, filter, collect_plane, &ctx)
+	for i in 0 ..< ctx.count {
+		if -ctx.planes[i].plane.normal.y < floor_cos { continue }
+		body := b2.Shape_GetBody(ctx.shapes[i])
+		if b2.Body_GetType(body) != .kinematicBody { continue }
+		o := b2.Body_GetPosition(body)
+		w := b2.Body_GetAngularVelocity(body)
+		d := origin - o
+		v := b2.Body_GetLinearVelocity(body) + Vec2{-w * d.y, w * d.x}
+		return abs(v.x) + abs(v.y) > 4000 ? {} : v // faster than that: a script put the platform somewhere else
+	}
+	return {}
+}
+
 // One fixed step of a Walker2D. Mirrors walker_step in physics3d.odin: the script sets `velocity`, gravity and floors are
 // ours. With gravity = 0 nothing pulls it down and it moves freely in both axes (games seen from above).
 walker2d_step :: proc(r: ^Rec2, n: ^Node, dt: f32) {
@@ -218,7 +236,9 @@ walker2d_step :: proc(r: ^Rec2, n: ^Node, dt: f32) {
 	floor_cos := math.cos(n.max_slope * math.PI / 180)
 	start := node_global_transform(n).o
 	ctx: Mover_Ctx
-	origin := walker2d_slide(start, n.velocity * dt, cap, filter, &ctx)
+	if was_on_floor { r.carry = walker2d_carry(start, cap, filter, floor_cos) } else { r.carry.y = 0 } // in the air it keeps the speed it left with
+	if !falls { r.carry = {} }
+	origin := walker2d_slide(start, (n.velocity + r.carry) * dt, cap, filter, &ctx)
 
 	n.on_floor, n.on_wall, n.on_ceiling = false, false, false
 	touch :: proc(n: ^Node, ctx: ^Mover_Ctx, floor_cos: f32) -> (steep: bool) {
@@ -231,7 +251,7 @@ walker2d_step :: proc(r: ^Rec2, n: ^Node, dt: f32) {
 	if touch(n, &ctx, floor_cos) && falls && !n.on_floor && n.velocity.y >= 0 && origin.y < start.y - 0.01 {
 		// walking must not climb what is steeper than max_slope: try again without the push
 		n.on_wall, n.on_ceiling = false, false
-		origin = walker2d_slide(start, {0, n.velocity.y * dt}, cap, filter, &ctx)
+		origin = walker2d_slide(start, {r.carry.x * dt, (n.velocity.y + r.carry.y) * dt}, cap, filter, &ctx)
 		_ = touch(n, &ctx, floor_cos)
 		n.on_wall = true
 	}

@@ -68,6 +68,8 @@ pegado a ellas, resbala por las que son demasiado empinadas y **empuja** los cue
 | `gravity` | Aceleración hacia abajo (1400). **`0` = juego visto desde arriba**: se mueve libre en los dos ejes. |
 | `max_slope` | Pendiente máxima en grados (50). |
 
+Una plataforma `"kinematic"` que se mueve o gira lleva encima al Walker2D, y si salta conserva la velocidad de la plataforma.
+
 ```
 extends Walker2D
 

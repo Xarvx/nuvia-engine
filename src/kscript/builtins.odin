@@ -285,8 +285,8 @@ string_method :: proc(it: ^Interp, s: string, name: string, args: []Value, line:
 	case "contains":    return strings.contains(s, arg_s(args, 0)), true
 	case "find":        return i64(strings.index(s, arg_s(args, 0))), true
 	case "replace":
-		r, _ := strings.replace_all(s, arg_s(args, 0), arg_s(args, 1))
-		return gc_string(r), true
+		r, ours := strings.replace_all(s, arg_s(args, 0), arg_s(args, 1))
+		return gc_string(ours ? r : strings.clone(s)), true // nothing to replace: it is still somebody else's text
 	case "is_empty": return len(s) == 0, true
 	case "to_int":
 		v, _ := strconv.parse_i64(s)

@@ -114,6 +114,7 @@ Nothing selected|선택한 항목 없음
 Name|이름
 Type|종류
 Visible|보이기
+While paused|일시정지 중에도
 Transform|변환
 Position|위치
 Rotation|회전
@@ -458,6 +459,7 @@ Choose an image|이미지 선택
 Model|모델
 Choose a 3D model|3D 모델 선택
 Repeat|반복
+Glow|발광
 Bone|본
 Morphs|모프
 Choose the bone it follows|따라갈 본 선택

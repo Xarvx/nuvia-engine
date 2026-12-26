@@ -1,0 +1,14 @@
+name = "Sparks"
+main_scene = "menu.nscn"
+width = 1280
+height = 720
+renderer = gl
+translations = "lang/game.nlf"
+locale = "auto"
+font.en = "font.ttf"
+font.es = "font.ttf"
+input.jump = Space, Pad A
+input.pause = P, Escape, Pad Start
+input.ui_accept = Return, Space, Pad A
+autoload.Run = run.ks
+format = 1

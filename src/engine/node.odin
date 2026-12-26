@@ -86,6 +86,7 @@ Node :: struct {
 	rotation: f32,            // degrees
 	scale:    Vec2,
 	visible:  bool,
+	while_paused: bool,       // goes on (its children too) while Game.paused
 	locked:   bool,           // editor only: cannot be picked or dragged in the viewport
 	z_index:  int,
 
@@ -158,6 +159,7 @@ Node :: struct {
 	bone_turn: Mat4,           // runtime: undoes the turn the bone has at rest
 	play_speed, blend: f32,    // Mesh3D: animation speed (1 = normal) / seconds to change from one to another
 	texture_repeat: Vec2,      // Mesh3D: how many times the picture repeats
+	glow:      f32,            // Mesh3D: light of its own (it does not light other things)
 	fov:       f32,            // Camera3D: vertical field of view
 	near_clip, far_clip: f32,  // Camera3D
 	color2:    Color,          // Sky3D: horizon colour (colour = zenith)
@@ -341,6 +343,7 @@ node_destroy :: proc(n: ^Node) {
 	if n.parent != nil { node_remove_child(n.parent, n) } else { node_exit_tree(n) }
 	for len(n.children) > 0 { node_destroy(n.children[len(n.children) - 1]) }
 	delete(n.children)
+	n.children = nil // node_finalize frees it too
 	pose_free(n)
 	n.freed = true
 	n.native.instance = nil // the GC reclaims the script instance; a tombstone must not keep a dangling pointer

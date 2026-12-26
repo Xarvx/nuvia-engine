@@ -52,6 +52,7 @@ Rec :: struct {
 	rot:    Vec3,
 	seen:   u64,
 	layer, mask: u32, // as last seen by Jolt (contacts are filtered live, but cached ones must be dropped when these change)
+	carry:  Vec3,     // Walker3D: speed of the platform it stands on, or jumped from
 	filter: rawptr,   // Walker3D: body filter that reads `mask`
 }
 
@@ -417,11 +418,38 @@ sync_walker :: proc(r: ^Rec, n: ^Node) {
 	}
 }
 
+// Kinematic bodies take along whoever stands on them, turns included. In the air it keeps the speed it left with, so that a
+// jump on a moving platform lands on the platform.
+walker_carry :: proc(r: ^Rec, n: ^Node, on_floor: bool) -> Vec3 {
+	if !on_floor { return {r.carry.x, 0, r.carry.z} }
+	floor_cos := math.cos(max(n.max_slope, 1) * DEG)
+	for i in 0 ..< CharacterVirtual_GetNumActiveContacts(r.char) {
+		c: Character_Contact
+		CharacterVirtual_GetActiveContact(r.char, i, &c)
+		if c.was_discarded || c.is_sensor || c.contact_normal.y < floor_cos { continue }
+		b, ok := p3.by_body[c.body]
+		if !ok || b.freed || b.body != .Kinematic { continue }
+		v, w, o: JVec3
+		q: JQuat
+		BodyInterface_GetLinearVelocity(p3.bi, c.body, &v)
+		BodyInterface_GetAngularVelocity(p3.bi, c.body, &w)
+		BodyInterface_GetPositionAndRotation(p3.bi, c.body, &o, &q)
+		at: JVec3
+		CharacterVirtual_GetPosition(r.char, &at)
+		got := fv(v) + vcross(fv(w), fv(at) - fv(o))
+		if vlen(got) > 40 { return {} } // that was not a ride: a script put the platform somewhere else
+		if n.vel3.y > 0 { got.y = max(got.y, 0) } // jumping off something that goes down is still a jump
+		return got
+	}
+	return {}
+}
+
 walker_step :: proc(r: ^Rec, n: ^Node, dt: f32) {
 	on_floor := CharacterBase_GetGroundState(r.char) == 0
 	if on_floor && n.vel3.y < 0 { n.vel3.y = 0 }
 	if !on_floor { n.vel3.y -= max(n.gravity, 0) * dt }
-	jvel := jv(n.vel3)
+	r.carry = walker_carry(r, n, on_floor)
+	jvel := jv(n.vel3 + r.carry)
 	CharacterVirtual_SetLinearVelocity(r.char, &jvel)
 	up := Extended_Update_Settings{
 		stick_to_floor_step_down = {0, -0.5, 0},
@@ -435,7 +463,7 @@ walker_step :: proc(r: ^Rec, n: ^Node, dt: f32) {
 	got: JVec3
 	CharacterVirtual_GetLinearVelocity(r.char, &got)
 	if on_floor || CharacterBase_GetGroundState(r.char) == 0 { n.on_floor = true } else { n.on_floor = false }
-	if n.vel3.y > 0 && got.y < n.vel3.y * 0.5 { n.vel3.y = got.y } // bumped a ceiling
+	if up_now := got.y - r.carry.y; n.vel3.y > 0 && up_now < n.vel3.y * 0.5 { n.vel3.y = up_now } // bumped a ceiling
 	walker_contacts(r, n)
 	cp: JVec3
 	CharacterVirtual_GetPosition(r.char, &cp)

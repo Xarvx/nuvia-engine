@@ -24,7 +24,7 @@ func take(d: int = 1) -> int:
 
 ## Tipos
 `int` (64 bit), `float`, `bool`, `String`, `Vec2`, `Vec3` (3D, ver 3D.md), `Array`, `Dict` (claves String), `null`, nodos.
-`int/int` = división entera. `"%d %s %.2f" % [a, b, c]` formatea. `Color("#rrggbb")`/`Color(r,g,b,a)`.
+`int/int` = división entera. `"%d %s %.2f" % [a, b, c]` formatea (`%5d` reserva 5 caracteres, `%-5s` rellena por la derecha, `%02d` rellena con ceros). `Color("#rrggbb")`/`Color(r,g,b,a)`.
 
 ## Control de flujo
 `if/elif/else`, `while`, `for i in range(n)`, `for k in dict`, `match x:` con `_` comodín, `break`, `continue`, `pass`, `a if c else b`.
@@ -45,7 +45,7 @@ Llamadas sin objeto (`get_node("X")`) se resuelven contra el nodo dueño del scr
 Crear: `var n = ColorRect.new()`. Escenas: `Game.instantiate("enemy.nscn")`, `Game.change_scene("level2.nscn")`.
 
 ## Globales
-`Input` (`is_action_pressed/just_pressed/just_released`, `is_key_pressed("A")`, `get_axis`, `get_vector`, `mouse_position`, `is_mouse_button_pressed`, táctil: `touch_count`, `is_touch_down(i)`, `is_touch_just_pressed(i)`, `is_touch_just_released(i)`, `get_touch_position(i)`; nodos `Joystick`/`TouchButton`, ver INPUT.md), `Flux` (líneas de tiempo de animación, ver FLUX.md), `Game` (`quit()`, `time`, `fps`, `screen_size`, `root`, `gc_collect()`, `gc_objects`, `gc_collections`). La memoria de arrays, dicts, strings y demás valores la gestiona un recolector automático (ver GC.md); no hay que liberar nada a mano.
+`Input` (`is_action_pressed/just_pressed/just_released`, `is_key_pressed("A")`, `get_axis`, `get_vector`, `mouse_position`, `is_mouse_button_pressed`, táctil: `touch_count`, `is_touch_down(i)`, `is_touch_just_pressed(i)`, `is_touch_just_released(i)`, `get_touch_position(i)`; nodos `Joystick`/`TouchButton`, ver INPUT.md), `Flux` (líneas de tiempo de animación, ver FLUX.md), `Save` (guardar partidas, ver SAVE.md), `Game` (`quit()`, `paused` (ver SAVE.md), `time`, `fps`, `screen_size`, `root`, `gc_collect()`, `gc_objects`, `gc_collections`). La memoria de arrays, dicts, strings y demás valores la gestiona un recolector automático (ver GC.md); no hay que liberar nada a mano.
 Acciones por defecto: `ui_left/right/up/down` (flechas + WASD), `ui_accept`, `ui_cancel` (Esc / botón Atrás de Android), `click` (ratón o primer dedo; `just_pressed/just_released` solo en el fotograma del cambio).
 Funciones: `print str int float bool typeof len range abs sign min max clamp lerp sqrt sin cos tan atan2 floor ceil round pow deg_to_rad rad_to_deg randf randi randf_range randi_range Vec2 Color push_error assert`. Constantes: `PI TAU INF`.
 
@@ -54,4 +54,4 @@ Errores de sintaxis => el script no carga (con `archivo:línea`). Errores de run
 
 ## `Nuvia`
 
-Datos de solo lectura del motor y del juego en marcha: `Nuvia.version`, `Nuvia.platform` ("windows" | "linux" | "macos" | "other"), `Nuvia.project_name`, `Nuvia.fps`, `Nuvia.is_editor`. El nombre es corto y propio del motor para no reservar palabras comunes como `Globals` o `Config`; las variables globales del proyecto irán por autoloads con el nombre que elija cada desarrollador (ver `docs/EDITOR_PLAN.md`).
+Datos de solo lectura del motor y del juego en marcha: `Nuvia.version`, `Nuvia.platform` ("windows" | "linux" | "macos" | "android" | "other"), `Nuvia.project_name`, `Nuvia.fps`, `Nuvia.is_editor`. El nombre es corto y propio del motor para no reservar palabras comunes como `Globals` o `Config`; las variables globales del proyecto irán por autoloads con el nombre que elija cada desarrollador (ver `docs/EDITOR_PLAN.md`).

@@ -1025,6 +1025,10 @@ inspector_panel :: proc(ctx: ^mu.Context) {
 		mu.layout_row(ctx, {LABEL_W, -1}, 0)
 		mu.label(ctx, T("Visible"))
 		if .CHANGE in mu.checkbox(ctx, "", &visible) { n.visible = visible; mark_changed(true) }
+		keeps := n.while_paused
+		mu.layout_row(ctx, {LABEL_W, -1}, 0)
+		mu.label(ctx, T("While paused"))
+		if .CHANGE in mu.checkbox(ctx, "", &keeps) { n.while_paused = keeps; mark_changed(true) }
 	}
 
 	if engine.is_2d(n) && .ACTIVE in mu.header(ctx, T("Transform"), {.EXPANDED}) {
@@ -1126,6 +1130,7 @@ inspector_panel :: proc(ctx: ^mu.Context) {
 			}
 			changed |= edit_vec3(ctx, T("Size"), &n.size3, 0.05)
 			changed |= edit_color(ctx, T("Color"), &n.color)
+			if edit_float(ctx, T("Glow"), &n.glow, 0.02) { n.glow = max(n.glow, 0); changed = true }
 			if .SUBMIT in picker_field(ctx, T("Texture"), ed.tex_buf[:], &ed.tex_len, .File, T("Choose an image"), []string{".png", ".jpg", ".jpeg", ".bmp"}) {
 				path := string(ed.tex_buf[:ed.tex_len])
 				if path == "" { n.texture = nil; mark_changed(true) } else if tex := engine.load_texture(path); tex != nil { n.texture = tex; mark_changed(true) } else { set_status("texture not found: %s", path) }

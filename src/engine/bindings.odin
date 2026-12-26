@@ -85,6 +85,7 @@ node_get_prop :: proc(self: ^ks.Native, name: string) -> (ks.Value, bool) {
 	case "parent": return node_value(n.parent), true
 	case "visible": return n.visible, true
 	case "locked": return n.locked, true
+	case "while_paused": return n.while_paused, true
 	}
 	if is_3d(n) { return node3d_get_prop(n, name) }
 	if !is_2d(n) { return nil, false }
@@ -205,6 +206,7 @@ node_set_prop :: proc(self: ^ks.Native, name: string, v: ks.Value) -> bool {
 	n := cast(^Node)self.data
 	if name == "visible" { if b, ok := v.(bool); ok { n.visible = b; return true }; return false }
 	if name == "locked" { if b, ok := v.(bool); ok { n.locked = b; return true }; return false }
+	if name == "while_paused" { if b, ok := v.(bool); ok { n.while_paused = b; return true }; return false }
 	if name == "name" { if s, ok := v.(string); ok { n.name = strings.clone(s); return true }; return false }
 	if is_3d(n) { return node3d_set_prop(n, name, v) }
 	if !is_2d(n) { return false }
@@ -688,12 +690,18 @@ locale_call :: proc(it: ^ks.Interp, self: ^ks.Native, name: string, args: []ks.V
 // ---------------- Game (engine singleton) ----------------
 
 game_native := ks.Native{class_name = "Game", vt = &game_vtable}
-game_vtable := ks.Native_VTable{get = game_get, call = game_call}
+game_vtable := ks.Native_VTable{get = game_get, set = game_set, call = game_call}
+
+game_set :: proc(self: ^ks.Native, name: string, v: ks.Value) -> bool {
+	if name == "paused" { if b, ok := v.(bool); ok { g.game_paused = b; return true } }
+	return false
+}
 
 game_get :: proc(self: ^ks.Native, name: string) -> (ks.Value, bool) {
 	switch name {
 	case "root": return node_value(g.root), true
 	case "time": return g.time, true
+	case "paused": return g.game_paused, true
 	case "fps": return f64(g.fps), true
 	case "screen_size": return ks.Vec2(g.view_size), true
 	case "touch_available": return SDL.GetNumTouchDevices() > 0, true
@@ -740,9 +748,10 @@ nuvia_vtable := ks.Native_VTable{get = nuvia_get}
 
 nuvia_get :: proc(self: ^ks.Native, name: string) -> (ks.Value, bool) {
 	switch name {
-	case "version":      return ks.gc_string(ENGINE_VERSION), true
-	case "platform":     return ks.gc_string(ODIN_OS == .Windows ? "windows" : ODIN_OS == .Linux ? "linux" : ODIN_OS == .Darwin ? "macos" : "other"), true
-	case "project_name": return ks.gc_string(g.project.name), true
+	// these texts belong to the engine: never give them to the garbage collector, it would free them
+	case "version":      return ENGINE_VERSION, true
+	case "platform":     return (ODIN_PLATFORM_SUBTARGET == .Android ? "android" : ODIN_OS == .Windows ? "windows" : ODIN_OS == .Linux ? "linux" : ODIN_OS == .Darwin ? "macos" : "other"), true
+	case "project_name": return g.project.name, true
 	case "is_editor":    return g.edit_mode, true
 	case "fps":          return f64(g.fps), true
 	}
@@ -759,6 +768,8 @@ register_bindings :: proc() {
 	ks.set_global(it, "Flux", &flux_global)
 	audio_native.vt = &audio_vtable
 	ks.set_global(it, "Audio", &audio_native)
+	save_native.vt = &save_vtable
+	ks.set_global(it, "Save", &save_native)
 	locale_native.vt = &locale_vtable
 	ks.set_global(it, "Locale", &locale_native)
 	ks.register_builtin(it, "tr", proc(it: ^ks.Interp, a: []ks.Value) -> ks.Value { return script_tr(a, false) })

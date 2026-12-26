@@ -114,6 +114,7 @@ Nothing selected|未选择任何内容
 Name|名称
 Type|类型
 Visible|可见
+While paused|暂停时运行
 Transform|变换
 Position|位置
 Rotation|旋转
@@ -458,6 +459,7 @@ Choose an image|选择图片
 Model|模型
 Choose a 3D model|选择 3D 模型
 Repeat|重复
+Glow|自发光
 Bone|骨骼
 Morphs|变形
 Choose the bone it follows|选择要跟随的骨骼

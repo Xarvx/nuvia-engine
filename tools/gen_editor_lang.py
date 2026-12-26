@@ -117,6 +117,7 @@ Nothing selected|Nada seleccionado|Nada selecionado|Rien de sélectionné|Nichts
 Name|Nombre|Nome|Nom|Name
 Type|Tipo|Tipo|Type|Typ
 Visible|Visible|Visível|Visible|Sichtbar
+While paused|En pausa|Em pausa|En pause|Bei Pause
 Transform|Transformación|Transformação|Transformation|Transformation
 Position|Posición|Posição|Position|Position
 Rotation|Rotación|Rotação|Rotation|Rotation
@@ -473,6 +474,7 @@ Choose an image|Elige una imagen|Escolhe uma imagem|Choisissez une image|Bild w�
 Model|Modelo|Modelo|Modèle|Modell
 Choose a 3D model|Elige un modelo 3D|Escolhe um modelo 3D|Choisissez un modèle 3D|3D-Modell wählen
 Repeat|Repetir|Repetir|Répéter|Wiederholen
+Glow|Brillo propio|Brilho próprio|Éclat propre|Leuchten
 Bone|Hueso|Osso|Os|Knochen
 Morphs|Deformaciones|Deformações|Déformations|Verformungen
 Choose the bone it follows|Elige el hueso al que sigue|Escolhe o osso que segue|Choisissez l'os qu'il suit|Knochen wählen, dem er folgt

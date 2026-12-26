@@ -39,6 +39,7 @@ node3d_get_prop :: proc(n: ^Node, name: string) -> (ks.Value, bool) {
 		case "model": return n.model_path, true
 		case "texture": return n.texture != nil ? n.texture.path : "", true
 		case "texture_repeat": return n.texture_repeat, true
+		case "glow": return f64(n.glow), true
 		case "color": return color_value(n.color), true
 		case "body": return BODY_NAMES[n.body], true
 		case "mass": return f64(n.mass), true
@@ -129,6 +130,7 @@ node3d_set_prop :: proc(n: ^Node, name: string, v: ks.Value) -> bool {
 				n.texture = load_texture(s)
 				return n.texture != nil
 			}
+		case "glow": if f, ok := ks.to_f64(v); ok && f >= 0 { n.glow = f32(f); return true }
 		case "texture_repeat":
 			if p, ok := v.(ks.Vec2); ok { n.texture_repeat = p; return true }
 			if f, ok := ks.to_f64(v); ok { n.texture_repeat = {f32(f), f32(f)}; return true }

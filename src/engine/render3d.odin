@@ -383,7 +383,7 @@ draw_mesh :: proc(m: ^Render_Mesh, view: ^View, scene: ^Render_Scene, shadow: ^S
 			t := facing * 0.5 + 0.5
 			t = light_bands(t * t, light.bands)
 			hemi := light.sky_bottom + (light.sky_top - light.sky_bottom) * (nw.y * 0.5 + 0.5)
-			lit := base * (hemi * light.ambient + light.sun_col * t)
+			lit := base * (hemi * light.ambient + light.sun_col * t + m.glow)
 			fogf := clamp(1 - math.exp(-light.fog * max(vz, 0)), 0, 1)
 			c := lit + (fog_col - lit) * fogf
 			cut: f32

@@ -23,7 +23,7 @@ import SDL "vendor:sdl2"
 GL_Mesh :: struct { vbo, ebo: u32, count: i32 }
 
 GL_Locs :: struct {
-	model, nrm, vp, campos, back, color, sun_dir, sun_col, sky_top, sky_bot, ambient, fog, bands: i32,
+	model, nrm, vp, campos, back, color, sun_dir, sun_col, sky_top, sky_bot, ambient, fog, bands, glow: i32,
 	sky_top2, sky_bot2: i32,
 	sh_right, sh_up, sh_dir, sh_org, sh_tex, sh_push, sh_cut, sh_map, sh_info: i32, // light3d.odin
 	lamp_pos, lamp_col, lamps: i32,
@@ -64,7 +64,7 @@ VERT_SRC :: `attribute vec3 a_pos; attribute vec3 a_nrm; attribute vec2 a_uv;
 uniform mat4 u_model; uniform mat3 u_nrm; uniform mat4 u_vp;
 uniform vec3 u_campos; uniform vec3 u_back;
 uniform vec3 u_color, u_sun_dir, u_sun_col, u_sky_top, u_sky_bot;
-uniform float u_ambient, u_fog, u_bands;
+uniform float u_ambient, u_fog, u_bands, u_glow;
 uniform vec3 u_sh_right, u_sh_up, u_sh_dir, u_sh_org, u_sh_tex;
 uniform float u_sh_push, u_sh_cut;
 uniform vec2 u_repeat;
@@ -87,7 +87,7 @@ void main() {
 		t = (fl + fr * fr * (3.0 - 2.0 * fr)) / u_bands;
 	}
 	vec3 hemi = u_sky_bot + (u_sky_top - u_sky_bot) * (nw.y * 0.5 + 0.5);
-	vec3 lit = u_color * (hemi * u_ambient + u_sun_col * t);
+	vec3 lit = u_color * (hemi * u_ambient + u_sun_col * t + u_glow);
 	float vz = -dot(wp.xyz - u_campos, u_back);
 	float fogf = clamp(1.0 - exp(-u_fog * max(vz, 0.0)), 0.0, 1.0);
 	v_col = mix(lit, u_sky_bot, fogf);
@@ -308,7 +308,7 @@ gl_backend_ready :: proc() -> bool {
 	glr.loc = GL_Locs{
 		model = u(var_prog, "u_model"), nrm = u(var_prog, "u_nrm"), vp = u(var_prog, "u_vp"), campos = u(var_prog, "u_campos"),
 		back = u(var_prog, "u_back"), color = u(var_prog, "u_color"), sun_dir = u(var_prog, "u_sun_dir"), sun_col = u(var_prog, "u_sun_col"),
-		sky_top = u(var_prog, "u_sky_top"), sky_bot = u(var_prog, "u_sky_bot"), ambient = u(var_prog, "u_ambient"),
+		sky_top = u(var_prog, "u_sky_top"), sky_bot = u(var_prog, "u_sky_bot"), ambient = u(var_prog, "u_ambient"), glow = u(var_prog, "u_glow"),
 		fog = u(var_prog, "u_fog"), bands = u(var_prog, "u_bands"), sky_top2 = u(sky, "u_sky_top"), sky_bot2 = u(sky, "u_sky_bot"),
 		sh_right = u(var_prog, "u_sh_right"), sh_up = u(var_prog, "u_sh_up"), sh_dir = u(var_prog, "u_sh_dir"), sh_org = u(var_prog, "u_sh_org"),
 		sh_tex = u(var_prog, "u_sh_tex"), sh_push = u(var_prog, "u_sh_push"), sh_cut = u(var_prog, "u_sh_cut"), sh_map = u(var_prog, "u_sh_map"),
@@ -710,6 +710,7 @@ render_gl :: proc(scene: ^Render_Scene, dst: ^SDL.Rect, dst_w, dst_h: int, scale
 		gl.UniformMatrix4fv(L.model, 1, false, &model[0, 0])
 		gl.UniformMatrix3fv(L.nrm, 1, false, &nm[0, 0])
 		gl.Uniform2f(L.repeat, m.repeat.x, m.repeat.y)
+		gl.Uniform1f(L.glow, m.glow)
 		gl.VertexAttribPointer(0, 3, gl.FLOAT, false, 32, 0)
 		gl.VertexAttribPointer(1, 3, gl.FLOAT, false, 32, 12)
 		gl.VertexAttribPointer(2, 2, gl.FLOAT, false, 32, 24)

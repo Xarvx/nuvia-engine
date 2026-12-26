@@ -1,0 +1,613 @@
+[Node] Level
+    script = "level.ks"
+    [Sky3D] Sky
+        top = "#0d1230"
+        bottom = "#39406e"
+        ambient = 0.56
+        fog = 0.011
+    [Sun3D] Moon
+        rotation = Vec3(-62, 28, 0)
+        color = "#a9bdf2"
+        energy = 0.8
+        shadow = 0.7
+        shadow_range = 34
+    [Camera3D] Camera
+        position = Vec3(0, 7, 12)
+        fov = 58
+    [Node3D] World
+        [Mesh3D] Home
+            model = "isle.glb"
+            position = Vec3(0, 0, 0)
+            size = Vec3(7, 5, 7)
+            body = "static"
+        [Mesh3D] Meadow
+            model = "isle.glb"
+            position = Vec3(0, 0, -20)
+            size = Vec3(8, 6, 8)
+            body = "static"
+        [Mesh3D] West
+            model = "isle.glb"
+            position = Vec3(-22, 0, -20)
+            size = Vec3(5.2, 4, 5.2)
+            body = "static"
+        [Mesh3D] Stone1
+            model = "isle.glb"
+            position = Vec3(-21, 0.6, -28)
+            size = Vec3(1.4, 1.5, 1.4)
+            body = "static"
+        [Mesh3D] Stone2
+            model = "isle.glb"
+            position = Vec3(-19, 1.2, -31.2)
+            size = Vec3(1.4, 1.5, 1.4)
+            body = "static"
+        [Mesh3D] Stone3
+            model = "isle.glb"
+            position = Vec3(-16.5, 1.9, -34)
+            size = Vec3(1.4, 1.5, 1.4)
+            body = "static"
+        [Mesh3D] Village
+            model = "isle.glb"
+            position = Vec3(-12, 3, -45)
+            size = Vec3(8, 6, 8)
+            body = "static"
+        [Mesh3D] Top
+            model = "isle.glb"
+            position = Vec3(3.6, 8, -45)
+            size = Vec3(3.8, 4, 3.8)
+            body = "static"
+        [Mesh3D] Cape
+            model = "isle.glb"
+            position = Vec3(24, 6.4, -45)
+            size = Vec3(8, 6, 8)
+            body = "static"
+        [Mesh3D] Bridge
+            position = Vec3(0, -0.15, -9.5)
+            size = Vec3(2.4, 0.3, 6)
+            color = "#9a6f4c"
+            body = "static"
+        [Mesh3D] Rail1
+            position = Vec3(-1.1, 0.35, -9.5)
+            size = Vec3(0.12, 0.7, 5.4)
+            color = "#7c573c"
+            body = "static"
+        [Mesh3D] Rail2
+            position = Vec3(1.1, 0.35, -9.5)
+            size = Vec3(0.12, 0.7, 5.4)
+            color = "#7c573c"
+            body = "static"
+        [Mesh3D] Step1
+            position = Vec3(5, 0.6, -18.6)
+            size = Vec3(2.2, 1.2, 2.2)
+            color = "#8d8ba0"
+            body = "static"
+        [Mesh3D] Step2
+            position = Vec3(5, 1.2, -22)
+            size = Vec3(2.2, 2.4, 2.2)
+            color = "#a3a1b5"
+            body = "static"
+        [Mesh3D] House
+            model = "house.glb"
+            position = Vec3(-15.6, 3, -49)
+            rotation = Vec3(0, 20, 0)
+            body = "static"
+        [Mesh3D] Pine1
+            model = "pine.glb"
+            position = Vec3(-5, 0, -2.5)
+            size = Vec3(1.1, 1.1, 1.1)
+            rotation = Vec3(0, 0, 0)
+            body = "static"
+        [Mesh3D] Pine2
+            model = "pine.glb"
+            position = Vec3(5, 0, -4)
+            size = Vec3(1.3, 1.3, 1.3)
+            rotation = Vec3(0, 47, 0)
+            body = "static"
+        [Mesh3D] Pine3
+            model = "pine.glb"
+            position = Vec3(-5, 0, 3)
+            size = Vec3(0.9, 0.9, 0.9)
+            rotation = Vec3(0, 94, 0)
+            body = "static"
+        [Mesh3D] Pine4
+            model = "pine.glb"
+            position = Vec3(5.4, 0, 2.6)
+            size = Vec3(1, 1, 1)
+            rotation = Vec3(0, 141, 0)
+            body = "static"
+        [Mesh3D] Pine5
+            model = "pine.glb"
+            position = Vec3(-6, 0, -25)
+            size = Vec3(1.2, 1.2, 1.2)
+            rotation = Vec3(0, 188, 0)
+            body = "static"
+        [Mesh3D] Pine6
+            model = "pine.glb"
+            position = Vec3(6, 0, -15.5)
+            size = Vec3(1, 1, 1)
+            rotation = Vec3(0, 235, 0)
+            body = "static"
+        [Mesh3D] Pine7
+            model = "pine.glb"
+            position = Vec3(-3.5, 0, -26)
+            size = Vec3(1, 1, 1)
+            rotation = Vec3(0, 282, 0)
+            body = "static"
+        [Mesh3D] Pine8
+            model = "pine.glb"
+            position = Vec3(-25.5, 0, -22.5)
+            size = Vec3(1.1, 1.1, 1.1)
+            rotation = Vec3(0, 329, 0)
+            body = "static"
+        [Mesh3D] Pine9
+            model = "pine.glb"
+            position = Vec3(-24.6, 0, -16.6)
+            size = Vec3(0.9, 0.9, 0.9)
+            rotation = Vec3(0, 16, 0)
+            body = "static"
+        [Mesh3D] Pine10
+            model = "pine.glb"
+            position = Vec3(-6.4, 3, -50)
+            size = Vec3(1.3, 1.3, 1.3)
+            rotation = Vec3(0, 63, 0)
+            body = "static"
+        [Mesh3D] Pine11
+            model = "pine.glb"
+            position = Vec3(-18, 3, -41)
+            size = Vec3(1.1, 1.1, 1.1)
+            rotation = Vec3(0, 110, 0)
+            body = "static"
+        [Mesh3D] Pine12
+            model = "pine.glb"
+            position = Vec3(-6, 3, -40.5)
+            size = Vec3(0.9, 0.9, 0.9)
+            rotation = Vec3(0, 157, 0)
+            body = "static"
+        [Mesh3D] Pine13
+            model = "pine.glb"
+            position = Vec3(29.5, 6.4, -41)
+            size = Vec3(1.2, 1.2, 1.2)
+            rotation = Vec3(0, 204, 0)
+            body = "static"
+        [Mesh3D] Pine14
+            model = "pine.glb"
+            position = Vec3(29, 6.4, -50)
+            size = Vec3(1.1, 1.1, 1.1)
+            rotation = Vec3(0, 251, 0)
+            body = "static"
+        [Mesh3D] Pine15
+            model = "pine.glb"
+            position = Vec3(19, 6.4, -50.5)
+            size = Vec3(1, 1, 1)
+            rotation = Vec3(0, 298, 0)
+            body = "static"
+        [Mesh3D] RaftWest
+            script = "raft.ks"
+            position = Vec3(-9.9, -0.2, -20)
+            size = Vec3(3.2, 0.4, 3.2)
+            color = "#b98a58"
+            body = "kinematic"
+            travel = Vec3(-5.2, 0, 0)
+            seconds = 3.0
+            rest = 1.0
+        [Mesh3D] Lift
+            script = "raft.ks"
+            position = Vec3(-2.2, 2.8, -45)
+            size = Vec3(3, 0.4, 3)
+            color = "#b98a58"
+            body = "kinematic"
+            travel = Vec3(0, 5, 0)
+            seconds = 3.2
+            rest = 1.4
+        [Mesh3D] RaftCape
+            script = "raft.ks"
+            position = Vec3(9.3, 7.8, -45)
+            size = Vec3(3.2, 0.4, 3.2)
+            color = "#b98a58"
+            body = "kinematic"
+            travel = Vec3(4.8, -1.5, 0)
+            seconds = 3.0
+            rest = 1.0
+    [Mesh3D] Lighthouse
+        model = "lighthouse.glb"
+        position = Vec3(26, 6.4, -47.5)
+        body = "static"
+        [Mesh3D] Bulb
+            shape = "sphere"
+            position = Vec3(0, 7.8, 0)
+            size = Vec3(1.1, 1.1, 1.1)
+            color = "#5b5a70"
+        [Lamp3D] Lamp
+            position = Vec3(0, 7.8, 0)
+            color = "#ffd890"
+            energy = 0.0
+            range = 26
+    [Node3D] Sparks
+        [Mesh3D] Spark1
+            model = "star.glb"
+            position = Vec3(0, 1, -4.5)
+            color = "#ffd860"
+            glow = 0.75
+            [Lamp3D] Glow
+                color = "#ffc860"
+                energy = 0.9
+                range = 4
+        [Mesh3D] Spark2
+            model = "star.glb"
+            position = Vec3(5, 3.5, -22)
+            color = "#ffd860"
+            glow = 0.75
+            [Lamp3D] Glow
+                color = "#ffc860"
+                energy = 0.9
+                range = 4
+        [Mesh3D] Spark3
+            model = "star.glb"
+            position = Vec3(-22, 1, -20)
+            color = "#ffd860"
+            glow = 0.75
+            [Lamp3D] Glow
+                color = "#ffc860"
+                energy = 0.9
+                range = 4
+        [Mesh3D] Spark4
+            model = "star.glb"
+            position = Vec3(-9, 4, -48.5)
+            color = "#ffd860"
+            glow = 0.75
+            [Lamp3D] Glow
+                color = "#ffc860"
+                energy = 0.9
+                range = 4
+        [Mesh3D] Spark5
+            model = "star.glb"
+            position = Vec3(4.6, 9, -45.5)
+            color = "#ffd860"
+            glow = 0.75
+            [Lamp3D] Glow
+                color = "#ffc860"
+                energy = 0.9
+                range = 4
+    [Node3D] Lamps
+        [Node3D] Lamp1
+            position = Vec3(-4, 0, -15.5)
+            [Mesh3D] Post
+                shape = "cylinder"
+                position = Vec3(0, 1.1, 0)
+                size = Vec3(0.16, 2.2, 0.16)
+                color = "#3a3d52"
+                body = "static"
+            [Mesh3D] Globe
+                shape = "sphere"
+                position = Vec3(0, 2.4, 0)
+                size = Vec3(0.5, 0.5, 0.5)
+                color = "#6f7492"
+            [Lamp3D] Light
+                position = Vec3(0, 2.4, 0)
+                color = "#ffc070"
+                range = 8
+                shadow = 0.6
+        [Node3D] Lamp2
+            position = Vec3(-18.6, 0, -17.6)
+            [Mesh3D] Post
+                shape = "cylinder"
+                position = Vec3(0, 1.1, 0)
+                size = Vec3(0.16, 2.2, 0.16)
+                color = "#3a3d52"
+                body = "static"
+            [Mesh3D] Globe
+                shape = "sphere"
+                position = Vec3(0, 2.4, 0)
+                size = Vec3(0.5, 0.5, 0.5)
+                color = "#6f7492"
+            [Lamp3D] Light
+                position = Vec3(0, 2.4, 0)
+                color = "#ffc070"
+                range = 8
+                shadow = 0
+        [Node3D] Lamp3
+            position = Vec3(-12, 3, -40)
+            [Mesh3D] Post
+                shape = "cylinder"
+                position = Vec3(0, 1.1, 0)
+                size = Vec3(0.16, 2.2, 0.16)
+                color = "#3a3d52"
+                body = "static"
+            [Mesh3D] Globe
+                shape = "sphere"
+                position = Vec3(0, 2.4, 0)
+                size = Vec3(0.5, 0.5, 0.5)
+                color = "#6f7492"
+            [Lamp3D] Light
+                position = Vec3(0, 2.4, 0)
+                color = "#ffc070"
+                range = 8
+                shadow = 0.6
+        [Node3D] Lamp4
+            position = Vec3(2.4, 8, -47.2)
+            [Mesh3D] Post
+                shape = "cylinder"
+                position = Vec3(0, 1.1, 0)
+                size = Vec3(0.16, 2.2, 0.16)
+                color = "#3a3d52"
+                body = "static"
+            [Mesh3D] Globe
+                shape = "sphere"
+                position = Vec3(0, 2.4, 0)
+                size = Vec3(0.5, 0.5, 0.5)
+                color = "#6f7492"
+            [Lamp3D] Light
+                position = Vec3(0, 2.4, 0)
+                color = "#ffc070"
+                range = 8
+                shadow = 0
+        [Node3D] Lamp5
+            position = Vec3(18.6, 6.4, -43)
+            [Mesh3D] Post
+                shape = "cylinder"
+                position = Vec3(0, 1.1, 0)
+                size = Vec3(0.16, 2.2, 0.16)
+                color = "#3a3d52"
+                body = "static"
+            [Mesh3D] Globe
+                shape = "sphere"
+                position = Vec3(0, 2.4, 0)
+                size = Vec3(0.5, 0.5, 0.5)
+                color = "#6f7492"
+            [Lamp3D] Light
+                position = Vec3(0, 2.4, 0)
+                color = "#ffc070"
+                range = 8
+                shadow = 0.6
+    [Node3D] Grumps
+        [Walker3D] Grump1
+            script = "grump.ks"
+            position = Vec3(2, 0.1, -24.5)
+            radius = 0.45
+            height = 1.1
+            layer = 2
+            mask = 1
+            area = 2.8
+            [Mesh3D] Model
+                model = "grump.glb"
+                animation = "idle"
+            [Lamp3D] Glow
+                visible = false
+                position = Vec3(0, 1.3, 0.6)
+                color = "#ff9ac0"
+                energy = 0.7
+                range = 3
+        [Walker3D] Grump2
+            script = "grump.ks"
+            position = Vec3(-3, 0.1, -20.5)
+            radius = 0.45
+            height = 1.1
+            layer = 2
+            mask = 1
+            area = 2.8
+            [Mesh3D] Model
+                model = "grump.glb"
+                animation = "idle"
+            [Lamp3D] Glow
+                visible = false
+                position = Vec3(0, 1.3, 0.6)
+                color = "#ff9ac0"
+                energy = 0.7
+                range = 3
+        [Walker3D] Grump3
+            script = "grump.ks"
+            position = Vec3(-22, 0.1, -21)
+            radius = 0.45
+            height = 1.1
+            layer = 2
+            mask = 1
+            area = 2.6
+            [Mesh3D] Model
+                model = "grump.glb"
+                animation = "idle"
+            [Lamp3D] Glow
+                visible = false
+                position = Vec3(0, 1.3, 0.6)
+                color = "#ff9ac0"
+                energy = 0.7
+                range = 3
+        [Walker3D] Grump4
+            script = "grump.ks"
+            position = Vec3(-9, 3.1, -46.5)
+            radius = 0.45
+            height = 1.1
+            layer = 2
+            mask = 1
+            area = 3.2
+            [Mesh3D] Model
+                model = "grump.glb"
+                animation = "idle"
+            [Lamp3D] Glow
+                visible = false
+                position = Vec3(0, 1.3, 0.6)
+                color = "#ff9ac0"
+                energy = 0.7
+                range = 3
+        [Walker3D] Grump5
+            script = "grump.ks"
+            position = Vec3(-13.5, 3.1, -43.6)
+            radius = 0.45
+            height = 1.1
+            layer = 2
+            mask = 1
+            area = 2.4
+            [Mesh3D] Model
+                model = "grump.glb"
+                animation = "idle"
+            [Lamp3D] Glow
+                visible = false
+                position = Vec3(0, 1.3, 0.6)
+                color = "#ff9ac0"
+                energy = 0.7
+                range = 3
+        [Walker3D] Grump6
+            script = "grump.ks"
+            position = Vec3(22, 6.5, -44.5)
+            radius = 0.45
+            height = 1.1
+            layer = 2
+            mask = 1
+            area = 3.0
+            [Mesh3D] Model
+                model = "grump.glb"
+                animation = "idle"
+            [Lamp3D] Glow
+                visible = false
+                position = Vec3(0, 1.3, 0.6)
+                color = "#ff9ac0"
+                energy = 0.7
+                range = 3
+    [Walker3D] Hero
+        script = "hero.ks"
+        position = Vec3(0, 0.1, 3)
+        radius = 0.32
+        height = 1.6
+        mask = 1
+        [Mesh3D] Model
+            model = "nubi.glb"
+            animation = "idle"
+            rotation = Vec3(0, 180, 0)
+    [Node2D] UI
+        [Sprite2D] Heart1
+            position = Vec2(44, 42)
+            texture = "heart.png"
+        [Sprite2D] Heart2
+            position = Vec2(96, 42)
+            texture = "heart.png"
+        [Sprite2D] Heart3
+            position = Vec2(148, 42)
+            texture = "heart.png"
+        [Sprite2D] SparkIcon
+            position = Vec2(44, 98)
+            texture = "spark.png"
+        [Label] Count
+            position = Vec2(78, 80)
+            text = "0 / 5"
+            translate = false
+            font_size = 30
+        [Label] Time
+            position = Vec2(540, 20)
+            size = Vec2(200, 0)
+            align = "center"
+            text = "0:00"
+            translate = false
+            font_size = 30
+        [Label] Hint
+            position = Vec2(240, 560)
+            size = Vec2(800, 0)
+            align = "center"
+            translate = false
+            visible = false
+            font_size = 30
+            color = "#ffe9b0"
+        [TouchButton] PauseButton
+            position = Vec2(1226, 44)
+            size = Vec2(68, 58)
+            text = "II"
+            translate = false
+            font_size = 28
+        [Node2D] Pad
+            [Joystick] Stick
+                position = Vec2(160, 560)
+                radius = 90
+            [TouchButton] Jump
+                position = Vec2(1130, 560)
+                size = Vec2(150, 150)
+                text = "pad.jump"
+                action = "jump"
+                font_size = 28
+        [Node2D] Pause
+            script = "panel.ks"
+            position = Vec2(640, 330)
+            visible = false
+            z_index = 0
+            [ColorRect] Shade
+                position = Vec2(-640, -330)
+                size = Vec2(1280, 720)
+                color = "#0a0c1cb0"
+            [Label] Title
+                position = Vec2(-400, -170)
+                size = Vec2(800, 0)
+                align = "center"
+                text = "pause.title"
+                font_size = 46
+                color = "#ffe9b0"
+            [TouchButton] Resume
+                position = Vec2(0, -40)
+                size = Vec2(360, 58)
+                text = "pause.resume"
+                font_size = 28
+            [TouchButton] Sound
+                position = Vec2(0, 36)
+                size = Vec2(360, 58)
+                text = "menu.sound"
+                font_size = 28
+            [TouchButton] Menu
+                position = Vec2(0, 112)
+                size = Vec2(360, 58)
+                text = "pause.menu"
+                font_size = 28
+        [Node2D] Rest
+            script = "panel.ks"
+            position = Vec2(640, 330)
+            visible = false
+            z_index = 0
+            [ColorRect] Shade
+                position = Vec2(-640, -330)
+                size = Vec2(1280, 720)
+                color = "#0a0c1cb0"
+            [Label] Title
+                position = Vec2(-400, -170)
+                size = Vec2(800, 0)
+                align = "center"
+                text = "rest.title"
+                font_size = 46
+                color = "#ffe9b0"
+            [TouchButton] Again
+                position = Vec2(0, -40)
+                size = Vec2(360, 58)
+                text = "rest.again"
+                font_size = 28
+            [TouchButton] Menu
+                position = Vec2(0, 36)
+                size = Vec2(360, 58)
+                text = "pause.menu"
+                font_size = 28
+        [Node2D] End
+            script = "panel.ks"
+            position = Vec2(330, 330)
+            visible = false
+            z_index = 0
+            [ColorRect] Shade
+                position = Vec2(-330, -330)
+                size = Vec2(660, 720)
+                color = "#0a0c1c60"
+            [Label] Title
+                position = Vec2(-300, -240)
+                size = Vec2(600, 0)
+                align = "center"
+                text = "end.title"
+                font_size = 46
+                color = "#ffe9b0"
+            [TouchButton] Menu
+                position = Vec2(0, -40)
+                size = Vec2(360, 58)
+                text = "pause.menu"
+                font_size = 28
+            [Label] Time
+                position = Vec2(-300, -160)
+                size = Vec2(600, 0)
+                align = "center"
+                translate = false
+                font_size = 32
+            [Label] Record
+                position = Vec2(-300, -112)
+                size = Vec2(600, 0)
+                align = "center"
+                translate = false
+                font_size = 26
+                color = "#ffc860"

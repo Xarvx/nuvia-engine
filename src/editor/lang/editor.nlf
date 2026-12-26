@@ -1289,6 +1289,17 @@ zh = 可见
 zh-TW = 可見
 ko = 보이기
 
+[While paused]
+es = En pausa
+pt = Em pausa
+fr = En pause
+de = Bei Pause
+ru = На паузе
+ja = 一時停止中も
+zh = 暂停时运行
+zh-TW = 暫停時執行
+ko = 일시정지 중에도
+
 [Transform]
 es = Transformación
 pt = Transformação
@@ -5072,6 +5083,17 @@ ja = 繰り返し
 zh = 重复
 zh-TW = 重複
 ko = 반복
+
+[Glow]
+es = Brillo propio
+pt = Brilho próprio
+fr = Éclat propre
+de = Leuchten
+ru = Свечение
+ja = 発光
+zh = 自发光
+zh-TW = 自發光
+ko = 발광
 
 [Bone]
 es = Hueso

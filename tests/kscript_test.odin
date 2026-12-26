@@ -40,6 +40,7 @@ expect_out :: proc(t: ^testing.T, src, want: string, loc := #caller_location) {
 
 @(test) strings_and_format :: proc(t: ^testing.T) {
 	expect_out(t, "func _ready():\n    print(\"a\" + \"b\", \"%d-%s\" % [3, \"x\"], \"hi\".to_upper())\n", "ab 3-x HI\n")
+	expect_out(t, "func _ready():\n    print(\"%d:%02d|%4d|%-4d|%05.1f|%3s|%-3s|%03d|100%%\" % [1, 5, 42, 42, 2.25, \"ñ\", \"b\", -7])\n    print(\"%03d\" % 7)\n", "1:05|  42|42  |002.2|  ñ|b  |-07|100%\n007\n")
 }
 
 @(test) control_flow :: proc(t: ^testing.T) {
@@ -292,4 +293,9 @@ finalized: int
 	src := "@ready var a = $Player\n@ready var b = $Player/Sprite\n@ready var c = $\"My Node\"\n@ready var d = $../Sibling\nvar x = 6 / 2\n"
 	_, cerr := ks.compile(&it, src, "path.ks")
 	testing.expect(t, cerr == "", cerr)
+}
+
+@(test) errors_say_file_and_line :: proc(t: ^testing.T) {
+	_, err := run_script("func _ready():\n    var a = 1\n    a.nope()\n")
+	testing.expectf(t, strings.contains(err, ".ks:3: "), "got %q", err)
 }

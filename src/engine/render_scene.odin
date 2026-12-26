@@ -32,6 +32,7 @@ Render_Mesh :: struct {
 	world: Mat4,   // node-to-world (scale included)
 	size:  Vec3,   // multiplies the mesh on top of `world`
 	color: Vec3,
+	glow:  f32,    // light of its own
 }
 
 Render_Scene :: struct {
@@ -104,7 +105,7 @@ extract_meshes :: proc(n: ^Node, s: ^Render_Scene, parent_visible: bool) {
 	vis := parent_visible && n.visible && !n.freed
 	if !vis { return }
 	if n.kind == .Mesh3D {
-		append(&s.meshes, Render_Mesh{mesh = node_mesh(n), flat = n.model == nil && n.shape == .Plane, image = texture_image3(n.texture), repeat = n.texture_repeat, world = node_global_matrix3(n), size = n.size3, color = {n.color.r, n.color.g, n.color.b}})
+		append(&s.meshes, Render_Mesh{mesh = node_mesh(n), flat = n.model == nil && n.shape == .Plane, image = texture_image3(n.texture), repeat = n.texture_repeat, world = node_global_matrix3(n), size = n.size3, color = {n.color.r, n.color.g, n.color.b}, glow = n.glow})
 	}
 	if n.kind == .Lamp3D && n.energy > 0 && n.radius > 0 {
 		append(&s.lamps, Render_Lamp{pos = mat_col(node_global_matrix3(n), 3), color = Vec3{n.color.r, n.color.g, n.color.b} * n.energy, reach = n.radius, shadow = n.shadow, slot = -1})

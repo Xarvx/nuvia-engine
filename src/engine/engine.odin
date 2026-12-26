@@ -72,6 +72,11 @@ Input_State :: struct {
 	// physics step (monitor faster than 60 Hz) would otherwise swallow a key press ("I can't jump").
 	phys_keys_prev:  [SDL.NUM_SCANCODES]bool,
 	phys_mouse_prev: bool,
+	phys_virt_prev:  [dynamic]Virt_Action,
+	// what was down in frames without a physics step (more fps than steps): the next step still gets to see it
+	phys_keys_tap:  [SDL.NUM_SCANCODES]bool,
+	phys_mouse_tap: bool,
+	phys_virt_tap:  [dynamic]Virt_Action,
 	in_physics: bool,
 	mouse_pos:  Vec2,       // logical (viewport) coordinates
 	mouse_down: bool,
@@ -109,6 +114,7 @@ Engine :: struct {
 	running:  bool,
 	paused:   bool, // Android: app is in the background (no stepping/rendering, no GL calls)
 	control_path: string, // editor "Pause": the file holds "pause" or "run" (polled ~5 times a second)
+	game_paused:  bool,   // Game.paused: scripts, physics and tweens stop but for nodes with while_paused
 	user_paused:  bool,   // paused from the editor: the window keeps drawing the last frame, nothing steps
 	time:     f64,
 	fps:      f32,
@@ -264,6 +270,7 @@ init :: proc(headless := false, editor := false, no_project := false) -> bool {
 
 shutdown :: proc() {
 	if g == nil { return }
+	save_write()
 	audio_shutdown()
 	if g.renderer != nil { SDL.DestroyRenderer(g.renderer) }
 	if g.window != nil { SDL.DestroyWindow(g.window) }
@@ -423,6 +430,7 @@ change_scene :: proc(path: string) -> bool {
 	if err != "" { fmt.eprintln("error:", err); return false }
 	for i := len(g.root.children) - 1; i >= 0; i -= 1 { if c := g.root.children[i]; !c.autoload { node_destroy(c) } }
 	node_add_child(g.root, scene)
+	g.game_paused = false
 	return true
 }
 
@@ -434,7 +442,7 @@ valid_global_name :: proc(s: string) -> bool {
 
 // Names a project must not reuse for an autoload: the engine's own globals, node classes and script keywords.
 reserved_global :: proc(s: string) -> bool {
-	for r in ([]string{"Input", "Game", "Flux", "Audio", "Locale", "Physics2D", "Physics3D", "Nuvia", "Color", "Vec2", "Vec3", "PI", "TAU", "INF", "self", "null", "true", "false"}) { if r == s { return true } }
+	for r in ([]string{"Input", "Game", "Flux", "Audio", "Save", "Locale", "Physics2D", "Physics3D", "Nuvia", "Color", "Vec2", "Vec3", "PI", "TAU", "INF", "self", "null", "true", "false"}) { if r == s { return true } }
 	for k in Node_Kind { if NODE_KIND_NAMES[k] == s { return true } }
 	return false
 }
@@ -505,33 +513,50 @@ default_action_keys :: proc(name: string) -> []string {
 	return nil
 }
 
-action_state :: proc(name: string, table: ^[SDL.NUM_SCANCODES]bool) -> bool {
-	if action_state_keys(name, table) { return true }
-	list := table == &g.input.keys_now ? g.input.virt_now[:] : g.input.virt_prev[:]
-	return virt_find(list, name) >= VIRT_PRESS_THRESHOLD
+// Is the action down now / was it down before? "Before" is the last frame, or the last step inside _physics_process.
+action_state :: proc(name: string, before: bool) -> bool {
+	in_ := &g.input
+	if action_state_keys(name, before) { return true }
+	if before { return virt_find(in_.in_physics ? in_.phys_virt_prev[:] : in_.virt_prev[:], name) >= VIRT_PRESS_THRESHOLD }
+	return virt_find(in_.virt_now[:], name) >= VIRT_PRESS_THRESHOLD || in_.in_physics && virt_find(in_.phys_virt_tap[:], name) >= VIRT_PRESS_THRESHOLD
 }
 
-action_state_keys :: proc(name: string, table: ^[SDL.NUM_SCANCODES]bool) -> bool {
+action_state_keys :: proc(name: string, before: bool) -> bool {
+	in_ := &g.input
+	table := !before ? &in_.keys_now : in_.in_physics ? &in_.phys_keys_prev : &in_.keys_prev
+	tap := in_.in_physics && !before
 	for a in actions {
 		if a.name == name {
-			for k in a.keys { if table[k] { return true } }
+			for k in a.keys { if table[k] || tap && in_.phys_keys_tap[k] { return true } }
 		}
 	}
 	if name == "click" {
-		if table == &g.input.keys_now { return g.input.mouse_down }
-		return g.input.in_physics ? g.input.phys_mouse_prev : g.input.mouse_prev
+		if before { return in_.in_physics ? in_.phys_mouse_prev : in_.mouse_prev }
+		return in_.mouse_down || tap && in_.phys_mouse_tap
 	}
 	return false
 }
-action_down :: proc(name: string) -> bool { return action_state(name, &g.input.keys_now) }
-prev_keys :: proc() -> ^[SDL.NUM_SCANCODES]bool {
-	return g.input.in_physics ? &g.input.phys_keys_prev : &g.input.keys_prev
+action_down :: proc(name: string) -> bool { return action_state(name, false) }
+action_just_pressed :: proc(name: string) -> bool { return action_state(name, false) && !action_state(name, true) }
+action_just_released :: proc(name: string) -> bool { return !action_state(name, false) && action_state(name, true) }
+
+// A physics step has seen the input: from now on it is "before".
+phys_input_seen :: proc() {
+	in_ := &g.input
+	for k in 0 ..< len(in_.keys_now) { in_.phys_keys_prev[k] = in_.keys_now[k] || in_.phys_keys_tap[k] }
+	in_.phys_mouse_prev = in_.mouse_down || in_.phys_mouse_tap
+	in_.phys_virt_prev, in_.phys_virt_tap = in_.phys_virt_tap, in_.phys_virt_prev
+	virt_add(&in_.phys_virt_prev, in_.virt_now[:])
+	virt_clear(&in_.phys_virt_tap)
+	in_.phys_keys_tap, in_.phys_mouse_tap = {}, false
 }
-action_just_pressed :: proc(name: string) -> bool {
-	return action_state(name, &g.input.keys_now) && !action_state(name, prev_keys())
-}
-action_just_released :: proc(name: string) -> bool {
-	return !action_state(name, &g.input.keys_now) && action_state(name, prev_keys())
+
+// A frame without physics steps: keeps what is down for the next one.
+phys_input_keep :: proc() {
+	in_ := &g.input
+	for k in 0 ..< len(in_.keys_now) { in_.phys_keys_tap[k] |= in_.keys_now[k] }
+	in_.phys_mouse_tap |= in_.mouse_down
+	virt_add(&in_.phys_virt_tap, in_.virt_now[:])
 }
 
 // IMPORTANT: once SDL_RenderSetLogicalSize is active, SDL's renderer event watcher rewrites every mouse event
@@ -606,9 +631,9 @@ poll_events :: proc() {
 		if konsole_event(&e) { continue }
 		#partial switch e.type {
 		case .QUIT: g.running = false
-		case .APP_DIDENTERBACKGROUND: g.paused = true; audio_pause(true)
+		case .APP_DIDENTERBACKGROUND: g.paused = true; audio_pause(true); save_write() // the system may close it without a word
 		case .APP_DIDENTERFOREGROUND: g.paused = false; audio_pause(false)
-		case .APP_TERMINATING: g.running = false
+		case .APP_TERMINATING: g.running = false; save_write()
 		case .KEYDOWN:
 			// Ctrl+Alt+L: next language (then the pseudo-language xx). Only while developing: a game exported with a pack ignores it.
 			if e.key.keysym.sym == .L && .LCTRL in e.key.keysym.mod && .LALT in e.key.keysym.mod && vfs.pack == nil && !g.edit_mode {
@@ -666,10 +691,18 @@ walk_tree :: proc(n: ^Node, visit: proc(n: ^Node, data: rawptr), data: rawptr) {
 	for i := 0; i < len(n.children); i += 1 { walk_tree(n.children[i], visit, data) }
 }
 
+// While Game.paused, a node goes on only if it or something above it has while_paused.
+goes_on :: proc(n: ^Node) -> bool {
+	if !g.game_paused { return true }
+	for p := n; p != nil; p = p.parent { if p.while_paused { return true } }
+	return false
+}
+
 Delta_Ctx :: struct { delta: f64 }
 
 call_process :: proc(n: ^Node, data: rawptr) {
 	if n.freed || n.native.instance == nil { return }
+	if !goes_on(n) { return }
 	ctx := cast(^Delta_Ctx)data
 	ks.call_method(&g.interp, n.native.instance, "_process", ctx.delta)
 }
@@ -688,14 +721,17 @@ flush_freed :: proc(n: ^Node) {
 
 // Advance the simulation by `dt` seconds (also used by headless tests).
 step :: proc(dt: f64, accum: ^f64) {
-	g.time += dt
+	save_update(dt)
+	if !g.game_paused { g.time += dt }
 	if g.pending_scene != "" {
 		p := g.pending_scene
 		g.pending_scene = ""
 		change_scene(p)
 	}
 	if !g.edit_mode { controls_update() }
-	accum^ += dt
+	if g.game_paused { // what is pressed meanwhile (the button that ends the pause) is not a new press for the physics
+		phys_input_seen()
+	} else { accum^ += dt }
 	phys_dt := 1.0 / f64(PHYSICS_FPS)
 	steps := 0
 	for accum^ >= phys_dt && steps < 5 { // cap avoids spiral of death
@@ -704,8 +740,7 @@ step :: proc(dt: f64, accum: ^f64) {
 		g.input.in_physics = true
 		walk_tree(g.root, call_physics, &ctx)
 		g.input.in_physics = false
-		g.input.phys_keys_prev = g.input.keys_now
-		g.input.phys_mouse_prev = g.input.mouse_down
+		phys_input_seen()
 		physics2d_step(f32(phys_dt))
 		physics3d_step(f32(phys_dt))
 		update_zones()
@@ -714,6 +749,7 @@ step :: proc(dt: f64, accum: ^f64) {
 		steps += 1
 	}
 	if steps == 5 { accum^ = 0 }
+	if steps == 0 && !g.game_paused { phys_input_keep() }
 	ctx := Delta_Ctx{dt}
 	walk_tree(g.root, call_process, &ctx)
 	update_tweens(dt)

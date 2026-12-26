@@ -76,7 +76,7 @@ update_animations :: proc(dt: f64) {
 
 @(private = "file")
 anim_step :: proc(n: ^Node, data: rawptr) {
-	if n.freed { return }
+	if n.freed || !goes_on(n) { return }
 	dt := (cast(^f64)data)^
 	if n.pose != nil {
 		if mesh_animation_step(n, f32(dt)) && n.sig_finished != nil { ks.emit_signal(&g.interp, n.sig_finished) }
@@ -183,6 +183,7 @@ update_tweens :: proc(dt: f64) {
 		tw := tweens[i]
 		if !tw.active { continue }
 		if tw.node.freed { tw.active = false; continue }
+		if !goes_on(tw.node) { continue }
 		tw.t += f32(dt)
 		k := ease_apply(tw.ease, min(tw.t / tw.dur, 1))
 		switch f in tw.from {
