@@ -6,6 +6,7 @@ import "core:strings"
 import "core:sync"
 import "core:testing"
 import "../src/engine"
+import ks "../src/kscript"
 
 @(private = "file") MODELS :: #directory + "/../examples/models3d"
 
@@ -256,6 +257,72 @@ model_animation :: proc(t: ^testing.T) {
 	})
 }
 
+// What hangs from a bone moves exactly like the skin of that bone.
+@(test)
+model_bones :: proc(t: ^testing.T) {
+	with_models(t, proc(t: ^testing.T, root: ^engine.Node) {
+		engine.vfs_mount_dir(ANIMATED)
+		far :: proc(a, b: engine.Vec3) -> f32 { d := a - b; return abs(d.x) + abs(d.y) + abs(d.z) }
+		at :: proc(n: ^engine.Node) -> engine.Vec3 { return engine.mat_col(engine.node_global_matrix3(n), 3) }
+		body := add3(root, .Mesh3D, "Body", {4, 1, -2})
+		body.rot3 = {0, 30, 0}
+		testing.expect(t, engine.mesh_set_model(body, "nubi.glb"))
+		names := engine.bone_names(body.model)
+		testing.expectf(t, len(names) == 11 && names[0] == "hips", "%v", names)
+
+		hat := add3(body, .Mesh3D, "Hat", {0, 0.5, 0})
+		engine.node_set_bone(hat, "HEAD")
+		gm := engine.node_global_matrix3(hat)
+		testing.expectf(t, far(engine.mat_col(gm, 3), {4, 1 + 1.18 + 0.5, -2}) < 1e-4, "at rest: %v", engine.mat_col(gm, 3))
+		testing.expectf(t, far(engine.mat_col(gm, 1), {0, 1, 0}) < 1e-4, "straight at rest: %v", engine.mat_col(gm, 1))
+
+		// a point of the hand, by hanging and by skinning
+		rig := body.model.rig
+		hand := engine.bone_find(body.model, "hand.R")
+		v := -1
+		for s, i in rig.skin { if s.weight[0] == 1 && rig.bones[s.bone[0]].node == hand { v = i; break } }
+		testing.expect(t, v >= 0)
+		dot := add3(body, .Node3D, "Dot", rig.pos[v] - engine.Vec3{-0.31, 0.84, 0})
+		engine.node_set_bone(dot, "hand.R")
+		first := at(dot)
+		skin_at :: proc(body: ^engine.Node, v: int) -> engine.Vec3 {
+			p := engine.node_mesh(body).pos[v] * body.size3
+			m := engine.node_global_matrix3(body)
+			return engine.mat_col(m, 0) * p.x + engine.mat_col(m, 1) * p.y + engine.mat_col(m, 2) * p.z + engine.mat_col(m, 3)
+		}
+		moved := f32(0)
+		for clip in ([]string{"run", "wave", "jump"}) {
+			engine.mesh_play(body, clip, 0.1)
+			for _ in 0 ..< 9 {
+				engine.mesh_animation_step(body, 0.07)
+				a := at(dot) // asked before the vertices move
+				b := skin_at(body, v)
+				testing.expectf(t, far(a, b) < 1e-3, "%s %v: %v, skin %v", clip, body.anim_time, a, b)
+				moved = max(moved, far(a, first))
+			}
+		}
+		testing.expectf(t, moved > 0.5, "%v", moved)
+
+		// placing it by hand in the world, and a bigger model: it goes along but keeps its own size
+		testing.expect(t, engine.node_set_prop(&dot.native, "global_position", ks.Vec3{1, 2, 3}))
+		testing.expectf(t, far(at(dot), {1, 2, 3}) < 1e-4, "%v", at(dot))
+		engine.mesh_play(body, "", 0)
+		body.size3 = {2, 2, 2}
+		gm = engine.node_global_matrix3(hat)
+		testing.expectf(t, far(engine.mat_col(gm, 3), {4, 1 + 2.36 + 0.5, -2}) < 1e-4 && far(engine.mat_col(gm, 1), {0, 1, 0}) < 1e-4, "%v", gm)
+
+		text := engine.scene_to_string(body)
+		testing.expectf(t, strings.contains(text, "bone = \"hand.R\""), "%s", text)
+
+		// a bone that is not there: it hangs from the model itself, until another model has it
+		engine.node_set_bone(hat, "sails")
+		testing.expect(t, far(at(hat), {4, 1.5, -2}) < 1e-4)
+		body.size3 = {1, 1, 1}
+		testing.expect(t, engine.mesh_set_model(body, "windmill.glb"))
+		testing.expectf(t, near3(at(hat).y, 1 + 4.2 + 0.5, 1e-3), "%v", at(hat)) // parts that move have names too
+	})
+}
+
 @(test)
 model_animation_damaged :: proc(t: ^testing.T) {
 	with_models(t, proc(t: ^testing.T, root: ^engine.Node) {
@@ -281,6 +348,8 @@ model_animation_damaged :: proc(t: ^testing.T) {
 				n := engine.node_new(.Mesh3D)
 				n.model = m
 				for c in m.rig.clips { engine.mesh_play(n, c.name, 0.1); engine.mesh_animation_step(n, 0.05); engine.node_mesh(n) }
+				hung := add3(n, .Node3D, "Hung", {})
+				for b in engine.bone_names(m) { engine.node_set_bone(hung, b); engine.node_global_matrix3(hung) }
 				engine.pose_free(n)
 			}
 			free_all(context.temp_allocator)

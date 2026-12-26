@@ -15,6 +15,7 @@ node3d_get_prop :: proc(n: ^Node, name: string) -> (ks.Value, bool) {
 	switch name {
 	case "layer": return i64(n.layer), true
 	case "mask": return i64(n.mask), true
+	case "bone": return n.bone, true
 	case "position": return ks.Vec3(n.pos3), true
 	case "global_position": return ks.Vec3(mat_col(node_global_matrix3(n), 3)), true
 	case "rotation": return ks.Vec3(n.rot3), true
@@ -100,11 +101,11 @@ node3d_set_prop :: proc(n: ^Node, name: string, v: ks.Value) -> bool {
 	switch name {
 	case "layer": if m, ok := layers_of(v); ok { n.layer = m; return true }
 	case "mask": if m, ok := layers_of(v); ok { n.mask = m; return true }
+	case "bone": if s, ok := v.(string); ok { node_set_bone(n, s); return true }
 	case "position": if p, ok := vec3_of(v); ok { n.pos3 = p; return true }
 	case "global_position":
 		if p, ok := vec3_of(v); ok {
-			if n.parent != nil && is_3d(n.parent) {
-				pg := node_global_matrix3(n.parent)
+			if pg, held := node_parent_matrix3(n); held {
 				inv := linalg_inverse(pg)
 				n.pos3 = Vec3{inv[0, 0] * p.x + inv[0, 1] * p.y + inv[0, 2] * p.z + inv[0, 3], inv[1, 0] * p.x + inv[1, 1] * p.y + inv[1, 2] * p.z + inv[1, 3], inv[2, 0] * p.x + inv[2, 1] * p.y + inv[2, 2] * p.z + inv[2, 3]}
 			} else { n.pos3 = p }

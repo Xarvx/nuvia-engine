@@ -864,6 +864,7 @@ sync_buffers :: proc(n: ^Node) {
 	set_buf(ed.font_buf[:], &ed.font_len, is_ctl_kind(n) ? n.action : (is_joint(n) ? n.joint.b : n.font_path))
 	set_buf(ed.tex_buf[:], &ed.tex_len, n.texture != nil ? n.texture.path : "")
 	set_buf(ed.model_buf[:], &ed.model_len, n.model_path)
+	set_buf(ed.bone_buf[:], &ed.bone_len, n.bone)
 	for i in 0 ..< MAX_EXPORTS { ed.exp_len[i] = 0 }
 	for m, i in script_exports(n) { if i < MAX_EXPORTS { set_buf(ed.exp_buf[i][:], &ed.exp_len[i], n.script_vars[m.name] or_else "") } }
 	ed.synced_for = n
@@ -1066,6 +1067,18 @@ inspector_panel :: proc(ctx: ^mu.Context) {
 		changed |= edit_vec3(ctx, T("Position"), &n.pos3, 0.05)
 		changed |= edit_vec3(ctx, T("Rotation"), &n.rot3, 0.5, "%.1f")
 		changed |= edit_vec3(ctx, T("Scale"), &n.scale3, 0.01)
+		if names := n.parent != nil && n.parent.kind == .Mesh3D ? engine.bone_names(n.parent.model) : nil; len(names) > 0 || n.bone != "" {
+			if .SUBMIT in picker_field(ctx, T("Bone"), ed.bone_buf[:], &ed.bone_len, .Name, T("Choose the bone it follows"), names) {
+				name := string(ed.bone_buf[:ed.bone_len])
+				if name == "" || engine.bone_find(n.parent != nil ? n.parent.model : nil, name) >= 0 {
+					engine.node_set_bone(n, name)
+					mark_changed(true)
+				} else {
+					set_status("the model has no bone '%s'", name)
+					set_buf(ed.bone_buf[:], &ed.bone_len, n.bone)
+				}
+			}
+		}
 		if changed { mark_changed() }
 	}
 
@@ -1082,7 +1095,7 @@ inspector_panel :: proc(ctx: ^mu.Context) {
 			if .SUBMIT in picker_field(ctx, T("Model"), ed.model_buf[:], &ed.model_len, .File, T("Choose a 3D model"), []string{".glb", ".gltf", ".obj"}) {
 				assign_model(n, string(ed.model_buf[:ed.model_len]))
 			}
-			if n.model != nil && n.model.rig != nil {
+			if n.model != nil && n.model.rig != nil && len(n.model.rig.clips) > 0 {
 				mu.layout_row(ctx, {LABEL_W, -1}, 0)
 				mu.label(ctx, T("Animation"))
 				clips := n.model.rig.clips[:]

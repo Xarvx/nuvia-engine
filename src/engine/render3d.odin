@@ -49,8 +49,16 @@ node_local_matrix3 :: proc(n: ^Node) -> Mat4 {
 
 node_global_matrix3 :: proc(n: ^Node) -> Mat4 {
 	m := node_local_matrix3(n)
-	if n.parent != nil && is_3d(n.parent) { m = node_global_matrix3(n.parent) * m }
+	if up, ok := node_parent_matrix3(n); ok { m = up * m }
 	return m
+}
+
+// What a node moves with: its parent or a bone of it. ok = false when nothing 3D holds it.
+node_parent_matrix3 :: proc(n: ^Node) -> (m: Mat4, ok: bool) {
+	if n.parent == nil || !is_3d(n.parent) { return Mat4(1), false }
+	m = node_global_matrix3(n.parent)
+	if n.bone != "" { if b, found := bone_matrix(n); found { m = m * b } }
+	return m, true
 }
 
 mat_col :: proc(m: Mat4, i: int) -> Vec3 { return {m[0, i], m[1, i], m[2, i]} }

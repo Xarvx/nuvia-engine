@@ -5073,6 +5073,50 @@ zh = 重复
 zh-TW = 重複
 ko = 반복
 
+[Bone]
+es = Hueso
+pt = Osso
+fr = Os
+de = Knochen
+ru = Кость
+ja = ボーン
+zh = 骨骼
+zh-TW = 骨骼
+ko = 본
+
+[Choose the bone it follows]
+es = Elige el hueso al que sigue
+pt = Escolhe o osso que segue
+fr = Choisissez l'os qu'il suit
+de = Knochen wählen, dem er folgt
+ru = Выберите кость, за которой он следует
+ja = 追従するボーンを選択
+zh = 选择要跟随的骨骼
+zh-TW = 選擇要跟隨的骨骼
+ko = 따라갈 본 선택
+
+[Double-click a name, or select it and press Choose.]
+es = Doble clic en un nombre, o selecciónalo y pulsa Elegir.
+pt = Duplo clique num nome, ou selecione-o e prima Escolher.
+fr = Double-cliquez sur un nom, ou sélectionnez-le et cliquez sur Choisir.
+de = Doppelklick auf einen Namen, oder auswählen und Wählen drücken.
+ru = Дважды щёлкните имя или выделите его и нажмите «Выбрать».
+ja = 名前をダブルクリックするか、選択して「選択」を押してください。
+zh = 双击名称，或选中后按“选择”。
+zh-TW = 雙擊名稱，或選取後按「選擇」。
+ko = 이름을 더블 클릭하거나 선택한 뒤 선택을 누르세요.
+
+[the model has no bone '%s']
+es = el modelo no tiene ningún hueso '%s'
+pt = o modelo não tem nenhum osso '%s'
+fr = le modèle n'a pas d'os '%s'
+de = das Modell hat keinen Knochen '%s'
+ru = в модели нет кости '%s'
+ja = モデルにボーン '%s' がありません
+zh = 模型没有骨骼 '%s'
+zh-TW = 模型沒有骨骼 '%s'
+ko = 모델에 '%s' 본이 없습니다
+
 [Animation]
 es = Animación
 pt = Animação

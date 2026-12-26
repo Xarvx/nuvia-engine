@@ -40,6 +40,7 @@ write_node :: proc(sb: ^strings.Builder, n: ^Node, depth: int) {
 	if !n.visible { prop(sb, pad2, "visible", "false") }
 	if n.locked { prop(sb, pad2, "locked", "true") }
 	if is_3d(n) {
+		if n.bone != "" { prop(sb, pad2, "bone", quote(n.bone)) }
 		if n.pos3 != def.pos3 { prop(sb, pad2, "position", vec3(n.pos3)) }
 		if n.rot3 != def.rot3 { prop(sb, pad2, "rotation", vec3(n.rot3)) }
 		if n.scale3 != def.scale3 { prop(sb, pad2, "scale", vec3(n.scale3)) }

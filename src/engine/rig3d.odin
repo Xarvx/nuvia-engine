@@ -21,6 +21,7 @@ Rig :: struct {
 	clips: [dynamic]Clip,
 }
 Rig_Node :: struct {
+	name:   string,     // "" = it has none, or it is a mesh moved by bones
 	parent: int,        // -1 = none
 	rest:   Local3,
 	fixed:  bool,       // given as a matrix: never animated
@@ -54,6 +55,7 @@ Pose :: struct {
 	back:       int,      // clip to go back to after it, -1 = none
 	shown_time, shown_fade: f32,
 	shown_clip: int,      // -1 = nothing yet
+	moved:      bool,     // `now` changed and the vertices have not followed yet
 }
 
 rig_free :: proc(r: ^Rig) {
@@ -62,6 +64,7 @@ rig_free :: proc(r: ^Rig) {
 		for ch in c.channels { delete(ch.times); delete(ch.values) }
 		delete(c.channels); delete(c.name)
 	}
+	for n in r.nodes { delete(n.name) }
 	delete(r.nodes); delete(r.order); delete(r.bones); delete(r.skin); delete(r.pos); delete(r.nrm); delete(r.clips)
 	free(r)
 }
@@ -230,7 +233,7 @@ pose_start :: proc(n: ^Node, clip: int, fade: f32, restart: bool) {
 	rig := n.model.rig
 	if p := n.pose; p != nil {
 		if p.clip == clip && n.playing && !restart { return }
-		pose_update(n) // from what is seen now
+		pose_nodes(n) // from what is seen now
 		copy(p.from, p.now)
 		p.fade, p.fade_len = 0, max(fade, 0)
 	} else {
@@ -289,8 +292,8 @@ mesh_animation_step :: proc(n: ^Node, dt: f32) -> bool {
 	return true
 }
 
-// Puts the vertices where they belong right now, if something changed.
-pose_update :: proc(n: ^Node) {
+// Puts the nodes of the model (bones included) where they belong right now, if something changed.
+pose_nodes :: proc(n: ^Node) {
 	p := n.pose
 	if p.shown_clip == p.clip && p.shown_time == n.anim_time && p.shown_fade == p.fade { return }
 	rig := n.model.rig
@@ -303,11 +306,94 @@ pose_update :: proc(n: ^Node) {
 			l = Local3{f.t + (l.t - f.t) * t, quat_mix(f.q, l.q, t), f.s + (l.s - f.s) * t}
 		}
 	}
-	rig_skin(rig, p.now, p.mesh.pos[:], p.mesh.nrm[:])
+	p.moved = true
+	p.shown_clip, p.shown_time, p.shown_fade = p.clip, n.anim_time, p.fade
+}
+
+// The same for the vertices.
+pose_update :: proc(n: ^Node) {
+	pose_nodes(n)
+	p := n.pose
+	if !p.moved { return }
+	p.moved = false
+	rig_skin(n.model.rig, p.now, p.mesh.pos[:], p.mesh.nrm[:])
 	p.mesh.lo, p.mesh.hi = p.mesh.pos[0], p.mesh.pos[0]
 	for v in p.mesh.pos { for i in 0 ..< 3 { p.mesh.lo[i], p.mesh.hi[i] = min(p.mesh.lo[i], v[i]), max(p.mesh.hi[i], v[i]) } }
 	p.mesh.moved = true
-	p.shown_clip, p.shown_time, p.shown_fade = p.clip, n.anim_time, p.fade
+}
+
+// ---------------- things that hang from a bone ----------------
+
+// The bone called `name`; also without the "mixamorig:" that some programs add, and in any case. -1 = none.
+bone_find :: proc(m: ^Mesh, name: string) -> int {
+	if m == nil || m.rig == nil || name == "" { return -1 }
+	for n, i in m.rig.nodes { if n.name == name { return i } }
+	for n, i in m.rig.nodes { if n.name != "" && strings.equal_fold(n.name[strings.last_index_byte(n.name, ':') + 1:], name) { return i } }
+	return -1
+}
+
+// In the order of the skeleton, parents first.
+bone_names :: proc(m: ^Mesh) -> []string {
+	out := make([dynamic]string, context.temp_allocator)
+	if m != nil && m.rig != nil { for i in m.rig.order { if s := m.rig.nodes[i].name; s != "" { append(&out, s) } } }
+	return out[:]
+}
+
+node_set_bone :: proc(n: ^Node, name: string) {
+	n.bone_seen = 0
+	if n.bone == name { return }
+	old := n.bone
+	n.bone = strings.clone(name)
+	if len(old) > 0 { delete(old) }
+}
+
+// Where a node of the model is, in the space of the model. locals = nil: at rest.
+@(private = "file")
+rig_node_matrix :: proc(r: ^Rig, id: int, locals: []Local3) -> Mat4 {
+	m := Mat4(1)
+	for i := id; i >= 0; i = r.nodes[i].parent {
+		n := &r.nodes[i]
+		m = (n.fixed ? n.mat : local3_matrix(locals != nil ? locals[i] : n.rest)) * m
+	}
+	return m
+}
+
+// Only the turn of a matrix: no scale, no slant.
+@(private = "file")
+turn_of :: proc(m: Mat4) -> Mat4 {
+	x := vnorm(mat_col(m, 0))
+	y := mat_col(m, 1)
+	y = vnorm(y - x * vdot(x, y))
+	if x == {} || y == {} { return Mat4(1) } // squashed flat
+	z := vcross(x, y)
+	return Mat4{x.x, y.x, z.x, 0, x.y, y.y, z.y, 0, x.z, y.z, z.z, 0, 0, 0, 0, 1}
+}
+
+// From a node to the Mesh3D that holds it, for a node with `bone`. The turn is what the bone has turned since rest, so that
+// with rotation = 0 a hat sits straight whatever the axes of the bone are. Sizes are not inherited: many programs export
+// skeletons at 1/100, and a sword should not depend on that. ok = false: there is no such bone (said once).
+bone_matrix :: proc(n: ^Node) -> (m: Mat4, ok: bool) {
+	p := n.parent
+	if p == nil || p.kind != .Mesh3D || p.model == nil { return Mat4(1), false }
+	if n.bone_seen != p.model.id || n.bone_seen == 0 {
+		n.bone_seen, n.bone_id = p.model.id, bone_find(p.model, n.bone)
+		if n.bone_id < 0 {
+			names := bone_names(p.model)
+			fmt.eprintfln("warning: %s: %s has no bone \"%s\" (it has: %s)", n.name, p.model_path, n.bone, len(names) > 0 ? strings.join(names, ", ", context.temp_allocator) : "none")
+		} else {
+			t := turn_of(rig_node_matrix(p.model.rig, n.bone_id, nil))
+			n.bone_turn = Mat4(1)
+			for r in 0 ..< 3 { for c in 0 ..< 3 { n.bone_turn[r, c] = t[c, r] } }
+		}
+	}
+	if n.bone_id < 0 { return Mat4(1), false }
+	locals: []Local3
+	if p.pose != nil { pose_nodes(p); locals = p.pose.now }
+	b := rig_node_matrix(p.model.rig, n.bone_id, locals)
+	m = turn_of(b) * n.bone_turn
+	at := mat_col(b, 3) * p.size3
+	m[0, 3], m[1, 3], m[2, 3] = at.x, at.y, at.z
+	return m, true
 }
 
 // ---------------- KScript ----------------
@@ -319,6 +405,10 @@ mesh_anim_get :: proc(n: ^Node, name: string) -> (ks.Value, bool) {
 	case "animations":
 		a := ks.new_array()
 		if n.model != nil && n.model.rig != nil { for c in n.model.rig.clips { append(&a.items, ks.Value(c.name)) } }
+		return a, true
+	case "bones":
+		a := ks.new_array()
+		for b in bone_names(n.model) { append(&a.items, ks.Value(ks.gc_string(b))) }
 		return a, true
 	case "playing": return n.playing, true
 	case "loop": return n.loop_anim, true

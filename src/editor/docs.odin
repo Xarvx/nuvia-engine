@@ -120,6 +120,8 @@ play|play(animation, blend)|AnimatedSprite2D, or a Mesh3D whose model has animat
 play_once|play_once(animation, blend)|Mesh3D: plays an animation one time and goes back to the one before. If you call play() meanwhile, that one comes after it.|if Input.is_action_just_pressed("ui_accept"):\n    get_node("Hero").play_once("jump")
 stop|stop()|AnimatedSprite2D, Mesh3D: stops the animation where it is. In 3D, animation = "" goes back to rest.|stop()
 animations|mesh.animations|Mesh3D: names of the animations of its model (a list). animation is the one playing; loop, play_speed (1 = normal, negative = backwards), blend, animation_time and animation_length control it.|print(get_node("Hero").animations)
+bone|node.bone|Any 3D node inside a Mesh3D: name of the bone of the model that it follows (a sword in a hand, a hat on a head). Its position is measured from the bone, with the axes of the model at rest. "" = it follows the model itself.|get_node("Hero/Sword").bone = "hand.R"
+bones|mesh.bones|Mesh3D: names of the bones and moving parts of its model (a list).|print(get_node("Hero").bones)
 animation_finished|signal animation_finished|AnimatedSprite2D, Mesh3D: emitted when an animation that does not loop ends.|animation_finished.connect(self.on_anim_done)
 pressed|signal pressed|TouchButton: emitted when a finger presses the button.|pressed.connect(self.on_jump)
 released|signal released|TouchButton: emitted when the finger lifts.|released.connect(self.on_release)

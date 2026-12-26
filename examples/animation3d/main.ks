@@ -1,11 +1,13 @@
 extends Node
 
 # A model with animations plays them by name: play("run") changes to it smoothly, play_once("jump") goes back by itself.
+# A node inside the model with bone = "hand.R" moves with that bone: the sword, the hat and the backpack here.
 
 var facing = 0.0
 
 func _ready():
     print("animations: ", $Hero/Model.animations)
+    print("bones: ", $Hero/Model.bones)
     $Hero/Model.animation_finished.connect(self.on_finished)
 
 func on_finished():
@@ -33,6 +35,10 @@ func _physics_process(delta):
         model.play_once("jump", 0.1)
     if Input.is_action_just_pressed("wave"):
         model.play_once("wave")
+    if Input.is_action_just_pressed("swap"):
+        var sword = $Hero/Model/Sword
+        sword.bone = "hand.L" if sword.bone == "hand.R" else "hand.R"
+        sword.position = Vec3(-sword.position.x, sword.position.y, sword.position.z)
 
 func _process(delta):
     $Camera.orbit($Hero.position + Vec3(0, 1.1, 0), 0, 18, 6.5)

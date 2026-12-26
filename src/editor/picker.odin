@@ -12,13 +12,13 @@ import "core:strings"
 import mu "vendor:microui"
 import "../engine"
 
-Pick_Mode :: enum { None, File, Node, Folder }
+Pick_Mode :: enum { None, File, Node, Folder, Name }
 
 Picker :: struct {
 	mode:      Pick_Mode,
 	token:     string,
 	title:     string,
-	exts:      [dynamic]string, // File: allowed extensions (".png"); empty = every file
+	exts:      [dynamic]string, // File: allowed extensions (".png"); empty = every file. Name: what there is to choose
 	filter:    [64]u8, filter_len: int,
 	dir:       string, // Folder: absolute folder being listed ("" = the drives / roots)
 	from:      ^Node,  // Node: the answer is a path relative to this node
@@ -52,6 +52,12 @@ pick_file :: proc(token, title: string, exts: []string, current := "") {
 pick_node :: proc(token, title: string, from: ^Node, current := "") {
 	pick_begin(.Node, token, title, current)
 	pk.from = from
+}
+
+// One of a list of names, such as the bones of a model.
+pick_name :: proc(token, title: string, names: []string, current := "") {
+	pick_begin(.Name, token, title, current)
+	for s in names { append(&pk.exts, strings.clone(s)) }
 }
 
 pick_folder :: proc(token, title: string, start := "") {
@@ -143,8 +149,8 @@ picker_window :: proc(ctx: ^mu.Context, w, h: i32) {
 		hr := mu.layout_next(ctx)
 		mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Bold]), title, {hr.x + 6, hr.y + 6}, mu_col(C_TEXT))
 		mu.layout_row(ctx, {26, -1}, 28)
-		mu.draw_icon(ctx, IC_SEARCH, {ctx.last_rect.x + 4, ctx.last_rect.y + 6, 16, 16}, mu_col(C_TEXT_DIM))
-		mu.layout_next(ctx)
+		sr := mu.layout_next(ctx)
+		mu.draw_icon(ctx, IC_SEARCH, {sr.x + 4, sr.y + 6, 16, 16}, mu_col(C_TEXT_DIM))
 		if pk.focus { mu.set_focus(ctx, ctx.last_id); pk.focus = false }
 		tbox(ctx, pk.filter[:], &pk.filter_len)
 		q := strings.to_lower(string(pk.filter[:pk.filter_len]), context.temp_allocator)
@@ -194,6 +200,14 @@ picker_window :: proc(ctx: ^mu.Context, w, h: i32) {
 				}
 				walk(ctx, root, 0, q, &confirm, &do_confirm)
 			}
+		case .Name:
+			if pk.none_ok {
+				if c, d := pk_row(ctx, "(none)", IC_CLOSE, C_TEXT_DIM, T("(none)"), "", pk.cur == ""); c { pk.sel = ""; if d { confirm, do_confirm = "", true } }
+			}
+			for s in pk.exts {
+				if q != "" && !strings.contains(strings.to_lower(s, context.temp_allocator), q) { continue }
+				if c, d := pk_row(ctx, s, IC_NODE, C_ACCENT, s, "", pk.sel == s || (pk.sel == "" && pk.cur == s)); c { pk.sel = s; if d { confirm, do_confirm = s, true } }
+			}
 		case .Folder:
 			mu.layout_row(ctx, {-1}, 24)
 			mu.label(ctx, pk.dir == "" ? T("This computer") : pk.dir)
@@ -229,6 +243,7 @@ picker_window :: proc(ctx: ^mu.Context, w, h: i32) {
 		switch pk.mode {
 		case .File:   hint = pk.sel != "" ? pk.sel : T("Double-click a file, or select it and press Choose.")
 		case .Node:   hint = pk.sel != "" ? pk.sel : T("Double-click a node, or select it and press Choose.")
+		case .Name:   hint = pk.sel != "" ? pk.sel : T("Double-click a name, or select it and press Choose.")
 		case .Folder: hint = T("Open a folder, then press Choose to use it.")
 		case .None:
 		}
@@ -252,12 +267,13 @@ picker_field :: proc(ctx: ^mu.Context, label: string, buf: []u8, len_: ^int, mod
 	mu.label(ctx, label)
 	res := tbox(ctx, buf, len_)
 	token := fmt.tprintf("%v", ctx.last_id)
-	if icon_button(ctx, mode == .Node ? IC_NODE : (mode == .Folder ? IC_FOLDER_OPEN : IC_FOLDER_OPEN), T("Choose from a list..."), false, C_TEXT) {
+	if icon_button(ctx, mode == .Node || mode == .Name ? IC_NODE : (mode == .Folder ? IC_FOLDER_OPEN : IC_FOLDER_OPEN), T("Choose from a list..."), false, C_TEXT) {
 		cur := string(buf[:len_^])
 		switch mode {
 		case .File:   pick_file(token, title, exts, cur)
 		case .Node:   pick_node(token, title, from, cur)
 		case .Folder: pick_folder(token, title, cur)
+		case .Name:   pick_name(token, title, exts, cur)
 		case .None:
 		}
 	}

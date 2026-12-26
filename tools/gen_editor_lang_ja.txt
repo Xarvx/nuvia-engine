@@ -458,6 +458,10 @@ Choose an image|画像を選択
 Model|モデル
 Choose a 3D model|3D モデルを選択
 Repeat|繰り返し
+Bone|ボーン
+Choose the bone it follows|追従するボーンを選択
+Double-click a name, or select it and press Choose.|名前をダブルクリックするか、選択して「選択」を押してください。
+the model has no bone '%s'|モデルにボーン '%s' がありません
 Animation|アニメーション
 Loop|ループ
 Speed|速度

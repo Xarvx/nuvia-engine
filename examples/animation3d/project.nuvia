@@ -4,3 +4,4 @@ width = 1280
 height = 720
 input.wave = F, Pad Y
 input.walk = Left Shift
+input.swap = E, Pad X

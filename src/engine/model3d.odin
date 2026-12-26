@@ -300,7 +300,10 @@ parse_gltf :: proc(m: ^Mesh, path: string, data: []u8) -> string {
 		rest := make([]Local3, len(r.nodes), context.temp_allocator)
 		rig_sample(r, -1, 0, rest)
 		rig_skin(r, rest, m.pos[:], m.nrm[:])
-		if len(r.clips) == 0 { rig_free(r); m.rig = nil }
+		if len(r.clips) == 0 { // nothing will move the vertices: only the bones are kept, for what hangs from them
+			delete(r.pos); delete(r.nrm); delete(r.skin); delete(r.bones)
+			r.pos, r.nrm, r.skin, r.bones = nil, nil, nil, nil
+		}
 	}
 	return ""
 }
@@ -324,6 +327,8 @@ gltf_node :: proc(gl: ^Gltf, index: int, parent: Mat4, parent_index: int, depth:
 	if r := gl.mesh.rig; r != nil {
 		r.nodes[index] = {parent = parent_index, rest = rest, fixed = fixed, mat = local}
 		append(&r.order, index)
+		_, skinned := n["skin"]
+		if name := str(n, "name"); name != "" && !skinned { r.nodes[index].name = strings.clone(name) } // a skinned mesh is not a bone
 	}
 	if _, has := n["mesh"]; has {
 		if msh, found := at(arr(gl.root, "meshes"), int(num(n, "mesh", -1))); found {

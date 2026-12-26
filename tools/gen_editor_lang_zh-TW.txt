@@ -458,6 +458,10 @@ Choose an image|選擇圖片
 Model|模型
 Choose a 3D model|選擇 3D 模型
 Repeat|重複
+Bone|骨骼
+Choose the bone it follows|選擇要跟隨的骨骼
+Double-click a name, or select it and press Choose.|雙擊名稱，或選取後按「選擇」。
+the model has no bone '%s'|模型沒有骨骼 '%s'
 Animation|動畫
 Loop|循環
 Speed|速度

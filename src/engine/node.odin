@@ -152,6 +152,9 @@ Node :: struct {
 	model:     ^Mesh,          // Mesh3D: drawn instead of the shape (model3d.odin); shared, never freed
 	model_path: string,        // Mesh3D: what the scene asked for, kept even when it cannot be read
 	pose:      ^Pose,          // Mesh3D: runtime, its model as it is now (rig3d.odin). Uses `animation`, `playing`, `loop_anim`, `anim_time` too
+	bone:      string,         // any 3D node inside a Mesh3D: name of the bone of its model that it follows ("" = the model itself)
+	bone_id, bone_seen: int,   // runtime: that bone in the rig (-1 = there is none) / Mesh.id it was looked up in (0 = not yet)
+	bone_turn: Mat4,           // runtime: undoes the turn the bone has at rest
 	play_speed, blend: f32,    // Mesh3D: animation speed (1 = normal) / seconds to change from one to another
 	texture_repeat: Vec2,      // Mesh3D: how many times the picture repeats
 	fov:       f32,            // Camera3D: vertical field of view
@@ -238,7 +241,7 @@ node_init_defaults :: proc(n: ^Node, kind: Node_Kind) {
 // GC finalizer: the node is unreachable (no tree, no script value). Releases only its own memory.
 node_finalize :: proc(self: ^ks.Native) {
 	n := cast(^Node)self.data
-	for s in ([]string{n.name, n.text, n.font_path, n.script_path, n.animations, n.animation, n.solid_tiles, n.action}) {
+	for s in ([]string{n.name, n.text, n.font_path, n.script_path, n.animations, n.animation, n.solid_tiles, n.action, n.bone}) {
 		if len(s) > 0 { delete(s) }
 	}
 	for k, v in n.script_vars { delete(k); delete(v) }

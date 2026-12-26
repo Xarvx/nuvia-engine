@@ -132,8 +132,7 @@ g3_update :: proc(cam: ^Node, w, h: f32, sel: ^Node, px, py: f32) {
 		}
 		cols: [3]Vec3
 		for i in 0 ..< 3 { cols[i] = rot(g3.basis0[i], a, cs, sn) }
-		if sel.parent != nil && engine.is_3d(sel.parent) { // into the parent's frame
-			pm := engine.node_global_matrix3(sel.parent)
+		if pm, held := engine.node_parent_matrix3(sel); held { // into the parent's frame
 			pc := [3]Vec3{engine.vnorm(engine.mat_col(pm, 0)), engine.vnorm(engine.mat_col(pm, 1)), engine.vnorm(engine.mat_col(pm, 2))}
 			for i in 0 ..< 3 { c := cols[i]; cols[i] = {engine.vdot(pc[0], c), engine.vdot(pc[1], c), engine.vdot(pc[2], c)} }
 		}

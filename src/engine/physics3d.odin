@@ -208,8 +208,7 @@ world_pose :: proc(n: ^Node) -> (pos: Vec3, q: JQuat) {
 // affine; a rotated parent gets the rotation re-expressed relative to it).
 set_world_pose :: proc(n: ^Node, pos: Vec3, q: JQuat) {
 	bx, by, bz := quat_to_basis(q)
-	if n.parent != nil && is_3d(n.parent) {
-		pm := node_global_matrix3(n.parent)
+	if pm, held := node_parent_matrix3(n); held {
 		inv := linalg_inverse(pm)
 		n.pos3 = {inv[0, 0] * pos.x + inv[0, 1] * pos.y + inv[0, 2] * pos.z + inv[0, 3], inv[1, 0] * pos.x + inv[1, 1] * pos.y + inv[1, 2] * pos.z + inv[1, 3], inv[2, 0] * pos.x + inv[2, 1] * pos.y + inv[2, 2] * pos.z + inv[2, 3]}
 		rot := proc(m: Mat4, v: Vec3) -> Vec3 { return {m[0, 0] * v.x + m[0, 1] * v.y + m[0, 2] * v.z, m[1, 0] * v.x + m[1, 1] * v.y + m[1, 2] * v.z, m[2, 0] * v.x + m[2, 1] * v.y + m[2, 2] * v.z} }

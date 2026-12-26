@@ -67,6 +67,7 @@ Editor :: struct {
 	font_buf:   [256]u8, font_len:   int,
 	tex_buf:    [256]u8, tex_len:    int,
 	model_buf:  [256]u8, model_len:  int,
+	bone_buf:   [128]u8, bone_len:   int,
 	newscene_buf: [128]u8, newscene_len: int,
 
 	files:      [dynamic]string,
