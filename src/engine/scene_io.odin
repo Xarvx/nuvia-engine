@@ -231,32 +231,3 @@ node_to_string :: proc(n: ^Node) -> string {
 	write_node(&sb, n, 0)
 	return strings.to_string(sb)
 }
-
-save_project :: proc(p: Project) -> bool {
-	sb := strings.builder_make(context.temp_allocator)
-	fmt.sbprintf(&sb, "name = \"%s\"\nmain_scene = \"%s\"\nwidth = %d\nheight = %d\n", p.name, p.main_scene, p.width, p.height)
-	if p.icon != "" { fmt.sbprintf(&sb, "icon = \"%s\"\n", p.icon) }
-	if p.package_name != "" { fmt.sbprintf(&sb, "package = \"%s\"\n", p.package_name) }
-	if p.orientation != "" { fmt.sbprintf(&sb, "orientation = \"%s\"\n", p.orientation) }
-	fmt.sbprintf(&sb, "version = \"%s\"\nversion_code = %d\n", p.version == "" ? "1.0" : p.version, max(p.version_code, 1))
-	if p.gravity != 980 { fmt.sbprintf(&sb, "gravity = %.2f\n", p.gravity) }
-	fmt.sbprintf(&sb, "render_scale = %.2f\n", p.render_scale)
-	if p.renderer != "" { fmt.sbprintf(&sb, "renderer = \"%s\"\n", p.renderer) }
-	if p.translations != "" { fmt.sbprintf(&sb, "translations = \"%s\"\n", p.translations) }
-	if p.locale != "" { fmt.sbprintf(&sb, "locale = \"%s\"\n", p.locale) }
-	if len(p.font_fallback) > 0 { fmt.sbprintf(&sb, "font_fallback = \"%s\"\n", strings.join(p.font_fallback, ", ", context.temp_allocator)) }
-	for code, f in p.font_lang { fmt.sbprintf(&sb, "font.%s = \"%s\"\n", code, f) }
-	for code, l in p.fallback_lang { fmt.sbprintf(&sb, "font_fallback.%s = \"%s\"\n", code, strings.join(l, ", ", context.temp_allocator)) }
-	if p.fallback_locale != "" { fmt.sbprintf(&sb, "fallback_locale = \"%s\"\n", p.fallback_locale) }
-	if p.no_antialias { fmt.sbprintf(&sb, "antialias = false\n") }
-	fmt.sbprintf(&sb, "max_fps = %d\n", p.max_fps)
-	for def in p.inputs { fmt.sbprintf(&sb, "input.%s = %s\n", def.name, strings.join(def.keys, ", ", context.temp_allocator)) }
-	for nm, i in p.layer_names { if nm != "" { fmt.sbprintf(&sb, "layer.%d = \"%s\"\n", i + 1, nm) } }
-	for a in p.autoloads { fmt.sbprintf(&sb, "autoload.%s = %s\n", a.name, a.path) }
-	if p.y_up { fmt.sbprintf(&sb, "y_axis = up\n") }
-	if p.konsole != "" { fmt.sbprintf(&sb, "konsole = %s\n", p.konsole) }
-	if p.konsole_key != "" { fmt.sbprintf(&sb, "konsole_key = \"%s\"\n", p.konsole_key) }
-	if p.konsole_pass != "" { fmt.sbprintf(&sb, "konsole_pass = \"%s\"\n", p.konsole_pass) }
-	fmt.sbprintf(&sb, "format = %d\n", PROJECT_FORMAT)
-	return write_file(fmt.tprintf("%s/project.nuvia", vfs.root), transmute([]byte)strings.to_string(sb))
-}

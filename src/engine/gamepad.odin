@@ -77,7 +77,7 @@ pads_poll :: proc(keys: ^[SDL.NUM_SCANCODES]bool, suppressed: bool) {
 	pad_axis = {}
 	if suppressed { return }
 	m := SDL.GetMouseState(nil, nil)
-	for b in 0 ..< 5 { keys[PSEUDO_MOUSE + b] = m & (1 << u32(b)) != 0 }
+	for b, i in ([5]u32{0, 2, 1, 3, 4}) { keys[PSEUDO_MOUSE + i] = m & (1 << b) != 0 } // SDL: left, middle, right, X1, X2
 	if g.input.mouse_down { keys[PSEUDO_MOUSE] = true } // the first finger also drives the mouse button
 	for p in pads {
 		for b in 0 ..< 15 { if SDL.GameControllerGetButton(p, SDL.GameControllerButton(b)) != 0 { keys[PSEUDO_PAD + b] = true } }

@@ -15,47 +15,6 @@ ENGINE_NAME    :: "Nuvia Engine"
 ENGINE_VERSION :: "0.1.0"
 PHYSICS_FPS    :: 60
 
-Project :: struct {
-	name:       string,
-	main_scene: string,
-	width:      int,
-	height:     int,
-	// export metadata (all optional)
-	icon:         string, // launcher icon (png) relative to the project
-	package_name: string, // Android application id, default dev.nuvia.<name>
-	orientation:  string, // landscape | portrait | auto (default: from width/height)
-	version:      string, // user-visible version, default "1.0"
-	version_code: int,    // Android versionCode, default 1
-	gravity:      f32,    // 2D gravity (px/s^2, down); project.nuvia: gravity = 980. Scripts can change it with Physics2D.gravity
-	render_scale: f32,    // 3D internal resolution (0.25..1, default 0.5: soft and cheap)
-	translations:    string, // project.nuvia: translations = a.nlf, b.nlf (docs/I18N.md)
-	locale:          string, // project.nuvia: locale = auto | es | ...  (default auto: the device language if the game has it)
-	font_fallback:   []string, // project.nuvia: font_fallback = a.ttf, b.ttf (fonts tried for characters the Label's font lacks: CJK, Cyrillic...)
-	font_lang:       map[string]string,   // project.nuvia: font.<lang> = x.ttf (font_i18n.odin)
-	fallback_lang:   map[string][]string, // project.nuvia: font_fallback.<lang> = a.ttf, b.ttf
-	fallback_locale: string, // project.nuvia: fallback_locale = en (default: first language of the tables)
-	renderer:     string, // 3D backend: auto | software (project.nuvia: renderer)
-	no_antialias: bool,   // project.nuvia: antialias = false turns the 3D edge smoothing off
-	inputs:       []Input_Def, // project.nuvia: input.<action> = Key, Key (replaces/extends the built-in ui_* actions)
-	autoloads:    []Autoload,  // project.nuvia: autoload.<Name> = path.ks|path.nscn (created at start, live across scenes, global by <Name>)
-	layer_names:  [32]string,  // project.nuvia: layer.<1..32> = name (2D collision layers; scripts can use the name)
-	y_up:         bool,   // project.nuvia: y_axis = up (default down). See node.odin y_up()
-	konsole:      string, // project.nuvia: konsole = on | off (docs/KONSOLE.md). The exporter writes off | on | debug into the pack
-	konsole_key:  string, // combo that opens the console of a release build with konsole = on (default ctrl+shift+f10)
-	konsole_pass: string, // sha256 (konsole_hash) of its optional password
-	format:       int,    // project.nuvia: format = N (files written by older/newer editors; 0 = none)
-	max_fps:      int,    // frame cap (0 = unlimited, i.e. vsync only). Default: 60 on Android, 0 elsewhere
-}
-
-PROJECT_FORMAT :: 1 // bump when project.nuvia changes in a way older editors would misread
-
-Input_Def :: struct { name: string, keys: []string } // keys: SDL scancode names ("Space", "Left", "A", "Left Shift"...)
-Autoload  :: struct { name, path: string }
-
-// Phones refresh at 90/120/144 Hz: rendering that fast burns battery and heats mid-range devices for no gain in a
-// 60 Hz-designed game, so Android defaults to 60. Set `max_fps = 0` (or 120) in project.nuvia to opt out.
-when ODIN_PLATFORM_SUBTARGET == .Android { DEFAULT_MAX_FPS :: 60 } else { DEFAULT_MAX_FPS :: 0 }
-
 Texture :: struct {
 	handle: ^SDL.Texture,
 	size:   Vec2,
@@ -129,76 +88,6 @@ Engine :: struct {
 
 g: ^Engine
 
-// ---------------- project ----------------
-
-parse_project :: proc(source: string) -> Project {
-	text := source
-	inputs := make([dynamic]Input_Def)
-	autoloads := make([dynamic]Autoload)
-	p := Project{name = "Nuvia Game", main_scene = "main.nscn", width = 1280, height = 720, version = "1.0", version_code = 1, max_fps = DEFAULT_MAX_FPS, render_scale = 0.5, gravity = 980}
-	for line in strings.split_lines_iterator(&text) {
-		l := strings.trim_space(line)
-		if l == "" || l[0] == '#' || l[0] == ';' { continue }
-		eq := strings.index_byte(l, '=')
-		if eq < 0 { continue }
-		key := strings.trim_space(l[:eq])
-		val := strings.trim(strings.trim_space(l[eq + 1:]), "\"")
-		if strings.has_prefix(key, "input.") {
-			keys := make([dynamic]string)
-			for part in strings.split(val, ",", context.temp_allocator) { if t := strings.trim_space(part); t != "" { append(&keys, strings.clone(t)) } }
-			append(&inputs, Input_Def{strings.clone(key[6:]), keys[:]})
-			continue
-		}
-		if strings.has_prefix(key, "font.") {
-			if p.font_lang == nil { p.font_lang = make(map[string]string) }
-			p.font_lang[strings.clone(key[5:])] = strings.clone(val)
-			continue
-		}
-		if strings.has_prefix(key, "font_fallback.") {
-			if p.fallback_lang == nil { p.fallback_lang = make(map[string][]string) }
-			list := make([dynamic]string)
-			for part in strings.split(val, ",", context.temp_allocator) { if t := strings.trim_space(part); t != "" { append(&list, strings.clone(t)) } }
-			p.fallback_lang[strings.clone(key[14:])] = list[:]
-			continue
-		}
-		if strings.has_prefix(key, "layer.") {
-			if i, ok := strconv.parse_int(key[6:]); ok && i >= 1 && i <= 32 { p.layer_names[i - 1] = strings.clone(val) }
-			continue
-		}
-		if strings.has_prefix(key, "autoload.") { append(&autoloads, Autoload{strings.clone(key[9:]), strings.clone(val)}); continue }
-		switch key {
-		case "name":       p.name = strings.clone(val)
-		case "main_scene": p.main_scene = strings.clone(val)
-		case "width":      p.width = strconv.parse_int(val) or_else 1280
-		case "height":     p.height = strconv.parse_int(val) or_else 720
-		case "icon":         p.icon = strings.clone(val)
-		case "package":      p.package_name = strings.clone(val)
-		case "orientation":  p.orientation = strings.clone(val)
-		case "version":      p.version = strings.clone(val)
-		case "version_code": p.version_code = strconv.parse_int(val) or_else 1
-		case "gravity":      p.gravity = strconv.parse_f32(val) or_else 980
-		case "render_scale": p.render_scale = clamp(strconv.parse_f32(val) or_else 0.5, 0.25, 1)
-		case "renderer":     p.renderer = strings.clone(val)
-		case "translations": p.translations = strings.clone(val)
-		case "locale":       p.locale = strings.clone(val)
-		case "fallback_locale": p.fallback_locale = strings.clone(val)
-		case "font_fallback":
-			list := make([dynamic]string)
-			for part in strings.split(val, ",", context.temp_allocator) { if t := strings.trim_space(part); t != "" { append(&list, strings.clone(t)) } }
-			p.font_fallback = list[:]
-		case "y_axis":       p.y_up = strings.to_lower(val, context.temp_allocator) == "up"
-		case "konsole":      p.konsole = strings.to_lower(val, context.temp_allocator); p.konsole = strings.clone(p.konsole)
-		case "konsole_key":  p.konsole_key = strings.clone(val)
-		case "konsole_pass": p.konsole_pass = strings.clone(val)
-		case "format":       p.format = strconv.parse_int(val) or_else 0
-		case "antialias":    p.no_antialias = val == "false" || val == "0" || val == "off"
-		case "max_fps":      p.max_fps = max(strconv.parse_int(val) or_else 0, 0)
-		}
-	}
-	p.inputs, p.autoloads = inputs[:], autoloads[:]
-	return p
-}
-
 // ---------------- init / shutdown ----------------
 
 init :: proc(headless := false, editor := false, no_project := false) -> bool {
@@ -218,7 +107,9 @@ init :: proc(headless := false, editor := false, no_project := false) -> bool {
 		fmt.eprintln("error: project.nuvia not found (run from a project folder or pass its path)")
 		return false
 	}
-	g.project = parse_project(ptext)
+	warnings := make([dynamic]string, context.temp_allocator)
+	g.project = parse_project(ptext, &warnings)
+	for w in warnings { fmt.eprintfln("warning: %s", w); delete(w) }
 	g.view_size = {f32(g.project.width), f32(g.project.height)}
 	g.render_scale = g.project.render_scale
 	p2.gravity = {0, g.project.gravity}

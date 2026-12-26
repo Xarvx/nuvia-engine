@@ -16,68 +16,120 @@ VFS :: struct {
 	root:    string,            // project dir when running from disk
 	pack:    []byte,            // whole pack when running from .npk
 	entries: map[string][2]u64, // path -> (offset, size) inside pack
+	told:    map[string]bool,   // paths already warned about
 }
 
 vfs: VFS
 
+// One way of writing each path, whatever the way it was given: "res://ui\\./x.png" and "ui/sub/../x.png" are "ui/x.png".
 normalize_path :: proc(p: string) -> string {
-	s, _ := strings.replace_all(p, "\\", "/", context.temp_allocator)
-	s = strings.trim_prefix(s, "res://")
-	s = strings.trim_prefix(s, "./")
-	return s
+	s := strings.trim_prefix(p, "res://")
+	ready := true
+	from := 0
+	for i in 0 ..= len(s) {
+		if i < len(s) && s[i] != '/' { if s[i] == '\\' { ready = false; break }; continue }
+		part := s[from:i]
+		if (part == "" && len(s) > 0) || part == "." || part == ".." { ready = false; break }
+		from = i + 1
+	}
+	if ready { return s }
+
+	s, _ = strings.replace_all(s, "\\", "/", context.temp_allocator)
+	start := strings.has_prefix(s, "//") ? "//" : strings.has_prefix(s, "/") ? "/" : "" // a full path (or one of the network)
+	parts := make([dynamic]string, context.temp_allocator)
+	for part in strings.split_iterator(&s, "/") {
+		switch {
+		case part == "" || part == ".":
+		case part == ".." && len(parts) > 0 && parts[len(parts) - 1] != "..": pop(&parts)
+		case: append(&parts, part)
+		}
+	}
+	return strings.concatenate({start, strings.join(parts[:], "/", context.temp_allocator)}, context.temp_allocator)
 }
 
 vfs_mount_dir :: proc(dir: string) { vfs.root = dir }
 
 // Try to mount a pack appended to `exe_path`, or `<exe dir>/game.npk`.
 vfs_mount_embedded :: proc(exe_path: string) -> bool {
-	if data, ok := read_file(exe_path); ok {
+	if data, ok := map_file(exe_path); ok {
 		if len(data) > NPK_FOOTER_SIZE && string(data[len(data) - 4:]) == NPK_FOOTER_MAGIC {
-			off, _ := endian.get_u64(data[len(data) - NPK_FOOTER_SIZE:], .Little)
-			if int(off) < len(data) { if vfs_mount_pack(data[off:len(data) - NPK_FOOTER_SIZE]) { return true } }
+			end := len(data) - NPK_FOOTER_SIZE
+			off, _ := endian.get_u64(data[end:], .Little)
+			if off < u64(end) && vfs_mount_pack(data[off:end]) { return true }
+			fmt.eprintln("error: the game's files inside the executable are damaged")
 		}
-		delete(data)
+		unmap_file(data)
 	}
 	dir := filepath.dir(exe_path)
 	// next to the executable, or (macOS .app bundle) in ../Resources
 	for pack_path in ([]string{fmt.tprintf("%s/game.npk", dir), fmt.tprintf("%s/../Resources/game.npk", dir)}) {
-		if data, ok := read_file(pack_path); ok {
+		if data, ok := map_file(pack_path); ok {
 			if vfs_mount_pack(data) { return true }
+			fmt.eprintfln("error: %s is damaged", pack_path)
+			unmap_file(data)
 		}
 	}
 	return false
 }
 
+// `data` is kept while the game runs. Nothing changes unless the whole pack makes sense.
 vfs_mount_pack :: proc(data: []byte) -> bool {
 	if len(data) < 8 || string(data[:4]) != NPK_MAGIC { return false }
 	count, _ := endian.get_u32(data[4:], .Little)
 	pos := 8
-	vfs.pack = data
-	vfs.entries = make(map[string][2]u64)
+	if u64(count) * 18 > u64(len(data)) { return false } // 18 = the least that an entry takes
+	entries := make(map[string][2]u64, int(count))
 	for _ in 0 ..< count {
-		if pos + 2 > len(data) { return false }
+		if pos + 2 > len(data) { delete(entries); return false }
 		plen, _ := endian.get_u16(data[pos:], .Little)
 		pos += 2
-		if pos + int(plen) + 16 > len(data) { return false }
-		path := strings.clone(string(data[pos:pos + int(plen)]))
+		if pos + int(plen) + 16 > len(data) { delete(entries); return false }
+		path := string(data[pos:pos + int(plen)])
 		pos += int(plen)
 		off, _ := endian.get_u64(data[pos:], .Little)
 		size, _ := endian.get_u64(data[pos + 8:], .Little)
 		pos += 16
-		if off + size > u64(len(data)) { return false }
-		vfs.entries[path] = {off, size}
+		if off > u64(len(data)) || size > u64(len(data)) - off { delete(entries); return false }
+		entries[path] = {off, size}
 	}
+	delete(vfs.entries)
+	vfs.pack, vfs.entries = data, entries
 	return true
+}
+
+// Where a file is in the pack. Windows does not mind capitals and the pack does: a game that asked for "Hero.png" when
+// the file is "hero.png" worked while developing, so it must work when exported too.
+@(private = "file")
+vfs_entry :: proc(p: string) -> (e: [2]u64, ok: bool) {
+	if e, ok = vfs.entries[p]; ok { return }
+	for name, found in vfs.entries {
+		if len(name) == len(p) && strings.equal_fold(name, p) {
+			vfs_tell(p, fmt.tprintf("the file is called \"%s\"", name))
+			return found, true
+		}
+	}
+	return
+}
+
+@(private = "file")
+vfs_tell :: proc(p, what: string) {
+	if vfs.told[p] { return }
+	vfs.told[strings.clone(p)] = true
+	fmt.eprintfln("warning: \"%s\": %s", p, what)
 }
 
 vfs_read :: proc(path: string) -> ([]byte, bool) {
 	p := normalize_path(path)
+	if p == "" { return nil, false }
 	if vfs.pack != nil {
-		if e, ok := vfs.entries[p]; ok { return vfs.pack[e[0]:e[0] + e[1]], true }
+		e, ok := vfs_entry(p)
+		return ok ? vfs.pack[e[0]:e[0] + e[1]] : nil, ok
+	}
+	if p == ".." || strings.has_prefix(p, "../") {
+		vfs_tell(p, "it is out of the project's folder, so an exported game would not have it")
 		return nil, false
 	}
-	full := fmt.tprintf("%s/%s", vfs.root, p)
-	return read_file(full)
+	return read_file(fmt.tprintf("%s/%s", vfs.root, p))
 }
 
 // Frees a buffer returned by vfs_read / vfs_read_string once the caller is done with it
@@ -89,4 +141,11 @@ vfs_release :: proc(data: []byte) {
 vfs_read_string :: proc(path: string) -> (string, bool) {
 	b, ok := vfs_read(path)
 	return string(b), ok
+}
+
+vfs_exists :: proc(path: string) -> bool {
+	p := normalize_path(path)
+	if p == "" { return false }
+	if vfs.pack != nil { _, ok := vfs_entry(p); return ok }
+	return file_mtime(fmt.tprintf("%s/%s", vfs.root, p)) != 0
 }

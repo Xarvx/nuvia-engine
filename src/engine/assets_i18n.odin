@@ -8,12 +8,6 @@ import "core:strings"
 // language to the language without region, then the project's fallback language, and ends at the file itself.
 // Nothing to configure: a scene or script asks for "logo.png" and gets the right one (docs/I18N.md).
 
-vfs_exists :: proc(path: string) -> bool {
-	p := normalize_path(path)
-	if vfs.pack != nil { _, ok := vfs.entries[p]; return ok }
-	return file_mtime(fmt.tprintf("%s/%s", vfs.root, p)) != 0
-}
-
 @(private = "file") loc_cache: map[string]string
 @(private = "file") loc_cache_version := -1
 
