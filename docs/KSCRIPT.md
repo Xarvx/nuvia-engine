@@ -24,6 +24,8 @@ func take(d: int = 1) -> int:
 - `const X = 1` no cambia. Los tipos valen también para los parámetros y para lo que devuelve una función: `func f(a: int, b = 2) -> bool:`.
 - Una variable declarada dentro de un bloque (`if`, `for`...) solo existe en él, y puede llamarse como otra de fuera. Dos veces en el mismo bloque es un error.
 - Números: `1_000`, `0xFF`, `0b1010`, `.5`, `2e-3`. Textos: `"..."` o `'...'`, con `\n \t \" \\ \u00e1`.
+- `true` y `false` no son números: `true + 1` es un error, y una propiedad que pide un número no los acepta (para convertirlos, `int(x)` o `float(x)`).
+- Al enseñarlo (`print`, `str`), un número se escribe entero y sin colas: `1000000` y no `1e+06`, `0.1` y no `0.10000000149`. Para fijar los decimales, `"%.2f" % x`.
 - Una línea larga sigue en la siguiente dentro de `( )`, `[ ]`, `{ }`, o acabándola en `\`.
 
 ## Operadores
@@ -125,8 +127,12 @@ func on_died(reason):                 # puede dejarse los últimos argumentos qu
 ## Nodos
 
 `self` es el nodo del script; sus propiedades y métodos se usan sin nada delante (`position`, `get_node("X")`).
-Propiedades: `name, parent, visible, text, font, font_size, align, position, global_position, rotation, scale, z_index, size, color, centered, zoom, texture(set)`.
-Métodos: `get_node(path), get_parent(), get_children(), add_child(n), remove_child(n), queue_free(), translate(v), rotate(grados), look_at(p)`.
+Todos tienen `name, parent, visible, while_paused, locked, scene` y `get_node(ruta) get_parent() get_children() get_child_count() add_child(n) remove_child(n) queue_free() is_inside_tree()`;
+los que están en un sitio, además, `position, global_position, rotation, scale` y `translate(v) rotate(grados) look_at(punto)`. Lo de cada tipo está en su documento
+(PHYSICS.md, 3D.md, TILEMAP.md, INPUT.md, ANIMATION.md...), y en el editor basta con dejar el ratón encima de un nombre para ver qué hace, con un ejemplo.
+
+Lo que no vale se dice con su línea y no cambia nada: `position = 3` da *'position' of Node2D must be a Vec2, got 3*, y un nombre mal escrito, el más parecido
+(*did you mean 'position'?*).
 
 Crear: `var n = ColorRect.new()`. Escenas: `Game.instantiate("enemy.nscn")`, `Game.change_scene("level2.nscn")`.
 
@@ -134,7 +140,7 @@ Crear: `var n = ColorRect.new()`. Escenas: `Game.instantiate("enemy.nscn")`, `Ga
 
 ### Label (texto)
 `text`, `font` (ruta a `.ttf` del proyecto; vacío = fuente integrada), `font_size` (px), `align` (`"left"|"center"|"right"`), `color`, `size` (ancho de caja para alinear; 0 = ajustar al texto), `text_size` (solo lectura).
-La fuente integrada es ASCII y tosca (acentos se pliegan: á→a); para juegos reales incluye un `.ttf` (cubre Latin-1: español completo).
+Las letras integradas son finas y sencillas, y tienen los signos de los idiomas de Europa con alfabeto latino; para un juego de verdad incluye un `.ttf` (ver FONTS.md).
 
 ## Globales
 

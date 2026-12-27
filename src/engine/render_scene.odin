@@ -1,6 +1,5 @@
 package engine
 
-import "core:fmt"
 
 // The seam between the scene tree and the 3D renderers.
 //
@@ -51,7 +50,7 @@ BACKEND_NAMES := [Renderer_Backend]string{.Auto = "auto", .Software = "software"
 parse_backend :: proc(name: string) -> Renderer_Backend {
 	for n, b in BACKEND_NAMES { if n == name { return b } }
 	if name == "opengl" { return .GL }
-	if name != "" { fmt.eprintfln("warning: unknown renderer \"%s\", using auto", name) }
+	if name != "" { warn("project.nuvia: there is no renderer \"%s\": it can be auto, software or gl", name) }
 	return .Auto
 }
 

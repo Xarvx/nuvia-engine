@@ -46,7 +46,8 @@ parse_script :: proc(src: string, path: string) -> (script: ^Script, err: string
 	return false
 }
 @(private) fail :: proc(p: ^Parser, msg: string, line := 0) {
-	if p.err == "" { p.err = fmt.aprintf("%s:%d: %s", p.script.path, line > 0 ? line : peek(p).line, msg) }
+	if p.err != "" { return }
+	p.err = p.script.path == "" ? strings.clone(msg) : fmt.aprintf("%s:%d: %s", p.script.path, line > 0 ? line : peek(p).line, msg)
 }
 @(private) expect :: proc(p: ^Parser, k: Token_Kind, what := "") -> ^Token {
 	if check(p, k) { return advance(p) }

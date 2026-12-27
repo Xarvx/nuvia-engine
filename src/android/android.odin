@@ -75,7 +75,7 @@ sdl_main :: proc "c" (argc: c.int, argv: [^]cstring) -> c.int {
 		return 1
 	}
 	if !engine.init() { return 1 }
-	engine.run()
+	ok := engine.run()
 	engine.shutdown()
-	return 0
+	return ok ? 0 : 1
 }

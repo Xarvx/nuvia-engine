@@ -2,8 +2,8 @@
 
 Nuvia dibuja el texto de los `Label` con fuentes TTF/OTF.
 
-- **Latin-1** (español, inglés, portugués, francés, alemán…) va en un atlas fijo y rápido, como siempre.
-- **Cualquier otro carácter** (japonés, chino, coreano, cirílico, griego…) se rasteriza *bajo demanda*: la primera vez que aparece se dibuja en una página de atlas de 1024×1024 (hasta 8 páginas por fuente) y se reutiliza. 3.000 caracteres CJK a 14 px caben en una sola página.
+- Cada letra se dibuja **la primera vez que hace falta**, al tamaño pedido, en unas láminas de 1024×1024 que comparten todas las fuentes y todos los tamaños (hasta 8, 32 si no bastan), y después se reutiliza: una pantalla llena de texto cuesta unas pocas llamadas de dibujo. 3.000 caracteres CJK a 14 px caben en una sola lámina.
+- Un archivo de fuente se lee una vez, aunque se use a muchos tamaños.
 - **Fuentes de respaldo**: si la fuente del `Label` no tiene un carácter, se prueba en las de `font_fallback`, en orden:
 
 ```
@@ -12,8 +12,9 @@ font_fallback = NotoSansJP-Regular.ttf, NotoSans-Regular.ttf
 ```
 
   También se edita en *Proyecto ▸ Ajustes ▸ Fuentes de respaldo*. Las rutas son relativas al proyecto y las fuentes viajan en el pack al exportar.
-- La fuente **integrada** (la de los `Label` sin `font`) solo tiene ASCII: si el texto contiene alfabetos no latinos y hay `font_fallback`, ese texto se dibuja con la primera fuente de respaldo.
-- Se admiten `.ttf`, `.otf` (CFF básico) y `.ttc` (se usa la primera fuente de la colección).
+- La fuente **integrada** (la de los `Label` sin `font`) son letras finas hechas de rayas, para que un juego pueda decir algo desde el primer minuto. Tiene los signos de los idiomas de Europa que usan el alfabeto latino (`ñ é ü ç ø ł ő ş ž ß æ ¿ ¡ « » …`); si el texto lleva otros alfabetos y hay `font_fallback`, ese texto se dibuja entero con la primera fuente de respaldo.
+- Se admiten `.ttf`, `.otf` (CFF básico) y `.ttc` (se usa la primera fuente de la colección). Un `.woff` es una fuente comprimida para páginas web: hay que convertirla antes.
+- Un archivo que falta, está cortado o dañado se avisa **una vez**, con el motivo, y ese texto usa las letras integradas. Mientras desarrollas se vuelve a mirar cada segundo: cuando el archivo aparece, el texto cambia solo.
 
 ## Árabe, hebreo y escritura de derecha a izquierda
 
@@ -32,8 +33,7 @@ Sin librerías externas (`src/uni/bidi.odin`, con tests en `tests/bidi_test.odin
 - Devanagari, tailandés, bengalí… solo se dibujan bien en un build con HarfBuzz (ver abajo); sin él muestran glifos sueltos.
 - Sin controles de incrustación/aislamiento bidireccionales (LRE, RLI…) ni posicionamiento fino de marcas (no se lee GPOS).
 - **Fuentes variables**: stb_truetype solo usa la instancia por defecto. Si la fuente sale demasiado fina, genera una instancia estática (p. ej. con `fontTools.varLib.instancer`).
-- Si una fuente llena sus 8 páginas, el resto de caracteres se muestra como `?` y se avisa una vez en la consola.
-- El texto de la interfaz **del editor** sigue siendo Latin-1.
+- Cuando las láminas se llenan (muchas fuentes, tamaños muy grandes o miles de caracteres), se vacían entre un fotograma y otro y las letras se vuelven a dibujar según hacen falta. Una letra más grande que una lámina no se ve.
 - Solo el ejemplo `languages` trae fuentes CJK/árabe/hebreo: tu juego debe incluir las suyas (licencia OFL como Noto, M PLUS, etc.).
 
 ## Fuentes por idioma
@@ -50,7 +50,7 @@ font.es = fonts/NotoSans.ttf                                 # fuente de los Lab
 - Se busca el idioma exacto (`zh-TW`), luego sin región (`zh`); después se añade la lista general.
 - `font.<idioma>` solo afecta a los Label **sin** fuente propia.
 - En el editor: **Proyecto > Ajustes del proyecto > Idiomas > Fuentes por idioma** (una fila por idioma: código, fuente y fuentes de respaldo).
-- Al cambiar `Locale.language` los textos se redibujan con la nueva lista (el motor descarta lo dibujado con la anterior). Código: `engine/font_i18n.odin`. Ejemplo: `examples/languages`.
+- Al cambiar `Locale.language` los textos se redibujan con la nueva lista (las letras que ya se habían dibujado con otra se buscan de nuevo). Código: `engine/font_i18n.odin`. Ejemplo: `examples/languages`.
 
 ## Escrituras complejas con HarfBuzz (devanagari, bengalí, tamil, tailandés, laosiano, jemer, birmano, tibetano...)
 
@@ -59,7 +59,7 @@ conjuntos de consonantes, matras que se reordenan (la *i* de `कि`), marcas e
 
 - Cada línea se divide en tramos de una sola escritura (el latín y los signos se quedan con su tramo); cada tramo usa la primera
   fuente que tiene todos sus caracteres (la del `Label`, luego `font_fallback`). Así `"Hello नमस्ते"` mezcla Latin y devanagari.
-- Los glifos se dibujan por **id** (no por carácter) en las mismas páginas de atlas bajo demanda que el CJK.
+- Los glifos se dibujan por **número** (no por carácter) en las mismas láminas que las demás letras.
 - Hace falta una fuente que cubra la escritura (Noto Sans Devanagari / Thai / Bengali...; en Windows sirven Nirmala UI y Leelawadee UI
   para probar, pero no se pueden redistribuir con el juego). Ponla en `font` o en `font_fallback`.
 - No se usa para texto de derecha a izquierda (árabe/hebreo siguen con `uni`), ni en la interfaz del editor.

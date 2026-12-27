@@ -2,7 +2,6 @@ package engine
 
 import "base:runtime"
 import "core:c/libc"
-import "core:fmt"
 import "core:strings"
 import SDL "vendor:sdl2"
 import vorbis "vendor:stb/vorbis"
@@ -43,14 +42,14 @@ audio_init :: proc() {
 	audio.master = 1
 	audio.next_id = 1
 	if SDL.InitSubSystem({.AUDIO}) != 0 {
-		fmt.eprintln("audio disabled:", SDL.GetError())
+		warn("there will be no sound: %s", SDL.GetError())
 		return
 	}
 	want := SDL.AudioSpec{freq = AUDIO_RATE, format = SDL.AudioFormat(SDL.AUDIO_F32SYS), channels = 2, samples = 1024, callback = audio_callback}
 	got: SDL.AudioSpec
 	audio.dev = SDL.OpenAudioDevice(nil, false, &want, &got, {}) // no changes allowed: SDL converts for us
 	if audio.dev == 0 {
-		fmt.eprintln("audio disabled:", SDL.GetError())
+		warn("there will be no sound: %s", SDL.GetError())
 		return
 	}
 	audio.ok = true

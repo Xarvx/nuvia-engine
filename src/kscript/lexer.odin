@@ -64,6 +64,18 @@ keyword_kind :: proc(word: string) -> (Token_Kind, bool) {
 	return .EOF, false
 }
 
+// Could a script use it as the name of something? One word, and not one of the language.
+is_name :: proc(s: string) -> bool {
+	if s == "" || is_digit(s[0]) { return false }
+	for i := 0; i < len(s); {
+		w := name_char(s[i:])
+		if w == 0 && !is_digit(s[i]) { return false }
+		i += max(w, 1)
+	}
+	_, taken := keyword_kind(s)
+	return !taken
+}
+
 // Splits the source in tokens. On error `err` is not empty and `line` says where. Texts are made with `allocator`.
 tokenize :: proc(src: string, allocator := context.allocator) -> (tokens: [dynamic]Token, err: string, line: int) {
 	context.allocator = allocator

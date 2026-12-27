@@ -41,6 +41,7 @@ localized_path :: proc(base: string) -> string {
 
 // The language changed: textures that have a version for it swap their pixels in place (nodes keep the same pointer).
 textures_relocalize :: proc() {
+	if g == nil { return }
 	for _, t in g.textures {
 		if t.file != localized_path(t.path) { texture_fill(t) }
 	}

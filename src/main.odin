@@ -29,8 +29,9 @@ main :: proc() {
 	// An exported game is just this binary with a pack appended (or next to it).
 	if engine.vfs_mount_embedded(exe) {
 		if !engine.init() { os.exit(1) }
-		defer engine.shutdown()
-		engine.run()
+		ok := engine.run()
+		engine.shutdown()
+		if !ok { os.exit(1) }
 		return
 	}
 
@@ -54,10 +55,11 @@ main :: proc() {
 		}
 		engine.vfs_mount_dir(dir)
 		if !engine.init() { os.exit(1) }
-		defer engine.shutdown()
 		if scene != "" { engine.g.project.main_scene = scene }
 		engine.g.control_path = control
-		engine.run()
+		ok := engine.run()
+		engine.shutdown()
+		if !ok { os.exit(1) }
 	case "new":
 		if len(args) < 2 { fmt.eprintln("usage: nuvia new <dir> [name]"); os.exit(2) }
 		empty := false

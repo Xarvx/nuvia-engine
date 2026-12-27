@@ -2,7 +2,6 @@ package engine
 
 import "core:math"
 import "core:strings"
-import SDL "vendor:sdl2"
 import ks "../kscript"
 
 // On-screen controls: TouchButton and Joystick. They live in SCREEN space (viewport pixels, the camera does not
@@ -46,34 +45,38 @@ virt_rotate :: proc() {
 	g.input.virt_now = nil
 }
 
-// Keyboard (1.0) or virtual (0..1) strength of an action.
-action_strength :: proc(name: string) -> f32 {
-	s := virt_find(g.input.virt_now[:], name)
-	if action_state_keys(name, false) {
-		analog := f32(0) // a stick or trigger bound to the action gives its own strength; any other held key gives 1
-		digital := false
-		for a in actions {
-			if a.name != name { continue }
-			for k in a.keys {
-				if !g.input.keys_now[k] { continue }
-				if is_axis_code(k) { analog = max(analog, pad_axis[int(k) - PSEUDO_AXIS]) } else { digital = true }
-			}
-		}
-		s = max(s, digital || name == "click" ? 1 : analog)
-	}
-	return s
-}
-
 // ---------------- update ----------------
 
 Pointer :: struct { key: int, pos: Vec2, pressed: bool } // key: touch slot, or -1 for the mouse
 
 is_control :: proc(n: ^Node) -> bool { return n.kind == .TouchButton || n.kind == .Joystick }
 
-collect_controls :: proc(n: ^Node, out: ^[dynamic]^Node) {
-	if n.freed || !n.visible { return }
-	if is_control(n) { append(out, n) }
-	for c in n.children { collect_controls(c, out) }
+// The ones that are seen. `hidden` gets the others, if somebody wants them.
+collect_controls :: proc(n: ^Node, out: ^[dynamic]^Node, hidden: ^[dynamic]^Node = nil, inside_seen := true) {
+	if n.freed { return }
+	seen := inside_seen && n.visible
+	if !seen && hidden == nil { return }
+	if is_control(n) { append(seen ? out : hidden, n) }
+	for c in n.children { collect_controls(c, out, hidden, seen) }
+}
+
+// The names of all the actions that the controls under `n` give.
+control_actions :: proc(n: ^Node, out: ^[dynamic]string) {
+	if n.freed { return }
+	if is_control(n) {
+		list := n.action
+		for name in strings.split_iterator(&list, ",") { if s := strings.trim_space(name); s != "" { append(out, s) } }
+	}
+	for c in n.children { control_actions(c, out) }
+}
+
+// `action = "left,right,up,down"` of a Joystick
+joystick_set_actions :: proc(n: ^Node, v: ks.Value) -> string {
+	set_text(&n.action, v.(string))
+	if commas := strings.count(n.action, ","); n.action != "" && commas != 3 && !g.edit_mode {
+		warn("%s: a Joystick gives four actions, separated by commas: left, right, up, down; it has \"%s\"", n.name, n.action)
+	}
+	return ""
 }
 
 control_hit :: proc(c: ^Node, p: Vec2) -> bool {
@@ -85,36 +88,25 @@ control_hit :: proc(c: ^Node, p: Vec2) -> bool {
 
 linalg_len :: proc(v: Vec2) -> f32 { return math.sqrt(v.x * v.x + v.y * v.y) }
 
-control_signal :: proc(c: ^Node, released: bool) {
-	if c.sig_entered == nil { return }
-	ks.emit_signal(&g.interp, released ? c.sig_exited : c.sig_entered)
-}
-
 control_release :: proc(c: ^Node) {
 	was := c.ctl_down
 	c.ctl_held, c.ctl_down, c.stick = false, false, {}
-	if was && c.kind == .TouchButton { control_signal(c, true) }
+	if was && c.kind == .TouchButton { ks.emit_signal(&g.interp, c.sig_exited) }
 }
 
 control_hold :: proc(c: ^Node, p: Pointer) {
-	if c.kind == .TouchButton {
-		if !c.ctl_down { c.ctl_down = true; control_signal(c, false) }
-		return
-	}
+	was := c.ctl_down
 	c.ctl_down = true
-	v := (p.pos - node_global_transform(c).o) / max(c.radius, 1)
-	l := linalg_len(v)
-	if l > 1 { v /= l; l = 1 }
-	dz := clamp(c.deadzone, 0, 0.95)
-	c.stick = l < dz ? Vec2{} : v / l * ((l - dz) / (1 - dz))
+	if c.kind == .TouchButton {
+		if !was { ks.emit_signal(&g.interp, c.sig_entered) }
+	} else { c.stick = stick_shape((p.pos - node_global_transform(c).o) / max(c.radius, 1), c.deadzone) }
 }
 
 // Runs once per frame before scripts: captures/releases controls and publishes their virtual actions.
 controls_update :: proc() {
-	ctls := make([dynamic]^Node, context.temp_allocator)
-	collect_controls(g.root, &ctls)
-	// nodes that disappeared (hidden / freed) while held must not stay pressed: handled by the tree walk below
-	// only for visible ones, so also reset invisible held controls lazily when they become visible again.
+	ctls, hidden := make([dynamic]^Node, context.temp_allocator), make([dynamic]^Node, context.temp_allocator)
+	collect_controls(g.root, &ctls, &hidden)
+	for c in hidden { if c.ctl_held { control_release(c) } } // hidden while a finger was on it
 
 	ps := make([dynamic]Pointer, context.temp_allocator)
 	for t, i in g.input.touches { if t.active && t.down { append(&ps, Pointer{i, t.pos, t.pressed}) } }
@@ -138,7 +130,7 @@ controls_update :: proc() {
 		if taken { continue }
 		for i := len(ctls) - 1; i >= 0; i -= 1 { // topmost (last in tree order) first
 			c := ctls[i]
-			if c.ctl_held || !control_hit(c, p.pos) { continue }
+			if c.ctl_held || c.freed || !control_hit(c, p.pos) { continue }
 			c.ctl_held, c.ctl_ptr = true, p.key
 			append(&claimed, p.key)
 			control_hold(c, p)
@@ -147,7 +139,7 @@ controls_update :: proc() {
 	}
 
 	for c in ctls {
-		if !c.ctl_held { continue }
+		if !c.ctl_held || c.freed { continue }
 		if c.kind == .TouchButton { virt_push(c.action, 1); continue }
 		parts := strings.split(c.action, ",", context.temp_allocator)
 		if len(parts) != 4 { continue }
@@ -159,20 +151,6 @@ controls_update :: proc() {
 }
 
 // ---------------- drawing ----------------
-
-draw_circle :: proc(center: Vec2, r: f32, c: Color) {
-	SEG :: 32
-	col := SDL.Color{u8(clamp(c.r, 0, 1) * 255), u8(clamp(c.g, 0, 1) * 255), u8(clamp(c.b, 0, 1) * 255), u8(clamp(c.a, 0, 1) * 255)}
-	verts: [SEG + 1]SDL.Vertex
-	indices: [SEG * 3]i32
-	verts[0] = SDL.Vertex{position = {center.x, center.y}, color = col}
-	for i in 0 ..< SEG {
-		a := f32(i) / SEG * 2 * math.PI
-		verts[i + 1] = SDL.Vertex{position = {center.x + math.cos(a) * r, center.y + math.sin(a) * r}, color = col}
-		indices[i * 3], indices[i * 3 + 1], indices[i * 3 + 2] = 0, i32(i + 1), i32((i + 1) % SEG + 1)
-	}
-	SDL.RenderGeometry(g.renderer, nil, &verts[0], SEG + 1, &indices[0], SEG * 3)
-}
 
 with_alpha :: proc(c: Color, a: f32) -> Color { return {c.r, c.g, c.b, c.a * a} }
 
@@ -186,11 +164,9 @@ draw_controls :: proc(view: Transform2D) {
 		center := transform_xform(view, node_global_transform(c).o)
 		t := Transform2D{x = {s, 0}, y = {0, s}, o = center}
 		if c.kind == .Joystick {
-			r := c.radius * s
-			draw_circle(center, r, with_alpha(c.color, 0.22))
-			draw_circle(center, r * 0.97, with_alpha(c.color, 0.12))
-			thumb := center + c.stick * r * 0.7
-			draw_circle(thumb, r * 0.42, with_alpha(c.color, c.ctl_held ? 0.75 : 0.45))
+			draw_disc(t, {}, c.radius, with_alpha(c.color, 0.22))
+			draw_disc(t, {}, c.radius * 0.97, with_alpha(c.color, 0.12))
+			draw_disc(t, c.stick * c.radius * 0.7, c.radius * 0.42, with_alpha(c.color, c.ctl_held ? 0.75 : 0.45))
 			continue
 		}
 		half := c.size * 0.5
@@ -200,7 +176,7 @@ draw_controls :: proc(view: Transform2D) {
 			f := get_font(c.font_path, c.font_size)
 			lay := layout_text(f, display_text(c), .Left, 0)
 			tt := Transform2D{x = {s, 0}, y = {0, s}, o = center - lay.size * 0.5 * s}
-			draw_layout(tt, f, lay, {1, 1, 1, c.ctl_down ? 1 : 0.85})
+			draw_layout(tt, lay, {1, 1, 1, c.ctl_down ? 1 : 0.85})
 		}
 	}
 }

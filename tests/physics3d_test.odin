@@ -111,7 +111,7 @@ joints_3d :: proc(t: ^testing.T) {
 	with_world(t, proc(t: ^testing.T, root: ^engine.Node) {
 		tie :: proc(root: ^engine.Node, kind, a: string, pos: engine.Vec3, b := "") -> ^engine.Node {
 			j := add3(root, .Joint3D, "J", pos)
-			engine.joint_set_prop(j, "type", kind); engine.joint_set_prop(j, "a", a); engine.joint_set_prop(j, "b", b)
+			engine.node_set(j, "type", kind); engine.node_set(j, "a", a); engine.node_set(j, "b", b)
 			return j
 		}
 		// hinge: a door pushed open stops at its limit
@@ -150,7 +150,8 @@ joints_3d :: proc(t: ^testing.T) {
 		testing.expectf(t, near3(engine.vlen(lamp.pos3 - hook.pos3), 0.849, 0.03) && lamp.pos3.y < 4.6, "lamp %v", lamp.pos3)
 		testing.expectf(t, near3(glued.pos3.y, 5, 0.02), "weld %v", glued.pos3)
 		testing.expectf(t, weak.joint_broken && heavy.pos3.y < 4, "30 N cannot hold 5 kg: %v", heavy.pos3)
-		testing.expect(t, !engine.joint_set_prop(pin, "type", "wheel")) // only in 2D
+		_, problem := engine.node_set(pin, "type", "wheel")
+		testing.expect(t, problem != "" && pin.joint.type == .Pin) // only in 2D
 
 		door.freed = true // a body that goes away takes its joint with it
 		steps3(2)

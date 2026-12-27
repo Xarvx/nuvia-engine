@@ -23,26 +23,15 @@ Piece2D :: struct {
 	radius: f32,
 }
 
-outline_set_shape :: proc(n: ^Node, v: ks.Value) -> bool {
-	s, ok := v.(string)
-	if !ok { return false }
-	for nm, k in OUTLINE_NAMES {
-		if nm != s { continue }
-		if k == .Polygon && n.kind != .Shape2D && n.kind != .Zone2D { return false } // no `points` there
-		n.outline, n.outline_err = k, false
-		return true
-	}
-	return false
-}
-
-outline_set_points :: proc(n: ^Node, v: ks.Value) -> bool {
+outline_set_points :: proc(n: ^Node, v: ks.Value) -> string {
 	a, ok := v.(^ks.Array)
-	if !ok || len(a.items) > MAX_OUTLINE_POINTS { return false }
-	for item in a.items { if _, is_v := item.(ks.Vec2); !is_v { return false } }
+	if !ok { return ks.must_be("a list of Vec2", v) }
+	if len(a.items) > MAX_OUTLINE_POINTS { return fmt.tprintf("can have up to %d points, and there are %d", MAX_OUTLINE_POINTS, len(a.items)) }
+	for item in a.items { if p, is_v := item.(ks.Vec2); !is_v || p - p != {} { return fmt.tprintf("must be a list of Vec2, and it has %s", ks.to_string(item)) } }
 	clear(&n.points)
-	for item in a.items { append(&n.points, Vec2(item.(ks.Vec2))) }
+	for item in a.items { append(&n.points, item.(ks.Vec2)) }
 	outline_changed(n)
-	return true
+	return ""
 }
 
 outline_points_value :: proc(n: ^Node) -> ks.Value {
@@ -138,7 +127,7 @@ outline_pieces :: proc(n: ^Node, t: Transform2D, rscale: f32) -> []Piece2D {
 	tris, ok := triangulate(corners)
 	if !ok && n.outline == .Polygon && !n.outline_err {
 		n.outline_err = true
-		fmt.eprintfln("warning: %s '%s': its points cross each other or have no area", NODE_KIND_NAMES[n.kind], n.name)
+		warn("%s '%s': its points cross each other or have no area", NODE_KIND_NAMES[n.kind], n.name)
 	}
 	for tri in tris {
 		p := Piece2D{count = 3}

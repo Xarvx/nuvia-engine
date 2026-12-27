@@ -6,6 +6,7 @@ import "core:strings"
 import SDL "vendor:sdl2"
 import mu "vendor:microui"
 import "../engine"
+import ks "../kscript"
 
 // Project settings window (Project > Project settings...): every key of project.nuvia, edited with fields and
 // written back with "Apply".
@@ -175,8 +176,8 @@ settings_check :: proc() -> string {
 	}
 	for &r, i in s.globals {
 		n := string(r.name[:r.name_len])
-		if !engine.valid_global_name(n) { return fmt.tprintf(T("Global %d needs a name made of letters, digits and _"), i + 1) }
-		if engine.reserved_global(n) { return fmt.tprintf(T("'%s' is already used by the engine"), n) }
+		if !ks.is_name(n) { return fmt.tprintf(T("Global %d needs a name made of letters, digits and _"), i + 1) }
+		if n in engine.g.interp.globals { return fmt.tprintf(T("'%s' is already used by the engine"), n) }
 		for &r2, j in s.globals { if j < i && string(r2.name[:r2.name_len]) == n { return fmt.tprintf(T("Global '%s' appears twice"), n) } }
 		if r.path_len == 0 { return fmt.tprintf(T("Global '%s' needs a script or scene"), n) }
 	}

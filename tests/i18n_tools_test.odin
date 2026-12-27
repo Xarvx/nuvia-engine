@@ -72,9 +72,10 @@ project_inputs_and_autoloads_round_trip :: proc(t: ^testing.T) {
 	testing.expect_value(t, len(p.autoloads), 2)
 	testing.expect_value(t, p.autoloads[1].path, "hub.nscn")
 	testing.expect_value(t, p.format, 1)
-	testing.expect(t, engine.valid_global_name("Score_2"))
-	testing.expect(t, !engine.valid_global_name("2x"))
-	testing.expect(t, engine.reserved_global("Input") && engine.reserved_global("Sprite2D") && !engine.reserved_global("Score"))
+	with_game(t, proc(t: ^testing.T) {
+		for good in ([]string{"Score", "Score_2"}) { testing.expect_value(t, engine.autoload_name_problem(good), "") }
+		for bad in ([]string{"2x", "", "a b", "Input", "Sprite2D"}) { testing.expect(t, engine.autoload_name_problem(bad) != "", bad) }
+	})
 }
 
 SAMPLE_XLSX :: #load("fixtures/sample.xlsx")
@@ -196,12 +197,12 @@ shaping_runs_split_by_script :: proc(t: ^testing.T) {
 }
 
 @(test) localized_assets_pick_the_language_version :: proc(t: ^testing.T) {
+	sync.guard(&engine_g_lock)
 	context.allocator = runtime.default_allocator() // the cache of localized_path outlives this test
 	engine.vfs_mount_dir("examples/languages")
-	engine.i18n.fallback = ""
+	engine.i18n_set_fallback("")
 	check :: proc(t: ^testing.T, locale, want: string) {
-		engine.i18n.locale = locale
-		engine.i18n.version += 1
+		engine.i18n_set_locale(locale)
 		testing.expect_value(t, engine.localized_path("flag.png"), want)
 	}
 	check(t, "es", "flag.es.png")
@@ -209,7 +210,7 @@ shaping_runs_split_by_script :: proc(t: ^testing.T) {
 	check(t, "ja", "flag.ja.png")
 	check(t, "ru", "flag.png")        // no version: the normal file
 	check(t, "xx", "flag.png")        // pseudo-language never swaps files
-	engine.i18n.fallback = "ja"
+	engine.i18n_set_fallback("ja")
 	check(t, "ru", "flag.ja.png")     // project fallback language
 	testing.expect_value(t, engine.localized_path("nofile.png"), "nofile.png")
 }
@@ -223,12 +224,13 @@ shaping_runs_split_by_script :: proc(t: ^testing.T) {
 	sync.guard(&engine_g_lock)
 	engine.g = new(engine.Engine)
 	engine.g.project = p
-	engine.i18n.locale = "zh-TW"; engine.i18n.version += 1
+	set_locale :: proc(code: string) { context.allocator = runtime.default_allocator(); engine.i18n_set_locale(code) }
+	set_locale("zh-TW")
 	list := engine.fallback_fonts()
 	testing.expect_value(t, len(list), 3)
 	testing.expect_value(t, list[0], "tc.ttf")
 	testing.expect_value(t, list[2], "a.ttf")
-	engine.i18n.locale = "ja"; engine.i18n.version += 1
+	set_locale("ja")
 	testing.expect_value(t, engine.language_font(""), "jp.ttf")
 	testing.expect_value(t, engine.language_font("own.ttf"), "own.ttf")
 	free(engine.g)

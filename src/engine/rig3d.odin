@@ -1,6 +1,5 @@
 package engine
 
-import "core:fmt"
 import "core:math"
 import "core:strings"
 import ks "../kscript"
@@ -218,14 +217,6 @@ clip_names :: proc(m: ^Mesh) -> string {
 	return strings.to_string(sb)
 }
 
-@(private = "file")
-set_animation_name :: proc(n: ^Node, name: string) {
-	if n.animation == name { return }
-	old := n.animation
-	n.animation = strings.clone(name) // `name` may be part of the old one
-	if len(old) > 0 { delete(old) }
-}
-
 pose_free :: proc(n: ^Node) {
 	p := n.pose
 	if p == nil { return }
@@ -243,7 +234,7 @@ mesh_play :: proc(n: ^Node, name: string, fade: f32, restart := true) -> bool {
 	if name == "" || n.model == nil {
 		pose_free(n)
 		if len(n.morph_values) > 0 { pose_for_morphs(n) }
-		set_animation_name(n, name)
+		set_text(&n.animation, name)
 		n.playing, n.anim_time = name != "", 0
 		return true
 	}
@@ -289,7 +280,7 @@ pose_start :: proc(n: ^Node, clip: int, fade: f32, restart: bool) {
 	n.pose.shown_clip = -2
 	n.anim_time = n.play_speed < 0 ? rig.clips[clip].length : 0
 	n.playing = true
-	set_animation_name(n, rig.clips[clip].name)
+	set_text(&n.animation, rig.clips[clip].name)
 }
 
 // Plays a clip one time and goes back to the one that was playing.
@@ -307,13 +298,13 @@ mesh_play_once :: proc(n: ^Node, name: string, fade: f32) -> bool {
 mesh_replay :: proc(n: ^Node) {
 	pose_free(n)
 	if n.model != nil {
-		for v in n.morph_values { if v.value != 0 && morph_find(n.model, v.name) < 0 { fmt.eprintfln("warning: %s: the model %s has no morph \"%s\" (it has: %s)", n.name, n.model_path, v.name, morph_names(n.model)) } }
+		for v in n.morph_values { if v.value != 0 && morph_find(n.model, v.name) < 0 { warn("%s: the model %s has no morph \"%s\" (it has: %s)", n.name, n.model_path, v.name, morph_names(n.model)) } }
 		pose_for_morphs(n)
 	}
 	if n.animation == "" || n.model == nil { return }
 	playing := n.playing
 	if !mesh_play(n, strings.clone(n.animation, context.temp_allocator), 0) {
-		fmt.eprintfln("warning: %s: the model %s has no animation \"%s\" (it has: %s)", n.name, n.model_path, n.animation, clip_names(n.model))
+		warn("%s: the model %s has no animation \"%s\" (it has: %s)", n.name, n.model_path, n.animation, clip_names(n.model))
 	}
 	n.playing = playing
 }
@@ -441,10 +432,7 @@ bone_names :: proc(m: ^Mesh) -> []string {
 
 node_set_bone :: proc(n: ^Node, name: string) {
 	n.bone_seen = 0
-	if n.bone == name { return }
-	old := n.bone
-	n.bone = strings.clone(name)
-	if len(old) > 0 { delete(old) }
+	set_text(&n.bone, name)
 }
 
 // Where a node of the model is, in the space of the model. locals = nil: at rest.
@@ -479,7 +467,7 @@ bone_matrix :: proc(n: ^Node) -> (m: Mat4, ok: bool) {
 		n.bone_seen, n.bone_id = p.model.id, bone_find(p.model, n.bone)
 		if n.bone_id < 0 {
 			names := bone_names(p.model)
-			fmt.eprintfln("warning: %s: %s has no bone \"%s\" (it has: %s)", n.name, p.model_path, n.bone, len(names) > 0 ? strings.join(names, ", ", context.temp_allocator) : "none")
+			warn("%s: %s has no bone \"%s\" (it has: %s)", n.name, p.model_path, n.bone, len(names) > 0 ? strings.join(names, ", ", context.temp_allocator) : "none")
 		} else {
 			t := turn_of(rig_node_matrix(p.model.rig, n.bone_id, nil))
 			n.bone_turn = Mat4(1)
@@ -496,96 +484,39 @@ bone_matrix :: proc(n: ^Node) -> (m: Mat4, ok: bool) {
 	return m, true
 }
 
-// ---------------- KScript ----------------
+// ---------------- as properties (props.odin) ----------------
 
-@(private)
-mesh_anim_get :: proc(n: ^Node, name: string) -> (ks.Value, bool) {
-	if strings.has_prefix(name, "morph.") { // for scenes and tweens: Game.tween(face, "morph.smile", 1.0, 0.3)
-		v, ok := node_get_morph(n, name[6:])
-		return f64(v), ok
-	}
-	switch name {
-	case "animation": return n.animation, true
-	case "morphs":
-		a := ks.new_array()
-		if n.model != nil && n.model.rig != nil { for m in n.model.rig.morphs { append(&a.items, ks.Value(ks.gc_string(strings.clone(m.name)))) } }
-		return a, true
-	case "animations":
-		a := ks.new_array()
-		if n.model != nil && n.model.rig != nil { for c in n.model.rig.clips { append(&a.items, ks.Value(c.name)) } }
-		return a, true
-	case "bones":
-		a := ks.new_array()
-		for b in bone_names(n.model) { append(&a.items, ks.Value(ks.gc_string(b))) }
-		return a, true
-	case "playing": return n.playing, true
-	case "loop": return n.loop_anim, true
-	case "play_speed": return f64(n.play_speed), true
-	case "blend": return f64(n.blend), true
-	case "animation_time": return f64(n.anim_time), true
-	case "animation_length": return n.pose != nil && n.pose.clip >= 0 ? f64(n.model.rig.clips[n.pose.clip].length) : 0.0, true
-	case "animation_finished":
-		if n.sig_finished == nil { n.sig_finished = ks.new_signal("animation_finished") }
-		return n.sig_finished, true
-	}
-	return nil, false
+// `animation = "walk"`: changes to it in `blend` seconds. One that the model does not have is kept too, for when it does.
+mesh_set_animation :: proc(n: ^Node, v: ks.Value) -> string {
+	name := v.(string)
+	if n.pose != nil && n.pose.clip >= 0 && n.playing && !n.pose.once && clip_find(n.model, name) == n.pose.clip { return "" } // already on it
+	if mesh_play(n, name, n.blend) { return "" }
+	warn("%s: %s has no animation \"%s\" (it has: %s)", n.name, n.model_path, name, clip_names(n.model))
+	mesh_play(n, "", 0)
+	set_text(&n.animation, name)
+	n.playing = true
+	return ""
 }
 
-@(private)
-mesh_anim_set :: proc(n: ^Node, name: string, v: ks.Value) -> bool {
-	if strings.has_prefix(name, "morph.") {
-		f, ok := ks.to_f64(v)
-		if ok && !node_set_morph(n, name[6:], f32(f)) { fmt.eprintfln("warning: %s: no morph \"%s\" in %s (it has: %s)", n.name, name[6:], n.model_path, morph_names(n.model)) }
-		return ok
-	}
-	switch name {
-	case "animation":
-		if s, ok := v.(string); ok {
-			if n.pose != nil && n.pose.clip >= 0 && n.playing && !n.pose.once && clip_find(n.model, s) == n.pose.clip { return true } // already on it
-			if !mesh_play(n, s, n.blend) { fmt.eprintfln("%s: no animation \"%s\" in %s (it has: %s)", n.name, s, n.model_path, clip_names(n.model)) }
-			return true
-		}
-	case "playing": if b, ok := v.(bool); ok { n.playing = b; return true }
-	case "loop": if b, ok := v.(bool); ok { n.loop_anim = b; return true }
-	case "play_speed": if f, ok := ks.to_f64(v); ok { n.play_speed = f32(f); return true }
-	case "blend": if f, ok := ks.to_f64(v); ok && f >= 0 { n.blend = f32(f); return true }
-	case "animation_time": if f, ok := ks.to_f64(v); ok && f >= 0 { n.anim_time = n.pose != nil && n.pose.clip >= 0 ? min(f32(f), n.model.rig.clips[n.pose.clip].length) : 0; return true }
-	}
-	return false
+mesh_animation_length :: proc(n: ^Node) -> f32 { return n.pose != nil && n.pose.clip >= 0 ? n.model.rig.clips[n.pose.clip].length : 0 }
+
+// Their names, in the order of the file.
+mesh_clips :: proc(m: ^Mesh) -> []string {
+	out := make([dynamic]string, context.temp_allocator)
+	if m != nil && m.rig != nil { for c in m.rig.clips { append(&out, c.name) } }
+	return out[:]
 }
 
-@(private)
-mesh_anim_call :: proc(it: ^ks.Interp, n: ^Node, name: string, args: []ks.Value) -> (ks.Value, bool) {
-	switch name {
-	case "play", "play_once": // play(name, blend = self.blend)
-		if len(args) > 2 { return nil, false }
-		clip, fade := n.animation, n.blend
-		if len(args) >= 1 { s, ok := args[0].(string); if !ok { return nil, false }; clip = s }
-		if len(args) == 2 { f, ok := ks.to_f64(args[1]); if !ok || f < 0 { return nil, false }; fade = f32(f) }
-		ok := true
-		if name == "play_once" { ok = mesh_play_once(n, clip, fade) } else if n.pose != nil && n.pose.once && len(args) > 0 { // comes after it
-			next := clip_find(n.model, clip)
-			if next >= 0 { n.pose.back = next } else { ok = false }
-		} else { ok = mesh_play(n, clip, fade, len(args) == 0) }
-		if !ok { ks.rt_error(it, 0, "no animation '%s' in %s (it has: %s)", clip, n.model_path == "" ? "a Mesh3D without model" : n.model_path, clip_names(n.model)) }
-		return nil, true
-	case "set_morph": // set_morph(name, value): 0 = as it was, 1 = all the way
-		if len(args) != 2 { return nil, false }
-		s, ok1 := args[0].(string)
-		f, ok2 := ks.to_f64(args[1])
-		if !ok1 || !ok2 { return nil, false }
-		if !node_set_morph(n, s, f32(f)) { ks.rt_error(it, 0, "no morph '%s' in %s (it has: %s)", s, n.model_path, morph_names(n.model)) }
-		return nil, true
-	case "get_morph":
-		if len(args) != 1 { return nil, false }
-		s, ok := args[0].(string)
-		if !ok { return nil, false }
-		f, _ := node_get_morph(n, s)
-		return f64(f), true
-	case "stop": // stays as it is; animation = "" goes back to rest
-		n.playing = false
-		if n.pose != nil { n.pose.once = false }
-		return nil, true
-	}
-	return nil, false
+mesh_morphs :: proc(m: ^Mesh) -> []string {
+	out := make([dynamic]string, context.temp_allocator)
+	if m != nil && m.rig != nil { for q in m.rig.morphs { append(&out, q.name) } }
+	return out[:]
+}
+
+// `morph.smile = 0.5`, for scenes and tweens.
+mesh_set_morph_prop :: proc(n: ^Node, name: string, v: ks.Value) -> string {
+	f, ok := ks.to_f64(v)
+	if !ok || f - f != 0 { return ks.must_be("a number", v) }
+	if !node_set_morph(n, name, f32(f)) { warn("%s: there is no morph \"%s\" in %s%s", n.name, name, n.model_path, ks.did_you_mean(name, mesh_morphs(n.model))) }
+	return ""
 }

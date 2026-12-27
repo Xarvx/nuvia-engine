@@ -154,14 +154,9 @@ physics3d_contacts :: proc() {
 		a, ha := p3.by_body[e[1]]
 		b, hb := p3.by_body[e[2]]
 		if !ha || !hb || a.freed || b.freed { continue }
-		emit_touch(a, b, e[0] == 0)
-		emit_touch(b, a, e[0] == 0)
+		touch_signal(a, b, e[0] == 0)
+		touch_signal(b, a, e[0] == 0)
 	}
-}
-
-emit_touch :: proc(n, other: ^Node, added: bool) {
-	if n.sig_entered == nil { return }
-	ks.emit_signal(&g.interp, added ? n.sig_entered : n.sig_exited, node_value(other))
 }
 
 jv :: proc(v: Vec3) -> JVec3 { return {v.x, v.y, v.z} }
@@ -272,7 +267,7 @@ model_shape :: proc(n: ^Node) -> rawptr {
 		shape = MeshShapeSettings_CreateShape(settings)
 	}
 	ShapeSettings_Destroy(settings)
-	if shape == nil { fmt.eprintfln("note: %s: the model %s has no usable collision shape, using a plain one", n.name, m.path) }
+	if shape == nil { warn("%s: the model %s has no usable collision shape: it gets a plain one", n.name, m.path) }
 	return shape
 }
 

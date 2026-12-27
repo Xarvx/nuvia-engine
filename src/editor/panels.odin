@@ -665,6 +665,18 @@ file_row :: proc(ctx: ^mu.Context, path, name: string, depth: int, is_dir: bool,
 	mu.pop_id(ctx)
 }
 
+// Gives a picture to a node, if it can be read. "" = none.
+assign_texture :: proc(n: ^Node, path: string) {
+	tex: ^engine.Texture
+	if path != "" {
+		tex = engine.load_texture(path)
+		if tex.missing { set_status("texture not found: %s", path); return }
+	}
+	n.texture = tex
+	ed.synced_for = nil
+	mark_changed(true)
+}
+
 assign_model :: proc(n: ^Node, path: string) {
 	old := strings.clone(n.model_path, context.temp_allocator)
 	if engine.mesh_set_model(n, path) {
@@ -688,11 +700,7 @@ file_clicked :: proc(f: string) {
 	case strings.has_suffix(f, ".png"), strings.has_suffix(f, ".jpg"), strings.has_suffix(f, ".jpeg"), strings.has_suffix(f, ".bmp"):
 		n := ed.selected
 		if n != nil && (engine.is_sprite(n) || n.kind == .TileMap || n.kind == .Mesh3D) {
-			if tex := engine.load_texture(f); tex != nil {
-				n.texture = tex
-				ed.synced_for = nil
-				mark_changed(true)
-			}
+			assign_texture(n, f)
 		} else { set_status("Select a Sprite2D first to assign %s", f) }
 	case engine.is_model_file(f):
 		n := ed.selected
@@ -1132,8 +1140,7 @@ inspector_panel :: proc(ctx: ^mu.Context) {
 			changed |= edit_color(ctx, T("Color"), &n.color)
 			if edit_float(ctx, T("Glow"), &n.glow, 0.02) { n.glow = max(n.glow, 0); changed = true }
 			if .SUBMIT in picker_field(ctx, T("Texture"), ed.tex_buf[:], &ed.tex_len, .File, T("Choose an image"), []string{".png", ".jpg", ".jpeg", ".bmp"}) {
-				path := string(ed.tex_buf[:ed.tex_len])
-				if path == "" { n.texture = nil; mark_changed(true) } else if tex := engine.load_texture(path); tex != nil { n.texture = tex; mark_changed(true) } else { set_status("texture not found: %s", path) }
+				assign_texture(n, string(ed.tex_buf[:ed.tex_len]))
 			}
 			if n.texture != nil || n.model != nil { changed |= edit_vec2(ctx, T("Repeat"), &n.texture_repeat, 0.1) }
 			mu.layout_row(ctx, {LABEL_W, -1}, 0)
@@ -1227,8 +1234,7 @@ inspector_panel :: proc(ctx: ^mu.Context) {
 	case .Sprite2D:
 		if .ACTIVE in mu.header(ctx, "Sprite2D", {.EXPANDED}) {
 			if .SUBMIT in picker_field(ctx, T("Texture"), ed.tex_buf[:], &ed.tex_len, .File, T("Choose an image"), []string{".png", ".jpg", ".jpeg", ".bmp"}) {
-				path := string(ed.tex_buf[:ed.tex_len])
-				if tex := engine.load_texture(path); tex != nil { n.texture = tex; mark_changed(true) } else { set_status("texture not found: %s", path) }
+				assign_texture(n, string(ed.tex_buf[:ed.tex_len]))
 			}
 			mu.layout_row(ctx, {LABEL_W, -1}, 0)
 			mu.label(ctx, T("(Pick with the button, type + Enter, or click an image in Files)"))
@@ -1244,8 +1250,7 @@ inspector_panel :: proc(ctx: ^mu.Context) {
 	case .TileMap:
 		if .ACTIVE in mu.header(ctx, "TileMap", {.EXPANDED}) {
 			if .SUBMIT in picker_field(ctx, T("Tileset"), ed.tex_buf[:], &ed.tex_len, .File, T("Choose a tileset image"), []string{".png", ".jpg", ".jpeg", ".bmp"}) {
-				path := string(ed.tex_buf[:ed.tex_len])
-				if tex := engine.load_texture(path); tex != nil { n.texture = tex; mark_changed(true) } else { set_status("texture not found: %s", path) }
+				assign_texture(n, string(ed.tex_buf[:ed.tex_len]))
 			}
 			if edit_vec2(ctx, T("Tile size"), &n.tile_size, 1) { n.tile_size = {max(n.tile_size.x, 1), max(n.tile_size.y, 1)}; mark_changed() }
 			if .SUBMIT in edit_text(ctx, T("Solid ids"), ed.text_buf[:], &ed.text_len) {
@@ -1261,17 +1266,16 @@ inspector_panel :: proc(ctx: ^mu.Context) {
 	case .AnimatedSprite2D:
 		if .ACTIVE in mu.header(ctx, "AnimatedSprite2D", {.EXPANDED}) {
 			if .SUBMIT in picker_field(ctx, T("Texture"), ed.tex_buf[:], &ed.tex_len, .File, T("Choose an image"), []string{".png", ".jpg", ".jpeg", ".bmp"}) {
-				path := string(ed.tex_buf[:ed.tex_len])
-				if tex := engine.load_texture(path); tex != nil { n.texture = tex; mark_changed(true) } else { set_status("texture not found: %s", path) }
+				assign_texture(n, string(ed.tex_buf[:ed.tex_len]))
 			}
 			hf, vf, fr, fps := f32(n.hframes), f32(n.vframes), f32(n.frame), n.fps
 			c := false
 			if edit_float(ctx, T("H frames"), &hf, 0.1, "%.0f") { n.hframes = clamp(int(hf), 1, 1024); c = true }
 			if edit_float(ctx, T("V frames"), &vf, 0.1, "%.0f") { n.vframes = clamp(int(vf), 1, 1024); c = true }
-			if edit_float(ctx, T("Frame"), &fr, 0.1, "%.0f") { n.frame = clamp(int(fr), 0, engine.frame_count(n) - 1); n.animation = ""; c = true }
+			if edit_float(ctx, T("Frame"), &fr, 0.1, "%.0f") { n.frame = clamp(int(fr), 0, engine.frame_count(n) - 1); engine.set_text(&n.animation, ""); c = true }
 			if edit_float(ctx, "FPS", &fps, 0.1, "%.1f") { n.fps = max(fps, 0); c = true }
 			if .SUBMIT in edit_text(ctx, T("Anims"), ed.text_buf[:], &ed.text_len) {
-				n.animations = strings.clone(string(ed.text_buf[:ed.text_len]))
+				engine.node_set(n, "animations", string(ed.text_buf[:ed.text_len]))
 				mark_changed(true)
 			}
 			mu.layout_row(ctx, {LABEL_W, -1}, 0)
@@ -1290,11 +1294,11 @@ inspector_panel :: proc(ctx: ^mu.Context) {
 				c = true
 			}
 			if .SUBMIT in picker_field(ctx, T("Body a"), ed.text_buf[:], &ed.text_len, .Node, T("Choose the body that moves"), nil, n) {
-				engine.joint_set_prop(n, "a", string(ed.text_buf[:ed.text_len]))
+				engine.set_text(&j.a, string(ed.text_buf[:ed.text_len]))
 				mark_changed(true)
 			}
 			if .SUBMIT in picker_field(ctx, T("Body b"), ed.font_buf[:], &ed.font_len, .Node, T("Choose what it hangs from"), nil, n) {
-				engine.joint_set_prop(n, "b", string(ed.font_buf[:ed.font_len]))
+				engine.set_text(&j.b, string(ed.font_buf[:ed.font_len]))
 				mark_changed(true)
 			}
 			mu.layout_row(ctx, {-1}, 0)
@@ -1399,7 +1403,7 @@ inspector_panel :: proc(ctx: ^mu.Context) {
 		if create { create_script(n, path) }
 		if open && n.script_path != "" { open_script(n.script_path) }
 		if ext && n.script_path != "" { open_external(n.script_path) }
-		if clear_ { n.script_path = ""; set_buf(ed.script_buf[:], &ed.script_len, ""); mark_changed(true) }
+		if clear_ { engine.attach_script(n, ""); set_buf(ed.script_buf[:], &ed.script_len, ""); mark_changed(true) }
 	}
 	script_exports_ui(ctx, n)
 }
@@ -1449,7 +1453,7 @@ script_exports_ui :: proc(ctx: ^mu.Context, n: ^Node) {
 		if apply {
 			text := strings.trim_space(string(ed.exp_buf[i][:ed.exp_len[i]]))
 			if text == "" {
-				if old, had := n.script_vars[m.name]; had { delete_key(&n.script_vars, m.name); delete(old) }
+				engine.forget_script_var(n, m.name)
 				mark_changed(true)
 			} else if err := engine.set_scene_property(n, m.name, text); err != "" { set_status("ERROR: %s", err) } else { mark_changed(true) }
 		}

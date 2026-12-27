@@ -1,6 +1,5 @@
 package engine
 
-import "core:fmt"
 import "core:math"
 import "core:os"
 import "core:strconv"
@@ -12,8 +11,8 @@ import ks "../kscript"
 //
 // One small text file per game in the folder that each system keeps for it. Values are kept as text from the moment they are
 // set, so nothing a script changes later gets in by accident and the garbage collector has nothing to follow. The file is
-// written by itself a moment after a change, when the game goes to the background and when it closes; always to another file
-// first, so that a power cut leaves the old one whole.
+// written by itself a moment after a change, when the game goes to the background and when it closes; always whole
+// (write_file_whole), so that a power cut leaves the old one.
 
 SAVE_HEADER :: "nuvia-save 1"
 SAVE_FILE :: "game.save"
@@ -56,7 +55,7 @@ save_open :: proc(path := "") {
 	save_forget()
 	save.loaded = true
 	save.path = path != "" ? strings.clone(path) : save_default_path()
-	if save.path == "" { fmt.eprintln("warning: Save: this system gives no folder to save in"); return }
+	if save.path == "" { warn("Save: this system gives no folder to save in"); return }
 	data, ok := read_file(save.path, context.temp_allocator)
 	if !ok { return }
 	text := string(data)
@@ -81,7 +80,7 @@ save_open :: proc(path := "") {
 	if bad > 0 {
 		aside := strings.concatenate({save.path, ".bad"}, context.temp_allocator)
 		write_file(aside, data)
-		fmt.eprintfln("warning: Save: %d lines of %s could not be read; the file is kept as %s.bad", bad, SAVE_FILE, SAVE_FILE)
+		warn("Save: %d %s of %s could not be read; the file is kept as %s.bad", bad, bad == 1 ? "line" : "lines", SAVE_FILE, SAVE_FILE)
 	}
 }
 
@@ -109,10 +108,9 @@ save_write :: proc() -> bool {
 	if save.path == "" { return false }
 	sb := strings.builder_make(context.temp_allocator)
 	strings.write_string(&sb, SAVE_HEADER + "\n")
-	for k in save.order { save_text(&sb, k); strings.write_string(&sb, " = "); strings.write_string(&sb, save.items[k]); strings.write_byte(&sb, '\n') }
-	next := strings.concatenate({save.path, ".new"}, context.temp_allocator)
-	if !write_file(next, sb.buf[:]) || os.rename(next, save.path) != nil {
-		fmt.eprintfln("warning: Save: cannot write %s", SAVE_FILE)
+	for k in save.order { ks.write_quoted(&sb, k); strings.write_string(&sb, " = "); strings.write_string(&sb, save.items[k]); strings.write_byte(&sb, '\n') }
+	if !write_file_whole(save.path, sb.buf[:]) {
+		warn("Save: cannot write %s", SAVE_FILE)
 		save.wait = 10 // the disk may be full: do not insist every frame
 		return false
 	}
@@ -126,62 +124,9 @@ save_update :: proc(dt: f64) {
 	if save.dirty && save.wait <= 0 { save_write() }
 }
 
-// ---------------- values as text ----------------
-
-@(private = "file")
-save_text :: proc(sb: ^strings.Builder, s: string) {
-	strings.write_byte(sb, '"')
-	for c in transmute([]u8)s {
-		switch c {
-		case '"': strings.write_string(sb, `\"`)
-		case '\\': strings.write_string(sb, `\\`)
-		case '\n': strings.write_string(sb, `\n`)
-		case '\r': strings.write_string(sb, `\r`)
-		case '\t': strings.write_string(sb, `\t`)
-		case: strings.write_byte(sb, c)
-		}
-	}
-	strings.write_byte(sb, '"')
-}
-
-@(private = "file")
-save_number :: proc(sb: ^strings.Builder, f: f64) {
-	if math.is_nan(f) || math.is_inf(f) { strings.write_string(sb, "0.0"); return }
-	buf: [64]u8
-	s := strconv.write_float(buf[:], f, 'g', -1, 64)
-	if len(s) > 0 && s[0] == '+' { s = s[1:] }
-	strings.write_string(sb, s)
-	if strings.index_any(s, ".e") < 0 { strings.write_string(sb, ".0") } // it was a float: it comes back as one
-}
-
-// "" = done; otherwise what cannot be saved.
-save_value :: proc(sb: ^strings.Builder, v: ks.Value, depth := 0) -> string {
-	if depth > SAVE_DEPTH { return "a list that holds itself" }
-	switch x in v {
-	case nil: strings.write_string(sb, "null")
-	case bool: strings.write_string(sb, x ? "true" : "false")
-	case i64: strings.write_i64(sb, x)
-	case f64: save_number(sb, x)
-	case string: save_text(sb, x)
-	case ks.Vec2: strings.write_string(sb, "Vec2("); save_number(sb, f64(x.x)); strings.write_string(sb, ", "); save_number(sb, f64(x.y)); strings.write_byte(sb, ')')
-	case ks.Vec3:
-		strings.write_string(sb, "Vec3(")
-		for k in 0 ..< 3 { if k > 0 { strings.write_string(sb, ", ") }; save_number(sb, f64(x[k])) }
-		strings.write_byte(sb, ')')
-	case ^ks.Array:
-		strings.write_byte(sb, '[')
-		for e, i in x.items { if i > 0 { strings.write_string(sb, ", ") }; if err := save_value(sb, e, depth + 1); err != "" { return err } }
-		strings.write_byte(sb, ']')
-	case ^ks.Dict:
-		strings.write_byte(sb, '{')
-		for k, i in x.order { if i > 0 { strings.write_string(sb, ", ") }; save_text(sb, k); strings.write_string(sb, ": "); if err := save_value(sb, x.items[k], depth + 1); err != "" { return err } }
-		strings.write_byte(sb, '}')
-	case ^ks.Native, ^ks.Instance: return "a node"
-	case ^ks.Callable: return "a function"
-	case ^ks.Signal: return "a signal"
-	}
-	return ""
-}
+// ---------------- reading the values ----------------
+//
+// They are written by ks.write_literal().
 
 // Reads only plain values: a save file cannot run anything, wherever it comes from.
 @(private = "file")
@@ -215,6 +160,7 @@ save_read_string :: proc(p: ^Save_Reader) -> (string, bool) {
 			case 'n': c = '\n'
 			case 'r': c = '\r'
 			case 't': c = '\t'
+			case '0': c = 0
 			}
 		}
 		append(&out, c)
@@ -297,56 +243,48 @@ save_read :: proc(p: ^Save_Reader, depth: int) -> (v: ks.Value, ok: bool) {
 
 // ---------------- KScript ----------------
 
-save_native := ks.Native{class_name = "Save", vt = &save_vtable}
-save_vtable := ks.Native_VTable{get = save_get, call = save_call}
+save_object: Object
 
-save_get :: proc(self: ^ks.Native, name: string) -> (ks.Value, bool) {
-	if name != "path" { return nil, false }
-	save_ready()
-	return ks.gc_string(strings.clone(save.path)), true
+save_props := [?]ks.Host_Prop{
+	{name = "path", get = proc(self: ^ks.Native) -> ks.Value { save_ready(); return text_value(save.path) }},
 }
 
-save_call :: proc(it: ^ks.Interp, self: ^ks.Native, name: string, args: []ks.Value) -> (ks.Value, bool) {
-	key := ""
-	if len(args) > 0 { k, ok := args[0].(string); if !ok { return nil, false }; key = k }
-	save_ready()
-	switch name {
-	case "set":
-		if len(args) != 2 { return nil, false }
+save_methods := [?]ks.Host_Method{
+	{use = "set(key: String, value)", run = proc(it: ^ks.Interp, self: ^ks.Native, a: []ks.Value) -> ks.Value {
+		save_ready()
 		sb := strings.builder_make(context.temp_allocator)
-		if err := save_value(&sb, args[1]); err != "" { ks.rt_error(it, 0, "Save.set(\"%s\"): %s cannot be saved; use numbers, texts, vectors, lists and dictionaries", key, err); return nil, true }
-		save_put(key, strings.clone(strings.to_string(sb)))
-		return nil, true
-	case "get":
-		if len(args) < 1 || len(args) > 2 { return nil, false }
-		if text, has := save.items[key]; has {
-			p := Save_Reader{s = text}
-			v, _ := save_read(&p, 0)
-			return v, true
+		if what := ks.write_literal(&sb, a[1]); what != "" {
+			ks.rt_error(it, 0, "Save.set(\"%s\"): %s cannot be saved; use numbers, texts, vectors, lists and dictionaries", a[0].(string), what)
+			return nil
 		}
-		return len(args) == 2 ? args[1] : nil, true
-	case "has": if len(args) == 1 { return key in save.items, true }
-	case "erase":
-		if len(args) != 1 { return nil, false }
-		if !(key in save.items) { return false, true }
-		k, v := delete_key(&save.items, key)
+		save_put(a[0].(string), strings.clone(strings.to_string(sb)))
+		return nil
+	}},
+	{use = "get(key: String, default = null)", run = proc(it: ^ks.Interp, self: ^ks.Native, a: []ks.Value) -> ks.Value {
+		save_ready()
+		text, has := save.items[a[0].(string)]
+		if !has { return a[1] }
+		p := Save_Reader{s = text}
+		v, _ := save_read(&p, 0)
+		return v
+	}},
+	{use = "has(key: String) -> bool", run = proc(it: ^ks.Interp, self: ^ks.Native, a: []ks.Value) -> ks.Value { save_ready(); return a[0].(string) in save.items }},
+	{use = "erase(key: String) -> bool", run = proc(it: ^ks.Interp, self: ^ks.Native, a: []ks.Value) -> ks.Value { // it tells whether it was there
+		save_ready()
+		if !(a[0].(string) in save.items) { return false }
+		k, v := delete_key(&save.items, a[0].(string))
 		for o, i in save.order { if o == k { ordered_remove(&save.order, i); break } }
 		delete(k); delete(v)
 		save.dirty = true
-		return true, true
-	case "clear":
-		if len(args) != 0 { return nil, false }
-		if len(save.order) == 0 { return nil, true }
+		return true
+	}},
+	{use = "clear()", run = proc(it: ^ks.Interp, self: ^ks.Native, a: []ks.Value) -> ks.Value {
+		save_ready()
+		save.dirty ||= len(save.order) > 0
 		for k, v in save.items { delete(k); delete(v) }
 		clear(&save.items); clear(&save.order)
-		save.dirty = true
-		return nil, true
-	case "keys":
-		if len(args) != 0 { return nil, false }
-		a := ks.new_array()
-		for k in save.order { append(&a.items, ks.gc_string(strings.clone(k))) }
-		return a, true
-	case "write": if len(args) == 0 { return save_write(), true } // now, without waiting: before something risky
-	}
-	return nil, false
+		return nil
+	}},
+	{use = "keys() -> Array", run = proc(it: ^ks.Interp, self: ^ks.Native, a: []ks.Value) -> ks.Value { save_ready(); return texts_value(save.order[:]) }},
+	{use = "write() -> bool", run = proc(it: ^ks.Interp, self: ^ks.Native, a: []ks.Value) -> ks.Value { save_ready(); return save_write() }}, // now, without waiting: before something risky
 }

@@ -7,6 +7,7 @@ import "core:math"
 import "core:path/slashpath"
 import "core:strconv"
 import "core:strings"
+import "core:time"
 import stbi "vendor:stb/image"
 
 // 3D models from files: .glb / .gltf (glTF 2.0) and .obj + .mtl, reduced to the same `Mesh` the built-in shapes use.
@@ -69,37 +70,39 @@ image3_free :: proc(img: ^Image3) {
 // The 3D pixels of a texture (same file as in 2D, language versions included). Decoded on first use.
 texture_image3 :: proc(tex: ^Texture) -> ^Image3 {
 	if tex == nil { return nil }
-	if tex.image3 == nil && !tex.no_image3 {
-		data, ok := read_temp(tex.file)
+	texture_look_again(tex)
+	if tex.image3 == nil && !tex.no_image3 && !tex.missing {
+		data, ok := vfs_read_temp(tex.file)
 		if ok { tex.image3 = image3_from_bytes(data, tex.file) }
 		tex.no_image3 = tex.image3 == nil // do not try again every frame
 	}
 	return tex.image3
 }
 
-// A project file that is only needed until the end of the frame.
-@(private)
-read_temp :: proc(path: string) -> ([]u8, bool) {
-	context.allocator = context.temp_allocator
-	return vfs_read(path)
-}
-
 @(private) models: map[string]^Mesh
 @(private) model_count: int
+@(private = "file") models_missing: map[string]time.Tick // the ones that could not be read, and when it was last tried
 
 is_model_file :: proc(path: string) -> bool {
 	p := strings.to_lower(path, context.temp_allocator)
 	return strings.has_suffix(p, ".glb") || strings.has_suffix(p, ".gltf") || strings.has_suffix(p, ".obj")
 }
 
-// Reads a model (once: later calls return the same one). nil = it cannot be read, and the reason was printed.
+// Reads a model (once: later calls return the same one). nil = it cannot be read; it has said why.
 load_model :: proc(path: string) -> ^Mesh {
 	p := normalize_path(path)
 	if m, ok := models[p]; ok { return m }
-	data, ok := read_temp(p)
-	if !ok { fmt.eprintfln("model not found: %s", p); return nil }
-	m, err := parse_model(p, data)
-	if err != "" { fmt.eprintfln("cannot read model %s: %s", p, err); return nil }
+	tried, failed := models_missing[p]
+	if failed && (vfs.pack != nil || time.duration_seconds(time.tick_since(tried)) < 1) { return nil }
+	data, ok := vfs_read_temp(p)
+	m: ^Mesh
+	err := "it is not there"
+	if ok { m, err = parse_model(p, data) }
+	if err != "" {
+		warn("the model %s cannot be read: %s", p, err)
+		if failed { models_missing[p] = time.tick_now() } else { models_missing[strings.clone(p)] = time.tick_now() }
+		return nil
+	}
 	model_count += 1
 	m.id = model_count
 	m.path = strings.clone(p)
@@ -109,10 +112,11 @@ load_model :: proc(path: string) -> ^Mesh {
 
 // Changes the model of a Mesh3D; "" goes back to its shape. False = it cannot be read (the shape is drawn instead).
 mesh_set_model :: proc(n: ^Node, path: string) -> bool {
-	delete(n.model_path)
-	n.model_path = strings.clone(normalize_path(path))
+	p := normalize_path(path)
+	if n.model != nil && n.model_path == p { return true }
+	set_text(&n.model_path, p)
 	pose_free(n)
-	n.model = n.model_path == "" ? nil : load_model(n.model_path)
+	n.model = p == "" ? nil : load_model(n.model_path)
 	mesh_replay(n)
 	return n.model != nil || n.model_path == ""
 }
@@ -234,7 +238,7 @@ read_uri :: proc(dir, uri: string) -> ([]u8, bool) {
 		return data, err == nil
 	}
 	name, _ := strings.replace_all(uri, "%20", " ", context.temp_allocator)
-	return read_temp(slashpath.join({dir, name}, context.temp_allocator))
+	return vfs_read_temp(slashpath.join({dir, name}, context.temp_allocator))
 }
 
 @(private)
@@ -768,7 +772,7 @@ gltf_image :: proc(gl: ^Gltf, texture: int) -> ^Image3 {
 		if bi >= 0 && bi < len(gl.buffers) && start >= 0 && size > 0 && start <= len(gl.buffers[bi]) - size { data = gl.buffers[bi][start:start + size] }
 	}
 	img := len(data) > 0 ? image3_from_bytes(data) : nil
-	if img == nil { fmt.eprintfln("warning: a picture of the model cannot be read (PNG and JPEG work): %s", str(im, "uri") == "" ? str(im, "name") : str(im, "uri")) } else { append(&gl.mesh.images, img) }
+	if img == nil { warn("a picture of the model cannot be read (PNG and JPEG work): %s", str(im, "uri") == "" ? str(im, "name") : str(im, "uri")) } else { append(&gl.mesh.images, img) }
 	gl.images[index] = img
 	return img
 }
@@ -842,8 +846,8 @@ parse_obj :: proc(m: ^Mesh, path, text: string) -> string {
 		case "mtllib":
 			dir := slashpath.dir(path, tmp)
 			file := strings.trim_space(line[strings.index(line, "mtllib") + 6:])
-			mtl, ok := read_temp(slashpath.join({dir, file}, tmp))
-			if !ok { fmt.eprintfln("warning: %s: material file not found: %s", path, file); continue }
+			mtl, ok := vfs_read_temp(slashpath.join({dir, file}, tmp))
+			if !ok { warn("%s: material file not found: %s", path, file); continue }
 			name := ""
 			mrest := string(mtl)
 			for ml in strings.split_lines_iterator(&mrest) {
@@ -854,9 +858,9 @@ parse_obj :: proc(m: ^Mesh, path, text: string) -> string {
 				case "Kd": c: Vec3; if nums(mf, c[:]) { mt := mats[name]; mt.color = c; mats[name] = mt }
 				case "map_Kd":
 					img_path := slashpath.join({dir, mf[len(mf) - 1]}, tmp)
-					data, dok := read_temp(img_path)
+					data, dok := vfs_read_temp(img_path)
 					img := dok ? image3_from_bytes(data) : nil
-					if img == nil { fmt.eprintfln("warning: %s: cannot read picture %s", path, img_path); continue }
+					if img == nil { warn("%s: cannot read picture %s", path, img_path); continue }
 					append(&m.images, img)
 					mt := mats[name]; mt.image = img; mats[name] = mt
 				}

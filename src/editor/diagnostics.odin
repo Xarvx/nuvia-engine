@@ -1,7 +1,6 @@
 package editor
 
 import "core:fmt"
-import "base:runtime"
 import "core:mem/virtual"
 import "core:strings"
 import "../engine"
@@ -89,18 +88,10 @@ Checker :: struct {
 	kind:   engine.Node_Kind,
 	lines:  []string,
 	out:    ^[dynamic]Diag,
-	probe:  engine.Node,
 }
 
-node_has_prop :: proc(c: ^Checker, name: string) -> bool {
-	// Reading a property can create script objects (arrays, signals) that the GC links into its global list, so they
-	// must NOT live in the checker's arena (it is destroyed right after; the dangling GC entries crashed the editor).
-	context.allocator = runtime.heap_allocator()
-	_, ok := engine.node_get_prop(&c.probe.native, name)
-	if ok { return true }
-	// methods / signals of the node classes live in the doc table
-	return doc_known_name(name)
-}
+// Is there something with that name in the nodes that this script is for?
+node_has :: proc(c: ^Checker, name: string) -> bool { return engine.find_prop(c.kind, name) != nil || engine.find_node_method(c.kind, name) != nil }
 
 add_diag :: proc(c: ^Checker, line: int, name: string, sev: Severity, msg, hint: string) {
 	d := Diag{line = line - 1, sev = sev, msg = msg, hint = hint}
@@ -141,7 +132,7 @@ suggest :: proc(c: ^Checker, name: string) -> string {
 // Names of the script itself were already found by the parser: only the ones from outside are left.
 check_name :: proc(c: ^Checker, x: ^ks.Ident_Expr, is_call, assigned: bool) {
 	name := x.name
-	if x.kind != .Other || name in engine.g.interp.globals || name == "Tween" || node_has_prop(c, name) { return }
+	if x.kind != .Other || name in engine.g.interp.globals || node_has(c, name) { return }
 	s := suggest(c, name)
 	hint: string
 	switch {
@@ -279,7 +270,6 @@ doc_diagnose :: proc(d: ^Doc) {
 	c := Checker{script = script, out = &d.diags}
 	c.lines = strings.split_lines(text, context.temp_allocator)
 	c.kind, _ = engine.node_kind_from_name(script.extends)
-	engine.node_init_defaults(&c.probe, c.kind)
 	context.allocator = virtual.arena_allocator(&arena) // map iteration helpers may allocate
 	check_script(&c)
 	context.allocator = keep

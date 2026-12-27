@@ -34,7 +34,7 @@ Save.set("game", {"lamp": "Lamp2", "hearts": 3, "got": ["Spark1", "Spark2"]})
 ```
 Game.paused = true
 ```
-Se paran los scripts (`_process` y `_physics_process`), la física, las animaciones, los tweens, los `Flux` y `Game.time`. La música sigue.
+Se paran los scripts (`_process` y `_physics_process`), la física, las animaciones, los `Flux` y `Game.time`. La música sigue.
 
 Lo que deba seguir vivo, como el menú de pausa, lleva `while_paused = true` (en el Inspector, *En pausa*); vale también para todo lo que tiene
 dentro. Las señales de los botones llegan siempre. Cambiar de escena quita la pausa.

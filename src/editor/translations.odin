@@ -283,8 +283,7 @@ translations_panel :: proc(ctx: ^mu.Context, r: mu.Rect) {
 			cell := fmt.tprintf("%s%s", lang, row.suffix)
 			done := e.reviewed[cell]
 			if .SUBMIT in mu.button(ctx, done ? T("Reviewed (click to undo)") : T("Mark as reviewed")) {
-				if e.reviewed == nil { e.reviewed = make(map[string]bool) }
-				if done { delete_key(&e.reviewed, strings.clone(cell)) } else { e.reviewed[strings.clone(cell)] = true }
+				engine.nlf_review(e, cell, !done)
 				tr.dirty = true
 			}
 		} else { mu.layout_next(ctx) }

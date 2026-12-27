@@ -86,6 +86,7 @@ register_builtins :: proc(it: ^Interp) {
 			f, is_number := strconv.parse_f64(strings.trim_space(s))
 			return is_number ? f : nil
 		}
+		if b, ok := a[0].(bool); ok { return b ? 1.0 : 0.0 }
 		f, ok := to_f64(a[0])
 		if !ok { rt_error(it, 0, "float() cannot make a number of %s", type_name_of(a[0])) }
 		return f
@@ -249,12 +250,6 @@ register_builtins :: proc(it: ^Interp) {
 		if len(a) != 3 { rt_error(it, 0, "Vec3() takes 3 numbers (or none, for 0, 0, 0), got %d", len(a)); return nil }
 		return Vec3{f32(num(it, a, 0)), f32(num(it, a, 1)), f32(num(it, a, 2))}
 	})
-}
-
-// For the host: argument `i` as a number, if there is one.
-arg_f :: proc(a: []Value, i: int) -> (f64, bool) {
-	if i >= len(a) { return 0, false }
-	return to_f64(a[i])
 }
 
 // The least or the greatest: min(a, b, c...) or min(list).

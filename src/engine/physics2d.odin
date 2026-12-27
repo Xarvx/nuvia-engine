@@ -58,41 +58,6 @@ body2d_capable :: proc(n: ^Node) -> bool {
 	return false
 }
 
-// KScript properties of a 2D body node (Shape2D / ColorRect / Sprite2D / AnimatedSprite2D with `body`).
-body2d_get_prop :: proc(n: ^Node, name: string) -> (ks.Value, bool) {
-	switch name {
-	case "body": return BODY_NAMES[n.body], true
-	case "mass": return f64(n.mass), true
-	case "friction": return f64(n.friction), true
-	case "bounce": return f64(n.bounce), true
-	case "gravity_scale": return f64(n.gravity_scale), true
-	case "lock_rotation": return n.lock_rotation, true
-	case "spin": return f64(angle_flip(physics2d_get_spin(n)) / DEG), true
-	case "shape": return OUTLINE_NAMES[n.outline], true
-	case "velocity": return ks.Vec2(dir_flip(physics2d_get_velocity(n))), true
-	case "touched", "untouched":
-		if n.sig_entered == nil { n.sig_entered, n.sig_exited = ks.new_signal("touched"), ks.new_signal("untouched") }
-		return name == "touched" ? n.sig_entered : n.sig_exited, true
-	}
-	return nil, false
-}
-
-body2d_set_prop :: proc(n: ^Node, name: string, v: ks.Value) -> bool {
-	switch name {
-	case "body": if s, ok := v.(string); ok { for nm, m in BODY_NAMES { if nm == s { n.body = m; return true } } }
-	case "mass": if f, ok := ks.to_f64(v); ok && f > 0 { n.mass = f32(f); return true }
-	case "friction": if f, ok := ks.to_f64(v); ok && f >= 0 { n.friction = f32(f); return true }
-	case "bounce": if f, ok := ks.to_f64(v); ok && f >= 0 { n.bounce = f32(min(f, 1)); return true }
-	case "gravity_scale": if f, ok := ks.to_f64(v); ok { n.gravity_scale = f32(f); return true }
-	case "lock_rotation": if b, ok := v.(bool); ok { n.lock_rotation = b; return true }
-	case "spin": if f, ok := ks.to_f64(v); ok { physics2d_set_spin(n, angle_flip(f32(f)) * DEG); return true }
-	case "shape": return outline_set_shape(n, v)
-	case "velocity": if p, ok := v.(ks.Vec2); ok { physics2d_set_velocity(n, dir_flip(Vec2(p))); return true }
-	}
-	return false
-}
-
-
 LENGTH_UNITS :: 100 // pixels per Box2D meter
 
 Rec2 :: struct {
@@ -490,7 +455,7 @@ start_speed2d :: proc(r: ^Rec2, n: ^Node) {
 	if n.kind == .Walker2D || n.kind == .TileMap { return }
 	if n.body == .Dynamic {
 		if n.velocity != {} { b2.Body_SetLinearVelocity(r.body, n.velocity) }
-		if n.spin0.z != 0 { b2.Body_SetAngularVelocity(r.body, n.spin0.z) }
+		if n.spin0.z != 0 { b2.Body_SetAngularVelocity(r.body, n.spin0.z * DEG) }
 	}
 	n.velocity, n.spin0 = {}, {}
 }
@@ -570,8 +535,8 @@ emit_touch2d :: proc(a, b: b2.ShapeId, added: bool) {
 	na, nb := cast(^Node)b2.Shape_GetUserData(a), cast(^Node)b2.Shape_GetUserData(b)
 	if na == nil || nb == nil || na.freed || nb.freed { return }
 	if na.kind == .Walker2D || nb.kind == .Walker2D { return } // see walker_touches
-	if na.sig_entered != nil { ks.emit_signal(&g.interp, added ? na.sig_entered : na.sig_exited, node_value(nb)) }
-	if nb.sig_entered != nil { ks.emit_signal(&g.interp, added ? nb.sig_entered : nb.sig_exited, node_value(na)) }
+	touch_signal(na, nb, added)
+	touch_signal(nb, na, added)
 }
 
 physics2d_push :: proc(n: ^Node, v: Vec2) {
@@ -587,13 +552,14 @@ physics2d_set_velocity :: proc(n: ^Node, v: Vec2) {
 	if r, ok := p2.recs[n]; ok { if n.body == .Dynamic { sync_in2d(r, n) }; b2.Body_SetLinearVelocity(r.body, v); b2.Body_SetAwake(r.body, true) } else { n.velocity = v }
 }
 
+// In degrees per second.
 physics2d_get_spin :: proc(n: ^Node) -> f32 {
-	if r, ok := p2.recs[n]; ok { return b2.Body_GetAngularVelocity(r.body) }
+	if r, ok := p2.recs[n]; ok { return b2.Body_GetAngularVelocity(r.body) / DEG }
 	return n.spin0.z
 }
 
 physics2d_set_spin :: proc(n: ^Node, v: f32) {
-	if r, ok := p2.recs[n]; ok { if n.body == .Dynamic { sync_in2d(r, n) }; b2.Body_SetAngularVelocity(r.body, v); b2.Body_SetAwake(r.body, true) } else { n.spin0.z = v }
+	if r, ok := p2.recs[n]; ok { if n.body == .Dynamic { sync_in2d(r, n) }; b2.Body_SetAngularVelocity(r.body, v * DEG); b2.Body_SetAwake(r.body, true) } else { n.spin0.z = v }
 }
 
 physics2d_raycast :: proc(from, to: Vec2, mask := ALL_LAYERS) -> (pos, normal: Vec2, node: ^Node, ok: bool) {

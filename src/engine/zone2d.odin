@@ -48,8 +48,7 @@ update_zones2d :: proc() {
 	bodies := make([dynamic]^Node, context.temp_allocator)
 	zone2d_collect(g.root, &zones, &bodies)
 	for z in zones {
-		if z.sig_entered == nil { continue } // nobody has asked for the signals yet
-		if len(z.sig_entered.listeners) == 0 && len(z.sig_exited.listeners) == 0 && len(z.prev_overlaps) == 0 { continue }
+		if z.freed || (!is_heard(z.sig_entered) && !is_heard(z.sig_exited) && len(z.prev_overlaps) == 0) { continue } // overlapping() looks by itself
 		zone_emit(z, zone2d_test(z, bodies[:]))
 	}
 }

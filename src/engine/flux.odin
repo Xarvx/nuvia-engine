@@ -5,394 +5,431 @@ import "core:math"
 import "core:strings"
 import ks "../kscript"
 
-// Flux: Nuvia's animation timeline for properties (KScript global `Flux`). A Flux is a list of STAGES that run one
-// after another; the steps inside a stage run in parallel.
+// Flux (docs/FLUX.md): things that change little by little, one after another or at the same time.
 //
 //   var f = Flux.new()                                 # starts by itself on the next frame
 //   f.go(box, "position", Vec2(300, 100), 0.6).ease("out_back")
-//   f.go(box, "color", [1, 0, 0, 1], 0.6)              # same stage -> in parallel with the move
-//   f.then().wait(0.2)                                 # new stage, after a pause
-//   f.then().go(box, "scale", Vec2(2, 2), 0.3).ease("out_bounce")
-//   f.loop(3).yoyo()                                   # 3 plays, every other one reversed
+//   f.go(box, "color", "#ff6666", 0.6)                 # same stage -> at the same time as the move
+//   f.wait(0.2)                                        # a stage of its own
+//   f.go(box, "scale", Vec2(2, 2), 0.3).ease("out_bounce")
+//   f.loop(3).yoyo()                                   # 3 plays, every other one backwards
 //   f.finished.connect(self.on_done)
 //
-// Every method that builds returns the Flux itself (chainable). See docs/FLUX.md.
-// Game.tween(...) is the one-liner for a single property; both share the same easing curves.
+// Every method gives the Flux back, to go on with it. Game.tween(...) is a Flux of a single go().
+//
+// A Flux is a flat list of steps, each one with the number of its stage. Whatever a callback does to it (more steps, kill,
+// restart) adds one to `changes`, and the update that called it looks again at everything.
 
-Flux_Kind :: enum { Prop, Wait, Call }
-Flux_Val :: enum { Float, Vec, Vec3, Color }
+Flux_Kind :: enum u8 { Go, Wait, Call }
 
 Flux_Step :: struct {
-	kind:             Flux_Kind,
-	node:             ^Node,
-	prop:             string,
-	vk:               Flux_Val,
-	from0, to0:       [4]f32, // values captured the first time the step starts (loops/yoyo reuse them)
-	has_from:         bool,
-	dur, delay, t:    f32,
-	ease:             string,
-	cb:               ^ks.Callable,
-	began, done:      bool,
+	kind:     Flux_Kind,
+	done:     bool,     // in this play
+	has_from: bool,     // `from` is the value it had when the step began for the first time: every play starts there
+	count:    int,      // how many numbers it moves: 1, 2 (Vec2), 3 (Vec3) or 4 (color)
+	stage:    int,
+	node:     ^Node,
+	prop:     ^Prop,    // nil = `name` is a variable of its script, or "morph.smile"
+	name:     string,
+	from, to: [4]f32,
+	delay, dur: f32,
+	ease:     Ease,
+	call:     ^ks.Callable,
 }
 
-Flux_State :: enum { Idle, Playing, Paused, Done }
+Flux_State :: enum { Waiting, Playing, Paused, Done }
 
 Flux :: struct {
-	stages:    [dynamic][dynamic]Flux_Step,
-	build:     int,   // stage that go() appends to
-	cur:       int,   // stage being played
+	steps:     [dynamic]Flux_Step,
+	last:      int,     // the stage that go() adds to
 	state:     Flux_State,
 	autostart: bool,
-	loops:     int,   // total plays; 0 = forever
-	play_n:    int,   // plays completed
+	stage:     int,     // the one that is playing
+	time:      f32,     // since it began
+	plays:     int,     // finished
+	loops:     int,     // plays in all; 0 = without end
 	yoyo:      bool,
 	speed:     f32,
-	sig:       ^ks.Signal,
+	tween:     bool,    // from Game.tween
+	listed:    bool,    // it is in `fluxes`
+	changes:   int,
+	finished:  ^ks.Signal,
 	native:    ks.Native,
 }
 
-fluxes: [dynamic]^Flux
-
-flux_vtable := ks.Native_VTable{get = flux_get, call = flux_call, trace = flux_trace}
-
-flux_trace :: proc(self: ^ks.Native) {
-	f := cast(^Flux)self.data
-	ks.gc_mark_value(f.sig)
-	for stage in f.stages {
-		for s in stage {
-			if s.cb != nil { ks.gc_mark_value(s.cb) }
-			if f.state != .Done && s.node != nil { ks.gc_mark_value(&s.node.native) }
-		}
-	}
-}
-
-flux_finalize :: proc(self: ^ks.Native) {
-	f := cast(^Flux)self.data
-	for stage in f.stages {
-		for s in stage { delete(s.prop); delete(s.ease) }
-		delete(stage)
-	}
-	delete(f.stages)
-	free(f)
-}
+fluxes: [dynamic]^Flux // the ones that are not over
 
 flux_new :: proc(autostart: bool) -> ^Flux {
 	f := new(Flux)
 	f.speed, f.loops, f.autostart = 1, 1, autostart
-	f.sig = ks.new_signal("finished")
-	append(&f.stages, make([dynamic]Flux_Step))
-	f.native = ks.Native{class_name = "Flux", data = f, vt = &flux_vtable}
+	f.finished = ks.new_signal("finished")
+	@(static) class: ks.Host_Class
+	@(static) vt: ks.Native_VTable
+	if vt.get == nil {
+		class = {flux_props[:], flux_methods[:]}
+		vt = ks.class_vtable(&class)
+		vt.trace = flux_trace
+	}
+	f.native = {class_name = "Flux", data = f, vt = &vt}
 	ks.gc_track_native(&f.native, flux_finalize)
-	append(&fluxes, f)
+	flux_list(f)
 	return f
 }
 
-flux_get :: proc(self: ^ks.Native, name: string) -> (ks.Value, bool) {
+@(private = "file")
+flux_list :: proc(f: ^Flux) { if !f.listed { f.listed = true; append(&fluxes, f) } }
+
+// Its nodes stay in memory while somebody has the Flux, even when it is over: it can be played again.
+@(private = "file")
+flux_trace :: proc(self: ^ks.Native) {
 	f := cast(^Flux)self.data
-	switch name {
-	case "finished": return f.sig, true
-	case "running":  return f.state == .Playing || (f.state == .Idle && f.autostart), true
-	case "paused":   return f.state == .Paused, true
-	case "done":     return f.state == .Done, true
+	ks.gc_mark_value(f.finished)
+	for s in f.steps {
+		if s.call != nil { ks.gc_mark_value(s.call) }
+		if s.node != nil { ks.gc_mark_value(&s.node.native) }
 	}
-	return nil, false
 }
 
-flux_last_step :: proc(f: ^Flux) -> ^Flux_Step {
-	st := &f.stages[f.build]
-	return len(st) == 0 ? nil : &st[len(st) - 1]
-}
-
-flux_new_stage :: proc(f: ^Flux) {
-	if len(f.stages[f.build]) > 0 { append(&f.stages, make([dynamic]Flux_Step)); f.build = len(f.stages) - 1 }
-}
-
-flux_call :: proc(it: ^ks.Interp, self: ^ks.Native, name: string, args: []ks.Value) -> (ks.Value, bool) {
+@(private = "file")
+flux_finalize :: proc(self: ^ks.Native) {
 	f := cast(^Flux)self.data
-	num :: proc(v: ks.Value) -> (f32, bool) { x, ok := ks.to_f64(v); return f32(x), ok }
-	arg_num :: proc(args: []ks.Value, i: int) -> (f32, bool) {
-		if len(args) != 1 { return 0, false }
-		x, ok := ks.to_f64(args[i])
-		return f32(x), ok
-	}
-	switch name {
-	case "go":
-		if len(args) != 4 { ks.rt_error(it, 0, "go(node, \"property\", target, seconds)"); return self, true }
-		n := node_of(args[0])
-		prop, ok1 := args[1].(string)
-		dur, ok2 := num(args[3])
-		if n == nil || !ok1 || !ok2 { ks.rt_error(it, 0, "go(node, \"property\", target, seconds): invalid node, property or duration"); return self, true }
-		if _, ok := node_get_prop(&n.native, prop); !ok { ks.rt_error(it, 0, "go: %s has no property '%s'", NODE_KIND_NAMES[n.kind], prop); return self, true }
-		s := Flux_Step{kind = .Prop, node = n, prop = strings.clone(prop), dur = max(dur, 0), ease = strings.clone("linear")}
-		if v, ok := flux_convert(args[2], &s); !ok { ks.rt_error(it, 0, "go '%s': target must be a number, a Vec2, a Vec3 or a color like \"#ff8800\"", prop); delete(s.prop); delete(s.ease); return self, true } else { s.to0 = v }
-		append(&f.stages[f.build], s)
-	case "wait":
-		d, ok := arg_num(args, 0)
-		if !ok { ks.rt_error(it, 0, "wait(seconds)"); return self, true }
-		flux_new_stage(f)
-		append(&f.stages[f.build], Flux_Step{kind = .Wait, dur = max(d, 0), ease = strings.clone("linear")})
-		flux_new_stage(f)
-	case "call":
-		cb: ^ks.Callable
-		if len(args) == 1 { cb, _ = args[0].(^ks.Callable) }
-		if cb == nil { ks.rt_error(it, 0, "call(callable), e.g. f.call(self.on_hit)"); return self, true }
-		flux_new_stage(f)
-		append(&f.stages[f.build], Flux_Step{kind = .Call, cb = cb, ease = strings.clone("linear")})
-		flux_new_stage(f)
-	case "then": flux_new_stage(f)
-	case "ease":
-		s := flux_last_step(f)
-		e: string
-		ok := false
-		if len(args) == 1 { e, ok = args[0].(string) }
-		if s == nil || s.kind != .Prop || !ok { ks.rt_error(it, 0, "ease(\"name\") applies to the last go(...)"); return self, true }
-		if !ease_known(e) { ks.rt_error(it, 0, "unknown ease '%s' (see docs/FLUX.md: linear, in/out/in_out, sine, cubic, quart, expo, back, bounce, elastic)", e); return self, true }
-		delete(s.ease)
-		s.ease = strings.clone(e)
-	case "delay":
-		s := flux_last_step(f)
-		d, ok := arg_num(args, 0)
-		if s == nil || !ok { ks.rt_error(it, 0, "delay(seconds) applies to the last go(...)"); return self, true }
-		s.delay = max(d, 0)
-	case "loop":
-		n := 0
-		if len(args) == 1 { if v, ok := args[0].(i64); ok { n = int(max(v, 0)) } }
-		f.loops = n
-	case "yoyo": f.yoyo = true
-	case "speed":
-		if v, ok := arg_num(args, 0); ok { f.speed = max(v, 0) }
-	case "play":
-		if f.state == .Done { flux_reset(f) }
-		f.state = .Playing
-	case "pause": if f.state == .Playing { f.state = .Paused }
-	case "restart":
-		flux_reset(f)
-		f.state = .Playing
-	case "kill": f.state = .Done
-	case: return nil, false
-	}
-	return self, true
+	for s in f.steps { delete(s.name) }
+	delete(f.steps)
+	free(f)
 }
 
-flux_reset :: proc(f: ^Flux) {
-	f.cur, f.play_n = 0, 0
-	for &stage in f.stages { for &s in stage { s.began, s.done, s.t, s.has_from = false, false, 0, false } }
-}
+// ---------------- building ----------------
 
-flux_convert :: proc(v: ks.Value, s: ^Flux_Step) -> (out: [4]f32, ok: bool) {
-	#partial switch x in v {
-	case f64: s.vk = .Float; return {f32(x), 0, 0, 0}, true
-	case i64: s.vk = .Float; return {f32(x), 0, 0, 0}, true
-	case ks.Vec2: s.vk = .Vec; return {x.x, x.y, 0, 0}, true
-	case string: // "#ff8800", like everywhere else
-		c, good := color_from_hex(x)
-		s.vk = .Color
-		return ([4]f32)(c), good
-	case ks.Vec3: s.vk = .Vec3; return {x.x, x.y, x.z, 0}, true
-	case ^ks.Array:
-		if len(x.items) == 4 {
-			for i in 0 ..< 4 { d, good := ks.to_f64(x.items[i]); if !good { return {}, false }; out[i] = f32(d) }
-			s.vk = .Color
-			return out, true
-		}
+// A new stage, unless the last one is still empty.
+@(private = "file")
+flux_next_stage :: proc(f: ^Flux) { if n := len(f.steps); n > 0 && f.steps[n - 1].stage == f.last { f.last += 1 } }
+
+// Moves a property of a node, or a variable of its script, to `target`.
+flux_go :: proc(f: ^Flux, n: ^Node, name: string, target: ks.Value, seconds: f32) -> (problem: string) {
+	p := find_prop(n.kind, name)
+	now, found := flux_value(n, p, name)
+	if !found { return fmt.tprintf("a %s has no '%s'%s", NODE_KIND_NAMES[n.kind], name, did_you_mean_prop(n, name)) }
+	if p != nil && .Read in p.flags { return fmt.tprintf("'%s' %s", name, ks.READ_ONLY) }
+	_, count := parts_of(now)
+	if count == 0 { return fmt.tprintf("'%s' cannot change little by little: only numbers, vectors and colors can", name) }
+	to, given := parts_of(target)
+	if given != count {
+		WANTED := [5]string{"", "a number", "a Vec2", "a Vec3", "a color like \"#ff8800\" or [1.0, 0.5, 0.0, 1.0]"}
+		return fmt.tprintf("'%s' %s", name, ks.must_be(WANTED[count], target))
 	}
-	return {}, false
+	append(&f.steps, Flux_Step{kind = .Go, stage = f.last, node = n, prop = p, name = p != nil ? "" : strings.clone(name), count = count, to = to, dur = max(seconds, 0)})
+	f.changes += 1
+	return ""
 }
 
-flux_read :: proc(s: ^Flux_Step) -> (out: [4]f32, ok: bool) {
-	cur, got := node_get_prop(&s.node.native, s.prop)
-	if !got { return {}, false }
-	probe := Flux_Step{}
-	out, ok = flux_convert(cur, &probe)
-	if ok && probe.vk != s.vk { return {}, false }
+// A Flux with one step. It takes the place of the tween that was moving the same thing.
+tween :: proc(n: ^Node, name: string, target: ks.Value, seconds: f32, ease := "linear") -> (f: ^Flux, problem: string) {
+	e, known := ease_from_name(ease)
+	if !known { return nil, ease_problem(ease) }
+	f = flux_new(true)
+	f.tween = true
+	if problem = flux_go(f, n, name, target, seconds); problem != "" { f.state = .Done; return nil, problem }
+	s := &f.steps[0]
+	s.ease = e
+	for old in fluxes {
+		if old == f || !old.tween || old.state == .Done { continue }
+		if o := &old.steps[0]; o.node == n && o.prop == s.prop && o.name == s.name { old.state = .Done }
+	}
+	return f, ""
+}
+
+// The numbers of a value that can change little by little. 0 = it is not one of those.
+@(private = "file")
+parts_of :: proc(v: ks.Value) -> (x: [4]f32, count: int) {
+	#partial switch t in v {
+	case i64:     return {f32(t), 0, 0, 0}, 1
+	case f64:     return {f32(t), 0, 0, 0}, t - t == 0 ? 1 : 0
+	case ks.Vec2: return {t.x, t.y, 0, 0}, 2
+	case ks.Vec3: return {t.x, t.y, t.z, 0}, 3
+	case string, ^ks.Array: if c, ok := color_of(v); ok { return c, 4 }
+	}
+	return {}, 0
+}
+
+@(private = "file")
+flux_value :: proc(n: ^Node, p: ^Prop, name: string) -> (v: ks.Value, found: bool) {
+	if p != nil { return prop_get(n, p), true }
+	if var := ks.field_of(n.native.instance, name); var != nil { return var^, true }
+	return node_get_value(n, name)
+}
+
+@(private = "file")
+did_you_mean_prop :: proc(n: ^Node, name: string) -> string {
+	names := make([dynamic]string, context.temp_allocator)
+	for p in PROPS { if n.kind in p.kinds { append(&names, p.name) } }
+	if n.native.instance != nil { for f in n.native.instance.script.fields { append(&names, f.name) } }
+	return ks.did_you_mean(name, names[:])
+}
+
+// ---------------- playing ----------------
+
+// From the start. Back to where everything was the first time only if it is not a new beginning (`fresh`).
+@(private = "file")
+flux_rewind :: proc(f: ^Flux, fresh: bool) {
+	last := flux_last_stage(f)
+	f.stage, f.time = flux_backwards(f) ? last : 0, 0
+	for &s in f.steps { s.done = false; if fresh { s.has_from = false } }
+}
+
+@(private = "file")
+flux_backwards :: proc(f: ^Flux) -> bool { return f.yoyo && f.plays % 2 == 1 }
+
+@(private = "file")
+flux_last_stage :: proc(f: ^Flux) -> int { return len(f.steps) > 0 ? f.steps[len(f.steps) - 1].stage : 0 }
+
+@(private = "file")
+flux_length :: proc(f: ^Flux, stage: int) -> (seconds: f32) {
+	for s in f.steps { if s.stage == stage && !flux_gone(s) { seconds = max(seconds, s.delay + s.dur) } }
 	return
 }
 
-flux_write :: proc(s: ^Flux_Step, v: [4]f32) {
-	switch s.vk {
-	case .Float: node_set_prop(&s.node.native, s.prop, f64(v.x))
-	case .Vec:   node_set_prop(&s.node.native, s.prop, ks.Vec2{v.x, v.y})
-	case .Vec3:  node_set_prop(&s.node.native, s.prop, ks.Vec3{v.x, v.y, v.z})
-	case .Color:
-		a := ks.new_array()
-		for i in 0 ..< 4 { append(&a.items, f64(v[i])) }
-		node_set_prop(&s.node.native, s.prop, a)
+// Its node was freed: as if the step was not there.
+@(private = "file")
+flux_gone :: proc(s: Flux_Step) -> bool { return s.kind == .Go && s.node.freed }
+
+update_fluxes :: proc(dt: f64) {
+	for i in 0 ..< len(fluxes) { // the ones that callbacks make meanwhile start in the next frame
+		f := fluxes[i]
+		if f.state == .Waiting && f.autostart { f.state = .Playing; flux_rewind(f, true) }
+		if f.state == .Playing && flux_goes_on(f) { flux_update(f, f32(dt) * f.speed) }
 	}
+	#reverse for f, i in fluxes { if f.state == .Done { f.listed = false; ordered_remove(&fluxes, i) } }
 }
 
-// Advances one step by `dt`; returns the time left over once it finished (so stages chain without losing time).
-flux_step :: proc(f: ^Flux, s: ^Flux_Step, dt: f32, reverse: bool) -> (left: f32) {
-	switch s.kind {
-	case .Wait:
-		s.t += dt
-		if s.t >= s.dur { s.done = true; return s.t - s.dur }
-		return -1
-	case .Call:
-		s.done = true
-		if s.cb != nil { ks.call_callable(&g.interp, s.cb, nil) }
-		return dt
-	case .Prop:
-		if s.node.freed { s.done = true; return dt }
-		s.t += dt
-		if s.t < s.delay { return -1 }
-		if !s.began {
-			s.began = true
-			if !s.has_from {
-				from, ok := flux_read(s)
-				if !ok { s.done = true; return dt }
-				s.from0, s.has_from = from, true
-			}
-		}
-		a, b := s.from0, s.to0
-		if reverse { a, b = b, a }
-		k: f32 = 1
-		run := s.t - s.delay
-		if s.dur > 0 { k = ease_apply(s.ease, min(run / s.dur, 1)) }
-		out: [4]f32
-		for i in 0 ..< 4 { out[i] = a[i] + (b[i] - a[i]) * k }
-		flux_write(s, out)
-		if run >= s.dur { s.done = true; return run - s.dur }
-		return -1
-	}
-	return -1
-}
-
-// While the game is paused: only the timelines that move something with while_paused.
+// While the game is paused, only the ones that move something with while_paused.
+@(private = "file")
 flux_goes_on :: proc(f: ^Flux) -> bool {
 	if !g.game_paused { return true }
-	for stage in f.stages { for s in stage { if s.node != nil && !s.node.freed && goes_on(s.node) { return true } } }
+	for s in f.steps { if s.node != nil && !s.node.freed && goes_on(s.node) { return true } }
 	return false
 }
 
-update_fluxes :: proc(dt: f64) {
-	for i := 0; i < len(fluxes); i += 1 {
-		f := fluxes[i]
-		if f.state == .Idle && f.autostart { f.state = .Playing }
-		if f.state != .Playing || !flux_goes_on(f) { continue }
-		rem := f32(dt) * f.speed
-		guard := 0
-		for f.state == .Playing && guard < 4096 {
-			guard += 1
-			stage := &f.stages[f.cur]
-			if len(stage) == 0 { flux_stage_done(f); continue }
-			rev := f.yoyo && f.play_n % 2 == 1
-			least: f32 = max(f32)
-			all := true
-			for &s in stage {
-				if s.done { continue }
-				left := flux_step(f, &s, rem, rev)
-				if left < 0 { all = false } else { least = min(least, left) }
+@(private = "file")
+flux_update :: proc(f: ^Flux, dt: f32) {
+	left := dt // what is left of the frame goes to the next stage
+	played: f32 // how long the stages of this play that ended in this frame last
+	again: for f.state == .Playing {
+		f.time += left
+		back := flux_backwards(f)
+		length := flux_length(f, f.stage)
+		changes := f.changes
+		for i := 0; i < len(f.steps); i += 1 {
+			s := &f.steps[i]
+			if s.stage != f.stage || s.done { continue }
+			if flux_gone(s^) { s.done = true; continue }
+			at := f.time - (back ? length - s.delay - s.dur : s.delay) // backwards, the delay goes after
+			if at < 0 { continue }
+			s.done = at >= s.dur
+			switch s.kind {
+			case .Wait:
+			case .Go: flux_move(s, s.dur > 0 ? min(at / s.dur, 1) : 1, back)
+			case .Call:
+				ks.call_callable(&g.interp, s.call, nil)
+				if f.changes != changes { left = 0; continue again }
 			}
-			if !all { break }
-			rem = least == max(f32) ? 0 : least
-			flux_stage_done(f)
 		}
-	}
-	for i := len(fluxes) - 1; i >= 0; i -= 1 {
-		if fluxes[i].state == .Done { unordered_remove(&fluxes, i) }
+		if f.time < length { return }
+		left = min(f.time - length, left)
+		played += length
+		f.time = 0
+		last := flux_last_stage(f)
+		if back ? f.stage > 0 : f.stage < last { f.stage += back ? -1 : 1; continue }
+
+		f.plays += 1
+		alone := len(f.steps) > 0
+		for s in f.steps { alone &&= flux_gone(s) || s.kind == .Wait }
+		if len(f.steps) == 0 || (f.loops != 0 && f.plays >= f.loops) || (f.loops == 0 && alone) {
+			f.state = .Done
+			ks.emit_signal(&g.interp, f.finished) // here it may be played again
+			return
+		}
+		flux_rewind(f, false)
+		if played <= 0 { return } // it takes no time: once per frame, or it would never end
+		played = 0
 	}
 }
 
-flux_stage_done :: proc(f: ^Flux) {
-	f.cur += 1
-	if f.cur < len(f.stages) { return }
-	f.play_n += 1
-	empty := true
-	for stage in f.stages { if len(stage) > 0 { empty = false } }
-	if empty { f.state = .Done; ks.emit_signal(&g.interp, f.sig); return }
-	if f.loops != 0 && f.play_n >= f.loops {
-		f.state = .Done
-		ks.emit_signal(&g.interp, f.sig)
-		return
+@(private = "file")
+flux_move :: proc(s: ^Flux_Step, t: f32, back: bool) {
+	if !s.has_from {
+		now, _ := flux_value(s.node, s.prop, s.name)
+		from, count := parts_of(now)
+		if count != s.count { s.done = true; return } // the variable is something else now
+		s.from, s.has_from = from, true
 	}
-	// next play: keep captured start values (so loops repeat the same motion), only rewind the timers
-	f.cur = 0
-	for &stage in f.stages { for &s in stage { s.began, s.done, s.t = false, false, 0 } }
+	k := ease_at(s.ease, t)
+	x: [4]f32 = back ? s.to + (s.from - s.to) * k : s.from + (s.to - s.from) * k
+	if t >= 1 { x = back ? s.from : s.to } // exactly there
+	v: ks.Value
+	switch s.count {
+	case 1: v = f64(x[0])
+	case 2: v = ks.Vec2(x.xy)
+	case 3: v = ks.Vec3(x.xyz)
+	case 4:
+		if s.prop != nil && s.prop.type == .Color && s.prop.set == nil { (^Color)(uintptr(s.node) + s.prop.at)^ = x; return } // no list for each frame
+		v = color_value(x)
+	}
+	if s.prop != nil { prop_set(s.node, s.prop, v, true); return }
+	if !ks.set_variable(s.node.native.instance, s.name, v) { node_set(s.node, s.name, v, true) }
+}
+
+// ---------------- KScript ----------------
+
+flux_object: Object
+
+flux_global_methods := [?]ks.Host_Method{
+	{use = "new(autostart: bool = true) -> Flux", run = proc(it: ^ks.Interp, self: ^ks.Native, a: []ks.Value) -> ks.Value { return &flux_new(a[0].(bool)).native }},
+}
+
+@(private = "file")
+flux_props := [?]ks.Host_Prop{
+	{name = "finished", get = proc(self: ^ks.Native) -> ks.Value { return (cast(^Flux)self.data).finished }},
+	{name = "running", get = proc(self: ^ks.Native) -> ks.Value { f := cast(^Flux)self.data; return f.state == .Playing || (f.state == .Waiting && f.autostart) }},
+	{name = "paused", get = proc(self: ^ks.Native) -> ks.Value { return (cast(^Flux)self.data).state == .Paused }},
+	{name = "done", get = proc(self: ^ks.Native) -> ks.Value { return (cast(^Flux)self.data).state == .Done }},
+}
+
+@(private = "file")
+flux_methods := [?]ks.Host_Method{
+	{use = "go(node: Node, property: String, target, seconds: float) -> Flux", run = proc(it: ^ks.Interp, self: ^ks.Native, a: []ks.Value) -> ks.Value {
+		n := node_arg(a[0], "go")
+		if n == nil { return nil }
+		if bad := flux_go(cast(^Flux)self.data, n, a[1].(string), a[2], f32(a[3].(f64))); bad != "" { ks.rt_error(it, 0, "go: %s", bad) }
+		return self
+	}},
+	{use = "wait(seconds: float) -> Flux", run = proc(it: ^ks.Interp, self: ^ks.Native, a: []ks.Value) -> ks.Value {
+		f := cast(^Flux)self.data
+		flux_next_stage(f)
+		append(&f.steps, Flux_Step{kind = .Wait, stage = f.last, dur = f32(max(a[0].(f64), 0))})
+		flux_next_stage(f)
+		f.changes += 1
+		return self
+	}},
+	{use = "call(function: Callable) -> Flux", run = proc(it: ^ks.Interp, self: ^ks.Native, a: []ks.Value) -> ks.Value {
+		f := cast(^Flux)self.data
+		flux_next_stage(f)
+		append(&f.steps, Flux_Step{kind = .Call, stage = f.last, call = a[0].(^ks.Callable)})
+		flux_next_stage(f)
+		f.changes += 1
+		return self
+	}},
+	{use = "then() -> Flux", run = proc(it: ^ks.Interp, self: ^ks.Native, a: []ks.Value) -> ks.Value { flux_next_stage(cast(^Flux)self.data); return self }}, // what comes next waits for all the previous
+	{use = "ease(name: String) -> Flux", run = proc(it: ^ks.Interp, self: ^ks.Native, a: []ks.Value) -> ks.Value {
+		s := flux_last_go(it, cast(^Flux)self.data, "ease")
+		if s == nil { return nil }
+		e, known := ease_from_name(a[0].(string))
+		if !known { ks.rt_error(it, 0, "ease: %s", ease_problem(a[0].(string))); return nil }
+		s.ease = e
+		return self
+	}},
+	{use = "delay(seconds: float) -> Flux", run = proc(it: ^ks.Interp, self: ^ks.Native, a: []ks.Value) -> ks.Value {
+		if s := flux_last_go(it, cast(^Flux)self.data, "delay"); s != nil { s.delay = f32(max(a[0].(f64), 0)) }
+		return self
+	}},
+	{use = "loop(times: int = 0) -> Flux", run = proc(it: ^ks.Interp, self: ^ks.Native, a: []ks.Value) -> ks.Value { (cast(^Flux)self.data).loops = int(max(a[0].(i64), 0)); return self }},
+	{use = "yoyo() -> Flux", run = proc(it: ^ks.Interp, self: ^ks.Native, a: []ks.Value) -> ks.Value { (cast(^Flux)self.data).yoyo = true; return self }},
+	{use = "speed(times: float) -> Flux", run = proc(it: ^ks.Interp, self: ^ks.Native, a: []ks.Value) -> ks.Value { (cast(^Flux)self.data).speed = f32(max(a[0].(f64), 0)); return self }},
+	{use = "play() -> Flux", run = proc(it: ^ks.Interp, self: ^ks.Native, a: []ks.Value) -> ks.Value {
+		f := cast(^Flux)self.data
+		if f.state == .Paused { f.state = .Playing } else if f.state != .Playing { flux_restart(f) }
+		return self
+	}},
+	{use = "pause() -> Flux", run = proc(it: ^ks.Interp, self: ^ks.Native, a: []ks.Value) -> ks.Value {
+		f := cast(^Flux)self.data
+		if f.state == .Playing { f.state = .Paused } else if f.state == .Waiting { f.autostart = false }
+		f.changes += 1
+		return self
+	}},
+	{use = "restart() -> Flux", run = proc(it: ^ks.Interp, self: ^ks.Native, a: []ks.Value) -> ks.Value { flux_restart(cast(^Flux)self.data); return self }},
+	{use = "kill() -> Flux", run = proc(it: ^ks.Interp, self: ^ks.Native, a: []ks.Value) -> ks.Value { f := cast(^Flux)self.data; f.state = .Done; f.changes += 1; return self }},
+}
+
+@(private = "file")
+flux_restart :: proc(f: ^Flux) {
+	f.plays, f.state = 0, .Playing
+	f.changes += 1
+	flux_rewind(f, true)
+	flux_list(f)
+}
+
+@(private = "file")
+flux_last_go :: proc(it: ^ks.Interp, f: ^Flux, what: string) -> ^Flux_Step {
+	if n := len(f.steps); n > 0 && f.steps[n - 1].kind == .Go { return &f.steps[n - 1] }
+	ks.rt_error(it, 0, "%s() is for the go() that comes right before it", what)
+	return nil
 }
 
 // ---------------- easing curves ----------------
-// "linear", "in" / "out" / "in_out" (quadratic), or "<in|out|in_out>_<curve>" with curve = sine cubic quart expo back
-// bounce elastic (also quad).
+//
+// "linear", "in" / "out" / "in_out" (quad), or "<in|out|in_out>_<curve>".
 
-ease_curves :: [?]string{"quad", "sine", "cubic", "quart", "expo", "back", "bounce", "elastic"}
+Ease_Mode  :: enum u8 { Linear, In, Out, In_Out }
+Ease_Curve :: enum u8 { Quad, Sine, Cubic, Quart, Expo, Back, Bounce, Elastic }
+Ease :: struct { mode: Ease_Mode, curve: Ease_Curve }
 
-ease_known :: proc(name: string) -> bool {
-	if name == "linear" || name == "in" || name == "out" || name == "in_out" { return true }
-	_, curve := ease_split(name)
-	for c in ease_curves { if c == curve { return true } }
-	return false
+@(private = "file") EASE_MODES  := [Ease_Mode]string{.Linear = "linear", .In = "in", .Out = "out", .In_Out = "in_out"}
+@(private = "file") EASE_CURVES := [Ease_Curve]string{.Quad = "quad", .Sine = "sine", .Cubic = "cubic", .Quart = "quart", .Expo = "expo", .Back = "back", .Bounce = "bounce", .Elastic = "elastic"}
+
+ease_from_name :: proc(name: string) -> (e: Ease, known: bool) {
+	for m, mode in EASE_MODES {
+		if name == m { return {mode, .Quad}, true }
+		if mode == .Linear || !strings.has_prefix(name, m) || name[len(m)] != '_' { continue }
+		for c, curve in EASE_CURVES { if name[len(m) + 1:] == c { return {mode, curve}, true } }
+	}
+	return
 }
 
-ease_split :: proc(name: string) -> (mode: string, curve: string) {
-	if strings.has_prefix(name, "in_out_") { return "in_out", name[7:] }
-	if strings.has_prefix(name, "in_") { return "in", name[3:] }
-	if strings.has_prefix(name, "out_") { return "out", name[4:] }
-	return "", ""
+// The names that ease() and tween() take.
+ease_names :: proc() -> []string {
+	names := make([dynamic]string, context.temp_allocator)
+	for m, mode in EASE_MODES {
+		append(&names, m)
+		if mode != .Linear { for c in EASE_CURVES { append(&names, fmt.tprintf("%s_%s", m, c)) } }
+	}
+	return names[:]
 }
 
-ease_in_curve :: proc(curve: string, k: f32) -> f32 {
-	PI :: math.PI
-	switch curve {
-	case "quad":   return k * k
-	case "sine":   return 1 - math.cos(k * PI / 2)
-	case "cubic":  return k * k * k
-	case "quart":  return k * k * k * k
-	case "expo":   return k == 0 ? 0 : math.pow(2, 10 * k - 10)
-	case "back":   c1 :: 1.70158; c3 :: c1 + 1; return c3 * k * k * k - c1 * k * k
-	case "bounce": return 1 - ease_out_curve("bounce", 1 - k)
-	case "elastic":
-		if k == 0 || k == 1 { return k }
-		return -math.pow(2, 10 * k - 10) * math.sin((k * 10 - 10.75) * (2 * PI / 3))
+@(private = "file")
+ease_problem :: proc(name: string) -> string {
+	return fmt.tprintf("there is no ease '%s'%s. They are linear, in, out, in_out, and those three with _quad, _sine, _cubic, _quart, _expo, _back, _bounce or _elastic", name, ks.did_you_mean(name, ease_names()))
+}
+
+// `k` goes from 0 to 1.
+ease_at :: proc(e: Ease, k: f32) -> f32 {
+	switch e.mode {
+	case .Linear: return k
+	case .In:     return ease_in(e.curve, k)
+	case .Out:    return 1 - ease_in(e.curve, 1 - k)
+	case .In_Out: return k < 0.5 ? ease_in(e.curve, k * 2) / 2 : 1 - ease_in(e.curve, (1 - k) * 2) / 2
 	}
 	return k
 }
 
-ease_out_curve :: proc(curve: string, k: f32) -> f32 {
-	PI :: math.PI
+@(private = "file")
+ease_in :: proc(curve: Ease_Curve, k: f32) -> f32 {
 	switch curve {
-	case "bounce":
-		n1 :: 7.5625; d1 :: 2.75
+	case .Quad:  return k * k
+	case .Sine:  return 1 - math.cos(k * math.PI / 2)
+	case .Cubic: return k * k * k
+	case .Quart: return k * k * k * k
+	case .Expo:  return k == 0 ? 0 : math.pow(2, 10 * k - 10)
+	case .Back:  BACK :: 1.70158; return (BACK + 1) * k * k * k - BACK * k * k
+	case .Bounce:
+		N :: 7.5625
+		D :: 2.75
+		x := 1 - k
 		switch {
-		case k < 1 / d1:   return n1 * k * k
-		case k < 2 / d1:   x := k - 1.5 / d1;   return n1 * x * x + 0.75
-		case k < 2.5 / d1: x := k - 2.25 / d1;  return n1 * x * x + 0.9375
-		case:              x := k - 2.625 / d1; return n1 * x * x + 0.984375
+		case x < 1 / D:   return 1 - N * x * x
+		case x < 2 / D:   x -= 1.5 / D; return 1 - (N * x * x + 0.75)
+		case x < 2.5 / D: x -= 2.25 / D; return 1 - (N * x * x + 0.9375)
+		case:             x -= 2.625 / D; return 1 - (N * x * x + 0.984375)
 		}
-	case "elastic":
-		if k == 0 || k == 1 { return k }
-		return math.pow(2, -10 * k) * math.sin((k * 10 - 0.75) * (2 * PI / 3)) + 1
-	}
-	return 1 - ease_in_curve(curve, 1 - k)
-}
-
-ease_apply :: proc(name: string, k: f32) -> f32 {
-	switch name {
-	case "linear": return k
-	case "in":     return k * k
-	case "out":    return 1 - (1 - k) * (1 - k)
-	case "in_out": return k < 0.5 ? 2 * k * k : 1 - 2 * (1 - k) * (1 - k)
-	}
-	mode, curve := ease_split(name)
-	switch mode {
-	case "in":     return ease_in_curve(curve, k)
-	case "out":    return ease_out_curve(curve, k)
-	case "in_out":
-		if k < 0.5 { return ease_in_curve(curve, k * 2) / 2 }
-		return 1 - ease_in_curve(curve, (1 - k) * 2) / 2
+	case .Elastic: return k == 0 || k == 1 ? k : -math.pow(2, 10 * k - 10) * math.sin((k * 10 - 10.75) * (2 * math.PI / 3))
 	}
 	return k
 }
-
-// Flux global: Flux.new(autostart = true)
-flux_global_call :: proc(it: ^ks.Interp, self: ^ks.Native, name: string, args: []ks.Value) -> (ks.Value, bool) {
-	if name == "new" {
-		auto := true
-		if len(args) >= 1 { auto = args[0].(bool) or_else true }
-		return &flux_new(auto).native, true
-	}
-	return nil, false
-}
-flux_global_vtable := ks.Native_VTable{call = flux_global_call}
-flux_global := ks.Native{class_name = "Flux", vt = &flux_global_vtable}
-
-_ :: fmt

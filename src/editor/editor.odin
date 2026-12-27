@@ -254,15 +254,21 @@ run :: proc(exe_path, project_dir: string) {
 		if n_frames == 5 { if v := os.get_env("NUVIA_EDITOR_VAROPEN", context.temp_allocator); v != "" { var_open[strings.clone(v)] = true } } // self-test: show the language versions of this file
 		if n_frames == 5 && os.get_env("NUVIA_EDITOR_UNDOTEST", context.temp_allocator) != "" { // self-test: 3 edits, undo x3, redo x3 must give back the same texts
 			texts: [4]string
-			texts[0] = strings.clone(engine.scene_to_string(scene_root()))
+			texts[0] = engine.scene_to_string(scene_root())
+			if ed.selected.kind == .Node && len(ed.selected.children) > 0 { ed.selected = ed.selected.children[0] } // one that can move
 			for i in 1 ..= 3 {
-				if engine.is_3d(ed.selected) { ed.selected.pos3.x = f32(i) } else { engine.node_set_prop(&ed.selected.native, "z_index", i64(i * 7)) }
+				if engine.is_3d(ed.selected) { ed.selected.pos3.x += f32(i) } else { ed.selected.position.x += f32(i) }
 				mark_changed(true); commit_if_idle_now()
-				texts[i] = strings.clone(engine.scene_to_string(scene_root()))
+				texts[i] = engine.scene_to_string(scene_root())
 			}
 			ok := texts[0] != texts[3]
-			for i := 2; i >= 0; i -= 1 { do_undo(); ok = ok && engine.scene_to_string(scene_root()) == texts[i] }
-			for i in 1 ..= 3 { do_redo(); ok = ok && engine.scene_to_string(scene_root()) == texts[i] }
+			same :: proc(want: string, what: string, i: int) -> bool {
+				got := engine.scene_to_string(scene_root(), context.temp_allocator)
+				if got != want { fmt.printfln("%s to %d gives\n%s\nand not\n%s", what, i, got, want) }
+				return got == want
+			}
+			for i := 2; i >= 0; i -= 1 { do_undo(); ok &&= same(texts[i], "undo", i) }
+			for i in 1 ..= 3 { do_redo(); ok &&= same(texts[i], "redo", i) }
 			fmt.println("UNDOTEST", ok ? "OK" : "FAILED", "undo", len(ed.undo), "redo", len(ed.redo))
 		}
 		if n_frames == 5 { if pv := os.get_env("NUVIA_EDITOR_PLAYDBG", context.temp_allocator); pv != "" { // self-test "script.ks:line": breakpoint there, open it and Play

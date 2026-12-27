@@ -54,18 +54,39 @@ nlf_ensure :: proc(t: ^Nlf, key: string) -> ^Nlf_Entry {
 
 nlf_set :: proc(t: ^Nlf, key, lang, text: string) {
 	e := nlf_ensure(t, key)
-	if old, had := e.values[lang]; !had || old != text { // a changed text is no longer reviewed; a changed source needs every review again
-		if e.reviewed != nil {
-			delete_key(&e.reviewed, lang)
-			if len(t.languages) > 0 && strings.has_prefix(lang, t.languages[0]) && (len(lang) == len(t.languages[0]) || lang[len(t.languages[0])] == '.') { clear(&e.reviewed) }
-		}
+	if old, had := &e.values[lang]; had {
+		if old^ == text { return }
+		set_text(old, text)
+	} else { e.values[strings.clone(lang)] = strings.clone(text) }
+	// a changed text is no longer reviewed; a changed source needs every review again
+	nlf_review(e, lang, false)
+	if len(t.languages) > 0 && strings.has_prefix(lang, t.languages[0]) && (len(lang) == len(t.languages[0]) || lang[len(t.languages[0])] == '.') {
+		for cell in e.reviewed { delete(cell) }
+		clear(&e.reviewed)
 	}
-	if lang in e.values {
-		delete(e.values[lang])
-		e.values[lang] = strings.clone(text)
-	} else {
-		e.values[strings.clone(lang)] = strings.clone(text)
-	}
+}
+
+// Marks a cell ("es", "es.one") as checked by a person, or not.
+nlf_review :: proc(e: ^Nlf_Entry, cell: string, on: bool) {
+	if e.reviewed[cell] == on { return }
+	if on { e.reviewed[strings.clone(cell)] = true } else { k, _ := delete_key(&e.reviewed, cell); delete(k) }
+}
+
+@(private = "file")
+entry_free :: proc(e: ^Nlf_Entry) {
+	delete(e.key); delete(e.note)
+	for k, v in e.values { delete(k); delete(v) }
+	for k in e.reviewed { delete(k) }
+	delete(e.values); delete(e.reviewed)
+}
+
+nlf_free :: proc(t: ^Nlf) {
+	if t == nil { return }
+	for &e in t.entries { entry_free(&e) }
+	for l in t.languages { delete(l) }
+	for k, v in t.names { delete(k); delete(v) }
+	delete(t.entries); delete(t.languages); delete(t.names); delete(t.index); delete(t.path)
+	free(t)
 }
 
 nlf_add_language :: proc(t: ^Nlf, code: string) {
@@ -76,8 +97,9 @@ nlf_add_language :: proc(t: ^Nlf, code: string) {
 nlf_remove :: proc(t: ^Nlf, key: string) {
 	i, ok := t.index[key]
 	if !ok { return }
-	ordered_remove(&t.entries, i)
 	clear(&t.index)
+	entry_free(&t.entries[i])
+	ordered_remove(&t.entries, i)
 	for e, k in t.entries { t.index[e.key] = k }
 }
 
@@ -85,15 +107,16 @@ nlf_rename :: proc(t: ^Nlf, key, new_key: string) -> bool {
 	if new_key == "" || nlf_find(t, new_key) != nil { return false }
 	i, ok := t.index[key]
 	if !ok { return false }
-	t.entries[i].key = strings.clone(new_key)
 	clear(&t.index)
+	set_text(&t.entries[i].key, new_key)
 	for e, k in t.entries { t.index[e.key] = k }
 	return true
 }
 
-nlf_unescape :: proc(s: string) -> string {
-	if strings.index_byte(s, '\\') < 0 { return strings.clone(s) }
-	sb := strings.builder_make()
+@(private = "file")
+nlf_unescape :: proc(s: string) -> string { // in the temp allocator, or part of `s`
+	if strings.index_byte(s, '\\') < 0 { return s }
+	sb := strings.builder_make(context.temp_allocator)
 	i := 0
 	for i < len(s) {
 		c := s[i]
@@ -132,7 +155,7 @@ nlf_parse :: proc(src, path: string, warnings: ^[dynamic]string = nil) -> ^Nlf {
 	t.path = strings.clone(path)
 	t.names = make(map[string]string)
 	t.index = make(map[string]int)
-	warn :: proc(w: ^[dynamic]string, path: string, line: int, msg: string) {
+	note :: proc(w: ^[dynamic]string, path: string, line: int, msg: string) {
 		if w != nil { append(w, fmt.aprintf("%s:%d: %s", path, line, msg)) }
 	}
 	cur: ^Nlf_Entry
@@ -144,18 +167,18 @@ nlf_parse :: proc(src, path: string, warnings: ^[dynamic]string = nil) -> ^Nlf {
 		if l == "" || l[0] == '#' || l[0] == ';' { continue }
 		if l[0] == '[' {
 			end := strings.last_index_byte(l, ']')
-			if end < 2 { warn(warnings, path, li + 1, "bad block header (expected [key])"); cur = nil; continue }
+			if end < 2 { note(warnings, path, li + 1, "bad block header (expected [key])"); cur = nil; continue }
 			key := l[1:end]
-			if nlf_find(t, key) != nil { warn(warnings, path, li + 1, fmt.tprintf("duplicate key '%s'", key)) }
+			if nlf_find(t, key) != nil { note(warnings, path, li + 1, fmt.tprintf("duplicate key '%s'", key)) }
 			cur = nlf_ensure(t, key)
 			continue
 		}
 		eq := strings.index_byte(l, '=')
-		if eq < 0 { warn(warnings, path, li + 1, "expected 'name = value'"); continue }
+		if eq < 0 { note(warnings, path, li + 1, "expected 'name = value'"); continue }
 		name := strings.trim_space(l[:eq])
 		val := strings.trim_left(l[eq + 1:], " \t")
 		if strings.has_prefix(val, "\"\"\"") { // multi-line
-			sb := strings.builder_make()
+			sb := strings.builder_make(context.temp_allocator)
 			first := strings.trim_prefix(val, "\"\"\"")
 			count := 0
 			closed := false
@@ -177,7 +200,7 @@ nlf_parse :: proc(src, path: string, warnings: ^[dynamic]string = nil) -> ^Nlf {
 					count += 1
 				}
 			}
-			if !closed { warn(warnings, path, li, "unterminated \"\"\" value") }
+			if !closed { note(warnings, path, li, "unterminated \"\"\" value") }
 			val = strings.to_string(sb)
 		} else {
 			val = nlf_unescape(strings.trim_right_space(val))
@@ -190,23 +213,20 @@ nlf_parse :: proc(src, path: string, warnings: ^[dynamic]string = nil) -> ^Nlf {
 					c := strings.trim_space(p)
 					if c != "" { nlf_add_language(t, c) }
 				}
-			case strings.has_prefix(name, "name."): t.names[strings.clone(name[5:])] = strings.clone(val)
-			case: warn(warnings, path, li + 1, fmt.tprintf("unknown header '%s'", name))
+			case strings.has_prefix(name, "name."): if old, had := &t.names[name[5:]]; had { set_text(old, val) } else { t.names[strings.clone(name[5:])] = strings.clone(val) }
+			case: note(warnings, path, li + 1, fmt.tprintf("unknown header '%s'", name))
 			}
 			continue
 		}
 		if name == "note" {
-			cur.note = strings.clone(val)
+			set_text(&cur.note, val)
 		} else if name == "reviewed" {
-			if cur.reviewed == nil { cur.reviewed = make(map[string]bool) }
-			for p in strings.split(val, ",", context.temp_allocator) {
-				if c := strings.trim_space(p); c != "" { cur.reviewed[strings.clone(c)] = true }
-			}
+			for p in strings.split(val, ",", context.temp_allocator) { if c := strings.trim_space(p); c != "" { nlf_review(cur, c, true) } }
 		} else {
 			base := name
 			if dot := strings.index_byte(name, '.'); dot >= 0 { base = name[:dot] }
 			nlf_add_language(t, base)
-			if name in cur.values { delete(cur.values[name]); cur.values[name] = strings.clone(val) } else { cur.values[strings.clone(name)] = strings.clone(val) }
+			if old, had := &cur.values[name]; had { set_text(old, val) } else { cur.values[strings.clone(name)] = strings.clone(val) }
 		}
 	}
 	return t
@@ -264,7 +284,7 @@ I18n :: struct {
 	files:    [dynamic]^Nlf,
 	locale:   string, // current language code, e.g. "es" or "es-MX"
 	fallback: string,
-	merged:   map[string]^Nlf_Entry, // key -> entry (later files win)
+	merged:   map[string]^Nlf_Entry, // key -> entry of one of `files` (later ones win)
 	codes:    [dynamic]string,       // every language found, in order of appearance
 	names:    map[string]string,
 	version:  int,                   // bumps when the locale or the tables change (cache invalidation)
@@ -287,36 +307,41 @@ language_name :: proc(code: string) -> string {
 	return code
 }
 
+// Puts together what the files say.
+@(private = "file")
 i18n_rebuild :: proc() {
 	clear(&i18n.merged)
 	clear(&i18n.codes)
+	clear(&i18n.names)
 	for f in i18n.files {
-		for l in f.languages {
-			found := false
-			for c in i18n.codes { if c == l { found = true; break } }
-			if !found { append(&i18n.codes, l) }
+		next: for l in f.languages {
+			for c in i18n.codes { if c == l { continue next } }
+			append(&i18n.codes, l)
 		}
 		for k, v in f.names { i18n.names[k] = v }
 		for &e in f.entries { i18n.merged[e.key] = &e }
 	}
-	if i18n.fallback == "" && len(i18n.codes) > 0 { i18n.fallback = i18n.codes[0] }
+	if i18n.fallback == "" && len(i18n.codes) > 0 { set_text(&i18n.fallback, i18n.codes[0]) }
 	i18n.version += 1
 }
 
-i18n_clear :: proc() {
-	clear(&i18n.files)
+// Reads every file listed in `translations` (the editor does it after saving a table; scripts via Locale.reload()).
+i18n_reload :: proc(p: Project) {
+	old := i18n.files
+	i18n.files = {}
+	list := p.translations
+	for part in strings.split_iterator(&list, ",") {
+		path := strings.trim_space(part)
+		if path == "" { continue }
+		src, ok := vfs_read_temp(path)
+		if !ok { warn("project.nuvia: there is no translations file \"%s\"", path); continue }
+		problems := make([dynamic]string, context.temp_allocator)
+		append(&i18n.files, nlf_parse(string(src), path, &problems))
+		for w in problems { warn("%s", w); delete(w) }
+	}
 	i18n_rebuild()
-}
-
-i18n_load_file :: proc(path: string) -> bool {
-	src, ok := vfs_read_string(path)
-	if !ok { return false }
-	warns: [dynamic]string
-	t := nlf_parse(src, path, &warns)
-	for w in warns { fmt.eprintfln("warning: %s", w) }
-	append(&i18n.files, t)
-	i18n_rebuild()
-	return true
+	for t in old { nlf_free(t) } // now nothing points to them
+	delete(old)
 }
 
 // Languages the device is set to, most preferred first, as "es-MX" and "es" (no table needed).
@@ -333,18 +358,9 @@ i18n_preferred_languages :: proc() -> []string {
 	return out[:]
 }
 
-// Language the device is set to, if the game has it: "es-MX" matches "es-MX" first, then "es".
+// The first of them that the game has: "es-MX" matches "es-MX" first, then "es".
 i18n_system_locale :: proc() -> string {
-	list := SDL.GetPreferredLocales()
-	if list == nil { return "" }
-	defer SDL.free(rawptr(list))
-	for i := 0; list[i].language != nil; i += 1 {
-		lang := strings.to_lower(string(list[i].language), context.temp_allocator)
-		full := lang
-		if list[i].country != nil { full = fmt.tprintf("%s-%s", lang, strings.to_upper(string(list[i].country), context.temp_allocator)) }
-		if i18n_has_language(full) { return strings.clone(full) }
-		if i18n_has_language(lang) { return strings.clone(lang) }
-	}
+	for code in i18n_preferred_languages() { if i18n_has_language(code) { return code } }
 	return ""
 }
 
@@ -357,26 +373,35 @@ i18n_has_language :: proc(code: string) -> bool {
 }
 
 i18n_set_locale :: proc(code: string) {
+	code := code
+	for c in i18n.codes { if strings.equal_fold(c, code) { code = c; break } } // as the tables write it
 	if code == i18n.locale { return }
-	i18n.locale = strings.clone(code)
+	base := code
+	if d := strings.index_byte(code, '-'); d > 0 { base = code[:d] }
+	if len(i18n.codes) > 0 && !i18n_has_language(code) && !i18n_has_language(base) {
+		warn("this game has no language \"%s\" (it has: %s)", code, strings.join(i18n.codes[:], ", ", context.temp_allocator))
+	}
+	set_text(&i18n.locale, code)
+	i18n.version += 1
+	textures_relocalize()
+}
+
+// The one for what is not translated.
+i18n_set_fallback :: proc(code: string) {
+	if code == i18n.fallback { return }
+	set_text(&i18n.fallback, code)
 	i18n.version += 1
 	textures_relocalize()
 }
 
 // Called once after the project is parsed: loads `translations = a.nlf, b.nlf` and picks the language.
 i18n_init :: proc(p: Project) {
-	i18n.merged = make(map[string]^Nlf_Entry)
-	i18n.names = make(map[string]string)
-	for f in strings.split(p.translations, ",", context.temp_allocator) {
-		path := strings.trim_space(f)
-		if path == "" { continue }
-		if !i18n_load_file(path) { fmt.eprintfln("warning: cannot read translations file '%s'", path) }
-	}
-	if p.fallback_locale != "" { i18n.fallback = strings.clone(p.fallback_locale) }
+	set_text(&i18n.fallback, p.fallback_locale)
+	i18n_reload(p)
 	want := p.locale
 	if want == "" || want == "auto" { want = i18n_system_locale() }
-	if want == "" { want = i18n.fallback }
-	i18n.locale = strings.clone(want)
+	set_text(&i18n.locale, want == "" ? i18n.fallback : want)
+	i18n.version += 1
 }
 
 // "one" / "few" / "many" / "other"... for a count in a language (just the rules the engine ships).
@@ -424,8 +449,9 @@ plural_category :: proc(lang: string, n: f64) -> string {
 entry_value :: proc(e: ^Nlf_Entry, lang, cat: string) -> (string, bool) {
 	try :: proc(e: ^Nlf_Entry, lang, cat: string) -> (string, bool) {
 		if cat != "" {
-			if v, ok := e.values[fmt.tprintf("%s.%s", lang, cat)]; ok && v != "" { return v, true }
-			if v, ok := e.values[fmt.tprintf("%s.other", lang)]; ok && v != "" { return v, true }
+			buf: [64]u8
+			if v, ok := e.values[fmt.bprintf(buf[:], "%s.%s", lang, cat)]; ok && v != "" { return v, true }
+			if v, ok := e.values[fmt.bprintf(buf[:], "%s.other", lang)]; ok && v != "" { return v, true }
 		}
 		if v, ok := e.values[lang]; ok && v != "" { return v, true }
 		return "", false
@@ -486,14 +512,4 @@ display_text :: proc(n: ^Node) -> string {
 	if n.no_translate || n.text == "" || len(i18n.merged) == 0 { return n.text }
 	if i18n_has_key(n.text) { return i18n_tr(n.text) }
 	return n.text
-}
-
-// Reloads every file listed in `translations` (the editor does it after saving a table; scripts via Locale.reload()).
-i18n_reload :: proc(p: Project) {
-	clear(&i18n.files)
-	for f in strings.split(p.translations, ",", context.temp_allocator) {
-		path := strings.trim_space(f)
-		if path != "" { i18n_load_file(path) }
-	}
-	i18n_rebuild()
 }

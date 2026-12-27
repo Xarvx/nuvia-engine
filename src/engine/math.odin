@@ -1,5 +1,6 @@
 package engine
 
+import "core:fmt"
 import "core:math"
 
 Vec2  :: [2]f32
@@ -64,4 +65,32 @@ transform_inverse :: proc(t: Transform2D) -> Transform2D {
 	xx, xy := t.y.y * inv, -t.x.y * inv
 	yx, yy := -t.y.x * inv, t.x.x * inv
 	return Transform2D{x = {xx, xy}, y = {yx, yy}, o = {-(xx * t.o.x + yx * t.o.y), -(xy * t.o.x + yy * t.o.y)}}
+}
+
+// "#rrggbb", or "#rrggbbaa" when it is not whole.
+color_to_hex :: proc(c: Color) -> string {
+	b :: proc(f: f32) -> int { return int(clamp(f, 0, 1) * 255 + 0.5) }
+	if c.a >= 1 { return fmt.tprintf("#%02x%02x%02x", b(c.r), b(c.g), b(c.b)) }
+	return fmt.tprintf("#%02x%02x%02x%02x", b(c.r), b(c.g), b(c.b), b(c.a))
+}
+
+linalg_inverse :: proc(m: Mat4) -> Mat4 {
+	// of a matrix that moves, turns and scales: M = [A t; 0 1]  ->  [A^-1  -A^-1 t]
+	a := [3][3]f32{{m[0, 0], m[0, 1], m[0, 2]}, {m[1, 0], m[1, 1], m[1, 2]}, {m[2, 0], m[2, 1], m[2, 2]}}
+	det := a[0][0] * (a[1][1] * a[2][2] - a[1][2] * a[2][1]) - a[0][1] * (a[1][0] * a[2][2] - a[1][2] * a[2][0]) + a[0][2] * (a[1][0] * a[2][1] - a[1][1] * a[2][0])
+	if abs(det) < 1e-12 { return Mat4(1) }
+	id := 1 / det
+	r: Mat4
+	r[0, 0] = (a[1][1] * a[2][2] - a[1][2] * a[2][1]) * id
+	r[0, 1] = (a[0][2] * a[2][1] - a[0][1] * a[2][2]) * id
+	r[0, 2] = (a[0][1] * a[1][2] - a[0][2] * a[1][1]) * id
+	r[1, 0] = (a[1][2] * a[2][0] - a[1][0] * a[2][2]) * id
+	r[1, 1] = (a[0][0] * a[2][2] - a[0][2] * a[2][0]) * id
+	r[1, 2] = (a[0][2] * a[1][0] - a[0][0] * a[1][2]) * id
+	r[2, 0] = (a[1][0] * a[2][1] - a[1][1] * a[2][0]) * id
+	r[2, 1] = (a[0][1] * a[2][0] - a[0][0] * a[2][1]) * id
+	r[2, 2] = (a[0][0] * a[1][1] - a[0][1] * a[1][0]) * id
+	for i in 0 ..< 3 { r[i, 3] = -(r[i, 0] * m[0, 3] + r[i, 1] * m[1, 3] + r[i, 2] * m[2, 3]) }
+	r[3, 3] = 1
+	return r
 }

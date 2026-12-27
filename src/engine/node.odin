@@ -1,6 +1,8 @@
 package engine
 
+import "base:runtime"
 import "core:fmt"
+import "core:slice"
 import "core:strings"
 import ks "../kscript"
 
@@ -66,8 +68,8 @@ kind_hint :: proc(name: string) -> string {
 	return ""
 }
 
-// Every node type shares this struct (data-oriented: fields unused by a kind are ignored).
-// Kind hierarchy: Node > Node2D > {Sprite2D, ColorRect, Camera2D, Label}
+// Every node type shares this struct (data-oriented: fields unused by a kind are ignored). What scripts and scenes see of it
+// is in props.odin.
 Node :: struct {
 	name:     string,
 	kind:     Node_Kind,
@@ -78,8 +80,12 @@ Node :: struct {
 	ready:    bool,
 	script_path: string,      // attached .ks (kept even in edit mode, where it is not instantiated)
 	script_vars: map[string]string, // @export values set in the scene: variable name -> KScript expression text
+	scene_path: string,       // the scene file it comes from: "enemies/slime.nscn". The text belongs to the cache of scenes
+	from:     ^Node,          // editor: the node with `scene_path` whose file has this one; nil = it is of the scene being edited
+	lost:     [dynamic]string, // editor: lines of its scene that mean nothing now ("speed = 3"), kept for when they do
 	autoload: bool,           // project autoload (Globals-style): survives change_scene
-	freed:    bool,           // queue_free'd: removed at end of frame
+	freed:    bool,           // queue_free'd: nobody sees it, and it goes away at the end of the frame
+	levels:   int,            // of nodes inside it, itself included, at most (see node_add_child)
 
 	// Node2D
 	position: Vec2,
@@ -190,13 +196,14 @@ Node :: struct {
 	outline_err: bool,          // runtime: already warned about a bad outline
 }
 
-is_2d :: proc(n: ^Node) -> bool { return n.kind != .Node && !is_3d(n) }
+is_2d :: proc(n: ^Node) -> bool { return n.kind in KINDS_2D }
+is_3d :: proc(n: ^Node) -> bool { return n.kind in KINDS_3D }
 
 node_new :: proc(kind: Node_Kind, name := "") -> ^Node {
 	n := new(Node)
 	node_init_defaults(n, kind)
 	n.name = strings.clone(name == "" ? NODE_KIND_NAMES[kind] : name)
-	if n.action != "" { n.action = strings.clone(n.action) }
+	n.action = strings.clone(n.action) // it was a literal
 	ks.gc_track_native(&n.native, node_finalize) // only heap nodes: node_init_defaults also runs on stack temporaries
 	return n
 }
@@ -241,15 +248,25 @@ node_init_defaults :: proc(n: ^Node, kind: Node_Kind) {
 	n.native = ks.Native{class_name = NODE_KIND_NAMES[kind], data = n, vt = &node_vtable}
 }
 
+// A node of that kind as it is before anybody changes it. Only to be read.
+default_node :: proc(kind: Node_Kind) -> ^Node {
+	@(static) all: [Node_Kind]^Node
+	if all[kind] == nil {
+		all[kind] = new(Node, runtime.default_allocator()) // for as long as the program runs, whoever asked first
+		node_init_defaults(all[kind], kind)
+	}
+	return all[kind]
+}
+
 // GC finalizer: the node is unreachable (no tree, no script value). Releases only its own memory.
 node_finalize :: proc(self: ^ks.Native) {
 	n := cast(^Node)self.data
-	for s in ([]string{n.name, n.text, n.font_path, n.script_path, n.animations, n.animation, n.solid_tiles, n.action, n.bone}) {
-		if len(s) > 0 { delete(s) }
-	}
+	for s in ([]string{n.name, n.text, n.font_path, n.script_path, n.animations, n.animation, n.solid_tiles, n.action, n.bone, n.model_path, n.joint.a, n.joint.b}) { delete(s) }
 	for k, v in n.script_vars { delete(k); delete(v) }
+	for line in n.lost { delete(line) }
 	pose_free(n)
 	for v in n.morph_values { delete(v.name) }
+	delete(n.lost)
 	delete(n.morph_values)
 	delete(n.script_vars)
 	delete(n.children)
@@ -258,98 +275,181 @@ node_finalize :: proc(self: ^ks.Native) {
 	delete(n.tiles)
 	delete(n.solid_ids)
 	delete(n.points)
-	if len(n.joint.a) > 0 { delete(n.joint.a) }
-	if len(n.joint.b) > 0 { delete(n.joint.b) }
 	free(n)
 }
 
-node_add_child :: proc(parent, child: ^Node) {
-	if child.parent != nil { node_remove_child(child.parent, child) }
-	child.parent = parent
-	append(&parent.children, child) // names may repeat among siblings; get_node("X") returns the first one
-	if parent.in_tree { node_enter_tree(child) }
+// ---------------- the tree ----------------
+//
+// Scripts run while the tree changes (`_ready`, `_exit_tree`, a signal in the middle of a step) and can change it again: add,
+// take out or free any node. That is why everything here goes over a copy of the list of children and looks at each one
+// again before touching it.
+
+MAX_LEVELS :: 512 // nodes inside nodes
+
+// Something entered, left or moved: the lists made from the tree are old.
+tree_changed :: proc() { if g != nil { g.tree_rev += 1 } }
+
+@(private = "file")
+children_now :: proc(n: ^Node) -> []^Node { return slice.clone(n.children[:], context.temp_allocator) }
+
+// Is `n` that node, or somewhere inside it?
+node_is_inside :: proc(n, outer: ^Node) -> bool {
+	for p := n; p != nil; p = p.parent { if p == outer { return true } }
+	return false
 }
 
-// Gives `child` a name no sibling uses (Sprite2D, Sprite2D2, ...). The editor does it for newly created nodes only.
-node_unique_name :: proc(parent, child: ^Node) {
-	base := child.name
-	idx := 2
-	for {
-		clash := false
-		for c in parent.children { if c != child && c.name == child.name { clash = true; break } }
-		if !clash { break }
-		child.name = fmt.aprintf("%s%d", base, idx)
-		idx += 1
+// Levels of nodes from `n` down, itself included. It never needs to look further than the limit.
+@(private = "file")
+levels_below :: proc(n: ^Node, most: int) -> int {
+	deepest := 0
+	if most > 0 { for c in n.children { deepest = max(deepest, levels_below(c, most - 1)) } }
+	return deepest + 1
+}
+
+// Puts `child` inside `parent`, after its other children; if it was already there it becomes the last one. It leaves the
+// place where it was. It gives "", or why it cannot be. Names may repeat: get_node("X") finds the first one.
+node_add_child :: proc(parent, child: ^Node) -> (problem: string) {
+	cannot :: proc(parent, child: ^Node) -> string {
+		switch {
+		case child.freed:                    return fmt.tprintf("'%s' was already freed", child.name)
+		case parent.freed:                   return fmt.tprintf("'%s' was already freed", parent.name)
+		case g != nil && child == g.root:    return "the root of the game cannot be inside another node"
+		case child == parent:                return fmt.tprintf("'%s' cannot be inside itself", child.name)
+		case node_is_inside(parent, child):  return fmt.tprintf("'%s' is inside '%s'", parent.name, child.name)
+		}
+		return ""
 	}
+	if problem = cannot(parent, child); problem != "" { return }
+	depth := 0
+	for p := parent; p != nil; p = p.parent { depth += 1 }
+	if child.levels == 0 || depth + child.levels > MAX_LEVELS { child.levels = levels_below(child, MAX_LEVELS) }
+	if depth + child.levels > MAX_LEVELS { return fmt.tprintf("there would be more than %d nodes one inside another", MAX_LEVELS) }
+
+	if child.parent == parent {
+		if i, found := slice.linear_search(parent.children[:], child); found { ordered_remove(&parent.children, i); append(&parent.children, child) }
+		tree_changed()
+		return
+	}
+	if child.parent != nil {
+		node_remove_child(child.parent, child)
+		if problem = cannot(parent, child); problem != "" || child.parent != nil { return } // its `_exit_tree` did something else
+	}
+	child.parent = parent
+	append(&parent.children, child)
+	for p, levels := parent, child.levels + 1; p != nil && p.levels < levels; p, levels = p.parent, levels + 1 { p.levels = levels }
+	tree_changed()
+	if parent.in_tree { node_enter_tree(child) }
+	return
 }
 
 node_remove_child :: proc(parent, child: ^Node) {
-	for c, i in parent.children {
-		if c == child { ordered_remove(&parent.children, i); break }
-	}
+	if child.parent != parent { return }
+	if i, found := slice.linear_search(parent.children[:], child); found { ordered_remove(&parent.children, i) }
 	child.parent = nil
+	tree_changed()
 	node_exit_tree(child)
 }
 
-node_find_child :: proc(parent: ^Node, name: string) -> ^Node {
-	for c in parent.children { if c.name == name { return c } }
-	return nil
-}
-
-// Resolve "Child/Grandchild", "../Sibling", "." relative to `from`.
-node_get :: proc(from: ^Node, path: string) -> ^Node {
-	cur := from
-	if strings.has_prefix(path, "/") {
-		cur = g.root
-	}
-	for part in strings.split(path, "/", context.temp_allocator) {
-		switch part {
-		case "", ".":
-		case "..":
-			if cur.parent == nil { return nil }
-			cur = cur.parent
-		case:
-			cur = node_find_child(cur, part)
-			if cur == nil { return nil }
-		}
-	}
-	return cur
-}
-
 node_enter_tree :: proc(n: ^Node) {
+	if n.in_tree || n.freed { return }
 	n.in_tree = true
-	for c in n.children { node_enter_tree(c) }
-	// `_ready` fires children-first, once.
-	if !n.ready {
-		n.ready = true
-		if n.native.instance != nil {
-			ks.run_ready_vars(&g.interp, n.native.instance) // @ready var x = $Child
-			ks.call_method(&g.interp, n.native.instance, "_ready")
-		}
-	}
+	for c in children_now(n) { if c.parent == n { node_enter_tree(c) } }
+	// `_ready` comes once in a lifetime, and after the ones of its children
+	if !n.in_tree || n.ready { return }
+	n.ready = true
+	if n.native.instance == nil { return }
+	ks.run_ready_vars(&g.interp, n.native.instance) // @ready var x = $Child
+	ks.call_method(&g.interp, n.native.instance, "_ready")
 }
 
 node_exit_tree :: proc(n: ^Node) {
 	if !n.in_tree { return }
 	n.in_tree = false
-	for c in n.children { node_exit_tree(c) }
+	for c in children_now(n) { if c.parent == n { node_exit_tree(c) } }
 	if n.native.instance != nil { ks.call_method(&g.interp, n.native.instance, "_exit_tree") }
 }
 
-node_queue_free :: proc(n: ^Node) { n.freed = true }
-
-// Detaches and tears down a subtree.
-node_destroy :: proc(n: ^Node) {
-	if n.parent != nil { node_remove_child(n.parent, n) } else { node_exit_tree(n) }
-	for len(n.children) > 0 { node_destroy(n.children[len(n.children) - 1]) }
-	delete(n.children)
-	n.children = nil // node_finalize frees it too
-	pose_free(n)
+// From now on nobody sees it; at the end of the frame it goes away, with everything inside.
+node_queue_free :: proc(n: ^Node) {
+	if n.freed || n == g.root { return }
 	n.freed = true
-	n.native.dead = true // for a script it is now like null
-	n.native.instance = nil // the GC reclaims the script instance; a tombstone must not keep a dangling pointer
-	// NOTE: the Node memory is kept as a tombstone (scripts may still hold a ^Native pointing at it; every
-	// native accessor checks `freed`). The GC finalizes it (node_finalize) once nothing references it.
+	tree_changed()
+	append(&g.doomed, n)
+}
+
+flush_freed :: proc() {
+	for i := 0; i < len(g.doomed); i += 1 { node_destroy(g.doomed[i]) } // `_exit_tree` may add more
+	clear(&g.doomed)
+}
+
+// Takes a node out of the tree and undoes it, with everything inside. Its memory stays while some script can still reach it,
+// and there it is like null: `freed` for the engine, `native.dead` for KScript. Then the GC calls node_finalize.
+node_destroy :: proc(n: ^Node) {
+	if n.native.dead { return }
+	n.freed = true
+	if n.parent != nil { node_remove_child(n.parent, n) } else { node_exit_tree(n) }
+	n.native.dead = true
+	n.native.instance = nil // the GC takes it: whoever still has the node must not have a pointer to nothing
+	inside := n.children
+	n.children = nil
+	for c in inside { c.parent = nil; node_destroy(c) }
+	delete(inside)
+	pose_free(n)
+	tree_changed()
+}
+
+// ---------------- names and paths ----------------
+
+// Gives "", or why it cannot be called like that.
+node_rename :: proc(n: ^Node, name: string) -> string {
+	s := strings.trim_space(name)
+	if s == "" { return "cannot be empty" }
+	if s == "." || s == ".." { return fmt.tprintf("cannot be \"%s\": it already means something in a path", s) }
+	for c in transmute([]u8)s {
+		if c == '/' { return fmt.tprintf("cannot be \"%s\": '/' separates the names of a path", s) }
+		if c < 32 { return "must be a single line of text" }
+	}
+	set_text(&n.name, s)
+	return ""
+}
+
+// Gives `child` a name that no other child of `parent` has (Sprite2D, Sprite2D2, ...). The editor does it with new nodes.
+node_unique_name :: proc(parent, child: ^Node) {
+	taken :: proc(parent, child: ^Node, name: string) -> bool {
+		for c in parent.children { if c != child && c.name == name { return true } }
+		return false
+	}
+	name := child.name
+	for i := 2; taken(parent, child, name); i += 1 { name = fmt.tprintf("%s%d", child.name, i) }
+	set_text(&child.name, name)
+}
+
+node_find_child :: proc(parent: ^Node, name: string) -> ^Node {
+	for c in parent.children { if !c.freed && c.name == name { return c } }
+	return node_find_repeated(parent, name)
+}
+
+// "Child/Grandchild", "../Sibling", "." from a node; "/Main" from the root of the game. nil = there is nothing there.
+node_get :: proc(from: ^Node, path: string) -> ^Node {
+	cur := strings.has_prefix(path, "/") ? g.root : from
+	rest := path
+	for part in strings.split_iterator(&rest, "/") {
+		switch part {
+		case "", ".":
+		case "..": cur = cur.parent
+		case:      cur = node_find_child(cur, part)
+		}
+		if cur == nil { return nil }
+	}
+	return cur
+}
+
+// How `from` would write the path to a node inside it.
+node_path :: proc(from, n: ^Node) -> string {
+	parts := make([dynamic]string, context.temp_allocator)
+	for p := n; p != nil && p != from; p = p.parent { append(&parts, p.name) }
+	slice.reverse(parts[:])
+	return strings.join(parts[:], "/", context.temp_allocator)
 }
 
 // Y axis (project.nuvia `y_axis = up`, docs/Y_AXIS.md). Node data (position, velocity, rotation, scene files, the inspector) is in

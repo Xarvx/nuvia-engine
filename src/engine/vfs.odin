@@ -115,7 +115,7 @@ vfs_entry :: proc(p: string) -> (e: [2]u64, ok: bool) {
 vfs_tell :: proc(p, what: string) {
 	if vfs.told[p] { return }
 	vfs.told[strings.clone(p)] = true
-	fmt.eprintfln("warning: \"%s\": %s", p, what)
+	warn("\"%s\": %s", p, what)
 }
 
 vfs_read :: proc(path: string) -> ([]byte, bool) {
@@ -136,6 +136,12 @@ vfs_read :: proc(path: string) -> ([]byte, bool) {
 // (pack entries are slices of the mounted pack and must not be freed).
 vfs_release :: proc(data: []byte) {
 	if vfs.pack == nil && len(data) > 0 { delete(data) }
+}
+
+// A file that is only needed until the end of the frame: nothing to release.
+vfs_read_temp :: proc(path: string) -> ([]byte, bool) {
+	context.allocator = context.temp_allocator
+	return vfs_read(path)
 }
 
 vfs_read_string :: proc(path: string) -> (string, bool) {

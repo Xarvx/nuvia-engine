@@ -301,3 +301,10 @@ finalized: int
 	_, err := run_script("func _ready():\n    var a = 1\n    a.nope()\n")
 	testing.expectf(t, strings.contains(err, ".ks:3: "), "got %q", err)
 }
+
+@(test) numbers_are_shown_for_people :: proc(t: ^testing.T) {
+	expect_out(t, in_ready("print(1000000.0, 123456789.5, 1e10, 0.1 + 0.2, 1 / 3.0, -0.0, 2.50)"), "1000000 123456789.5 10000000000 0.30000000000000004 0.3333333333333333 0 2.5\n")
+	expect_out(t, in_ready("var v = Vec2(0.1, -45.1)\nprint(v, v.x, v.y, Vec3(1000000, 0.001, 0))"), "(0.1, -45.1) 0.1 -45.1 (1000000, 0.001, 0)\n")
+	expect_out(t, in_ready("print(1e15, 1e-5, float(true), int(true))"), "1e+15 1e-05 1 1\n")
+	expect_err(t, in_ready("var v = Vec2(true, 0)"), "number")
+}

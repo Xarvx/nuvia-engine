@@ -32,20 +32,18 @@ El orden de las propiedades en `.nscn` importa: `texture/hframes` → `animation
 
 En el editor se ve el fotograma indicado por `Frame`; las animaciones sólo corren al ejecutar el juego. Inspector: textura, H/V frames, Frame, FPS y el texto `Anims` (Enter para aplicar).
 
-## Tweens
+## Cambios poco a poco
 
 ```
-var tw = Game.tween(nodo, "position", Vec2(200, 100), 1.0, "in_out")
-tw.finished.connect(self.on_done)
-tw.kill()                 # cancelar
+var paso = Game.tween(nodo, "position", Vec2(200, 100), 1.0, "in_out")
+paso.finished.connect(self.on_done)
+paso.kill()                 # cancelar
 ```
 
-`Game.tween(nodo, propiedad, destino, segundos, ease = "linear")` anima desde el valor actual. Eases: `linear`, `in`, `out`, `in_out` (cuadráticos). Un tween nuevo sobre la misma propiedad del mismo nodo sustituye al anterior. `tw.running` indica si sigue activo.
-
-Límites: sólo propiedades `float` y `Vec2` (`position`, `scale`, `rotation`, `zoom`, `size`...); no enteros (`z_index`, `frame`) ni colores. Los tweens avanzan en `_process` (tiempo real), no en física.
+`Game.tween(nodo, propiedad, destino, segundos, curva = "linear")` lleva una propiedad desde el valor que tiene hasta otro: números con
+decimales, `Vec2`, `Vec3`, colores y variables del script del nodo. Da un [Flux](FLUX.md) de un solo paso, con sus mismas curvas; para
+secuencias, cosas a la vez, repeticiones e ida y vuelta, `Flux.new()`. Uno nuevo sobre la misma propiedad del mismo nodo sustituye al anterior.
 
 ## Estado
 
-Verificado en Windows con `examples/animation`: ciclo de fotogramas, `animation_finished`, tween con `finished`, recorte de UV (captura). Guardado de escena y panel del editor: sólo compilados (sin probar a mano).
-
-Para secuencias, paralelismo, bucles y yoyo usa **Flux** (`FLUX.md`).
+Verificado en Windows con `examples/animation`: ciclo de fotogramas, `animation_finished`, `Game.tween` con `finished`, recorte de la imagen (captura) y guardado de la escena.

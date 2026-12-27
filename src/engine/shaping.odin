@@ -1,18 +1,12 @@
 package engine
 
-import SDL "vendor:sdl2"
-import tt "vendor:stb/truetype"
 import "../uni"
 
-// Complex-script shaping (Devanagari, Bengali, Tamil, Thai, Lao, Khmer...): the text of a line is shaped by HarfBuzz into glyph
-// ids with their advances and offsets, and every glyph is rasterised by stb_truetype by id (not by character) into the same
-// on-demand atlas pages as the other alphabets. Needs a build with NUVIA_HARFBUZZ=true (engine/hb.odin); otherwise
-// `shaping_available()` is false and these scripts are drawn as loose glyphs.
+// Scripts whose letters change shape, order and place with their neighbours (Devanagari, Bengali, Tamil, Thai, Lao, Khmer...):
+// HarfBuzz says which glyphs a line needs and where each one goes, and they are drawn by number in the same sheets as the rest
+// (font.odin). It needs a build with NUVIA_HARFBUZZ=true (hb.odin); without it these scripts are drawn letter by letter.
 
-Shaped_Glyph :: struct { gid: i32, face: int, adv, xoff, yoff: f32 }
-Shaped_Line  :: struct { glyphs: []Shaped_Glyph, width: f32 }
-
-shaping_available :: proc() -> bool { return HARFBUZZ }
+Shaped_Glyph :: struct { glyph: i32, advance: f32, offset: Vec2 } // in pixels, y up
 
 // Scripts that need shaping (not Arabic/Hebrew, which `uni` handles).
 needs_shaping :: proc(s: string) -> bool {
@@ -71,85 +65,36 @@ split_runs :: proc(line: string, allocator := context.temp_allocator) -> []strin
 	return runs[:]
 }
 
-// Pixels per font unit of face `fi`, so that every face has the main font's em size (see dyn_glyph).
-face_scale :: proc(f: ^Font, fi: int) -> f32 {
-	face := &f.faces[fi]
-	if fi == 0 { return tt.ScaleForPixelHeight(&face.info, f.size) }
-	main := &f.faces[0].info
-	em_px := tt.ScaleForPixelHeight(main, f.size) / tt.ScaleForMappingEmToPixels(main, 1)
-	return em_px * tt.ScaleForMappingEmToPixels(&face.info, 1)
-}
-
 // The face that has every character of the line (main font first, then the fallbacks); else the one with its first complex character.
 shaping_face :: proc(f: ^Font, line: string) -> int {
 	load_fallbacks(f)
-	for &face, i in f.faces {
-		all := true
-		for r in line { if r != ' ' && tt.FindGlyphIndex(&face.info, r) == 0 { all = false; break } }
-		if all { return i }
+	find: for face, i in f.faces {
+		for r in line { if r != ' ' && glyph_of(face.file, r) == 0 { continue find } }
+		return i
 	}
 	for r in line {
-		if rune_needs_shaping(r) {
-			for &face, i in f.faces { if tt.FindGlyphIndex(&face.info, r) != 0 { return i } }
-		}
+		if !rune_needs_shaping(r) { continue }
+		for face, i in f.faces { if glyph_of(face.file, r) != 0 { return i } }
 	}
 	return 0
 }
 
-// A glyph by id (as given by the shaper), rasterised once and cached in the font's atlas pages.
-dyn_glyph_id :: proc(f: ^Font, fi: int, gid: i32) -> (^Dyn_Glyph, bool) {
-	key := u64(fi) << 32 | u64(u32(gid))
-	if gl, ok := &f.dyn_gid[key]; ok { return gl, true }
-	face := &f.faces[fi]
-	sc := face_scale(f, fi)
-	x0, y0, x1, y1: i32
-	tt.GetGlyphBitmapBox(&face.info, gid, sc, sc, &x0, &y0, &x1, &y1)
-	gw, gh := x1 - x0, y1 - y0
-	gl := Dyn_Glyph{face = fi}
-	if gw > 0 && gh > 0 {
-		if gw + 2 > DYN_PAGE || gh + 2 > DYN_PAGE { return nil, false }
-		if len(f.pages) == 0 && !new_page(f) { return nil, false }
-		pg := &f.pages[len(f.pages) - 1]
-		if pg.x + gw + 1 > DYN_PAGE { pg.x, pg.y, pg.row_h = 0, pg.y + pg.row_h + 1, 0 }
-		if pg.y + gh + 1 > DYN_PAGE {
-			if !new_page(f) { return nil, false }
-			pg = &f.pages[len(f.pages) - 1]
-		}
-		bmp := make([]byte, int(gw * gh), context.temp_allocator)
-		tt.MakeGlyphBitmap(&face.info, raw_data(bmp), gw, gh, gw, sc, sc, gid)
-		if pg.tex.handle != nil {
-			rgba := make([]byte, int(gw * gh) * 4, context.temp_allocator)
-			for i in 0 ..< int(gw * gh) { rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2], rgba[i * 4 + 3] = 255, 255, 255, bmp[i] }
-			SDL.UpdateTexture(pg.tex.handle, &SDL.Rect{pg.x, pg.y, gw, gh}, raw_data(rgba), gw * 4)
-		}
-		gl.tex = pg.tex
-		gl.uv0 = {f32(pg.x) / DYN_PAGE, f32(pg.y) / DYN_PAGE}
-		gl.uv1 = {f32(pg.x + gw) / DYN_PAGE, f32(pg.y + gh) / DYN_PAGE}
-		gl.off0, gl.off1 = {f32(x0), f32(y0)}, {f32(x1), f32(y1)}
-		pg.x += gw + 1
-		pg.row_h = max(pg.row_h, gh)
-	}
-	f.dyn_gid[key] = gl
-	return &f.dyn_gid[key], true
-}
-
 // Does this line go through the shaper? (complex script, no right-to-left text, HarfBuzz present)
-use_shaping :: proc(f: ^Font, line: string) -> bool {
-	return HARFBUZZ && !f.builtin && needs_shaping(line) && !uni.has_rtl(line)
-}
+@(private)
+use_shaping :: proc(line: string) -> bool { return HARFBUZZ && needs_shaping(line) && !uni.has_rtl(line) }
 
-// Appends the glyph quads of a shaped line starting at pen position (x, baseline y); returns the new x.
-layout_shaped :: proc(out: ^[dynamic]Glyph, f: ^Font, sl: Shaped_Line, x0, y: f32) {
-	x := x0
-	for sg in sl.glyphs {
-		if gl, ok := dyn_glyph_id(f, sg.face, sg.gid); ok && gl.tex != nil {
-			append(out, Glyph{
-				p0 = {x + sg.xoff + gl.off0.x, y - sg.yoff + gl.off0.y}, p1 = {x + sg.xoff + gl.off1.x, y - sg.yoff + gl.off1.y},
-				uv0 = gl.uv0, uv1 = gl.uv1, tex = gl.tex,
-			})
+// Adds the letters of a line that goes through the shaper, standing on `y`, from x = 0. Returns how wide it is.
+@(private)
+put_shaped :: proc(out: ^[dynamic]Glyph, f: ^Font, line: string, y: f32) -> f32 {
+	x: f32
+	for run in split_runs(line) { // one script (and one face) per run, so that the shaper picks the right rules
+		face := shaping_face(f, run)
+		for sg in shape_run(f.faces[face], run) {
+			l := letter_by_glyph(f, face, sg.glyph)
+			at := Vec2{x + sg.offset.x, y - sg.offset.y}
+			if l.tex != nil { append(out, Glyph{at + l.p0, at + l.p1, l.uv0, l.uv1, l.tex}) }
+			x += sg.advance
 		}
-		x += sg.adv
 	}
+	return x
 }
-
-shaping_info :: proc() -> string { return shaper_name() }

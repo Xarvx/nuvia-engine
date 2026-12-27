@@ -13,7 +13,8 @@ import SDL "vendor:sdl2"
 PSEUDO_MOUSE :: 400
 PSEUDO_PAD   :: 410
 PSEUDO_AXIS  :: 430
-PAD_DEADZONE :: f32(0.25)
+PAD_DEADZONE :: f32(0.2) // how far a stick has to go to count at all: worn ones never rest at the centre
+MOUSE_BUTTONS :: [5]u32{SDL.BUTTON_LEFT, SDL.BUTTON_RIGHT, SDL.BUTTON_MIDDLE, SDL.BUTTON_X1, SDL.BUTTON_X2} // in the order of PSEUDO_NAMES
 
 PSEUDO_NAMES := [?]string{
 	"Mouse Left", "Mouse Right", "Mouse Middle", "Mouse X1", "Mouse X2", "", "", "", "", "",
@@ -72,20 +73,29 @@ pad_removed :: proc(instance: i32) {
 	}
 }
 
+// A stick without its centre: nothing inside `dead`, and from there to the edge it goes from 0 to 1, in any direction.
+stick_shape :: proc(v: Vec2, dead: f32) -> Vec2 {
+	l := linalg_len(v)
+	return l <= dead || l == 0 ? {} : v / l * min((l - dead) / (1 - dead), 1)
+}
+
 // Fills the mouse/gamepad slots of keys_now. Called every frame after the keyboard state was copied.
-pads_poll :: proc(keys: ^[SDL.NUM_SCANCODES]bool, suppressed: bool) {
+pads_poll :: proc(keys: ^Key_Table, suppressed: bool) {
 	pad_axis = {}
 	if suppressed { return }
 	m := SDL.GetMouseState(nil, nil)
-	for b, i in ([5]u32{0, 2, 1, 3, 4}) { keys[PSEUDO_MOUSE + i] = m & (1 << b) != 0 } // SDL: left, middle, right, X1, X2
+	for b, i in MOUSE_BUTTONS { if m & (1 << (b - 1)) != 0 { keys[PSEUDO_MOUSE + i] = true } }
 	if g.input.mouse_down { keys[PSEUDO_MOUSE] = true } // the first finger also drives the mouse button
 	for p in pads {
 		for b in 0 ..< 15 { if SDL.GameControllerGetButton(p, SDL.GameControllerButton(b)) != 0 { keys[PSEUDO_PAD + b] = true } }
-		stick :: proc(p: ^SDL.GameController, axis: SDL.GameControllerAxis) -> f32 { return f32(SDL.GameControllerGetAxis(p, axis)) / 32767 }
-		lx, ly := stick(p, .LEFTX), stick(p, .LEFTY)
-		rx, ry := stick(p, .RIGHTX), stick(p, .RIGHTY)
-		vals := [10]f32{max(-lx, 0), max(lx, 0), max(-ly, 0), max(ly, 0), max(-rx, 0), max(rx, 0), max(-ry, 0), max(ry, 0),
-			max(stick(p, .TRIGGERLEFT), 0), max(stick(p, .TRIGGERRIGHT), 0)}
-		for v, i in vals { if v > PAD_DEADZONE { pad_axis[i] = max(pad_axis[i], v); keys[PSEUDO_AXIS + i] = true } }
+		axis :: proc(p: ^SDL.GameController, a: SDL.GameControllerAxis) -> f32 { return f32(SDL.GameControllerGetAxis(p, a)) / 32767 }
+		l := stick_shape({axis(p, .LEFTX), axis(p, .LEFTY)}, PAD_DEADZONE)
+		r := stick_shape({axis(p, .RIGHTX), axis(p, .RIGHTY)}, PAD_DEADZONE)
+		lt := stick_shape({axis(p, .TRIGGERLEFT), 0}, 0.05).x
+		rt := stick_shape({axis(p, .TRIGGERRIGHT), 0}, 0.05).x
+		for v, i in ([10]f32{-l.x, l.x, -l.y, l.y, -r.x, r.x, -r.y, r.y, lt, rt}) {
+			pad_axis[i] = max(pad_axis[i], v)
+			if v >= VIRT_PRESS_THRESHOLD { keys[PSEUDO_AXIS + i] = true }
+		}
 	}
 }

@@ -19,8 +19,12 @@ save_and_pause :: proc(t: ^testing.T) {
 	ks.gc_forget() // what earlier tests made is theirs
 	defer ks.gc_forget()
 	ks.interp_init(&engine.g.interp)
+	engine.register_bindings()
 	it := &engine.g.interp
-	call :: proc(name: string, args: ..ks.Value) -> ks.Value { v, _ := engine.save_call(&engine.g.interp, &engine.save_native, name, args); return v }
+	it.on_error = proc(text: string) {} // some of these are errors on purpose
+	call :: proc(name: string, args: ..ks.Value) -> ks.Value { v, _ := engine.save_object.vt.call(&engine.g.interp, &engine.save_object.native, name, args); return v }
+	game := it.globals["Game"].value.(^ks.Native)
+	nuvia := it.globals["Nuvia"].value.(^ks.Native)
 
 	FILE :: "build/save_test.save"
 	os.remove(FILE); os.remove(FILE + ".bad")
@@ -55,9 +59,6 @@ save_and_pause :: proc(t: ^testing.T) {
 	node := engine.node_new(.Node)
 	call("set", "best", &node.native)
 	testing.expect(t, it.failed); it.failed = false
-	probe: engine.Flux_Step
-	tint, tint_ok := engine.flux_convert("#ff0080", &probe)
-	testing.expect(t, tint_ok && probe.vk == .Color && tint.r == 1 && tint.g == 0)
 	loop := ks.new_array(); append(&loop.items, ks.Value(loop))
 	call("set", "best", loop)
 	testing.expect(t, it.failed && call("get", "best").(i64) == -42)
@@ -86,9 +87,9 @@ save_and_pause :: proc(t: ^testing.T) {
 
 	// the engine's own texts survive the garbage collector
 	engine.g.project.name = "Game"
-	for name in ([]string{"platform", "version", "project_name"}) { v, ok := engine.nuvia_get(nil, name); testing.expect(t, ok && v.(string) != "") }
+	for name in ([]string{"platform", "version", "project_name"}) { v, ok := nuvia.vt.get(nuvia, name); testing.expect(t, ok && v.(string) != "") }
 	ks.gc_collect(it)
-	again, _ := engine.nuvia_get(nil, "project_name")
+	again, _ := nuvia.vt.get(nuvia, "project_name")
 	testing.expect_value(t, again.(string), "Game")
 
 	// so does what the scripts replace, and nodes with children are freed just once
@@ -108,13 +109,13 @@ save_and_pause :: proc(t: ^testing.T) {
 	world, menu, title := engine.node_new(.Node2D, "World"), engine.node_new(.Node2D, "Menu"), engine.node_new(.Node2D, "Title")
 	engine.node_add_child(engine.g.root, world); engine.node_add_child(engine.g.root, menu); engine.node_add_child(menu, title)
 	testing.expect(t, engine.node_set_prop(&menu.native, "while_paused", true))
-	engine.tween_start(world, "position", ks.Vec2{10, 0}, 1, "linear")
-	engine.tween_start(title, "position", ks.Vec2{10, 0}, 1, "linear")
-	engine.game_set(&engine.game_native, "paused", true)
+	engine.tween(world, "position", ks.Vec2{10, 0}, 1)
+	engine.tween(title, "position", ks.Vec2{10, 0}, 1)
+	game.vt.set(game, "paused", true)
 	accum := 0.0
 	for _ in 0 ..< 30 { engine.step(1.0 / 60, &accum) }
 	testing.expectf(t, world.position.x == 0 && near3(title.position.x, 5, 0.01) && engine.g.time == 0 && accum == 0, "%v %v", world.position, title.position)
-	engine.game_set(&engine.game_native, "paused", false)
+	game.vt.set(game, "paused", false)
 	for _ in 0 ..< 30 { engine.step(1.0 / 60, &accum) }
 	testing.expectf(t, near3(world.position.x, 5, 0.01) && near3(title.position.x, 10, 0.01), "%v %v", world.position, title.position)
 	testing.expect(t, strings.contains(engine.scene_to_string(menu), "while_paused = true"))

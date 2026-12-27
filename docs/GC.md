@@ -13,19 +13,19 @@ Como nada se recoge hasta que la llamada termina, hay un tope de lo que una sola
 ## Raíces
 
 - Las globales del intérprete.
-- `Interp.gc_roots` (el motor marca ahí el árbol de nodos y los tweens activos).
+- `Interp.gc_roots` (el motor marca ahí el árbol de nodos y los `Flux` en marcha).
 - Los nodos no son del GC (siguen siendo *tombstones*): se recorren mediante `Native_VTable.trace` (hijos y señales) y su `instance` (script adjunto).
 - El marcado no es recursivo: lo que se alcanza se apunta en una lista (`gc.found`) y se mira después, así que una cadena de un millón de objetos no gasta pila.
 - Una instancia de script vive mientras viva su nodo (o alguien la referencie), y **mantiene vivo a su nodo**: una función conectada a la señal de otro nodo nunca apunta a memoria liberada. Al liberar un nodo (`queue_free`) el motor pone `native.instance = nil` y el GC reclama la instancia en la siguiente recogida; el nodo queda marcado (`native.dead`) y para los scripts cuenta como `null`.
 
-## Nodos y tweens (objetos del motor)
+## Nodos y Flux (objetos del motor)
 
-Nodos y `Tween`s se registran con `ks.gc_track_native(&n.native, finalizador)` (`node_new`, `tween_start`). Tras marcar, todo objeto registrado que nadie alcanza se finaliza (`node_finalize`, `tween_finalize`: liberan solo su propia memoria, nunca tocan otros objetos rastreados).
+Nodos y `Flux` se registran con `ks.gc_track_native(&n.native, finalizador)` (`node_new`, `flux_new`). Tras marcar, todo objeto registrado que nadie alcanza se finaliza (`node_finalize`, `flux_finalize`: liberan solo su propia memoria, nunca tocan otros objetos rastreados).
 
-- Un nodo es alcanzable si está en el árbol (raíz), o si un script/tween/Area lo referencia. `node_trace` marca hijos, **padre** (quien guarda un hijo mantiene vivos a sus ancestros, así `get_parent()` nunca apunta a memoria liberada), `prev_overlaps` y las señales.
-- Un nodo `queue_free`d (tombstone) o creado con `Tipo.new()` y nunca añadido al árbol se reclama en cuanto ningún script lo guarda. Un tween activo mantiene vivo su nodo objetivo.
+- Un nodo es alcanzable si está en el árbol (raíz), o si un script, un Flux o una zona lo referencia. `node_trace` marca hijos, **padre** (quien guarda un hijo mantiene vivos a sus ancestros, así `get_parent()` nunca apunta a memoria liberada), `prev_overlaps` y las señales.
+- Un nodo `queue_free`d (tombstone) o creado con `Tipo.new()` y nunca añadido al árbol se reclama en cuanto ningún script lo guarda. Un Flux mantiene vivos los nodos que mueve, también cuando ha acabado: se le puede dar a `play()` otra vez.
 - Las señales del motor (`body_entered`, `animation_finished`, `finished`) son `ks.new_signal` rastreadas, como las de los scripts.
-- `node_init_defaults` se usa también sobre variables locales (scene_io): el registro se hace en `node_new`, nunca ahí.
+- `node_init_defaults` se usa también sobre nodos que no son del juego (los de comparar al guardar, la cámara del editor): el registro se hace en `node_new`, nunca ahí.
 
 ## Escenas y expresiones
 
@@ -35,14 +35,14 @@ Nodos y `Tween`s se registran con `ks.gc_track_native(&n.native, finalizador)` (
 
 1. Objetos nuevos para scripts: `ks.new_array()`, `ks.new_dict()`, `ks.new_callable()`, `ks.new_signal(name)`. Strings que se devuelven a un script y son una asignación nueva: `ks.gc_string(s)`. **Nunca** registrar un literal, un slice de otro string ni memoria del temp allocator.
 2. Un string recibido de un script **no se guarda** sin `strings.clone` (puede liberarse en la siguiente recogida). Lo mismo para punteros a `Value`s.
-3. Lo que el motor devuelva y viva en memoria propia (nombres, textos de nodo...) se entrega como copia: `node_get_prop_gc` ya lo hace para las propiedades de nodo.
+3. Lo que el motor devuelva y viva en memoria propia (nombres, textos de nodo...) se entrega como copia: `text_value(s)` la hace, y para las propiedades de un nodo ya lo hace su `get` (`methods.odin`); `prop_get`, que es para el motor, no copia.
 4. Si una estructura del motor retiene `Value`s entre fotogramas, debe marcarlos desde `gc_roots` o desde el `trace` de su `Native`. Las señales propias del motor se crean con `ks.new_signal` y se marcan por `trace`.
 5. Los strings que devuelven métodos de strings/arrays no deben alias de otro string (`split`, indexar, `keys()` ya copian).
 
 ## Verificación
 
 - `tests/kscript_test.odin`: libera basura (arrays, dicts, strings, ciclos), conserva datos vivos tras varias recogidas con reutilización de memoria, comprueba que señales/callables/instancias sobreviven y que no se recolecta con un script en ejecución.
-- `examples/gc_stress`: basura por fotograma + nodos con script que se crean y liberan + señales + tweens. 6 000 fotogramas, 749 recogidas, `keep` intacto, sin errores.
+- `examples/gc_stress`: basura por fotograma + nodos con script que se crean y liberan + señales + Flux. 6 000 fotogramas, 749 recogidas, `keep` intacto, sin errores.
 - Sólo basura de valores (9 000 fotogramas, 400 iteraciones/fotograma): memoria plana (43–45 MB) y objetos estabilizados en ~20 800.
 
 ## Limitaciones conocidas

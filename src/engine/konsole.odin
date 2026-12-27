@@ -10,7 +10,6 @@ package engine
 import "core:crypto/sha2"
 import "core:encoding/hex"
 import "core:fmt"
-import "core:strconv"
 import "core:strings"
 import "core:unicode/utf8"
 import SDL "vendor:sdl2"
@@ -102,11 +101,41 @@ parse_combo :: proc(s: string) -> (mods: SDL.Keymod, key: SDL.Scancode) {
 	return
 }
 
+KONSOLE_LINES :: 400  // that are kept
+KONSOLE_INPUT :: 4096 // bytes in the line that is being written
+
+@(private = "file")
+konsole_clear :: proc() {
+	for l in kon.lines { delete(l) }
+	clear(&kon.lines)
+	kon.scroll = 0
+}
+
+// Puts a text where the cursor is.
+@(private = "file")
+konsole_type :: proc(text: string) {
+	kon.cursor = min(kon.cursor, len(kon.input))
+	t := text[:clamp(KONSOLE_INPUT - len(kon.input), 0, len(text))]
+	for len(t) > 0 && !utf8.valid_string(t) { t = t[:len(t) - 1] } // not half a letter
+	inject_at(&kon.input, kon.cursor, ..transmute([]u8)t)
+	kon.cursor += len(t)
+}
+
+@(private = "file")
+konsole_set_input :: proc(text: string) {
+	clear(&kon.input)
+	append(&kon.input, text)
+	kon.cursor = len(kon.input)
+}
+
 // Appends a line to the console (engine messages only show in Debug; `always` is for the console's own answers).
 konsole_log :: proc(msg: string, always := false) {
 	if kon.mode == .Off || (kon.mode == .Limited && !always) { return }
 	for line in strings.split_lines(msg, context.temp_allocator) { append(&kon.lines, strings.clone(line)) }
-	for len(kon.lines) > 400 { delete(kon.lines[0]); ordered_remove(&kon.lines, 0) }
+	if extra := len(kon.lines) - KONSOLE_LINES; extra > 0 {
+		for l in kon.lines[:extra] { delete(l) }
+		remove_range(&kon.lines, 0, extra)
+	}
 	kon.scroll = 0
 }
 
@@ -151,10 +180,7 @@ konsole_event :: proc(e: ^SDL.Event) -> bool {
 	case .TEXTINPUT:
 		if !kon.open { return false }
 		if kon.skip_text { kon.skip_text = false; return true }
-		txt := string(cstring(&e.text.text[0]))
-		if kon.cursor > len(kon.input) { kon.cursor = len(kon.input) }
-		inject_at(&kon.input, kon.cursor, ..transmute([]u8)txt)
-		kon.cursor += len(txt)
+		konsole_type(string(cstring(&e.text.text[0])))
 		return true
 	case .MOUSEWHEEL:
 		if !kon.open { return false }
@@ -196,23 +222,21 @@ konsole_key :: proc(e: ^SDL.Event) {
 	case .UP:
 		if len(kon.history) > 0 && !konsole_ask_password() {
 			kon.hist_pos = max(kon.hist_pos - 1, 0)
-			clear(&kon.input); append(&kon.input, ..transmute([]u8)kon.history[kon.hist_pos]); kon.cursor = len(kon.input)
+			konsole_set_input(kon.history[kon.hist_pos])
 		}
 	case .DOWN:
-		if kon.hist_pos < len(kon.history) - 1 {
-			kon.hist_pos += 1
-			clear(&kon.input); append(&kon.input, ..transmute([]u8)kon.history[kon.hist_pos]); kon.cursor = len(kon.input)
-		} else { kon.hist_pos = len(kon.history); clear(&kon.input); kon.cursor = 0 }
+		if konsole_ask_password() { return }
+		kon.hist_pos = min(kon.hist_pos + 1, len(kon.history))
+		konsole_set_input(kon.hist_pos < len(kon.history) ? kon.history[kon.hist_pos] : "")
 	case .PAGEUP:   kon.scroll += 6
 	case .PAGEDOWN: kon.scroll = max(kon.scroll - 6, 0)
 	case .TAB: konsole_complete()
-	case .L: if ctrl { clear(&kon.lines) }
+	case .L: if ctrl { konsole_clear() }
 	case .V:
 		if ctrl {
 			if clip := SDL.GetClipboardText(); clip != nil {
 				txt, _ := strings.replace_all(string(clip), "\n", " ", context.temp_allocator)
-				inject_at(&kon.input, kon.cursor, ..transmute([]u8)txt)
-				kon.cursor += len(txt)
+				konsole_type(txt)
 				SDL.free(rawptr(clip))
 			}
 		}
@@ -226,7 +250,7 @@ konsole_complete :: proc() {
 	found := ""
 	n := 0
 	for name in konsole_command_names() { if strings.has_prefix(name, prefix) { found = name; n += 1 } }
-	if n == 1 { clear(&kon.input); append(&kon.input, ..transmute([]u8)found); append(&kon.input, ' '); kon.cursor = len(kon.input) }
+	if n == 1 { konsole_set_input(fmt.tprintf("%s ", found)) }
 	else if n > 1 {
 		names := make([dynamic]string, context.temp_allocator)
 		for name in konsole_command_names() { if strings.has_prefix(name, prefix) { append(&names, name) } }
@@ -311,7 +335,7 @@ konsole_exec :: proc(line: string) {
 		if kon.mode == .Debug { for h in KONSOLE_HELP { konsole_say("%s", h) } } else { konsole_say("help | clear | close") }
 		for c in kon.cmds { konsole_say("%s%s", c.name, c.help == "" ? "" : fmt.tprintf(" - %s", c.help)) }
 		return
-	case "clear": clear(&kon.lines); return
+	case "clear": konsole_clear(); return
 	case "close": konsole_set_open(false); return
 	}
 	if kon.mode != .Debug { konsole_say("Unknown command '%s'. Type help.", cmd); return }
@@ -341,14 +365,19 @@ konsole_exec :: proc(line: string) {
 		v, err := ks.eval_expression(&g.interp, expr)
 		if err != "" { konsole_say("%s", err); return }
 		ks.native_set(&g.interp, &n.native, a[1], v, 0)
-		if g.interp.failed { konsole_say("%s", g.interp.error); g.interp.failed, g.interp.error = false, "" } else { konsole_say("%s.%s = %s", a[0], a[1], ks.to_string(v)) }
+		if g.interp.failed {
+			konsole_say("%s", g.interp.error)
+			delete(g.interp.error)
+			g.interp.failed, g.interp.error = false, ""
+		} else { konsole_say("%s.%s = %s", a[0], a[1], ks.to_string(v)) }
 	case "eval":
 		if rest == "" { konsole_say("usage: eval <expression>"); return }
 		v, err := ks.eval_expression(&g.interp, rest)
 		if err != "" { konsole_say("%s", err) } else { konsole_say("%s", ks.to_string(v)) }
 	case "scene":
 		if rest == "" { konsole_say("current: %s", g.project.main_scene); return }
-		g.pending_scene = strings.clone(rest)
+		if f := scene_file(rest); f.error != "" { konsole_say("%s", f.error); return }
+		set_text(&g.pending_scene, rest)
 	case "reload":
 		if vfs.pack != nil { konsole_say("reload works only while developing."); return }
 		if r, f := reload_scripts(); r + f == 0 { konsole_say("no scripts to reload") }
@@ -414,7 +443,7 @@ konsole_draw :: proc() {
 		shown = strings.repeat("*", utf8.rune_count(kon.input[:]), context.temp_allocator)
 	}
 	pl := layout_text(f, fmt.tprintf("%s%s", prompt, shown), .Left, 0)
-	draw_layout(Transform2D{x = {1, 0}, y = {0, 1}, o = {pad, h - input_h + pad}}, f, pl, Color{1, 1, 1, 1})
+	draw_layout(Transform2D{x = {1, 0}, y = {0, 1}, o = {pad, h - input_h + pad}}, pl, Color{1, 1, 1, 1})
 	if int(g.time * 2) % 2 == 0 {
 		before := fmt.tprintf("%s%s", prompt, konsole_ask_password() ? strings.repeat("*", utf8.rune_count(kon.input[:kon.cursor]), context.temp_allocator) : string(kon.input[:kon.cursor]))
 		cx := pad + line_width(f, before)
@@ -430,52 +459,53 @@ konsole_draw :: proc() {
 		y -= lay.size.y
 		col := Color{0.85, 0.88, 0.95, 1}
 		if strings.has_prefix(kon.lines[i], ">") { col = {0.55, 0.8, 1, 1} }
-		draw_layout(Transform2D{x = {1, 0}, y = {0, 1}, o = {pad, y}}, f, lay, col)
+		draw_layout(Transform2D{x = {1, 0}, y = {0, 1}, o = {pad, y}}, lay, col)
 	}
 }
 
 // ---------------- the Konsole singleton in KScript ----------------
 
-konsole_native := ks.Native{class_name = "Konsole", vt = &konsole_vtable}
-konsole_vtable := ks.Native_VTable{get = konsole_get, call = konsole_call}
+@(private = "file")
+konsole_object: Object
 
-konsole_get :: proc(self: ^ks.Native, name: string) -> (ks.Value, bool) {
-	switch name {
-	case "enabled": return kon.mode != .Off, true
-	case "debug":   return kon.mode == .Debug, true
-	case "is_open": return kon.open, true
-	}
-	return nil, false
-}
-
-// With the console Off every call answers "handled" and does nothing: a script written for development exports unchanged.
-konsole_call :: proc(it: ^ks.Interp, self: ^ks.Native, name: string, args: []ks.Value) -> (ks.Value, bool) {
-	switch name {
-	case "register": // Konsole.register("name", callable, "what it does"): the callable receives the arguments as an Array of String
+@(private)
+konsole_register :: proc() {
+	add_object(&konsole_object, "Konsole", konsole_props[:], konsole_methods[:])
+	// With the console Off every call is taken as good and does nothing, whatever its name and its arguments: a script
+	// written for development is exported as it is.
+	konsole_object.vt.call = proc(it: ^ks.Interp, self: ^ks.Native, name: string, args: []ks.Value) -> (ks.Value, bool) {
 		if kon.mode == .Off { return nil, true }
-		if len(args) < 2 { return nil, true }
-		cname, ok1 := args[0].(string)
-		fn, ok2 := args[1].(^ks.Callable)
-		if !ok1 || !ok2 || cname == "" || strings.contains_any(cname, " \t\"") { konsole_say("register: needs a name without spaces and a function"); return nil, true }
-		help := ""
-		if len(args) > 2 { if h, ok := args[2].(string); ok { help = h } }
-		for n in BUILTIN_DEBUG { if n == cname { konsole_say("register: '%s' is an engine command", cname); return nil, true } }
-		for &c in kon.cmds { if c.name == cname { c.fn, c.help = fn, strings.clone(help); return nil, true } }
-		append(&kon.cmds, Konsole_Command{strings.clone(cname), strings.clone(help), fn})
-	case "print":
-		if kon.mode == .Off || len(args) == 0 { return nil, true }
-		parts := make([dynamic]string, context.temp_allocator)
-		for a in args { append(&parts, ks.to_string(a)) }
-		konsole_log(strings.join(parts[:], " ", context.temp_allocator), true)
-	case "run": // Konsole.run("lang es"): the same as typing it (with the permissions of the current mode)
-		if kon.mode == .Off || len(args) != 1 { return nil, true }
-		if line, ok := args[0].(string); ok { konsole_exec(strings.trim_space(line)) }
-	case "open":   konsole_set_open(true); return nil, true
-	case "close":  konsole_set_open(false); return nil, true
-	case "toggle": konsole_set_open(!kon.open); return nil, true
-	case: return nil, kon.mode == .Off // unknown names are errors only when the console is on
+		m := ks.find_method(self.vt.class.methods, name)
+		if m == nil { return nil, false }
+		return ks.call_host(it, m, self, args), true
 	}
-	return nil, true
 }
 
-_ :: strconv
+@(private = "file")
+konsole_props := [?]ks.Host_Prop{
+	{name = "enabled", get = proc(self: ^ks.Native) -> ks.Value { return kon.mode != .Off }},
+	{name = "debug", get = proc(self: ^ks.Native) -> ks.Value { return kon.mode == .Debug }},
+	{name = "is_open", get = proc(self: ^ks.Native) -> ks.Value { return kon.open }},
+}
+
+@(private = "file")
+konsole_methods := [?]ks.Host_Method{
+	{use = "register(name: String, run: Callable, help: String = \"\")", run = proc(it: ^ks.Interp, self: ^ks.Native, a: []ks.Value) -> ks.Value { // the function gets the arguments as a list of texts
+		name, fn, help := a[0].(string), a[1].(^ks.Callable), a[2].(string)
+		if name == "" || strings.contains_any(name, " \t\"") { ks.rt_error(it, 0, "Konsole.register: the name of a command has no spaces and no quotes"); return nil }
+		for n in BUILTIN_DEBUG { if n == name { ks.rt_error(it, 0, "Konsole.register: '%s' is already a command of the engine", name); return nil } }
+		for &c in kon.cmds { if c.name == name { c.fn = fn; set_text(&c.help, help); return nil } }
+		append(&kon.cmds, Konsole_Command{strings.clone(name), strings.clone(help), fn})
+		return nil
+	}},
+	{use = "print(...)", run = proc(it: ^ks.Interp, self: ^ks.Native, a: []ks.Value) -> ks.Value {
+		parts := make([dynamic]string, context.temp_allocator)
+		for v in a { append(&parts, ks.to_string(v)) }
+		konsole_log(strings.join(parts[:], " ", context.temp_allocator), true)
+		return nil
+	}},
+	{use = "run(line: String)", run = proc(it: ^ks.Interp, self: ^ks.Native, a: []ks.Value) -> ks.Value { konsole_exec(strings.trim_space(a[0].(string))); return nil }}, // the same as typing it, with the permissions of the current mode
+	{use = "open()", run = proc(it: ^ks.Interp, self: ^ks.Native, a: []ks.Value) -> ks.Value { konsole_set_open(true); return nil }},
+	{use = "close()", run = proc(it: ^ks.Interp, self: ^ks.Native, a: []ks.Value) -> ks.Value { konsole_set_open(false); return nil }},
+	{use = "toggle()", run = proc(it: ^ks.Interp, self: ^ks.Native, a: []ks.Value) -> ks.Value { konsole_set_open(!kon.open); return nil }},
+}

@@ -1,6 +1,6 @@
 # Flux — líneas de tiempo de animación
 
-`Flux` es el sistema de tweens de Nuvia. En vez de lanzar tweens sueltos, se construye una **línea de tiempo** encadenable formada por **etapas** que se ejecutan una detrás de otra; dentro de una etapa los pasos corren **en paralelo**.
+Un `Flux` hace que las cosas cambien poco a poco. Es una **línea de tiempo** encadenable formada por **etapas** que se ejecutan una detrás de otra; dentro de una etapa los pasos corren **en paralelo**.
 
 ```
 Flux.new() \
@@ -29,7 +29,7 @@ f.finished.connect(self.on_done)
 
 | Método | Efecto |
 |---|---|
-| `go(nodo, "propiedad", destino, segundos)` | Anima una propiedad `float`, `Vec2` o color (`[r, g, b, a]`) desde su valor al empezar el paso. |
+| `go(nodo, "propiedad", destino, segundos)` | Lleva algo desde el valor que tenga al empezar el paso hasta `destino`: una propiedad que sea un número con decimales, un `Vec2`, un `Vec3` o un color (`"#ff8800"` o `[r, g, b, a]`), una **variable del script** de ese nodo, o una forma de la cara de un modelo (`"morph.smile"`). |
 | `then()` | Cierra la etapa: lo siguiente empieza cuando termine todo lo anterior. |
 | `wait(s)` | Etapa de espera. |
 | `call(callable)` | Ejecuta un `Callable` al llegar a esa etapa. |
@@ -44,7 +44,7 @@ f.finished.connect(self.on_done)
 |---|---|
 | `loop(n = 0)` | Repite `n` veces (`0` = infinito). |
 | `yoyo()` | Cada repetición va hacia atrás. |
-| `speed(x)` | Multiplicador de velocidad. |
+| `speed(x)` | Velocidad: `2` va al doble. |
 | `play()` / `pause()` / `restart()` / `kill()` | Control. |
 
 Propiedades: `running`, `paused`, `done`. Señal: `finished`.
@@ -56,8 +56,11 @@ Propiedades: `running`, `paused`, `done`. Señal: `finished`.
 ## Notas
 
 - Si un nodo se libera (`queue_free`) mientras se anima, el paso se descarta sin error.
+- Lo que no puede animarse (una propiedad que no existe, un destino de otro tipo) da un error con la línea al llamar a `go`, no más tarde.
+- Si dos pasos mueven lo mismo a la vez, manda el último. Una función llamada con `call` puede añadir pasos, parar o reiniciar el propio Flux.
+- Con `Game.paused = true` se detienen, salvo los que mueven nodos con `while_paused`.
 - Los valores de partida se capturan cuando el paso empieza, así una etapa parte de donde dejó la anterior.
 - Los Flux los recoge el GC cuando terminan y nadie los referencia; ver `GC.md`.
-- `Game.tween(...)` sigue existiendo para casos de un solo paso y comparte las mismas curvas.
+- `Game.tween(nodo, "propiedad", destino, segundos, curva)` es la forma corta para un solo paso: da un Flux ya en marcha. Otro `Game.tween` sobre lo mismo sustituye al anterior.
 
 Ejemplo ejecutable con autocomprobación: `examples/flux`.

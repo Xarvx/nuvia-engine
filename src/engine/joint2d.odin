@@ -2,7 +2,6 @@ package engine
 
 import "core:fmt"
 import "core:math"
-import "core:strings"
 import ks "../kscript"
 import b2 "vendor:box2d"
 
@@ -54,62 +53,6 @@ jp2: struct {
 
 joint2d_trace :: proc() {
 	for n, r in jp2.recs { ks.gc_mark_value(&n.native); if r.na != nil { ks.gc_mark_value(&r.na.native) }; if r.nb != nil { ks.gc_mark_value(&r.nb.native) } }
-}
-
-// KScript properties of Joint2D and Joint3D.
-joint_get_prop :: proc(n: ^Node, name: string) -> (ks.Value, bool) {
-	j := &n.joint
-	is3 := n.kind == .Joint3D
-	switch name {
-	case "type": return JOINT_NAMES[j.type], true
-	case "a": return j.a, true
-	case "b": return j.b, true
-	case "collide": return j.collide, true
-	case "limit": return ks.Vec2(j.limit), true
-	case "motor_speed": return f64(j.motor_speed), true
-	case "motor_force": return f64(j.motor_force), true
-	case "length": return f64(j.length), true
-	case "hertz": return f64(j.hertz), true
-	case "damping": return f64(j.damping), true
-	case "break_force": return f64(j.break_force), true
-	case "broken": return n.joint_broken, true
-	case "force": return f64(is3 ? joint3d_force(n) : joint2d_force(n)), true
-	case "snapped":
-		if n.sig_finished == nil { n.sig_finished = ks.new_signal("snapped") }
-		return n.sig_finished, true
-	case "active": return is3 ? joint3d_active(n) : joint2d_active(n), true
-	case "angle": return f64(is3 ? joint3d_angle(n) : joint2d_angle(n)), true
-	case "offset": return f64(is3 ? joint3d_offset(n) : joint2d_offset(n)), true
-	case "stretch": return f64(is3 ? joint3d_stretch(n) : joint2d_stretch(n)), true
-	}
-	return nil, false
-}
-
-joint_set_prop :: proc(n: ^Node, name: string, v: ks.Value) -> bool {
-	j := &n.joint
-	setstr :: proc(dst: ^string, v: ks.Value) -> bool {
-		s, ok := v.(string)
-		if !ok { return false }
-		if len(dst^) > 0 { delete(dst^) }
-		dst^ = strings.clone(s)
-		return true
-	}
-	switch name {
-	case "type":
-		if s, ok := v.(string); ok { for nm, k in JOINT_NAMES { if nm == s && joint_kind_ok(n, k) { j.type = k; return true } } }
-	case "a": return setstr(&j.a, v)
-	case "b": return setstr(&j.b, v)
-	case "collide": if b, ok := v.(bool); ok { j.collide = b; return true }
-	case "limit": if p, ok := vec2_of(v); ok { j.limit = p; return true }
-	case "motor_speed": if f, ok := ks.to_f64(v); ok { j.motor_speed = f32(f); return true }
-	case "motor_force": if f, ok := ks.to_f64(v); ok && f >= 0 { j.motor_force = f32(f); return true }
-	case "length": if f, ok := ks.to_f64(v); ok && f >= 0 { j.length = f32(f); return true }
-	case "hertz": if f, ok := ks.to_f64(v); ok && f >= 0 { j.hertz = f32(f); return true }
-	case "damping": if f, ok := ks.to_f64(v); ok && f >= 0 { j.damping = f32(f); return true }
-	case "break_force": if f, ok := ks.to_f64(v); ok && f >= 0 { j.break_force = f32(f); return true }
-	case "broken": if b, ok := v.(bool); ok { n.joint_broken = b; return true } // false = put it back together
-	}
-	return false
 }
 
 joint2d_rec_of :: proc(n: ^Node) -> ^Joint_Rec {
@@ -207,7 +150,7 @@ joint_center :: proc(n: ^Node) -> Vec2 {
 joint_warn :: proc(n: ^Node, what: string) {
 	if n.joint_err { return }
 	n.joint_err = true
-	fmt.eprintfln("warning: %s '%s': %s", NODE_KIND_NAMES[n.kind], n.name, what)
+	warn("%s '%s': %s", NODE_KIND_NAMES[n.kind], n.name, what)
 }
 
 joint2d_free :: proc(r: ^Joint_Rec) {

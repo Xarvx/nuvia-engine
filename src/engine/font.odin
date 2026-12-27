@@ -1,460 +1,446 @@
 package engine
 
-import "core:fmt"
+import "core:math"
+import "core:slice"
 import "core:strings"
+import "core:time"
 import SDL "vendor:sdl2"
 import easy "vendor:stb/easy_font"
 import tt "vendor:stb/truetype"
 import "../uni"
 
-// Text rendering.
-//  - Built-in font: stb_easy_font (ASCII only, no font file needed; accents are drawn as small marks over the base letter).
-//    It is a rough debug font. Real games should ship a .ttf.
-//  - TTF fonts: baked with stb_truetype into an atlas covering Latin-1 (U+0020..U+00FF, so Spanish works).
+// Text.
+//  - Without a font file: the thin letters of stb_easy_font, made of small rectangles, with the accents drawn over them. They
+//    are there so that a game can say something from its first minute; a real one brings its own font.
+//  - With one (.ttf, .otf, .ttc): each letter is drawn the first time it is needed, at the size it is asked for, in big
+//    pictures ("sheets") that all the fonts and sizes share, so a screen full of text takes a few draw calls. What a font
+//    does not have is looked for in the fallback fonts of the project (font_i18n.odin), and the scripts whose letters change
+//    with their neighbours go through HarfBuzz (shaping.odin).
 
-FIRST_CHAR :: 32
-NUM_CHARS  :: 224 // 32..255
-
-// Alphabets beyond Latin-1 (Japanese, Chinese, Korean, Cyrillic, Greek...) are rasterised on demand into small atlas pages
-// (DYN_PAGE x DYN_PAGE, up to DYN_MAX_PAGES), looking each character up in the font itself and then in the project's
-// `font_fallback` list (project.nuvia: font_fallback = NotoSansJP.ttf, NotoSans.ttf). Latin-1 stays in the baked atlas.
-DYN_PAGE      :: 1024
-DYN_MAX_PAGES :: 8
-
-Face :: struct { data: []byte, info: tt.fontinfo, hb: rawptr } // hb: the HarfBuzz font (shaping.odin), made on first use
-
-Dyn_Glyph :: struct {
-	tex:      ^Texture,
-	uv0, uv1: Vec2,
-	off0, off1: Vec2, // quad corners relative to the pen position on the baseline
-	advance:  f32,
-	face:     int,
+Fonts :: struct {
+	files:   map[string]^Font_File,
+	missing: map[string]time.Tick, // the files that could not be read, and when it was last tried
+	sized:   map[Font_Key]^Font,
+	sheets:  [dynamic]Sheet,
+	rows:    [dynamic]Row,
+	most:    int,       // how many sheets there may be
+	full:    bool,      // there was no room for a letter: before the next frame everything is forgotten
+	age:     int,       // goes up each time that happens
+	forgot:  time.Tick, // when it last happened
 }
 
-Atlas_Page :: struct { tex: ^Texture, x, y, row_h: i32 }
+Font_Key :: struct { path: string, size: int }
 
-Font :: struct {
-	faces:    [dynamic]Face,        // [0] = this font, then the project's fallbacks (loaded when first needed)
-	fb_loaded: bool,
-	fb_epoch:  int,                 // which list of fallbacks (per language) the faces were loaded for
-	dyn:      map[rune]Dyn_Glyph,
-	dyn_gid:  map[u64]Dyn_Glyph,    // glyphs by (face, glyph id): the output of the shaper
-	pages:    [dynamic]Atlas_Page,
-	dyn_full: bool,
+Font_File :: struct {
+	path: string,
+	data: []byte,
+	info: tt.fontinfo,
+	hb:   rawptr, // the HarfBuzz font, made on first use (hb.odin)
+}
+
+Font :: struct { // a font at one size
 	builtin:  bool,
-	size:     f32,
-	tex:      ^Texture,
-	chars:    [NUM_CHARS]tt.bakedchar,
-	pw, ph:   i32,
-	ascent:   f32,
+	size:     f32,            // pixels
+	ascent:   f32,            // from the top of a line to where its letters stand
 	line_h:   f32,
+	faces:    [dynamic]Face,  // its own file, and then the fallbacks (read when they are first needed)
+	fallback: int,            // which list of fallbacks those are (fallback_epoch); -1 = none was needed yet
+	age:      int,            // of the sheets its letters are in
+	by_rune:  map[rune]Letter,
+	by_glyph: map[u64]Letter, // by face and number of glyph, which is what the shaper gives
 }
 
-Glyph :: struct { p0, p1, uv0, uv1: Vec2, tex: ^Texture } // tex nil = the font's own atlas (or solid quad for the built-in font)
+Face :: struct { file: ^Font_File, scale: f32 } // pixels per unit of the font
+
+Letter :: struct { // drawn in a sheet
+	tex:      ^Texture, // nil = there is nothing to see (a space)
+	uv0, uv1: Vec2,
+	p0, p1:   Vec2,     // its corners, from the place of the pen
+	advance:  f32,      // how much the pen moves
+}
+
+Glyph :: struct { p0, p1, uv0, uv1: Vec2, tex: ^Texture } // a letter in its place; without a texture, a solid rectangle
 
 Text_Align :: enum { Left, Center, Right }
 
 Text_Layout :: struct {
 	glyphs: [dynamic]Glyph,
-	size:   Vec2, // bounding box of the laid-out text
+	size:   Vec2, // of the box around the text
 }
 
-fonts: map[string]^Font
+// ---------------- the fonts ----------------
 
-builtin_scale :: proc(size: f32) -> f32 { return size / 10 }
+// The font of a Label: `path`, or the one of the current language when it has none.
+get_font :: proc(path: string, size: int) -> ^Font { return font_at(language_font(path), size) }
 
-// The font for a Label: `path`, or the current language's font when the Label has none (font_i18n.odin).
-get_font :: proc(path: string, size: int) -> ^Font { return get_font_raw(language_font(path), size) }
-
-get_font_raw :: proc(path: string, size: int) -> ^Font {
-	px := f32(max(size, 4))
-	key := fmt.tprintf("%s@%d", normalize_path(path), size)
-	if f, ok := fonts[key]; ok { return f }
-
-	f := new(Font)
-	f.size = px
-	if path == "" {
-		f.builtin = true
-		f.line_h = 12 * builtin_scale(px)
-		f.ascent = 0
-	} else if !bake_ttf(f, path, px) {
-		free(f)
-		return get_font_raw("", size) // fall back to the built-in font
+@(private = "file")
+font_at :: proc(path: string, wanted: int) -> ^Font {
+	size := clamp(wanted, 4, 512)
+	if f, ok := g.fonts.sized[{path, size}]; ok { return f }
+	file: ^Font_File
+	if path != "" {
+		file = font_file(path)
+		if file == nil { return font_at("", size) } // meanwhile
 	}
-	fonts[strings.clone(key)] = f
+	f := new(Font)
+	f.size = f32(size)
+	f.builtin = file == nil
+	f.fallback = -1
+	if f.builtin {
+		f.line_h = f.size * 1.2
+	} else {
+		scale := tt.ScaleForPixelHeight(&file.info, f.size)
+		append(&f.faces, Face{file, scale})
+		up, down, gap: i32
+		tt.GetFontVMetrics(&file.info, &up, &down, &gap)
+		f.ascent = f32(up) * scale
+		f.line_h = f.ascent - f32(down) * scale + f32(gap) * scale
+	}
+	g.fonts.sized[{strings.clone(path), size}] = f
 	return f
 }
 
-bake_ttf :: proc(f: ^Font, path: string, px: f32) -> bool {
-	data, ok := vfs_read(path)
-	if !ok { fmt.eprintfln("font not found: %s", path); return false }
-
-	asc, desc, gap: f32
-	tt.GetScaledFontVMetrics(raw_data(data), 0, px, &asc, &desc, &gap)
-	f.ascent = asc
-	f.line_h = asc - desc + gap
-
-	dim: i32 = 256
-	pixels: []byte
-	for dim <= 4096 {
-		pixels = make([]byte, int(dim * dim), context.temp_allocator)
-		r := tt.BakeFontBitmap(raw_data(data), tt.GetFontOffsetForIndex(raw_data(data), 0), px, raw_data(pixels), dim, dim, FIRST_CHAR, NUM_CHARS, &f.chars[0])
-		if r > 0 { break }
-		dim *= 2
+// Reads the file of a font (once, for all its sizes). nil = it cannot be read; it has said why, and while developing it is
+// looked for again.
+@(private)
+font_file :: proc(path: string) -> ^Font_File {
+	p := normalize_path(path)
+	if f, ok := g.fonts.files[p]; ok { return f }
+	tried, failed := g.fonts.missing[p]
+	if failed && (vfs.pack != nil || time.duration_seconds(time.tick_since(tried)) < 1) { return nil }
+	data, found := vfs_read(p)
+	f := new(Font_File)
+	f.data = data
+	problem := found ? font_start(f) : "it is not there"
+	if problem != "" {
+		if found { vfs_release(data) }
+		free(f)
+		warn("the font %s cannot be read: %s", p, problem)
+		if failed { g.fonts.missing[p] = time.tick_now() } else { g.fonts.missing[strings.clone(p)] = time.tick_now() }
+		return nil
 	}
-	if dim > 4096 { fmt.eprintfln("font too large to bake: %s @ %v px", path, px); return false }
-	f.pw, f.ph = dim, dim
-	face: Face
-	face.data = data
-	if tt.InitFont(&face.info, raw_data(data), tt.GetFontOffsetForIndex(raw_data(data), 0)) { append(&f.faces, face) }
-
-	tex := new(Texture)
-	tex.size = {f32(dim), f32(dim)}
-	if g.renderer != nil {
-		rgba := make([]byte, int(dim * dim) * 4, context.temp_allocator)
-		for i in 0 ..< int(dim * dim) {
-			rgba[i * 4 + 0], rgba[i * 4 + 1], rgba[i * 4 + 2], rgba[i * 4 + 3] = 255, 255, 255, pixels[i]
-		}
-		surf := SDL.CreateRGBSurfaceWithFormatFrom(raw_data(rgba), dim, dim, 32, dim * 4, u32(SDL.PixelFormatEnum.RGBA32))
-		if surf != nil {
-			SDL.SetHint(SDL.HINT_RENDER_SCALE_QUALITY, "1") // smooth glyphs
-			tex.handle = SDL.CreateTextureFromSurface(g.renderer, surf)
-			SDL.SetHint(SDL.HINT_RENDER_SCALE_QUALITY, "0")
-			SDL.SetTextureBlendMode(tex.handle, .BLEND)
-			SDL.FreeSurface(surf)
-		}
-	}
-	f.tex = tex
-	return true
+	f.path = strings.clone(p)
+	g.fonts.files[f.path] = f
+	return f
 }
 
-// The built-in font only has ASCII. Accented letters are drawn as the base letter plus a small mark (acute, tilde...)
-// built from solid quads, so Spanish, Portuguese, French and German read correctly without shipping a font.
-Mark :: enum u8 { None, Acute, Grave, Circumflex, Diaeresis, Tilde, Cedilla, Ring }
-
-Mark_At :: struct { pos: int, mark: Mark, flip: bool } // `pos`: index of the base character in the ASCII buffer
-
-fold_rune :: proc(r: rune) -> (base: u8, mark: Mark, flip: bool) {
-	switch r {
-	case 32 ..= 126: return u8(r), .None, false
-	case 'á': return 'a', .Acute, false
-	case 'à': return 'a', .Grave, false
-	case 'ä': return 'a', .Diaeresis, false
-	case 'â': return 'a', .Circumflex, false
-	case 'ã': return 'a', .Tilde, false
-	case 'å': return 'a', .Ring, false
-	case 'Á': return 'A', .Acute, false
-	case 'À': return 'A', .Grave, false
-	case 'Ä': return 'A', .Diaeresis, false
-	case 'Â': return 'A', .Circumflex, false
-	case 'Ã': return 'A', .Tilde, false
-	case 'Å': return 'A', .Ring, false
-	case 'é': return 'e', .Acute, false
-	case 'è': return 'e', .Grave, false
-	case 'ë': return 'e', .Diaeresis, false
-	case 'ê': return 'e', .Circumflex, false
-	case 'É': return 'E', .Acute, false
-	case 'È': return 'E', .Grave, false
-	case 'Ë': return 'E', .Diaeresis, false
-	case 'Ê': return 'E', .Circumflex, false
-	case 'í': return 'i', .Acute, false
-	case 'ì': return 'i', .Grave, false
-	case 'ï': return 'i', .Diaeresis, false
-	case 'î': return 'i', .Circumflex, false
-	case 'Í': return 'I', .Acute, false
-	case 'Ì': return 'I', .Grave, false
-	case 'Ï': return 'I', .Diaeresis, false
-	case 'Î': return 'I', .Circumflex, false
-	case 'ó': return 'o', .Acute, false
-	case 'ò': return 'o', .Grave, false
-	case 'ö': return 'o', .Diaeresis, false
-	case 'ô': return 'o', .Circumflex, false
-	case 'õ': return 'o', .Tilde, false
-	case 'Ó': return 'O', .Acute, false
-	case 'Ò': return 'O', .Grave, false
-	case 'Ö': return 'O', .Diaeresis, false
-	case 'Ô': return 'O', .Circumflex, false
-	case 'Õ': return 'O', .Tilde, false
-	case 'ú': return 'u', .Acute, false
-	case 'ù': return 'u', .Grave, false
-	case 'ü': return 'u', .Diaeresis, false
-	case 'û': return 'u', .Circumflex, false
-	case 'Ú': return 'U', .Acute, false
-	case 'Ù': return 'U', .Grave, false
-	case 'Ü': return 'U', .Diaeresis, false
-	case 'Û': return 'U', .Circumflex, false
-	case 'ñ': return 'n', .Tilde, false
-	case 'Ñ': return 'N', .Tilde, false
-	case 'ç': return 'c', .Cedilla, false
-	case 'Ç': return 'C', .Cedilla, false
-	case 'ý', 'ÿ': return 'y', .Acute, false
-	case '¿': return '?', .None, true
-	case '¡': return '!', .None, true
-	case '«', '»': return '"', .None, false
-	case '–', '—': return '-', .None, false
-	case '’', '‘': return '\'', .None, false
-	}
-	return '?', .None, false
-}
-
-// ASCII bytes the built-in font prints for `line`, plus where the extra marks go. ß becomes "ss".
-builtin_text :: proc(line: string) -> (buf: []byte, marks: [dynamic]Mark_At) {
-	b := make([dynamic]byte, context.temp_allocator)
-	marks = make([dynamic]Mark_At, context.temp_allocator)
-	for r in line {
-		if r == 'ß' { append(&b, 's', 's'); continue }
-		base, mark, flip := fold_rune(r)
-		if mark != .None || flip { append(&marks, Mark_At{len(b), mark, flip}) }
-		append(&b, base)
-	}
-	return b[:], marks
-}
-
-// Quads for one mark over/under a character cell [x, x + cw] whose line starts at `top`.
-add_mark_quads :: proc(out: ^[dynamic]Glyph, m: Mark, x, cw, top, s: f32, lift: f32) {
-	cx := x + cw * 0.5 - 0.5 * s
-	rect :: proc(out: ^[dynamic]Glyph, x0, y0, x1, y1: f32) { append(out, Glyph{p0 = {x0, y0}, p1 = {x1, y1}}) }
-	y := top + (0.4 - lift) * s
-	switch m {
-	case .None:
-	case .Acute:      rect(out, cx + 0.8 * s, y, cx + 1.8 * s, y + 1.1 * s); rect(out, cx, y + 1.1 * s, cx + 1.0 * s, y + 2.1 * s)
-	case .Grave:      rect(out, cx - 0.4 * s, y, cx + 0.6 * s, y + 1.1 * s); rect(out, cx + 0.4 * s, y + 1.1 * s, cx + 1.4 * s, y + 2.1 * s)
-	case .Circumflex: rect(out, cx, y, cx + 1.0 * s, y + 1.0 * s); rect(out, cx - 0.9 * s, y + 1.0 * s, cx + 0.1 * s, y + 2.0 * s); rect(out, cx + 0.9 * s, y + 1.0 * s, cx + 1.9 * s, y + 2.0 * s)
-	case .Diaeresis:  rect(out, cx - 0.7 * s, y + 0.5 * s, cx + 0.3 * s, y + 1.5 * s); rect(out, cx + 0.8 * s, y + 0.5 * s, cx + 1.8 * s, y + 1.5 * s)
-	case .Tilde:      rect(out, cx - 1.0 * s, y + 1.1 * s, cx, y + 2.0 * s); rect(out, cx, y + 0.3 * s, cx + 1.0 * s, y + 1.3 * s); rect(out, cx + 1.0 * s, y + 1.1 * s, cx + 2.0 * s, y + 2.0 * s)
-	case .Cedilla:    rect(out, cx, top + 9.6 * s, cx + 1.0 * s, top + 10.6 * s); rect(out, cx - 0.8 * s, top + 10.6 * s, cx + 0.2 * s, top + 11.6 * s)
-	case .Ring:       rect(out, cx - 0.4 * s, y + 0.2 * s, cx + 1.4 * s, y + 1.9 * s)
-	}
-}
-
-// Loads the project's fallback fonts once (only when a character outside Latin-1 is needed).
+// The fallbacks of the current language go after the font's own file. What was drawn with those of another is forgotten.
+@(private)
 load_fallbacks :: proc(f: ^Font) {
 	list := fallback_fonts()
-	if f.fb_loaded && f.fb_epoch == fallback_epoch { return }
-	if f.fb_loaded { // the language changed: drop the old fallback faces and everything drawn with them
-		for len(f.faces) > 1 { pop(&f.faces) }
-		clear(&f.dyn)
-		clear(&f.dyn_gid)
-		for &pg in f.pages { pg.x, pg.y, pg.row_h = 0, 0, 0 }
-		f.dyn_full = false
-	}
-	f.fb_loaded = true
-	f.fb_epoch = fallback_epoch
-	for p in list {
-		data, ok := vfs_read(p)
-		if !ok { fmt.eprintfln("fallback font not found: %s", p); continue }
-		face: Face
-		face.data = data
-		if tt.InitFont(&face.info, raw_data(data), tt.GetFontOffsetForIndex(raw_data(data), 0)) { append(&f.faces, face) } else { fmt.eprintfln("not a font: %s", p) }
+	if f.fallback == fallback_epoch { return }
+	f.fallback = fallback_epoch
+	resize(&f.faces, 1)
+	clear(&f.by_rune)
+	clear(&f.by_glyph)
+	main := &f.faces[0]
+	em := main.scale / tt.ScaleForMappingEmToPixels(&main.file.info, 1) // the same em for all: by height, Arabic would look tiny
+	for path in list {
+		file := font_file(path)
+		if file == nil || file == main.file { continue }
+		append(&f.faces, Face{file, em * tt.ScaleForMappingEmToPixels(&file.info, 1)})
 	}
 }
 
-// A new atlas page; false when the limit is reached (the character is then drawn as '?').
-new_page :: proc(f: ^Font) -> bool {
-	if len(f.pages) >= DYN_MAX_PAGES {
-		if !f.dyn_full { f.dyn_full = true; fmt.eprintfln("font atlas full (%d pages): remaining characters show as '?'", DYN_MAX_PAGES) }
-		return false
+// ---------------- the letters ----------------
+
+SHEET      :: 1024 // pixels per side
+SHEETS     :: 8    // when these are full everything is forgotten, and each letter is drawn again when it is needed
+SHEETS_TOP :: 32   // there are more only when that would happen all the time
+
+Sheet :: struct { tex: ^Texture, bottom: i32 } // free from there down
+Row   :: struct { sheet: int, x, y, h: i32 }   // free from x on
+
+// Before anything is drawn in a frame: letters are never thrown away while a text that uses them is being put together.
+fonts_tidy :: proc() {
+	fs := &g.fonts
+	if !fs.full { return }
+	fs.full = false
+	if fs.age > 0 && time.duration_seconds(time.tick_since(fs.forgot)) < 2 { fs.most = min(max(fs.most, SHEETS) + 4, SHEETS_TOP) }
+	fs.forgot = time.tick_now()
+	fs.age += 1
+	clear(&fs.rows)
+	for &s in fs.sheets { s.bottom = 0 }
+}
+
+// Room for a picture of w x h.
+@(private = "file")
+sheet_place :: proc(w, h: i32) -> (tex: ^Texture, x, y: i32, ok: bool) {
+	fs := &g.fonts
+	if w > SHEET || h > SHEET { return }
+	best := -1
+	for r, i in fs.rows { if r.h >= h && r.x + w <= SHEET && (best < 0 || r.h < fs.rows[best].h) { best = i } }
+	if best < 0 || fs.rows[best].h > h + h / 4 + 4 { // that would waste a lot: better a row of its size, if there is room
+		tall := min((h + 3) &~ 3, SHEET)
+		where_ := -1
+		for s, i in fs.sheets { if s.bottom + tall <= SHEET { where_ = i; break } }
+		if where_ < 0 && len(fs.sheets) < max(fs.most, SHEETS) {
+			t := new(Texture)
+			t.size = {SHEET, SHEET}
+			if g.renderer != nil {
+				t.handle = SDL.CreateTexture(g.renderer, .RGBA32, .STATIC, SHEET, SHEET)
+				SDL.SetTextureBlendMode(t.handle, .BLEND)
+				SDL.SetTextureScaleMode(t.handle, .Linear)
+			}
+			where_ = len(fs.sheets)
+			append(&fs.sheets, Sheet{tex = t})
+		}
+		if where_ >= 0 {
+			best = len(fs.rows)
+			append(&fs.rows, Row{sheet = where_, y = fs.sheets[where_].bottom, h = tall})
+			fs.sheets[where_].bottom += tall
+		}
 	}
-	tex := new(Texture)
-	tex.size = {DYN_PAGE, DYN_PAGE}
-	if g.renderer != nil {
-		tex.handle = SDL.CreateTexture(g.renderer, .RGBA32, .STATIC, DYN_PAGE, DYN_PAGE)
+	if best < 0 { fs.full = true; return }
+	r := &fs.rows[best]
+	r.x += w
+	return fs.sheets[r.sheet].tex, r.x - w, r.y, true
+}
+
+// A glyph of one of the faces of a font. Its `advance` is left for the caller: a shaper has its own.
+@(private)
+letter_by_glyph :: proc(f: ^Font, face: int, glyph: i32) -> Letter {
+	key := u64(face) << 32 | u64(u32(glyph))
+	if l, ok := f.by_glyph[key]; ok { return l }
+	fc := f.faces[face]
+	l: Letter
+	gray, from, size, fits := glyph_picture(fc.file, glyph, fc.scale)
+	if !fits { warn("the font %s has letters that cannot be drawn: it is damaged, or it is too old", fc.file.path) }
+	if len(gray) > 0 {
+		wide, tall := size.x + 2, size.y + 2 // with a pixel of air around it
+		tex, x, y, room := sheet_place(wide, tall)
+		if !room { return {} }
 		if tex.handle != nil {
-			SDL.SetTextureBlendMode(tex.handle, .BLEND)
-			clear_px := make([]byte, DYN_PAGE * DYN_PAGE * 4, context.temp_allocator) // transparent white
-			for i in 0 ..< DYN_PAGE * DYN_PAGE { clear_px[i * 4], clear_px[i * 4 + 1], clear_px[i * 4 + 2] = 255, 255, 255 }
-			SDL.UpdateTexture(tex.handle, nil, raw_data(clear_px), DYN_PAGE * 4)
+			rgba := make([][4]u8, int(wide * tall), context.temp_allocator)
+			slice.fill(rgba, [4]u8{255, 255, 255, 0})
+			for v, i in gray { rgba[(i / int(size.x) + 1) * int(wide) + i % int(size.x) + 1].a = v }
+			SDL.UpdateTexture(tex.handle, &SDL.Rect{x, y, wide, tall}, raw_data(rgba), wide * 4)
 		}
+		l.tex = tex
+		l.uv0 = {f32(x + 1), f32(y + 1)} / SHEET
+		l.uv1 = {f32(x + 1 + size.x), f32(y + 1 + size.y)} / SHEET
+		l.p0 = {f32(from.x), f32(from.y)}
+		l.p1 = l.p0 + {f32(size.x), f32(size.y)}
 	}
-	append(&f.pages, Atlas_Page{tex = tex})
-	return true
+	f.by_glyph[key] = l
+	return l
 }
 
-// The glyph for a character outside the baked range: found in the first face that has it, rasterised once and cached.
-dyn_glyph :: proc(f: ^Font, r: rune) -> (^Dyn_Glyph, bool) {
-	if gl, ok := &f.dyn[r]; ok { return gl, true }
-	if len(f.faces) == 0 { return nil, false }
-	load_fallbacks(f)
-	fi := -1
-	for &face, i in f.faces { if tt.FindGlyphIndex(&face.info, r) != 0 { fi = i; break } }
-	if fi < 0 { return nil, false }
-	face := &f.faces[fi]
-	sc := tt.ScaleForPixelHeight(&face.info, f.size)
-	if fi > 0 { // fallback faces: same em size as the main font (their ascent+descent differ a lot: Arabic would look tiny)
-		main := &f.faces[0].info
-		em_px := tt.ScaleForPixelHeight(main, f.size) / tt.ScaleForMappingEmToPixels(main, 1)
-		sc = em_px * tt.ScaleForMappingEmToPixels(&face.info, 1)
+// The letter for a character: from the font, from the first fallback that has it, or a "?".
+@(private = "file")
+letter_for :: proc(f: ^Font, r: rune) -> Letter {
+	if l, ok := f.by_rune[r]; ok { return l }
+	find :: proc(f: ^Font, r: rune) -> (face: int, glyph: i32) {
+		if n := glyph_of(f.faces[0].file, r); n != 0 { return 0, n }
+		load_fallbacks(f)
+		for i in 1 ..< len(f.faces) { if n := glyph_of(f.faces[i].file, r); n != 0 { return i, n } }
+		return
 	}
-	adv, lsb: i32
-	tt.GetCodepointHMetrics(&face.info, r, &adv, &lsb)
-	x0, y0, x1, y1: i32
-	tt.GetCodepointBitmapBox(&face.info, r, sc, sc, &x0, &y0, &x1, &y1)
-	gw, gh := x1 - x0, y1 - y0
-	gl := Dyn_Glyph{advance = f32(adv) * sc, face = fi}
-	if gw > 0 && gh > 0 {
-		if gw + 2 > DYN_PAGE || gh + 2 > DYN_PAGE { return nil, false }
-		if len(f.pages) == 0 && !new_page(f) { return nil, false }
-		pg := &f.pages[len(f.pages) - 1]
-		if pg.x + gw + 1 > DYN_PAGE { pg.x, pg.y, pg.row_h = 0, pg.y + pg.row_h + 1, 0 } // next shelf
-		if pg.y + gh + 1 > DYN_PAGE {
-			if !new_page(f) { return nil, false }
-			pg = &f.pages[len(f.pages) - 1]
-		}
-		bmp := make([]byte, int(gw * gh), context.temp_allocator)
-		tt.MakeCodepointBitmap(&face.info, raw_data(bmp), gw, gh, gw, sc, sc, r)
-		if pg.tex.handle != nil {
-			rgba := make([]byte, int(gw * gh) * 4, context.temp_allocator)
-			for i in 0 ..< int(gw * gh) { rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2], rgba[i * 4 + 3] = 255, 255, 255, bmp[i] }
-			SDL.UpdateTexture(pg.tex.handle, &SDL.Rect{pg.x, pg.y, gw, gh}, raw_data(rgba), gw * 4)
-		}
-		gl.tex = pg.tex
-		gl.uv0 = {f32(pg.x) / DYN_PAGE, f32(pg.y) / DYN_PAGE}
-		gl.uv1 = {f32(pg.x + gw) / DYN_PAGE, f32(pg.y + gh) / DYN_PAGE}
-		gl.off0, gl.off1 = {f32(x0), f32(y0)}, {f32(x1), f32(y1)}
-		pg.x += gw + 1
-		pg.row_h = max(pg.row_h, gh)
+	l: Letter
+	face, glyph := find(f, r)
+	if glyph != 0 || !is_invisible(r) {
+		if glyph == 0 { face, glyph = find(f, '?') }
+		l = letter_by_glyph(f, face, glyph)
+		advance: i32
+		tt.GetGlyphHMetrics(&f.faces[face].file.info, glyph, &advance, nil)
+		l.advance = f32(advance) * f.faces[face].scale
 	}
-	f.dyn[r] = gl
-	return &f.dyn[r], true
+	f.by_rune[r] = l
+	return l
 }
 
-// Does the text need the extra alphabets (anything beyond Latin Extended-A)?
-needs_unicode :: proc(s: string) -> bool {
-	for r in s { if r > 0x24F { return true } }
+// Characters that only say something about the ones around them.
+@(private = "file")
+is_invisible :: proc(r: rune) -> bool {
+	switch r {
+	case 0 ..< 32, 0x7F ..= 0x9F, 0xAD, 0x200B ..= 0x200F, 0x202A ..= 0x202E, 0x2060 ..= 0x206F, 0xFE00 ..= 0xFE0F, 0xFEFF: return true
+	}
 	return false
 }
 
-line_width :: proc(f: ^Font, line: string) -> f32 {
-	if f.builtin {
-		buf, _ := builtin_text(line)
-		return f32(easy.width(string(buf))) * builtin_scale(f.size)
-	}
-	if use_shaping(f, line) { if sl, ok := shape_line(f, line); ok { return sl.width } }
-	w: f32
-	for r in uni.visual(line) {
-		idx := int(r) - FIRST_CHAR
-		if idx < 0 || idx >= NUM_CHARS {
-			if gl, ok := dyn_glyph(f, r); ok { w += gl.advance; continue }
-			idx = int('?') - FIRST_CHAR
-		}
-		w += f.chars[idx].xadvance
-	}
-	return w
+// ---------------- the built-in letters ----------------
+
+// stb_easy_font has ASCII. The letters of the languages of Europe are one of those with a mark, made of rectangles too.
+@(private = "file") Mark :: enum u8 { None, Acute, Grave, Circumflex, Caron, Diaeresis, Tilde, Cedilla, Ring, Dot, Line }
+
+@(private = "file") Built :: struct { letters: string, mark: Mark, upside_down: bool }
+
+@(private = "file")
+MARKED := [Mark][2]string{ // the characters with each mark, and the letter under it
+	.None       = {"\u00A0–—‘’‚“”„«»·•×÷ıłŁđĐøØðÐ°€£", " --'',\"\"\"\"\"..x/ilLdDoOdDoEL"},
+	.Acute      = {"áéíóúýćńśźĺŕÁÉÍÓÚÝĆŃŚŹĹŔ", "aeiouycnszlrAEIOUYCNSZLR"},
+	.Grave      = {"àèìòùÀÈÌÒÙ", "aeiouAEIOU"},
+	.Circumflex = {"âêîôûĉĝĥĵŝŵŷÂÊÎÔÛĈĜĤĴŜŴŶ", "aeioucghjswyAEIOUCGHJSWY"},
+	.Caron      = {"čďěňřšťžăğŭČĎĚŇŘŠŤŽĂĞŬ", "cdenrstzaguCDENRSTZAGU"},
+	.Diaeresis  = {"äëïöüÿőűÄËÏÖÜŸŐŰ", "aeiouyouAEIOUYOU"},
+	.Tilde      = {"ãñõĩũÃÑÕĨŨ", "anoiuANOIU"},
+	.Cedilla    = {"çşţąęįųșțģķļņŗÇŞŢĄĘĮŲȘȚĢĶĻŅŖ", "cstaeiustgklnrCSTAEIUSTGKLNR"},
+	.Ring       = {"åůÅŮ", "auAU"},
+	.Dot        = {"żėġċŻĖĠĊİ", "zegcZEGCI"},
+	.Line       = {"āēīōūĀĒĪŌŪ", "aeiouAEIOU"},
 }
 
-// Lays out `text` (may contain '\n'); `box_w` > 0 aligns lines inside that width.
-// Result lives in the temp allocator.
-layout_text :: proc(f: ^Font, text: string, align: Text_Align, box_w: f32) -> Text_Layout {
-	if f.builtin && len(fallback_fonts()) > 0 && needs_unicode(text) { // the built-in font is ASCII only: use the first fallback font
-		fb := get_font(fallback_fonts()[0], int(f.size))
-		out := layout_text(fb, text, align, box_w)
-		for &gl in out.glyphs { if gl.tex == nil { gl.tex = fb.tex } } // the caller draws with the built-in font: make each glyph carry its atlas
-		return out
+@(private = "file")
+builtin_letter :: proc(r: rune) -> (b: Built, known: bool) {
+	@(static) ascii := " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
+	if r >= 32 && r < 127 { return {letters = ascii[r - 32:][:1]}, true }
+	switch r {
+	case '¿': return {"?", .None, true}, true
+	case '¡': return {"!", .None, true}, true
+	case 'ß': return {letters = "ss"}, true
+	case 'æ': return {letters = "ae"}, true
+	case 'Æ': return {letters = "AE"}, true
+	case 'œ': return {letters = "oe"}, true
+	case 'Œ': return {letters = "OE"}, true
+	case '…': return {letters = "..."}, true
+	case '©': return {letters = "(c)"}, true
+	case '®': return {letters = "(R)"}, true
+	case '\t': return {letters = "    "}, true
 	}
-	out := Text_Layout{glyphs = make([dynamic]Glyph, context.temp_allocator)}
-	lines := strings.split(text, "\n", context.temp_allocator)
-
-	widths := make([]f32, len(lines), context.temp_allocator)
-	max_w: f32
-	for l, i in lines { widths[i] = line_width(f, l); max_w = max(max_w, widths[i]) }
-	width := box_w > 0 ? box_w : max_w
-
-	for l, i in lines {
-		off_x: f32
-		switch align {
-		case .Left:   off_x = 0
-		case .Center: off_x = (width - widths[i]) * 0.5
-		case .Right:  off_x = width - widths[i]
+	if is_invisible(r) { return {}, true }
+	for pair, mark in MARKED {
+		i := 0
+		for c in pair[0] {
+			if c == r { return {letters = pair[1][i:][:1], mark = mark}, true }
+			i += 1
 		}
-		top := f32(i) * f.line_h
-		if f.builtin {
-			buf, marks := builtin_text(l)
-			sc := builtin_scale(f.size)
-			quads := make([]easy.Quad, 256 + len(buf) * 40, context.temp_allocator)
-			n := easy.print(off_x, top, string(buf), {255, 255, 255, 255}, quads, sc)
-			first := len(out.glyphs)
-			for q in quads[:n] {
-				append(&out.glyphs, Glyph{p0 = {q.tl.v.x, q.tl.v.y}, p1 = {q.br.v.x, q.br.v.y}})
+	}
+	return {letters = "?"}, false
+}
+
+@(private = "file")
+builtin_line :: proc(out: ^[dynamic]Glyph, line: string, top, size: f32) -> f32 {
+	s := size / 10
+	x: f32
+	for r in line {
+		b, _ := builtin_letter(r)
+		for i in 0 ..< len(b.letters) {
+			first := len(out)
+			quads: [32]easy.Quad
+			for q in quads[:easy.print(x, top, b.letters[i:][:1], {255, 255, 255, 255}, quads[:], s)] {
+				append(out, Glyph{p0 = q.tl.v.xy, p1 = q.br.v.xy})
 			}
-			for m in marks {
-				x0 := off_x + f32(easy.width(string(buf[:m.pos]))) * sc
-				cw := f32(easy.width(string(buf[:m.pos + 1]))) * sc - (x0 - off_x)
-				if m.flip { // ¿ ¡: the same glyph upside down (mirror its quads around the middle of the cell)
-					lo, hi := x0 - 0.01, x0 + cw + 0.01
-					ymin, ymax := f32(1e9), f32(-1e9)
-					for k := first; k < len(out.glyphs); k += 1 {
-						gl := out.glyphs[k]
-						if gl.p0.x >= lo && gl.p1.x <= hi { ymin = min(ymin, gl.p0.y); ymax = max(ymax, gl.p1.y) }
-					}
-					for k := first; k < len(out.glyphs); k += 1 {
-						gl := &out.glyphs[k]
-						if gl.p0.x >= lo && gl.p1.x <= hi {
-							y0, y1 := ymin + ymax - gl.p1.y, ymin + ymax - gl.p0.y
-							gl.p0.y, gl.p1.y = y0, y1
-						}
-					}
-				} else {
-					add_mark_quads(&out.glyphs, m.mark, x0, cw, top, sc, buf[m.pos] == 'i' ? 1.6 : 0) // the dot of an i needs room
-				}
+			if b.upside_down { // around the middle of the letter
+				lo, hi := max(f32), min(f32)
+				for q in out[first:] { lo, hi = min(lo, q.p0.y), max(hi, q.p1.y) }
+				for &q in out[first:] { q.p0.y, q.p1.y = lo + hi - q.p1.y, lo + hi - q.p0.y }
 			}
-		} else if use_shaping(f, l) {
-			if sl, ok := shape_line(f, l); ok {
-				layout_shaped(&out.glyphs, f, sl, off_x, top + f.ascent)
-			}
-		} else {
-			x := off_x
-			y := top + f.ascent
-			prev_x, prev_adv: f32 // the previous letter: combining marks (Arabic tashkeel) are centred on it
-			for r in uni.visual(l) {
-				idx := int(r) - FIRST_CHAR
-				if idx < 0 || idx >= NUM_CHARS {
-					if gl, ok := dyn_glyph(f, r); ok {
-						dx: f32
-						if uni.is_mark(r) && gl.advance < 0.5 { dx = (prev_x + prev_adv * 0.5) - (x + (gl.off0.x + gl.off1.x) * 0.5) }
-						if gl.tex != nil { append(&out.glyphs, Glyph{p0 = {x + dx + gl.off0.x, y + gl.off0.y}, p1 = {x + dx + gl.off1.x, y + gl.off1.y}, uv0 = gl.uv0, uv1 = gl.uv1, tex = gl.tex}) }
-						if !uni.is_mark(r) { prev_x, prev_adv = x, gl.advance }
-						x += gl.advance
-						continue
-					}
-					idx = int('?') - FIRST_CHAR
-				}
-				q: tt.aligned_quad
-				tt.GetBakedQuad(&f.chars[0], f.pw, f.ph, i32(idx), &x, &y, &q, true)
-				if q.x1 > q.x0 { // skip empty glyphs (space)
-					append(&out.glyphs, Glyph{p0 = {q.x0, q.y0}, p1 = {q.x1, q.y1}, uv0 = {q.s0, q.t0}, uv1 = {q.s1, q.t1}})
-				}
-			}
+			w := f32(easy.width(b.letters[i:][:1])) * s
+			add_mark(out, b.mark, x, w, top, s, b.letters == "i" ? 1.6 : 0) // the dot of an i needs room
+			x += w
+		}
+	}
+	return x
+}
+
+// The rectangles of a mark, over or under a letter that takes [x, x + w] of a line that starts at `top`.
+@(private = "file")
+add_mark :: proc(out: ^[dynamic]Glyph, m: Mark, x, w, top, s, lift: f32) {
+	Rect :: [4]f32 // from the middle of the letter, in units of the font: x0, y0, x1, y1
+	parts: []Rect
+	switch m {
+	case .None:       return
+	case .Acute:      parts = {{0.8, 0, 1.8, 1.1}, {0, 1.1, 1.0, 2.1}}
+	case .Grave:      parts = {{-0.4, 0, 0.6, 1.1}, {0.4, 1.1, 1.4, 2.1}}
+	case .Circumflex: parts = {{0, 0, 1, 1}, {-0.9, 1, 0.1, 2}, {0.9, 1, 1.9, 2}}
+	case .Caron:      parts = {{0, 1, 1, 2}, {-0.9, 0, 0.1, 1}, {0.9, 0, 1.9, 1}}
+	case .Diaeresis:  parts = {{-0.7, 0.5, 0.3, 1.5}, {0.8, 0.5, 1.8, 1.5}}
+	case .Tilde:      parts = {{-1, 1.1, 0, 2}, {0, 0.3, 1, 1.3}, {1, 1.1, 2, 2}}
+	case .Ring:       parts = {{-0.4, 0.2, 1.4, 1.9}}
+	case .Dot:        parts = {{0, 0.5, 1, 1.5}}
+	case .Line:       parts = {{-0.9, 0.8, 1.9, 1.7}}
+	case .Cedilla:    parts = {{0, 9.2, 1, 10.2}, {-0.8, 10.2, 0.2, 11.2}}
+	}
+	up := m == .Cedilla ? 0 : lift
+	from := Vec2{x + w * 0.5 - 0.5 * s, top + (0.4 - up) * s}
+	for p in parts { append(out, Glyph{p0 = from + p.xy * s, p1 = from + p.zw * s}) }
+}
+
+// ---------------- the text ----------------
+
+// The built-in letters do not know every alphabet: a text with others is written with the first fallback font there is.
+@(private = "file")
+font_for_text :: proc(f: ^Font, text: string) -> ^Font {
+	if !f.builtin || len(fallback_fonts()) == 0 { return f }
+	for r in text {
+		if _, known := builtin_letter(r); known { continue }
+		for path in fallback_fonts() { if other := font_at(path, int(f.size)); !other.builtin { return other } }
+		break
+	}
+	return f
+}
+
+// Adds the letters of a line, from x = 0. Returns how wide it is.
+@(private = "file")
+put_line :: proc(out: ^[dynamic]Glyph, f: ^Font, line: string, top: f32) -> f32 {
+	if f.builtin { return builtin_line(out, line, top, f.size) }
+	if f.age != g.fonts.age { f.age = g.fonts.age; clear(&f.by_rune); clear(&f.by_glyph) }
+	if f.fallback >= 0 { load_fallbacks(f) } // the language may have changed
+	y := top + f.ascent
+	if use_shaping(line) { return put_shaped(out, f, line, y) }
+	x, middle: f32 // of the last letter: the marks that go over it (Arabic) are put there
+	for r in uni.visual(line) {
+		l := letter_for(f, r == '\t' ? ' ' : r)
+		at := x
+		if !uni.is_mark(r) { middle = x + l.advance * 0.5 } else if l.advance < 0.5 { at = middle - (l.p0.x + l.p1.x) * 0.5 }
+		if l.tex != nil { append(out, Glyph{{at, y} + l.p0, {at, y} + l.p1, l.uv0, l.uv1, l.tex}) }
+		x += r == '\t' ? l.advance * 4 : l.advance
+	}
+	return x
+}
+
+line_width :: proc(f: ^Font, line: string) -> f32 {
+	glyphs := make([dynamic]Glyph, context.temp_allocator)
+	return put_line(&glyphs, font_for_text(f, line), line, 0)
+}
+
+// Puts the letters of a text (with '\n' between its lines) in their places. With `box_w` the lines are aligned inside that
+// width; without it, to the longest one. It lasts until the frame ends.
+layout_text :: proc(font: ^Font, text: string, align: Text_Align, box_w: f32) -> Text_Layout {
+	f := font_for_text(font, text)
+	Line :: struct { first: int, width: f32 }
+	out := Text_Layout{glyphs = make([dynamic]Glyph, 0, len(text), context.temp_allocator)}
+	lines := make([dynamic]Line, context.temp_allocator)
+	width := box_w
+	rest := text
+	for line in strings.split_iterator(&rest, "\n") {
+		first := len(out.glyphs)
+		w := put_line(&out.glyphs, f, strings.trim_suffix(line, "\r"), f32(len(lines)) * f.line_h)
+		append(&lines, Line{first, w})
+		if box_w <= 0 { width = max(width, w) }
+	}
+	if text == "" || strings.has_suffix(text, "\n") { append(&lines, Line{first = len(out.glyphs)}) }
+	for line, i in lines {
+		x := align == .Left ? 0 : (width - line.width) * (align == .Center ? 0.5 : 1)
+		for &q in out.glyphs[line.first:i + 1 < len(lines) ? lines[i + 1].first : len(out.glyphs)] {
+			if f.builtin { q.p0.x += x; q.p1.x += x; continue }
+			size := q.p1 - q.p0 // on whole pixels, or they would look blurred
+			q.p0 = {math.floor(q.p0.x + x + 0.5), math.floor(q.p0.y + 0.5)}
+			q.p1 = q.p0 + size
 		}
 	}
 	out.size = {width, f32(len(lines)) * f.line_h}
 	return out
 }
 
-// Draws a layout with transform `t`. The built-in font has no texture (solid quads).
-draw_layout :: proc(t: Transform2D, f: ^Font, layout: Text_Layout, c: Color) {
-	if len(layout.glyphs) == 0 { return }
-	col := SDL.Color{u8(clamp(c.r, 0, 1) * 255), u8(clamp(c.g, 0, 1) * 255), u8(clamp(c.b, 0, 1) * 255), u8(clamp(c.a, 0, 1) * 255)}
-	verts := make([dynamic]SDL.Vertex, 0, len(layout.glyphs) * 4, context.temp_allocator)
-	idx := make([dynamic]i32, 0, len(layout.glyphs) * 6, context.temp_allocator)
-	for gl in layout.glyphs {
-		base := i32(len(verts))
-		pts := [4]Vec2{gl.p0, {gl.p1.x, gl.p0.y}, gl.p1, {gl.p0.x, gl.p1.y}}
-		uvs := [4]Vec2{gl.uv0, {gl.uv1.x, gl.uv0.y}, gl.uv1, {gl.uv0.x, gl.uv1.y}}
-		for i in 0 ..< 4 {
-			p := transform_xform(t, pts[i])
-			append(&verts, SDL.Vertex{position = {p.x, p.y}, color = col, tex_coord = {uvs[i].x, uvs[i].y}})
+draw_layout :: proc(t: Transform2D, layout: Text_Layout, c: Color) {
+	glyphs := layout.glyphs[:]
+	if len(glyphs) == 0 { return }
+	col := draw_color(c)
+	verts := make([]SDL.Vertex, len(glyphs) * 4, context.temp_allocator)
+	for q, i in glyphs {
+		at := [4]Vec2{q.p0, {q.p1.x, q.p0.y}, q.p1, {q.p0.x, q.p1.y}}
+		uv := [4]Vec2{q.uv0, {q.uv1.x, q.uv0.y}, q.uv1, {q.uv0.x, q.uv1.y}}
+		for k in 0 ..< 4 {
+			p := transform_xform(t, at[k])
+			verts[i * 4 + k] = {position = {p.x, p.y}, color = col, tex_coord = {uv[k].x, uv[k].y}}
 		}
-		append(&idx, base, base + 1, base + 2, base, base + 2, base + 3)
 	}
-	// one draw call per run of glyphs that share an atlas page
-	start := 0
-	for start < len(layout.glyphs) {
-		tex := layout.glyphs[start].tex
-		end := start
-		for end < len(layout.glyphs) && layout.glyphs[end].tex == tex { end += 1 }
-		handle: ^SDL.Texture
-		if tex != nil { handle = tex.handle } else if f.tex != nil { handle = f.tex.handle }
-		SDL.RenderGeometry(g.renderer, handle, raw_data(verts[:]), i32(len(verts)), raw_data(idx[start * 6:end * 6]), i32((end - start) * 6))
-		start = end
+	for first := 0; first < len(glyphs); { // the letters that share a sheet go together
+		tex := glyphs[first].tex
+		n := 1
+		for first + n < len(glyphs) && glyphs[first + n].tex == tex { n += 1 }
+		SDL.RenderGeometry(g.renderer, tex != nil ? tex.handle : nil, &verts[first * 4], i32(n * 4), raw_data(quad_indices(n)), i32(n * 6))
+		first += n
 	}
 }

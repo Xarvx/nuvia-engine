@@ -105,7 +105,7 @@ gc_mark_value :: proc(v: Value) {
 	case string:    if len(x) > 0 { if e, ok := &gc.strings[raw_data(x)]; ok { e.epoch = gc.epoch } }
 	case ^Array:    if x != nil && mark(&x.gc_epoch) && len(x.items) > 0 { append(&gc.found, v) }
 	case ^Dict:     if x != nil && mark(&x.gc_epoch) && len(x.items) > 0 { append(&gc.found, v) }
-	case ^Callable: if x != nil && mark(&x.gc_epoch) && x.bound != nil { append(&gc.found, v) }
+	case ^Callable: if x != nil && mark(&x.gc_epoch) && (x.bound != nil || x.object != nil) { append(&gc.found, v) }
 	case ^Signal:   if x != nil && mark(&x.gc_epoch) && len(x.listeners) > 0 { append(&gc.found, v) }
 	case ^Instance: if x != nil && mark(&x.gc_epoch) { append(&gc.found, v) }
 	case ^Native:   if x != nil && mark(&x.gc_epoch) { append(&gc.found, v) }
@@ -118,7 +118,7 @@ look_inside :: proc() {
 		#partial switch x in pop(&gc.found) {
 		case ^Array:    for item in x.items { gc_mark_value(item) }
 		case ^Dict:     for _, item in x.items { gc_mark_value(item) }
-		case ^Callable: gc_mark_value(x.bound)
+		case ^Callable: gc_mark_value(x.bound); gc_mark_value(x.object)
 		case ^Signal:   for l in x.listeners { gc_mark_value(l) }
 		case ^Instance:
 			for f in x.fields { gc_mark_value(f) }

@@ -159,9 +159,9 @@ Case :: struct { code, want: string }
 	expect_err(t, in_ready("f(\"x\")", "func f(a: int):\n    pass"), "argument 'a' of 'f' must be int, got String")
 	expect_out(t, in_ready("var x: float = 3\nvar y: float\nvar l: Array\nl.append(1)\nprint(x / 2, y, l, f(2))", "func f(a: float) -> float:\n    return a"), "1.5 0 [1] 2\n")
 	expect_out(t, in_ready("var f = self.add\nprint(f(1, 2), {\"go\": f}.go(3, 4), [f][0](5, 6))", "func add(a, b):\n    return a + b"), "3 7 11\n")
-	expect_err(t, in_ready("go(1)"), "undefined identifier 'go'")
+	expect_err(t, in_ready("go(1)"), "there is no function 'go'")
 	expect_err(t, in_ready("var x = 5\nx()"), "int is not callable")
-	expect_err(t, in_ready("var x = null\nx.go()"), "cannot call 'go' on null")
+	expect_err(t, in_ready("var x = null\nx.go()"), "cannot call 'go' of null")
 	expect_err(t, in_ready("outer()", "func outer():\n    inner()\nfunc inner():\n    var x = [1][3]"), "called from test.ks:2, in outer()")
 }
 
@@ -206,7 +206,7 @@ errors_seen: int
 	it, inst := gc_setup("var node = null\nvar other = null\nsignal s\nfunc _ready():\n    pass\nfunc look():\n    print(node == null, bool(node), other == node, node)\nfunc use():\n    print(node.position)\nfunc call():\n    node.jump()\nfunc change():\n    node.position = 1\n")
 	vt := ks.Native_VTable{
 		get  = proc(n: ^ks.Native, name: string) -> (ks.Value, bool) { return name == "name" ? "Bob" : 5, name == "name" || name == "position" },
-		set  = proc(n: ^ks.Native, name: string, v: ks.Value) -> bool { return name == "position" },
+		set  = proc(n: ^ks.Native, name: string, v: ks.Value) -> (bool, string) { return name == "position", "" },
 		call = proc(it: ^ks.Interp, n: ^ks.Native, name: string, args: []ks.Value) -> (ks.Value, bool) { return 1, name == "jump" },
 	}
 	n := ks.Native{class_name = "Sprite2D", vt = &vt}

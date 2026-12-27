@@ -2,6 +2,7 @@ package kscript
 
 import "core:fmt"
 import "core:hash"
+import "core:math"
 import "core:strings"
 
 // Runs scripts by walking their syntax tree. Names were already worked out by resolve.odin: the variables of a function are
@@ -50,6 +51,7 @@ Interp :: struct {
 	// host hooks
 	on_print: proc(msg: string),
 	on_error: proc(msg: string),
+	on_warn:  proc(msg: string),
 	// GC: the host marks its own roots here with gc_mark_value (engine: node tree, tweens)
 	gc_roots: proc(),
 	dbg:      Debug, // breakpoints and stepping (debug.odin); inactive unless the host sets `dbg.pause`
@@ -61,7 +63,8 @@ interp_init :: proc(it: ^Interp) {
 	it.frames = make([dynamic]Frame, 0, 64)
 	it.native_stack, it.max_steps, it.max_garbage = NATIVE_STACK, MAX_STEPS, MAX_GARBAGE
 	it.on_print = proc(msg: string) { fmt.println(msg) }
-	it.on_error = proc(msg: string) { fmt.eprintln("[KScript error]", msg) }
+	it.on_error = proc(msg: string) { fmt.eprintln("error:", msg) }
+	it.on_warn = proc(msg: string) { fmt.eprintln("warning:", msg) }
 	register_builtins(it)
 }
 
@@ -86,7 +89,7 @@ rt_error :: proc(it: ^Interp, line: int, format: string, args: ..any) {
 	sb := strings.builder_make()
 	f := cur_frame(it)
 	at := line > 0 || f == nil ? line : f.line
-	if f != nil && f.script != nil && f.script.path != "" { fmt.sbprintf(&sb, "%s:%d: ", f.script.path, at) } else if at > 0 { fmt.sbprintf(&sb, "line %d: ", at) }
+	if f != nil && f.script != nil && f.script.path != "" { fmt.sbprintf(&sb, "%s:%d: ", f.script.path, at) } // a loose expression: whoever asked for it knows where it is
 	fmt.sbprintf(&sb, format, ..args)
 	for i := len(it.frames) - 2; i >= max(0, len(it.frames) - 5); i -= 1 {
 		c := it.frames[i]
@@ -108,6 +111,25 @@ report_if_failed :: proc(it: ^Interp) {
 	if show { it.on_error(times == 1 ? it.error : fmt.tprintf("%s (%d times so far)", it.error, times)) }
 	if times == 1 { it.reported[it.error] = 1 } else { it.reported[it.error] = times; delete(it.error) }
 	it.error = ""
+}
+
+// Something odd that is no reason to stop the script: it is said once for each line of code.
+warn :: proc(it: ^Interp, format: string, args: ..any) {
+	warn_once(it, strings.concatenate({place_now(it), fmt.tprintf(format, ..args)}, context.temp_allocator))
+}
+
+// "player.ks:12: ", the line that is running; "" = no script is.
+place_now :: proc(it: ^Interp) -> string {
+	f := cur_frame(it)
+	return f != nil && f.script != nil && f.script.path != "" ? fmt.tprintf("%s:%d: ", f.script.path, f.line) : ""
+}
+
+// The same for a text that already says where it is. An `error` is worse than a warning: something is missing in the game.
+warn_once :: proc(it: ^Interp, text: string, error := false) {
+	if text in it.reported { return }
+	if len(it.reported) > 512 { forget_reported(it) }
+	it.reported[strings.clone(text)] = 1
+	if error { it.on_error(text) } else { it.on_warn(text) }
 }
 
 // After a script changed, its old errors are news again.
@@ -184,15 +206,24 @@ export_type :: proc(script: ^Script, name: string) -> (type_name: string, ok: bo
 	return script.fields[i].type_name, true
 }
 
-// Sets an @export var from the host (scene files). Returns false when the script has no such export.
-set_export :: proc(it: ^Interp, inst: ^Instance, name: string, v: Value) -> (string, bool) {
-	tn, ok := export_type(inst.script, name)
-	if !ok { return "", false }
-	i := inst.script.lookup[name]
-	val, fits := coerce(inst.script.fields[i].type, v)
-	if !fits { return fmt.aprintf("cannot assign %s to '%s: %s'", type_name_of(v), name, tn), true }
-	inst.fields[i] = val
-	return "", true
+// Can an @export variable of the script have that value? "" = yes.
+export_problem :: proc(script: ^Script, name: string, v: Value) -> string {
+	i, found := script.lookup[name]
+	if !found { return "" }
+	f := &script.fields[i]
+	if _, fits := coerce(f.type, v); fits { return "" }
+	return fmt.tprintf("cannot assign %s to '%s: %s'", type_name_of(v), name, f.type_name)
+}
+
+// Sets an @export var from the host (scene files). found = false: the script has none with that name.
+set_export :: proc(it: ^Interp, inst: ^Instance, name: string, v: Value) -> (problem: string, found: bool) {
+	if _, exported := export_type(inst.script, name); !exported { return "", false }
+	problem = export_problem(inst.script, name, v)
+	if problem == "" {
+		i := inst.script.lookup[name]
+		inst.fields[i], _ = coerce(inst.script.fields[i].type, v)
+	}
+	return problem, true
 }
 
 // A variable of a script, for the host. nil = it has none with that name.
@@ -200,6 +231,18 @@ field_of :: proc(inst: ^Instance, name: string) -> ^Value {
 	if inst == nil { return nil }
 	i, ok := inst.script.lookup[name]
 	return ok ? &inst.fields[i] : nil
+}
+
+// Changes a variable of a script from the host. A number goes to an int rounded. false = it has none like that, or of another type.
+set_variable :: proc(inst: ^Instance, name: string, v: Value) -> bool {
+	if inst == nil { return false }
+	i, found := inst.script.lookup[name]
+	if !found || inst.script.fields[i].is_const { return false }
+	v := v
+	if f, is_float := v.(f64); is_float && inst.script.fields[i].type == .Int { v = i64(math.round(f)) }
+	r, fits := coerce(inst.script.fields[i].type, v)
+	if fits { inst.fields[i] = r }
+	return fits
 }
 
 has_method :: proc(inst: ^Instance, name: string) -> bool { return inst != nil && name in inst.script.funcs }
@@ -248,38 +291,80 @@ emit_signal :: proc(it: ^Interp, s: ^Signal, args: ..Value) {
 	signal_emit(it, s, args)
 }
 
-// Evaluates a single expression (used by scene files: `position = Vec2(1, 2)`).
-eval_expression :: proc(it: ^Interp, src: string) -> (Value, string) {
-	// Tokens and AST are throw-away: they live in the temp allocator (freed at end of frame) and the result
-	// is detached from them below. Only error text is copied to the heap.
-	e: Expr
-	heap := context.allocator
-	{
-		context.allocator = context.temp_allocator
-		toks, lerr, _ := tokenize(src)
-		if lerr != "" { return nil, strings.clone(lerr, heap) }
-		p := Parser{toks = toks[:]}
-		p.script = new(Script)
-		p.script.path = "<expr>"
-		e = parse_expr(&p)
-		if p.err == "" && peek(&p).kind != .Newline && peek(&p).kind != .EOF { fail(&p, "unexpected trailing tokens") }
-		if p.err != "" { return nil, strings.clone(p.err, heap) }
-		resolve_expression(e)
-	}
-	if it.depth == 0 { it.steps = 0 }
-	old := enter(it, nil, nil, 0)
-	v := eval(it, e)
-	leave(it, old)
-	if it.failed {
-		err := it.error
-		it.failed, it.give_up, it.error = false, false, ""
-		return nil, err
-	}
-	return detach_value(v), ""
+// ---------------- expressions outside a script ----------------
+//
+// The values of a scene file (`position = Vec2(1, 2)`), what somebody writes in Konsole. Their errors are in the temp allocator.
+
+// Read once, it can be worked out as many times as wanted.
+Expression :: struct { code: Expr, value: Value, constant: bool }
+
+// All it needs lives in `allocator`.
+read_expression :: proc(src: string, allocator := context.allocator) -> (x: Expression, err: string) {
+	context.allocator = allocator
+	toks, bad, _ := tokenize(src)
+	if bad != "" { return {}, bad }
+	p := Parser{toks = toks[:], script = new(Script)}
+	x.code = parse_expr(&p)
+	if p.err == "" && peek(&p).kind != .Newline && peek(&p).kind != .EOF { fail(&p, fmt.tprintf("there is something left after the value: %s", token_text(peek(&p).kind))) }
+	if p.err != "" { return {}, p.err }
+	resolve_expression(x.code)
+	x.value, x.constant = fixed_value(x.code)
+	return
 }
 
-// Makes a value independent from the (temporary) AST it was evaluated from: string literals alias AST memory,
-// so they are copied into GC-managed strings, recursively through arrays and dicts.
+// What the expression gives. Texts in it may belong to the expression: detach_value() before keeping them.
+expression_value :: proc(it: ^Interp, x: ^Expression) -> (v: Value, err: string) {
+	if x.constant { return x.value, "" }
+	if it.depth == 0 { it.steps = 0 }
+	old := enter(it, nil, nil, 0)
+	v = eval(it, x.code)
+	leave(it, old)
+	if !it.failed { return v, "" }
+	err = strings.clone(it.error, context.temp_allocator)
+	delete(it.error)
+	it.failed, it.give_up, it.error = false, false, ""
+	return nil, err
+}
+
+eval_expression :: proc(it: ^Interp, src: string) -> (Value, string) {
+	x, err := read_expression(src, context.temp_allocator)
+	if err != "" { return nil, err }
+	v, problem := expression_value(it, &x)
+	return detach_value(v), problem
+}
+
+// The ones that always give the same: 12, -0.5, "text", Vec2(3, 4).
+@(private = "file")
+fixed_value :: proc(e: Expr) -> (v: Value, ok: bool) {
+	#partial switch x in e {
+	case ^Lit: return x.value, true
+	case ^Unary:
+		if x.op != .Minus { return }
+		inside := fixed_value(x.operand) or_return
+		#partial switch n in inside {
+		case i64: return -n, true
+		case f64: return -n, true
+		}
+	case ^Call:
+		name := x.callee.(^Ident_Expr) or_return
+		size := name.name == "Vec2" ? 2 : (name.name == "Vec3" ? 3 : 0)
+		if size == 0 || len(x.args) != size { return }
+		c: Vec3
+		for a, i in x.args {
+			inside := fixed_value(a) or_return
+			#partial switch n in inside {
+			case i64: c[i] = f32(n)
+			case f64: c[i] = f32(n)
+			case: return
+			}
+		}
+		return size == 2 ? Value(c.xy) : Value(c), true
+	}
+	return
+}
+
+// Makes a value independent from the expression it came from: its texts belong to the tree of the expression, so they are
+// copied into GC-managed strings, recursively through arrays and dicts.
 detach_value :: proc(v: Value, depth := 0) -> Value {
 	if depth > 64 { return v }
 	#partial switch x in v {
@@ -314,7 +399,7 @@ leave :: proc(it: ^Interp, old: Entered) {
 	it.top, it.base, it.self = old.top, old.base, old.self
 }
 
-@(private = "file")
+@(private)
 push :: #force_inline proc(it: ^Interp, v: Value) -> bool {
 	if it.top >= len(it.stack) { rt_overflow(it, nil); return false }
 	#no_bounds_check it.stack[it.top] = v
@@ -408,7 +493,10 @@ rt_overflow :: #force_no_inline proc(it: ^Interp, fn: ^Func_Decl) {
 // Calls whatever a Callable is.
 @(private)
 invoke :: #force_no_inline proc(it: ^Interp, c: ^Callable, args: []Value) -> Value {
-	if c.builtin == nil {
+	if c.object != nil {
+		if !c.object.dead { v, _ := c.object.vt.call(it, c.object, c.name, args); return v }
+		rt_error(it, 0, "cannot call '%s': its %s was freed", c.name, c.object.class_name)
+	} else if c.builtin == nil {
 		if c.bound == nil || c.bound.owner == nil || !c.bound.owner.dead { return call_func(it, c.fn, c.bound, args) }
 		rt_error(it, 0, "cannot call '%s': its node was freed", c.name)
 	} else if len(args) < c.least || (c.most >= 0 && len(args) > c.most) {
@@ -425,6 +513,31 @@ bind :: proc(fn: ^Func_Decl, self: ^Instance) -> ^Callable {
 	c := new_callable()
 	c.name, c.fn, c.bound = fn.name, fn, self
 	return c
+}
+
+// $Door.queue_free, without parentheses. nil = it has no method with that name.
+@(private = "file")
+bind_host :: #force_no_inline proc(n: ^Native, name: string) -> ^Callable {
+	if n.vt.use == nil || n.vt.use(n, name) == "" { return nil }
+	c := new_callable()
+	c.name, c.object = name, n
+	return c
+}
+
+// Everything somebody could have meant from here, for the messages about names that do not exist.
+@(private = "file")
+names_near :: proc(it: ^Interp, n: ^Native, inst: ^Instance, everywhere: bool) -> []string {
+	out := make([dynamic]string, context.temp_allocator)
+	if everywhere {
+		if f := cur_frame(it); f != nil && f.fn != nil { for l in f.fn.locals { append(&out, l.name) } }
+		for name in it.globals { append(&out, name) }
+	}
+	if inst != nil {
+		for f in inst.script.fields { append(&out, f.name) }
+		for f in inst.script.order { append(&out, f.name) }
+	}
+	if n != nil && !n.dead && n.vt.names != nil { n.vt.names(n, &out) }
+	return out[:]
 }
 
 // my_function(...)
@@ -458,10 +571,17 @@ call_name :: #force_no_inline proc(it: ^Interp, c: ^Call) -> (v: Value) {
 @(private = "file")
 call_of_owner :: #force_no_inline proc(it: ^Interp, id: ^Ident_Expr, args: []Value) -> Value {
 	owner := it.self != nil ? it.self.owner : nil
-	if owner == nil || owner.dead || owner.vt.call == nil { cannot_call(it, id.line, "undefined identifier '%s'", id.name); return nil }
-	v, ok := owner.vt.call(it, owner, id.name, args)
-	if !ok { cannot_call(it, id.line, "there is no function '%s', nor has %s a method with that name", id.name, owner.class_name) }
-	return v
+	if owner != nil && !owner.dead && owner.vt.call != nil { if v, ok := owner.vt.call(it, owner, id.name, args); ok || it.failed { return v } }
+	no_function(it, owner, id)
+	return nil
+}
+
+@(private = "file")
+no_function :: #force_no_inline proc(it: ^Interp, owner: ^Native, id: ^Ident_Expr) {
+	if owner != nil && owner.vt.get != nil && !owner.dead {
+		if _, has := owner.vt.get(owner, id.name); has { rt_error(it, id.line, "'%s' of %s is not a function: write it without parentheses", id.name, owner.class_name); return }
+	}
+	rt_error(it, id.line, "there is no function '%s'%s", id.name, did_you_mean(id.name, names_near(it, owner, it.self, true)))
 }
 
 // object.method(...)
@@ -508,7 +628,7 @@ call_member :: #force_no_inline proc(it: ^Interp, obj: Value, m: ^Member, args: 
 	case ^Signal:
 		if m.name == "emit" { signal_emit(it, o, args); return nil }
 		return signal_method(it, o, m.name, args, line)
-	case nil:       cannot_call(it, line, "cannot call '%s' on null", m.name); return nil
+	case nil:       of_nothing(it, line, "call", m); return nil
 	case ^Dict:     if f, ok := o.items[m.name].(^Callable); ok { return invoke(it, f, args) }
 	}
 	v, ok := value_method(it, obj, m.method, args, line)
@@ -529,8 +649,34 @@ call_object :: #force_no_inline proc(it: ^Interp, n: ^Native, inst: ^Instance, m
 		if ok || it.failed { return v }
 	}
 	if inst != nil && m.index >= 0 { if f, ok := inst.fields[m.index].(^Callable); ok { return invoke(it, f, args) } }
-	cannot_call(it, line, "%s has no method '%s'", n != nil ? n.class_name : inst.script.path, m.name)
+	no_method(it, n, inst, m.name, line)
 	return nil
+}
+
+@(private = "file")
+no_method :: #force_no_inline proc(it: ^Interp, n: ^Native, inst: ^Instance, name: string, line: int) {
+	what := n != nil ? n.class_name : inst.script.path
+	if n != nil && n.vt.get != nil { if _, has := n.vt.get(n, name); has { rt_error(it, line, "'%s' of %s is not a method: write it without parentheses", name, what); return } }
+	rt_error(it, line, "%s has no method '%s'%s", what, name, did_you_mean(name, names_near(it, n, inst, false)))
+}
+
+// Something was asked of null: says where the null came from, when it can be seen.
+@(private = "file")
+of_nothing :: #force_no_inline proc(it: ^Interp, line: int, what: string, m: ^Member) {
+	why: string
+	#partial switch x in m.object {
+	case ^Ident_Expr: why = fmt.tprintf(": '%s' has no value", x.name)
+	case ^Member:     why = fmt.tprintf(": '%s' has no value", x.name)
+	case ^Call:
+		name: string
+		#partial switch c in x.callee {
+		case ^Ident_Expr: name = c.name
+		case ^Member:     name = c.name
+		}
+		if name != "" { why = fmt.tprintf(": %s() gave nothing", name) }
+		if name == "get_node" && len(x.args) == 1 { if path, ok := x.args[0].(^Lit); ok { why = fmt.tprintf(": there is no node '%s' here", to_string(path.value)) } }
+	}
+	rt_error(it, line, "cannot %s '%s' of null%s", what, m.name, why)
 }
 
 // Errors of what a call goes through, apart: making the list of what a message says takes room in the stack.
@@ -794,24 +940,20 @@ set_outside :: #force_no_inline proc(it: ^Interp, x: ^Ident_Expr, op: Token_Kind
 		v = binary_op(it, op, now, v, line)
 		if it.failed { return }
 	}
-	if owner != nil {
-		if owner.vt.set != nil && owner.vt.set(owner, x.name, v) { return }
-		if refused(it, owner, x.name, v, line) { return }
+	if owner != nil && set_host(it, owner, x.name, v, line) { return }
+	if x.name in it.globals { rt_error(it, line, "cannot assign to '%s': it belongs to the engine", x.name) } else {
+		rt_error(it, line, "undefined variable '%s'%s", x.name, did_you_mean(x.name, names_near(it, owner, it.self, true)))
 	}
-	rt_error(it, line, x.name in it.globals ? "cannot assign to '%s': it belongs to the engine" : "undefined variable '%s'", x.name)
 }
 
-// A property that exists but did not take the value: says why, as far as it is known.
+// A property of an engine object. false = it has none with that name.
 @(private = "file")
-refused :: proc(it: ^Interp, n: ^Native, name: string, v: Value, line: int) -> bool {
-	if it.failed { return true }
-	if n.vt.get == nil { return false }
-	now, has := n.vt.get(n, name)
-	if !has { return false }
-	if type_name_of(now) == type_name_of(v) { rt_error(it, line, "'%s' of %s cannot be set to %s", name, n.class_name, to_string(v)) } else {
-		rt_error(it, line, "cannot assign %s to '%s' of %s (it is %s)", type_name_of(v), name, n.class_name, type_name_of(now))
-	}
-	return true
+set_host :: #force_no_inline proc(it: ^Interp, n: ^Native, name: string, v: Value, line: int) -> bool {
+	found, problem := false, ""
+	if n.vt.set != nil { found, problem = n.vt.set(n, name, v) }
+	if !found && n.vt.get != nil { if _, found = n.vt.get(n, name); found { problem = READ_ONLY } }
+	if problem != "" { rt_error(it, line, "'%s' of %s %s", name, n.class_name, problem) }
+	return found
 }
 
 // a.b = v, and also a.b.x = v when a.b is a vector: vectors are values, so the whole of it is stored again where it came from.
@@ -878,12 +1020,11 @@ set_member :: proc(it: ^Interp, obj: Value, m: ^Member, v: Value, line: int) {
 		}
 		if n != nil {
 			if n.dead { was_freed(it, "change", m.name, n, line); return }
-			if n.vt.set != nil && n.vt.set(n, m.name, v) { return }
-			if refused(it, n, m.name, v, line) { return }
+			if set_host(it, n, m.name, v, line) { return }
 		}
-		rt_error(it, line, "%s has no settable property '%s'", type_name_of(obj), m.name)
+		rt_error(it, line, "%s has no property '%s'%s", type_name_of(obj), m.name, did_you_mean(m.name, names_near(it, n, inst, false)))
 	case ^Dict: dict_set(o, m.name, v)
-	case nil:   rt_error(it, line, "cannot set '%s' of null", m.name)
+	case nil:   of_nothing(it, line, "set", m)
 	case:       rt_error(it, line, "cannot set '%s' on %s", m.name, type_name_of(obj))
 	}
 }
@@ -916,7 +1057,8 @@ native_get :: proc(it: ^Interp, n: ^Native, name: string) -> (Value, bool) {
 		if f := field_of(n.instance, name); f != nil { return f^, true }
 		if fn, ok := n.instance.script.funcs[name]; ok { return bind(fn, n.instance), true }
 	}
-	if n.vt.get != nil { return n.vt.get(n, name) }
+	if n.vt.get != nil { if v, ok := n.vt.get(n, name); ok { return v, true } }
+	if c := bind_host(n, name); c != nil { return c, true }
 	return nil, false
 }
 
@@ -1048,10 +1190,17 @@ find_name :: #force_no_inline proc(it: ^Interp, x: ^Ident_Expr) -> Value {
 	if x.global == nil || raw_data(x.lacks) != raw_data(class) {
 		if owner != nil && owner.vt.get != nil { if v, ok := owner.vt.get(owner, x.name); ok { return v } }
 		if x.global == nil { x.global = it.globals[x.name] }
-		if x.global == nil { rt_error(it, x.line, "undefined identifier '%s'", x.name); return nil }
+		if x.global == nil { return find_method_name(it, owner, x) }
 		x.lacks = class // this kind of node has nothing called like that: do not ask again
 	}
 	return x.global.value
+}
+
+@(private = "file")
+find_method_name :: #force_no_inline proc(it: ^Interp, owner: ^Native, x: ^Ident_Expr) -> Value {
+	if owner != nil && !owner.dead { if c := bind_host(owner, x.name); c != nil { return c } }
+	rt_error(it, x.line, "undefined identifier '%s'%s", x.name, did_you_mean(x.name, names_near(it, owner, it.self, true)))
+	return nil
 }
 
 @(private = "file")
@@ -1066,8 +1215,13 @@ get_member :: #force_no_inline proc(it: ^Interp, obj: Value, m: ^Member, line: i
 			if m.index >= 0 { return inst.fields[m.index] }
 			if m.fn != nil { return bind(m.fn, inst) }
 		}
-		if n != nil && n.dead { was_freed(it, "read", m.name, n, line); return nil }
-		if n != nil && n.vt.get != nil { if v, ok := n.vt.get(n, m.name); ok { return v } }
+		if n != nil {
+			if n.dead { was_freed(it, "read", m.name, n, line); return nil }
+			if n.vt.get != nil { if v, ok := n.vt.get(n, m.name); ok { return v } }
+			if c := bind_host(n, m.name); c != nil { return c }
+		}
+		no_member(it, obj, n, inst, m.name, line)
+		return nil
 	case Vec2:
 		switch m.name {
 		case "x": return f64(o.x)
@@ -1080,11 +1234,17 @@ get_member :: #force_no_inline proc(it: ^Interp, obj: Value, m: ^Member, line: i
 		case "z": return f64(o.z)
 		}
 	case ^Dict: if v, ok := o.items[m.name]; ok { return v }
-	case bool, i64, f64, string, ^Array, ^Callable, ^Signal:
-	case nil: rt_error(it, line, "cannot read '%s' of null", m.name); return nil
+	case ^Callable: rt_error(it, line, "'%s' is a function: call it, %s(), before asking for its '%s'", o.name, o.name, m.name); return nil
+	case bool, i64, f64, string, ^Array, ^Signal:
+	case nil: of_nothing(it, line, "read", m); return nil
 	}
-	rt_error(it, line, "%s has no member '%s'", type_name_of(obj), m.name)
+	no_member(it, obj, nil, nil, m.name, line)
 	return nil
+}
+
+@(private = "file")
+no_member :: #force_no_inline proc(it: ^Interp, obj: Value, n: ^Native, inst: ^Instance, name: string, line: int) {
+	rt_error(it, line, "%s has no member '%s'%s", type_name_of(obj), name, did_you_mean(name, names_near(it, n, inst, false)))
 }
 
 @(private = "file")

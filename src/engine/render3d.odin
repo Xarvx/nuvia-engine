@@ -16,13 +16,6 @@ Vec3 :: [3]f32
 Mesh_Shape :: enum { Box, Sphere, Plane, Cylinder, Cone }
 SHAPE_NAMES := [Mesh_Shape]string{.Box = "box", .Sphere = "sphere", .Plane = "plane", .Cylinder = "cylinder", .Cone = "cone"}
 
-is_3d :: proc(n: ^Node) -> bool {
-	#partial switch n.kind {
-	case .Node3D, .Mesh3D, .Camera3D, .Sun3D, .Sky3D, .Walker3D, .Zone3D, .Joint3D, .Lamp3D: return true
-	}
-	return false
-}
-
 // ---------------- math ----------------
 
 DEG :: math.PI / 180

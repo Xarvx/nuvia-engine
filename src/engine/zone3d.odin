@@ -72,9 +72,7 @@ update_zones :: proc() {
 	bodies := make([dynamic]^Node, context.temp_allocator)
 	zone_collect(g.root, &zones, &bodies)
 	for z in zones {
-		now := zone_inside(z, bodies[:])
-		if z.sig_entered == nil && len(z.prev_overlaps) == 0 && len(now) == 0 { continue }
-		zone_emit(z, now)
+		if !z.freed { zone_emit(z, zone_inside(z, bodies[:])) }
 	}
 }
 
@@ -84,26 +82,27 @@ zone_emit :: proc(z: ^Node, now: [dynamic]^Node) {
 	append(&prev, ..z.prev_overlaps[:])
 	clear(&z.prev_overlaps)
 	append(&z.prev_overlaps, ..now[:])
-	if z.sig_entered == nil { return } // nobody asked for the signals (overlapping() still works)
-	for b in now { if !zone_has(prev, b) { ks.emit_signal(&g.interp, z.sig_entered, node_value(b)) } }
-	for p in prev { if !zone_has(now, p) && !p.freed { ks.emit_signal(&g.interp, z.sig_exited, node_value(p)) } }
+	for b in now { if !zone_has(prev, b) { touch_signal(z, b, true) } }
+	for b in prev { if !zone_has(now, b) { touch_signal(z, b, false) } }
+}
+
+is_heard :: proc(s: ^ks.Signal) -> bool { return s != nil && len(s.listeners) > 0 }
+
+// body_entered / body_exited of a zone, touched / untouched of a body or a walker.
+touch_signal :: proc(n, other: ^Node, added: bool) {
+	if !n.freed && !other.freed { ks.emit_signal(&g.interp, added ? n.sig_entered : n.sig_exited, node_value(other)) }
 }
 
 // touched / untouched of a walker (2D and 3D): compares what it touches now (`touching`) with the step before. The other
 // side hears about it too.
 walker_touches :: proc(n: ^Node) {
-	prev := make([dynamic]^Node, context.temp_allocator)
+	prev, now := make([dynamic]^Node, context.temp_allocator), make([dynamic]^Node, context.temp_allocator)
 	append(&prev, ..n.prev_overlaps[:])
-	clear(&n.prev_overlaps)
-	append(&n.prev_overlaps, ..n.touching[:])
-	tell :: proc(n, other: ^Node, added: bool) {
-		if n.freed || n.sig_entered == nil { return }
-		ks.emit_signal(&g.interp, added ? n.sig_entered : n.sig_exited, node_value(other))
-	}
-	now := make([dynamic]^Node, context.temp_allocator)
 	append(&now, ..n.touching[:])
-	for b in now { if !zone_has(prev, b) { tell(n, b, true); tell(b, n, true) } }
-	for b in prev { if !zone_has(now, b) { tell(n, b, false); tell(b, n, false) } }
+	clear(&n.prev_overlaps)
+	append(&n.prev_overlaps, ..now[:])
+	for b in now { if !zone_has(prev, b) { touch_signal(n, b, true); touch_signal(b, n, true) } }
+	for b in prev { if !zone_has(now, b) { touch_signal(n, b, false); touch_signal(b, n, false) } }
 }
 
 zone_inside :: proc(z: ^Node, bodies: []^Node) -> [dynamic]^Node {
