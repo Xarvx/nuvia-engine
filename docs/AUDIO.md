@@ -1,26 +1,46 @@
-# Audio
+# Sonido
 
-Mezclador software sobre el audio de SDL2 (`engine/audio.odin`); sin dependencias extra. Formatos: **WAV** (8/16/32 bits, entero o float, mono/estéreo, cualquier frecuencia) y **OGG Vorbis**. Todo se decodifica una vez a 44,1 kHz estéreo y se cachea por ruta. Hasta 32 voces simultáneas.
-
-## API KScript (`Audio`)
+Un mezclador propio sobre el audio de SDL2 (`engine/audio.odin`), sin más dependencias. Lee **.wav** (8, 16, 24 o 32 bits, mono o estéreo) y
+**.ogg** (Vorbis), a cualquier frecuencia; otro formato (mp3, flac, opus) se avisa diciendo cuál es.
 
 ```
-var id = Audio.play("jump.wav", 0.6)        # efecto; volumen opcional (1.0). Devuelve un id (-1 si no hay audio)
-Audio.play_music("theme.ogg", 0.8, true)    # música (volumen, loop); sustituye a la anterior
-Audio.stop(id)
-Audio.stop_music()
-Audio.stop_all()
-Audio.is_playing(id)                        # bool
-Audio.volume = 0.5                          # volumen maestro (0..2); también se puede leer
-Audio.available                             # false si no hay dispositivo de audio
+Audio.play("jump.wav")                       # un efecto
+Audio.play("coin.wav", 0.6, 1.2)             # más bajo y más agudo
+Audio.play_at("bark.wav", $Dog)              # suena donde está el perro, y lo sigue
+Audio.play_music("theme.ogg", 0.8)           # la música: hay una a la vez, y se repite
+Audio.play_music("boss.ogg", 0.8, true, 2)   # entra en dos segundos mientras la otra se va
 ```
 
-- Una ruta que no existe o no se puede decodificar es un error de runtime (se loguea; el juego sigue).
-- Sin dispositivo de audio el motor sigue funcionando en silencio (`play` devuelve -1).
-- El editor no abre audio; sólo suena al ejecutar (Play / `nuvia run` / exportado).
+| | |
+|---|---|
+| `Audio.play(archivo, volumen = 1.0, tono = 1.0, repetir = false)` | Un efecto. Da su **número**. `tono` 2 = una octava más agudo y el doble de rápido. |
+| `Audio.play_at(archivo, sitio, volumen = 1.0, tono = 1.0, repetir = false, alcance = 0)` | Lo mismo, desde un sitio: un `Vec2`, un `Vec3` o un **nodo**, al que sigue. |
+| `Audio.play_music(archivo, volumen = 1.0, repetir = true, fundido = 0.0)` | La música, en lugar de la que hubiera. Si ya suena esa misma, sigue como iba. |
+| `Audio.stop(número, segundos = 0.0)` · `Audio.stop_music(segundos = 0.0)` · `Audio.stop_all()` | Callan uno, la música o todo; con segundos, poco a poco. |
+| `Audio.set_volume(número, volumen, segundos = 0.0)` · `Audio.set_pitch(número, tono)` | Cambian uno que está sonando: un motor que acelera, música que baja mientras alguien habla. |
+| `Audio.is_playing(número)` | ¿Sigue sonando? |
+| `Audio.volume`, `Audio.music_volume`, `Audio.sound_volume` | De 0 a 2: todo, solo la música, y todo lo demás. Lo que se guarda en un menú de opciones. |
+| `Audio.available` | `false` si el equipo no tiene sonido. |
+
+- **De dónde viene.** `play_at` se oye desde la cámara (`Camera2D`, o `Camera3D` para un `Vec3` y los nodos 3D): más bajo cuanto más lejos, y más por el lado en
+  que está, sin callar nunca del todo el otro. A partir de `alcance` no se oye; con 0 es el doble del ancho que ve la cámara en 2D, y 40 en 3D. Si el nodo al que
+  sigue desaparece, el sonido termina donde estaba, y uno que se repite se apaga.
+- **Muchos a la vez.** Suenan hasta 32; uno más hace sitio callando al más antiguo que no se repita. Si entre todos pasan de lo que admite la tarjeta, baja el conjunto
+  en vez de saturar.
+- **Sin chasquidos.** Parar, cambiar de volumen o moverse de lado se hace siempre en unas milésimas, no de golpe.
+- **Memoria.** Cada archivo se lee una vez, y las muestras se guardan como vienen. Un `.ogg` de más de 8 segundos no se descomprime entero: se hace mientras
+  suena, así que una canción ocupa lo que su archivo y empieza al momento (un juego con una de 4 minutos: 44 MB de memoria en total, contra 122 descomprimiéndola). La
+  música larga, en `.ogg`; los efectos cortos, en `.wav` u `.ogg`.
+- **Lo que falta.** Un archivo que no está o no se entiende se avisa una vez, con la línea que lo pidió, y `play` da -1; mientras desarrollas se vuelve a buscar, y
+  suena en cuanto aparece. De uno cortado o dañado se oye lo que esté bien.
+- **Sin tarjeta de sonido** todo va igual, en silencio: los números valen y cada sonido dura lo suyo, así que un script que espere a que alguien termine de hablar no se
+  queda esperando. Si se conectan unos auriculares a medio juego, lo que sonaba sigue por ellos.
+- El editor no usa el sonido: solo suena al ejecutar (Play, `nuvia run` o exportado).
 
 ## Estado
 
-Verificado en Windows: carga de WAV, reproducción, fin de la voz, error por archivo inexistente, export. **No se ha podido comprobar auditivamente** (sólo estado de las voces). OGG: se carga y se reproduce en juegos exportados de Windows y Linux (antes de 2026-12-26 cargar cualquier sonido en un juego exportado lo cerraba). Android: los sonidos cargan sin errores en un Galaxy S25 Ultra. Linux (Ubuntu en WSL2, PulseAudio): un WAV y un OGG de un juego exportado, grabados a la salida del sistema, son iguales a los originales y al volumen pedido (2026-12-26).
+Pruebas (`tests/audio_test.odin`): miran lo que saldría por la tarjeta (volumen, lado, tono, repetición sin huecos, fundidos, 32 sonidos a la vez, archivos dañados).
+Linux (Ubuntu en WSL2, PulseAudio): un WAV y un OGG de un juego exportado, grabados a la salida del sistema, son iguales a los originales y al volumen pedido
+(2026-12-26, antes de estos cambios). Android: los sonidos cargan sin errores en un Galaxy S25 Ultra. Enchufar y desenchufar auriculares: sin probar.
 
-Límites: sin paneo/pitch/buses, sin streaming (los archivos se decodifican enteros: evitar músicas muy largas en WAV).
+Todavía no hay: ecos ni otros efectos, ni un nodo de sonido que se coloque en el editor.

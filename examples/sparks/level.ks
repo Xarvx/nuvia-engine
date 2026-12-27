@@ -159,7 +159,7 @@ func take(s):
     got.append(s.name)
     s.visible = false
     s.queue_free()
-    Audio.play("sounds/spark.wav")
+    Audio.play("sounds/spark.wav", 1.0, 0.9 + got.size() * 0.08)     # each one a little higher
     refresh()
     remember()
     hint(tr("hint.all") if got.size() == 5 else tr("hint.spark"), 3)

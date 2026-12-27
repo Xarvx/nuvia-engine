@@ -41,7 +41,7 @@ sounds_from_a_pack :: proc(t: ^testing.T) {
 	track.bad_free_callback = mem.tracking_allocator_bad_free_callback_add_to_array
 	context.allocator = mem.tracking_allocator(&track)
 	s := engine.load_sound(NAME)
-	testing.expect(t, s != nil && len(s.frames) > 0)
+	testing.expect(t, s.frames > 0)
 	for b in track.bad_free_array { testing.expectf(t, false, "freed something that is not its own: %v", b.location) }
 	testing.expect(t, engine.load_sound(NAME) == s)
 }

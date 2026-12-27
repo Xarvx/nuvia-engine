@@ -273,6 +273,7 @@ poll_events :: proc() {
 			// Ctrl+Alt+L: next language (then the pseudo-language xx). Only while developing: a game exported with a pack ignores it.
 			if e.key.keysym.sym == .L && .LCTRL in e.key.keysym.mod && .LALT in e.key.keysym.mod && vfs.pack == nil { next_language(); continue }
 			if e.key.repeat == 0 && e.key.keysym.scancode != .UNKNOWN { in_.keys_tap[e.key.keysym.scancode] = true }
+		case .AUDIODEVICEADDED, .AUDIODEVICEREMOVED: if e.adevice.iscapture == 0 { audio_device_changed(e.type == .AUDIODEVICEADDED, e.adevice.which) }
 		case .CONTROLLERDEVICEADDED:   pad_added(e.cdevice.which)
 		case .CONTROLLERDEVICEREMOVED: pad_removed(e.cdevice.which)
 		case .CONTROLLERBUTTONDOWN: if e.cbutton.button < 15 { in_.keys_tap[PSEUDO_PAD + int(e.cbutton.button)] = true }

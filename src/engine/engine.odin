@@ -214,6 +214,7 @@ step :: proc(dt: f64, accum: ^f64) {
 	walk_tree(g.root, call_process, &ctx)
 	update_fluxes(dt)
 	update_animations(dt)
+	audio_update(dt)
 	flush_freed()
 	if ks.gc_should_collect() { ks.gc_collect(&g.interp) } // safe point: no script is running
 }

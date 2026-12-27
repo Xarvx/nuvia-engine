@@ -67,6 +67,7 @@ gc_roots :: proc() {
 	physics3d_trace()
 	physics2d_trace()
 	konsole_trace()
+	audio_trace()
 }
 
 @(private = "file")
@@ -222,24 +223,55 @@ hit_value :: proc(place, normal: ks.Value, distance: f32, node: ^Node) -> ks.Val
 // ---------------- Audio ----------------
 
 @(private = "file")
+volume_of :: proc(v: ks.Value, to: ^f32) -> string {
+	f, ok := ks.to_f64(v)
+	if !ok || f - f != 0 { return ks.must_be("a number from 0.0 to 2.0", v) }
+	to^ = clamp(f32(f), 0, 2)
+	return ""
+}
+
+// The sound of a file. One that cannot be heard is told, once.
+@(private = "file")
+sound_of :: proc(path: ks.Value) -> ^Sound {
+	s := load_sound(path.(string))
+	if s.frames == 0 { tell(true, "the sound %s %s", s.path, s.problem) }
+	return s
+}
+
+@(private = "file")
 audio_props := [?]ks.Host_Prop{
 	{name = "available", get = proc(self: ^ks.Native) -> ks.Value { return audio.ok }},
-	{name = "volume", get = proc(self: ^ks.Native) -> ks.Value { return f64(audio.master) }, set = proc(self: ^ks.Native, v: ks.Value) -> string {
-		f, ok := ks.to_f64(v)
-		if !ok || f - f != 0 { return ks.must_be("a number from 0.0 to 2.0", v) }
-		audio.master = clamp(f32(f), 0, 2)
-		return ""
-	}},
+	{name = "volume", get = proc(self: ^ks.Native) -> ks.Value { return f64(audio.master) }, set = proc(self: ^ks.Native, v: ks.Value) -> string { return volume_of(v, &audio.master) }},
+	{name = "music_volume", get = proc(self: ^ks.Native) -> ks.Value { return f64(audio.music) }, set = proc(self: ^ks.Native, v: ks.Value) -> string { return volume_of(v, &audio.music) }},
+	{name = "sound_volume", get = proc(self: ^ks.Native) -> ks.Value { return f64(audio.effects) }, set = proc(self: ^ks.Native, v: ks.Value) -> string { return volume_of(v, &audio.effects) }},
 }
 
 @(private = "file")
 audio_methods := [?]ks.Host_Method{
-	{use = "play(path: String, volume: float = 1.0) -> int", run = proc(it: ^ks.Interp, self: ^ks.Native, a: []ks.Value) -> ks.Value { return i64(audio_play(load_sound(a[0].(string)), f32(a[1].(f64)), false, false)) }},
-	{use = "play_music(path: String, volume: float = 1.0, loop: bool = true) -> int", run = proc(it: ^ks.Interp, self: ^ks.Native, a: []ks.Value) -> ks.Value { return i64(audio_play(load_sound(a[0].(string)), f32(a[1].(f64)), a[2].(bool), true)) }},
-	{use = "stop(id: int)", run = proc(it: ^ks.Interp, self: ^ks.Native, a: []ks.Value) -> ks.Value { audio_stop(int(a[0].(i64))); return nil }},
-	{use = "stop_music()", run = proc(it: ^ks.Interp, self: ^ks.Native, a: []ks.Value) -> ks.Value { audio_stop_music(); return nil }},
+	{use = "play(path: String, volume: float = 1.0, pitch: float = 1.0, loop: bool = false) -> int", run = proc(it: ^ks.Interp, self: ^ks.Native, a: []ks.Value) -> ks.Value {
+		return i64(audio_play(sound_of(a[0]), f32(a[1].(f64)), f32(a[2].(f64)), a[3].(bool), false))
+	}},
+	{use = "play_at(path: String, where, volume: float = 1.0, pitch: float = 1.0, loop: bool = false, reach: float = 0.0) -> int", run = proc(it: ^ks.Interp, self: ^ks.Native, a: []ks.Value) -> ks.Value {
+		place := Voice_Place{reach = f32(a[5].(f64))}
+		#partial switch at in a[1] {
+		case ks.Vec2: p := world_flip(at); place.kind, place.at = .World_2D, {p.x, p.y, 0}
+		case ks.Vec3: place.kind, place.at = .World_3D, at
+		case:
+			n := node_of(a[1])
+			if n == nil || !(is_2d(n) || is_3d(n)) { ks.rt_error(it, 0, "play_at needs a place: a Vec2, a Vec3 or a node that has a position, got %s", ks.type_name_of(a[1])); return nil }
+			place = {kind = is_3d(n) ? .World_3D : .World_2D, node = n, at = voice_node_at(n), reach = place.reach}
+		}
+		return i64(audio_play(sound_of(a[0]), f32(a[2].(f64)), f32(a[3].(f64)), a[4].(bool), false, 0, place))
+	}},
+	{use = "play_music(path: String, volume: float = 1.0, loop: bool = true, fade: float = 0.0) -> int", run = proc(it: ^ks.Interp, self: ^ks.Native, a: []ks.Value) -> ks.Value {
+		return i64(audio_play_music(sound_of(a[0]), f32(a[1].(f64)), a[2].(bool), f32(a[3].(f64))))
+	}},
+	{use = "stop(id: int, seconds: float = 0.0)", run = proc(it: ^ks.Interp, self: ^ks.Native, a: []ks.Value) -> ks.Value { audio_stop(int(a[0].(i64)), f32(a[1].(f64))); return nil }},
+	{use = "stop_music(seconds: float = 0.0)", run = proc(it: ^ks.Interp, self: ^ks.Native, a: []ks.Value) -> ks.Value { audio_stop_music(f32(a[0].(f64))); return nil }},
 	{use = "stop_all()", run = proc(it: ^ks.Interp, self: ^ks.Native, a: []ks.Value) -> ks.Value { audio_stop_all(); return nil }},
 	{use = "is_playing(id: int) -> bool", run = proc(it: ^ks.Interp, self: ^ks.Native, a: []ks.Value) -> ks.Value { return audio_is_playing(int(a[0].(i64))) }},
+	{use = "set_volume(id: int, volume: float, seconds: float = 0.0)", run = proc(it: ^ks.Interp, self: ^ks.Native, a: []ks.Value) -> ks.Value { audio_set_volume(int(a[0].(i64)), f32(a[1].(f64)), f32(a[2].(f64))); return nil }},
+	{use = "set_pitch(id: int, pitch: float)", run = proc(it: ^ks.Interp, self: ^ks.Native, a: []ks.Value) -> ks.Value { audio_set_pitch(int(a[0].(i64)), f32(a[1].(f64))); return nil }},
 }
 
 // ---------------- Locale: the languages of a game (docs/I18N.md) ----------------

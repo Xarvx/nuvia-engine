@@ -63,7 +63,7 @@ func _physics_process(delta):
     if on_floor:
         ground_y = position.y
         if not was_on_floor:
-            Audio.play("sounds/land.wav", 0.6)
+            Audio.play("sounds/land.wav", 0.6, randf_range(0.9, 1.1))
     was_on_floor = on_floor
 
     if want.length() > 0.1:

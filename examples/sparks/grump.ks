@@ -23,7 +23,7 @@ func cheer(sound = true):
     Game.tween($Model, "morph.happy", 1.0, 0.3)
     $Glow.visible = true
     if sound:
-        Audio.play("sounds/happy.wav")
+        Audio.play_at("sounds/happy.wav", self, 1.4)
 
 func flat(v):
     return Vec3(v.x, 0, v.z)

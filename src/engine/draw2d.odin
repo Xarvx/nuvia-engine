@@ -31,6 +31,12 @@ find_camera :: proc(n: ^Node) -> ^Node {
 	return nil
 }
 
+// What is in the middle of the screen, and how big it is seen.
+view_middle :: proc() -> (middle: Vec2, zoom: f32) {
+	if cam := find_camera(g.root); cam != nil { return node_global_transform(cam).o, max(cam.zoom, 0.01) }
+	return g.view_size * 0.5, 1
+}
+
 render :: proc() {
 	if g.renderer == nil || g.minimized { return }
 	SDL.SetRenderDrawColor(g.renderer, 24, 26, 33, 255)
@@ -39,13 +45,8 @@ render :: proc() {
 	if cam3 := find_camera3d(); cam3 != nil { // the 3D layer sits under everything 2D (UI, HUD, sprites)
 		render_3d(cam3, nil, int(g.view_size.x), int(g.view_size.y), g.render_scale)
 	}
-	view := TRANSFORM_IDENTITY
-	if cam := find_camera(g.root); cam != nil {
-		ct := node_global_transform(cam)
-		z := max(cam.zoom, 0.01)
-		// view = scale(zoom) * translate(-cam_pos) then centre on screen
-		view = Transform2D{x = {z, 0}, y = {0, z}, o = g.view_size * 0.5 - ct.o * z}
-	}
+	middle, zoom := view_middle()
+	view := Transform2D{x = {zoom, 0}, y = {0, zoom}, o = g.view_size * 0.5 - middle * zoom}
 	render_world(view, TRANSFORM_IDENTITY) // controls are screen-space: the camera does not move them
 	konsole_draw()
 	SDL.RenderPresent(g.renderer)

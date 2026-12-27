@@ -251,13 +251,15 @@ Konsole.run|Konsole.run(line)|Does the same as writing that line in the Konsole.
 Konsole.open,Konsole.close,Konsole.toggle|Konsole.open() / close() / toggle()|Shows or hides the Konsole. On a phone, where there is no key for it, put it in a button.|Konsole.toggle()
 Konsole.is_open|Konsole.is_open -> bool|Whether the Konsole is on the screen.|if Konsole.is_open: return
 Konsole.enabled,Konsole.debug|Konsole.enabled, Konsole.debug -> bool|Whether this game has a Konsole, and whether it has the commands for developing. A game that has been exported does not, unless its project says so.|if Konsole.debug: Konsole.register("win", self.win)
-Audio.play|Audio.play(path, volume = 1.0) -> int|Plays a sound effect (.wav / .ogg). It gives a number, for Audio.stop and Audio.is_playing.|Audio.play("jump.wav")
-Audio.play_music|Audio.play_music(path, volume = 1.0, loop = true)|Plays background music.|Audio.play_music("theme.ogg")
-Audio.stop_music|Audio.stop_music()|Stops the music.|Audio.stop_music()
+Audio.play|Audio.play(path, volume = 1.0, pitch = 1.0, loop = false) -> int|Plays a sound (.wav or .ogg). pitch 2 is an octave higher and twice as fast. It gives a number, for stop, set_volume, set_pitch and is_playing.|Audio.play("jump.wav", 0.8, randf_range(0.9, 1.1))
+Audio.play_at|Audio.play_at(path, where, volume = 1.0, pitch = 1.0, loop = false, reach = 0) -> int|Plays a sound that comes from a place: a Vec2, a Vec3 or a node, and then it goes with it. It is heard from the camera: less the further it is, and more on its side. From reach on it is not heard (0 = twice the width of the screen, or 40 in 3D).|Audio.play_at("bark.wav", self)\nAudio.play_at("fire.ogg", $Fire, 0.7, 1.0, true, 300)
+Audio.play_music|Audio.play_music(path, volume = 1.0, loop = true, fade = 0.0) -> int|Plays music, instead of the one there was: there is one at a time. With fade, it comes in while the other leaves. If it is the one that is playing, it goes on.|Audio.play_music("theme.ogg", 0.8)\nAudio.play_music("boss.ogg", 0.8, true, 2.0)
+Audio.stop_music|Audio.stop_music(seconds = 0.0)|Stops the music, little by little if it is told how long.|Audio.stop_music(1.5)
 Audio.stop_all|Audio.stop_all()|Stops every sound.|Audio.stop_all()
-Audio.stop,Audio.is_playing|Audio.stop(id) / Audio.is_playing(id) -> bool|About one sound: the number that Audio.play or Audio.play_music gave.|var voice = Audio.play("hello.ogg")\n...\nif Audio.is_playing(voice): Audio.stop(voice)
-Audio.available|Audio.available -> bool|False when the machine has no sound: everything goes on, in silence.|print(Audio.available)
-Audio.volume|Audio.volume -> float|Master volume, 0..1 (assignable).|Audio.volume = 0.5
+Audio.stop,Audio.is_playing|Audio.stop(id, seconds = 0.0) / Audio.is_playing(id) -> bool|About one sound: the number that play, play_at or play_music gave. With seconds, it falls silent little by little.|var voice = Audio.play("hello.ogg")\n...\nif Audio.is_playing(voice): Audio.stop(voice, 0.5)
+Audio.set_volume,Audio.set_pitch|Audio.set_volume(id, volume, seconds = 0.0) / Audio.set_pitch(id, pitch)|Changes a sound that is playing: the volume at once or little by little, and the pitch.|var engine = Audio.play("engine.wav", 0.5, 1.0, true)\n...\nAudio.set_pitch(engine, 1.0 + speed / 200)
+Audio.available|Audio.available -> bool|False when the machine has no sound: everything goes on the same, in silence.|print(Audio.available)
+Audio.volume,Audio.music_volume,Audio.sound_volume|Audio.volume, Audio.music_volume, Audio.sound_volume -> float|From 0 to 2: how loud everything is, only the music, and only the rest. For the options of a game.|Audio.music_volume = 0.5
 Flux.new|Flux.new(autostart = true) -> Flux|Creates an animation timeline. Add steps with go / wait / call, group them with then().|var f = Flux.new()\nf.go(box, "position", Vec2(300, 100), 0.6).ease("out_back")\nf.then().go(box, "scale", Vec2(2, 2), 0.3)
 go|go(node, "property", target, seconds) -> Flux|Flux: takes a property to a value little by little: a number, a vector, a color or a variable of its script. Steps in the same stage run at the same time.|f.go(box, "color", [1, 0, 0, 1], 0.5)
 then|then() -> Flux|Flux: starts a new stage that runs after the previous one finished.|f.go(a, "position", p1, 1.0).then().go(a, "position", p2, 1.0)
