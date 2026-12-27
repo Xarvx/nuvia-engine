@@ -101,6 +101,7 @@ Mesh :: struct {
 	lo, hi:   Vec3,   // box around it
 	path:     string, // model file; "" = built-in shape
 	id:       int,    // models: 1, 2, 3...
+	stamp:    i64,    // models: when their file was written
 	gpu:      GL_Mesh,
 	rig:      ^Rig,   // bones and animations (rig3d.odin); nil = it never moves
 	base:     ^Mesh,  // a Pose: the model it shares everything with but pos and nrm

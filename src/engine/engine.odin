@@ -29,6 +29,7 @@ Engine :: struct {
 	paused:   bool, // Android: app is in the background (no stepping/rendering, no GL calls)
 	minimized: bool, // the window: it goes on, but nothing is drawn
 	problems: int,  // errors and warnings told so far (`nuvia check`)
+	on_report: proc(error: bool, text: string), // hears them too: the editor
 	control_path: string, // editor "Pause": the file holds "pause" or "run" (polled ~5 times a second)
 	game_paused:  bool,   // Game.paused: scripts, physics and tweens stop but for nodes with while_paused
 	user_paused:  bool,   // paused from the editor: the window keeps drawing the last frame, nothing steps
@@ -66,16 +67,11 @@ init :: proc(headless := false, editor := false, no_project := false) -> bool {
 		return false
 	}
 	warnings := make([dynamic]string, context.temp_allocator)
-	g.project = parse_project(ptext, &warnings)
+	project_use(parse_project(ptext, &warnings))
 	for w in warnings { warn("%s", w); delete(w) }
-	g.view_size = {f32(g.project.width), f32(g.project.height)}
-	g.render_scale = g.project.render_scale
-	p2.gravity = {0, g.project.gravity}
-	g.antialias = !g.project.no_antialias
 	g.backend = parse_backend(g.project.renderer)
 	if g.backend == .Auto && !editor { g.backend = AUTO_BACKEND }
 	i18n_init(g.project)
-	actions_setup(g.project)
 	konsole_init()
 
 	if !headless {
@@ -93,6 +89,7 @@ init :: proc(headless := false, editor := false, no_project := false) -> bool {
 		flags := SDL.WindowFlags{.RESIZABLE, .SHOWN, .ALLOW_HIGHDPI}
 		when ODIN_PLATFORM_SUBTARGET == .Android { flags = {.FULLSCREEN, .SHOWN, .ALLOW_HIGHDPI} } // immersive, no window chrome
 		if editor { win_w, win_h = 1440, 860; flags = {.RESIZABLE, .SHOWN}; title = "Nuvia Editor" }
+		if os.get_env("NUVIA_HIDDEN", context.temp_allocator) != "" { flags += {.HIDDEN}; flags -= {.SHOWN} } // for tests: everything goes on, out of sight
 		g.window = SDL.CreateWindow(title, SDL.WINDOWPOS_CENTERED, SDL.WINDOWPOS_CENTERED, win_w, win_h, flags)
 		if g.window == nil { fmt.eprintln("CreateWindow failed:", SDL.GetError()); return false }
 		if editor { window_dark_titlebar(g.window, {21, 23, 30}) }
@@ -117,6 +114,16 @@ init :: proc(headless := false, editor := false, no_project := false) -> bool {
 	g.root = node_new(.Node, "root")
 	g.root.in_tree = true
 	return true
+}
+
+// Goes on with these settings. The size of the window and the renderer are only looked at when it starts.
+project_use :: proc(p: Project) {
+	g.project = p
+	g.view_size = {f32(p.width), f32(p.height)}
+	g.render_scale = p.render_scale
+	p2.gravity = {0, p.gravity}
+	g.antialias = !p.no_antialias
+	actions_setup(p)
 }
 
 shutdown :: proc() {

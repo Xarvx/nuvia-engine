@@ -21,11 +21,9 @@ project_text_with_konsole :: proc(text, value: string) -> string {
 	return strings.to_string(sb)
 }
 
-@(private = "file")
-Pack_File :: struct {
-	rel, full: string, // in the pack, on disk
+Project_File :: struct {
+	rel, full: string, // inside the project, on disk
 	size:      int,
-	data:      []byte, // when it is not what the disk has
 }
 
 // Builds an .npk pack with every file of a project, in alphabetical order (the same project gives the same pack), except
@@ -33,20 +31,20 @@ Pack_File :: struct {
 // Layout: "NPK1" u32 count | entries{u16 pathlen, path, u64 offset, u64 size}... | data
 // `konsole`: when not empty, the packed project.nuvia gets `konsole = <konsole>` (off | on | debug): the ONLY thing the runtime reads.
 pack_directory :: proc(project_dir: string, konsole := "") -> (pack: []byte, ok: bool) {
-	files := make([dynamic]Pack_File, context.temp_allocator)
-	pack_list(project_dir, "", &files, 0) or_return
+	files := project_files(project_dir) or_return
 	if len(files) == 0 { return nil, false }
-	slice.sort_by(files[:], proc(a, b: Pack_File) -> bool { return a.rel < b.rel })
+	settings: []byte // project.nuvia, as the pack is going to have it
+	defer delete(settings)
 
 	total := 8
 	for &f in files {
 		if konsole != "" && f.rel == "project.nuvia" {
 			text, read := read_file(f.full, context.temp_allocator)
-			if !read { fmt.eprintfln("pack: cannot read %s", f.full); return nil, false }
-			f.data = transmute([]byte)project_text_with_konsole(string(text), konsole)
-			f.size = len(f.data)
+			if !read { fmt.eprintfln("cannot read %s", f.full); return nil, false }
+			settings = transmute([]byte)project_text_with_konsole(string(text), konsole)
+			f.size = len(settings)
 		}
-		if len(f.rel) > int(max(u16)) { fmt.eprintfln("pack: the path is too long: %s", f.rel); return nil, false }
+		if len(f.rel) > int(max(u16)) { fmt.eprintfln("the path is too long: %s", f.rel); return nil, false }
 		total += 2 + len(f.rel) + 16 + f.size
 	}
 
@@ -64,8 +62,8 @@ pack_directory :: proc(project_dir: string, konsole := "") -> (pack: []byte, ok:
 		endian.put_u64(pack[pos:], .Little, u64(at))
 		endian.put_u64(pack[pos + 8:], .Little, u64(f.size))
 		pos += 16
-		if f.data != nil { copy(pack[at:], f.data); delete(f.data) } else if !read_into(f.full, pack[at:at + f.size]) {
-			fmt.eprintfln("pack: cannot read %s", f.full)
+		if settings != nil && f.rel == "project.nuvia" { copy(pack[at:], settings) } else if !read_into(f.full, pack[at:at + f.size]) {
+			fmt.eprintfln("cannot read %s", f.full)
 			return
 		}
 		at += f.size
@@ -73,23 +71,34 @@ pack_directory :: proc(project_dir: string, konsole := "") -> (pack: []byte, ok:
 	return pack, true
 }
 
-// Every file below a folder. A folder that cannot be read is an error: a game without some of its files is worse than none.
+// What there may be in the folder of a project and is not of the game: hidden files, and the folder of the exported ones.
+pack_skips :: proc(name: string, depth: int) -> bool { return strings.has_prefix(name, ".") || (depth == 0 && name == "export") }
+
+// Every file of a project, in alphabetical order. A folder that cannot be read is an error: a game without some of its files
+// is worse than none. (It lives in the temp allocator.)
+project_files :: proc(dir: string) -> (files: []Project_File, ok: bool) {
+	list := make([dynamic]Project_File, context.temp_allocator)
+	files_below(dir, "", &list, 0) or_return
+	slice.sort_by(list[:], proc(a, b: Project_File) -> bool { return a.rel < b.rel })
+	return list[:], true
+}
+
 @(private = "file")
-pack_list :: proc(dir, rel: string, files: ^[dynamic]Pack_File, depth: int) -> bool {
-	if depth > 32 { fmt.eprintfln("pack: too many folders one inside another: %s", dir); return false }
+files_below :: proc(dir, rel: string, files: ^[dynamic]Project_File, depth: int) -> bool {
+	if depth > 32 { fmt.eprintfln("too many folders one inside another: %s", dir); return false }
 	infos, err := os.read_all_directory_by_path(dir, context.temp_allocator)
-	if err != nil { fmt.eprintfln("pack: cannot read the folder %s (%v)", dir, err); return false }
+	if err != nil { fmt.eprintfln("cannot read the folder %s (%v)", dir, err); return false }
 	for info in infos {
-		if strings.has_prefix(info.name, ".") || (depth == 0 && info.name == "export") { continue }
+		if pack_skips(info.name, depth) { continue }
 		full, _ := filepath.join({dir, info.name}, context.temp_allocator)
 		path := rel == "" ? strings.clone(info.name, context.temp_allocator) : strings.join({rel, info.name}, "/", context.temp_allocator)
 		what := info
 		if info.type == .Symlink {
 			target, serr := os.stat(full, context.temp_allocator)
-			if serr != nil { fmt.eprintfln("pack: cannot read %s (%v)", full, serr); return false }
+			if serr != nil { fmt.eprintfln("cannot read %s (%v)", full, serr); return false }
 			what = target
 		}
-		if what.type == .Directory { pack_list(full, path, files, depth + 1) or_return } else { append(files, Pack_File{path, full, int(what.size), nil}) }
+		if what.type == .Directory { files_below(full, path, files, depth + 1) or_return } else { append(files, Project_File{path, full, int(what.size)}) }
 	}
 	return true
 }

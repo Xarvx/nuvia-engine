@@ -50,6 +50,7 @@ Doc :: struct {
 	sb_off:   int,  // grab offset inside the thumb (px)
 	carets:   [dynamic]Caret, // extra carets (Alt+click)
 	batch:    bool,           // one undo step for a multi-caret edit
+	stamp:    i64,            // when the file on disk was written (disk.odin)
 }
 
 // Cut / copy the selection to the clipboard.
@@ -185,6 +186,7 @@ doc_open :: proc(rel_path: string) -> ^Doc {
 	d.path = strings.clone(rel_path)
 	d.err_line = -1
 	doc_set_text(d, string(data))
+	d.stamp = engine.file_mtime(project_path(rel_path))
 	d.dirty = false
 	d.checked = false
 	d.edit_ms = 1
@@ -216,8 +218,9 @@ doc_text :: proc(d: ^Doc, allocator := context.temp_allocator) -> string {
 doc_save :: proc(d: ^Doc) -> bool {
 	text := doc_text(d)
 	if !strings.has_suffix(text, "\n") { text = strings.concatenate({text, "\n"}, context.temp_allocator) }
-	if engine.write_file(fmt.tprintf("%s/%s", ed.project_dir, d.path), transmute([]byte)text) {
+	if engine.write_file_whole(project_path(d.path), transmute([]byte)text) {
 		d.dirty = false
+		d.stamp = engine.file_mtime(project_path(d.path))
 		set_status("Saved %s", d.path)
 		return true
 	}
@@ -1018,8 +1021,7 @@ draw_code :: proc() {
 	// hover documentation: rest the pointer on a name (or an underline) for a moment
 	mx, my: i32
 	mouse_state(&mx, &my)
-	if ed.test_mouse != {} { mx, my = ed.test_mouse.x, ed.test_mouse.y } // NUVIA_EDITOR_MOUSE (self-test)
-	if point_in(ta, mx, my) && (ed.ui.ctx.hover_root == nil || ed.test_mouse != {}) {
+	if point_in(ta, mx, my) && ed.ui.ctx.hover_root == nil {
 		ed.cursor = .IBeam
 		if abs(mx - d.hover_px.x) > 2 || abs(my - d.hover_px.y) > 2 { d.hover_px, d.hover_since = {mx, my}, SDL.GetTicks64() }
 		if SDL.GetTicks64() - d.hover_since > 550 {

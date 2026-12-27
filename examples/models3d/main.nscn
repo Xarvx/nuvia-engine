@@ -3,8 +3,6 @@
     [Sky3D] Sky
         top = "#5c85db"
         bottom = "#dbebff"
-        ambient = 0.45
-        fog = 0.012
     [Sun3D] Sun
         rotation = Vec3(-42, 35, 0)
         color = "#fff4e0"
@@ -14,15 +12,15 @@
         model = "island.glb"
         body = "static"
     [Mesh3D] House
-        model = "house.glb"
         position = Vec3(-1, 0, -4)
         rotation = Vec3(0, 20, 0)
+        model = "house.glb"
         body = "static"
     [Walker3D] Hero
         position = Vec3(1, 0.2, 5)
         [Mesh3D] Body
-            shape = "cylinder"
             position = Vec3(0, 0.8, 0)
+            shape = "cylinder"
             size = Vec3(0.6, 1.6, 0.6)
             color = "#d9584a"
     [TouchButton] Jump

@@ -1,0 +1,95 @@
+# examples/scenes: values, texts, colors and lists of the inspector
+wait 5
+click tree:Hint
+# a text reaches the node with each letter
+click "One flower, used many times. Click to plant another."
+key ctrl+a
+text Hi
+expect scene text = "Hi"
+key ctrl+z
+expect scene text = "One flower
+key ctrl+shift+z
+expect scene text = "Hi"
+key ctrl+z
+# a number that is written
+click "Position+130,0"
+text 44
+key Return
+expect scene position = Vec2(44, 14)
+# and what was written is left as it was with Escape
+click "Position+130,0"
+text 55
+key Escape
+expect scene position = Vec2(44, 14)
+# the arrow beside the name of what is changed puts it back
+click Position+68,0
+expect scene [Label] Hint\n        text = "One
+key ctrl+z
+expect scene position = Vec2(44, 14)
+# a sum, and something that is no number
+click "Position+130,0"
+text 64 * 3
+key Return
+expect scene position = Vec2(192, 14)
+click "Position+130,0"
+text many
+key Return
+expect status 'many' is not a number
+expect scene position = Vec2(192, 14)
+# dragged sideways it changes little by little, and all of it is one step
+drag "Position+130,0" "Position+150,0" "Position+170,0"
+expect not scene position = Vec2(192, 14)
+key ctrl+z
+expect scene position = Vec2(192, 14)
+# a color, written
+click #26415E
+text #ff0000
+key Return
+expect scene color = "#ff0000"
+click #FF0000
+text reddish
+key Return
+expect status 'reddish' is not a color
+expect scene color = "#ff0000"
+# one of a list
+click left
+click right
+expect scene align = "right"
+click tree:Grass
+expect selected Grass
+# several nodes at once
+click tree:Sky
+click tree:Grass ctrl
+expect selected Sky, Grass
+# a value for both, and each one keeps the rest
+click "Position+130,0"
+text 7
+key Return
+expect scene [ColorRect] Sky\n        position = Vec2(7, 0)
+expect scene [ColorRect] Grass\n        position = Vec2(7, 330)
+key ctrl+z
+expect scene [ColorRect] Grass\n        position = Vec2(0, 330)
+expect selected Sky, Grass
+click tree:Hint
+expect selected Hint
+# the scene a node comes from, and the variables of its script
+click tree:Rose
+expect screen flowers/rose.nscn
+expect screen sway
+# seen and not seen, with the eye of its row
+click tree:Rose+139,0
+expect scene [flowers/rose.nscn] Rose\n        visible = false
+key ctrl+z
+expect not scene visible = false\n    [Label] Hint
+click "sway+130,0"
+text 9
+key Return
+expect scene [flowers/rose.nscn] Rose\n        sway = 9
+click sway+80,0
+expect not scene sway
+# detached from its scene, it is made of its own nodes, and it can come back
+click "Detach from its scene"
+expect not scene [flowers/rose.nscn] Rose
+expect scene [Node2D] Rose
+key ctrl+z
+expect scene [flowers/rose.nscn] Rose

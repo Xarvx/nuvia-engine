@@ -1,0 +1,26 @@
+# examples/scenes: writing a script
+wait 5
+click file:garden.ks
+expect screen garden.ks
+click 700,400
+key ctrl+end
+key Return
+text func more():
+key Return
+text pass
+expect doc func more():\n    pass
+key ctrl+z
+key ctrl+s
+# looking for something in every file
+key ctrl+shift+f
+text planted
+wait 5
+expect screen garden.ks:4
+key Escape
+# another program writes it: here it is
+write garden.ks "extends Node2D\n# from outside\n"
+wait 1.3s
+expect doc # from outside
+expect status garden.ks has changed outside
+key ctrl+z
+expect doc func plant

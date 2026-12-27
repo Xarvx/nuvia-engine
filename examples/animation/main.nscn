@@ -6,7 +6,7 @@
         scale = Vec2(4, 4)
         texture = "sheet.png"
         hframes = 4
-        fps = 4.0
+        fps = 4
         animations = "idle:0-1,blink:2-3"
         animation = "idle"
     [ColorRect] Box

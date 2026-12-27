@@ -58,7 +58,7 @@ viewport3d_input :: proc(over_vp: bool, mx, my: i32) {
 			c: Node; cam3_fill(&c)
 			vp := ed.viewport
 			o, d := engine.camera_ray(&c, f32(vp.w), f32(vp.h), f32(mx - vp.x), f32(my - vp.y))
-			hit := pick3d(scene_root(), &c, o, d, f32(vp.w), f32(vp.h), f32(mx - vp.x), f32(my - vp.y))
+			hit := pick_level(pick3d(scene_root(), &c, o, d, f32(vp.w), f32(vp.h), f32(mx - vp.x), f32(my - vp.y)), view_pressed_twice(mx, my))
 			if hit == nil { marquee_begin(mx, my, ed.click_ctrl || ed.click_shift) } else if ed.click_ctrl || ed.click_shift { sel_click(hit, ed.click_ctrl, false) } else {
 				if !in_multi(hit) { clear(&sel_multi) }
 				ed.selected = hit
@@ -69,11 +69,26 @@ viewport3d_input :: proc(over_vp: bool, mx, my: i32) {
 	prev_left = left
 }
 
+// What there is under the pointer: the node a click would choose, and the place: on it, on the ground, or in front of the camera.
+view3d_at :: proc(mx, my: i32) -> (under: ^Node, place: Vec3) {
+	cam: Node; cam3_fill(&cam)
+	vp := ed.viewport
+	w, h, x, y := f32(vp.w), f32(vp.h), f32(mx - vp.x), f32(my - vp.y)
+	o, d := engine.camera_ray(&cam, w, h, x, y)
+	under = pick3d(scene_root(), &cam, o, d, w, h, x, y)
+	t := ed.cam3_dist
+	if under != nil && under.kind == .Mesh3D { t = engine.ray_hit_mesh(under, o, d) } else if d.y != 0 && -o.y / d.y > 0 && -o.y / d.y < 500 { t = -o.y / d.y }
+	place = o + d * t
+	for &c in place { c = math.round(c * 100) / 100 }
+	return pick_level(under, false), place
+}
+
 pick3d :: proc(root: ^Node, cam: ^Node, o, d: Vec3, w, h, px, py: f32) -> ^Node {
 	best: ^Node
 	best_t: f32 = 1e9
 	walk :: proc(n: ^Node, cam: ^Node, o, d: Vec3, w, h, px, py: f32, best: ^^Node, best_t: ^f32) {
-		if n.visible && !n.locked && engine.is_3d(n) {
+		if !n.visible || (n.locked && n.scene_path != "") { return } // see pick
+		if !n.locked && engine.is_3d(n) {
 			if n.kind == .Mesh3D {
 				if t := engine.ray_hit_mesh(n, o, d); t >= 0 && t < best_t^ { best^, best_t^ = n, t }
 			} else if n.kind != .Node3D || len(n.children) == 0 {
@@ -88,7 +103,7 @@ pick3d :: proc(root: ^Node, cam: ^Node, o, d: Vec3, w, h, px, py: f32) -> ^Node 
 		}
 		for c in n.children { walk(c, cam, o, d, w, h, px, py, best, best_t) }
 	}
-	walk(root, cam, o, d, w, h, px, py, &best, &best_t)
+	if root != nil { walk(root, cam, o, d, w, h, px, py, &best, &best_t) }
 	return best
 }
 
@@ -224,8 +239,9 @@ draw_joint3d :: proc(n: ^Node, cam: ^Node, vp: SDL.Rect, w, h: f32) {
 }
 
 draw_markers3d :: proc(n: ^Node, cam: ^Node, vp: SDL.Rect, w, h: f32) {
-	if n.visible && n.kind == .Joint3D { draw_joint3d(n, cam, vp, w, h) }
-	if n.visible && (n.kind == .Camera3D || n.kind == .Sun3D || n.kind == .Lamp3D) && n != ed.selected {
+	if !n.visible { return }
+	if n.kind == .Joint3D { draw_joint3d(n, cam, vp, w, h) }
+	if (n.kind == .Camera3D || n.kind == .Sun3D || n.kind == .Lamp3D) && n != ed.selected {
 		gm := engine.node_global_matrix3(n)
 		o := engine.mat_col(gm, 3)
 		if sp, ok := engine.project_point(cam, w, h, o); ok {

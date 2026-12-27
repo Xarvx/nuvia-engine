@@ -135,8 +135,15 @@ read_prop_line :: proc(l: ^Scene_Line) -> (problem: string) {
 		rest = rest[1:]
 		end := -1
 		if strings.has_prefix(rest, `"`) {
-			end = strings.index_byte(rest[1:], '"')
-			if end >= 0 { l.path, rest = rest[1:end + 1], rest[end + 2:]; end = 0 }
+			name := strings.builder_make() // a \ says that what follows is one more letter: Big \"hat\"
+			for i := 1; i < len(rest) && end < 0; i += 1 {
+				switch {
+				case rest[i] == '"': end = i
+				case rest[i] == '\\' && i + 1 < len(rest): i += 1; strings.write_byte(&name, rest[i])
+				case: strings.write_byte(&name, rest[i])
+				}
+			}
+			if end >= 0 { l.path, rest = strings.to_string(name), rest[end + 1:] }
 		} else {
 			end = strings.index_any(rest, ".= \t")
 			if end >= 0 { l.path, rest = rest[:end], rest[end:] }
@@ -204,6 +211,12 @@ scenes_changed :: proc() -> bool {
 	return false
 }
 
+// The same for one of them.
+scene_is_old :: proc(path: string) -> bool {
+	f := g.scenes[path]
+	return f != nil && scene_changed(f, 0)
+}
+
 // Reads again the ones that changed. What the open scene changes in them is worked out against what was read before, so the
 // editor writes it down first (scene_to_string) and makes it again after this.
 scenes_refresh :: proc() {
@@ -229,7 +242,6 @@ Loading :: struct { path: string, line: int, up: ^Loading, frames: int, read: ma
 
 // Reads a scene and makes its nodes. Nothing of it runs yet: `_ready` comes when they enter the tree.
 load_scene :: proc(path: string) -> (root: ^Node, err: string) {
-	if g.edit_mode { scenes_refresh() }
 	f := scene_file(path)
 	if g.edit_mode { return scene_make(f) } // the scene to edit: its nodes are its own
 	return scene_instance(f)
@@ -250,6 +262,38 @@ parse_scene :: proc(src, path: string) -> (root: ^Node, err: string) {
 
 // Editor: a scene to put inside the one that is open.
 instance_scene :: proc(path: string) -> (root: ^Node, err: string) { return scene_instance(scene_file(path)) }
+
+// Is `other` that scene, or one of those it has inside, at any depth?
+scene_uses :: proc(path, other: string) -> bool {
+	look :: proc(path, other: string, seen: ^map[string]bool) -> bool {
+		if path == other { return true }
+		if path in seen^ { return false }
+		seen[path] = true
+		for l in scene_file(path).lines { if l.scene != "" && look(l.scene, other, seen) { return true } }
+		return false
+	}
+	seen := make(map[string]bool, context.temp_allocator)
+	return look(normalize_path(path), normalize_path(other), &seen)
+}
+
+// Editor: what a scene brought stays, as if it had been made here. `top` is the node that has it all inside.
+scene_detach :: proc(top: ^Node) {
+	free_them :: proc(n, top: ^Node) {
+		for c in n.children {
+			if c.from == top { c.from = top.from }
+			free_them(c, top)
+		}
+	}
+	free_them(top, top)
+	top.scene_path = ""
+}
+
+// The node of the open scene that brought this one, or itself when it was made here.
+scene_top :: proc(n: ^Node) -> ^Node {
+	top := n
+	for top.from != nil { top = top.from }
+	return top
+}
 
 // The nodes of a scene that is used from another one, or by a script.
 @(private = "file")
@@ -296,7 +340,7 @@ scene_make :: proc(f: ^Scene_File) -> (root: ^Node, err: string) {
 		if l.parent < 0 { root = n; continue }
 		parent := made[l.parent]
 		if l.path != "" {
-			if p := node_get(parent, l.path); p != nil { parent = p } else { warn("'%s' has nothing at '%s': '%s' goes directly in it", parent.name, l.path, l.name) }
+			if p := node_get(parent, l.path); p != nil { parent = p } else { warn("%s: '%s' goes directly in it", nothing_at(parent, l.path), l.name) }
 		}
 		if bad := node_add_child(parent, n); bad != "" { warn("'%s' is left out: %s", l.name, bad) }
 	}
@@ -324,11 +368,24 @@ scene_inside :: proc(l: ^Scene_Line) -> ^Node {
 }
 
 @(private = "file")
+nothing_at :: proc(n: ^Node, path: string) -> string {
+	at, rest := n, path
+	for part in strings.split_iterator(&rest, "/") {
+		next := node_get(at, part)
+		if next != nil { at = next; continue }
+		names := make([]string, len(at.children), context.temp_allocator)
+		for c, i in at.children { names[i] = c.name }
+		return fmt.tprintf("'%s' has nothing at '%s'%s", n.name, path, ks.did_you_mean(part, names))
+	}
+	return fmt.tprintf("'%s' has nothing at '%s'", n.name, path)
+}
+
+@(private = "file")
 scene_apply :: proc(owner: ^Node, l: ^Scene_Line) {
 	n, problem := owner, l.problem
 	if l.path != "" {
 		n = node_get(owner, l.path)
-		if n == nil { problem = fmt.tprintf("'%s' has nothing at '%s'", owner.name, l.path) }
+		if n == nil { problem = nothing_at(owner, l.path) }
 	}
 	if problem == "" {
 		v: ks.Value
@@ -498,7 +555,10 @@ scene_to_string :: proc(root: ^Node, allocator := context.allocator) -> string {
 node_to_string :: proc(n: ^Node) -> string { return scene_to_string(n, context.temp_allocator) }
 
 save_scene :: proc(root: ^Node, path: string) -> bool {
-	return write_file_whole(fmt.tprintf("%s/%s", vfs.root, normalize_path(path)), transmute([]byte)node_to_string(root))
+	p := normalize_path(path)
+	if !write_file_whole(fmt.tprintf("%s/%s", vfs.root, p), transmute([]byte)node_to_string(root)) { return false }
+	if f := g.scenes[p]; f != nil { scene_load_file(f) } // what was known of it is old
+	return true
 }
 
 // A scene as its own file has it, for the editor to compare. nil = that file cannot be used.
@@ -517,8 +577,7 @@ scene_whole :: proc(path: string) -> ^Node {
 
 // How a node was before anybody changed it here: as the scene that brought it says, or just made.
 node_base :: proc(n: ^Node) -> ^Node {
-	top := n
-	for top.from != nil { top = top.from }
+	top := scene_top(n)
 	if top.scene_path != "" {
 		if whole := scene_whole(top.scene_path); whole != nil {
 			if n == top { return whole }
@@ -593,7 +652,13 @@ write_key :: proc(w: ^Writer, depth: int, at, key: string) {
 write_scene_path :: proc(sb: ^strings.Builder, path: string) {
 	plain := true
 	for c in transmute([]u8)path { plain &&= c == '_' || c == '/' || c >= 128 || (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') }
-	fmt.sbprintf(sb, plain ? "$%s." : "$\"%s\".", path)
+	if plain { fmt.sbprintf(sb, "$%s.", path); return }
+	strings.write_string(sb, `$"`)
+	for c in transmute([]u8)path {
+		if c == '"' || c == '\\' { strings.write_byte(sb, '\\') }
+		strings.write_byte(sb, c)
+	}
+	strings.write_string(sb, `".`)
 }
 
 // The properties in which `n` is not like `base`. at = where it is inside the scene that brought it, "" = it is written whole.

@@ -10,7 +10,7 @@ import mu "vendor:microui"
 import "../engine"
 
 Cmd :: enum {
-	Save, Undo, Redo, Duplicate, Delete_Node, New_Node, Rename_Node, Play, Pause, Stop, Settings, Refresh,
+	Save, Undo, Redo, Duplicate, Delete_Node, New_Node, Rename_Node, Play_Main, Play, Pause, Stop, Settings, Refresh, Quit,
 	Set_Main, Zoom_In, Zoom_Out, Zoom_Reset, Find_In_Script, Show_2D, Show_3D, Tab_Script,
 	Export_Windows, Export_Linux, Export_Android,
 }
@@ -21,7 +21,7 @@ COMMANDS := [?]Cmd_Info{
 	{.Save, "Save", "Ctrl+S", IC_SAVE}, {.Undo, "Undo", "Ctrl+Z", IC_UNDO}, {.Redo, "Redo", "Ctrl+Y", IC_REDO},
 	{.Duplicate, "Duplicate", "Ctrl+D", IC_COPY}, {.Delete_Node, "Delete node", "Del", IC_TRASH},
 	{.New_Node, "New node...", "Ctrl+A", IC_PLUS}, {.Rename_Node, "Rename node", "F2", IC_RENAME},
-	{.Play, "Play scene", "F5", IC_PLAY}, {.Pause, "Pause", "", IC_PAUSE}, {.Stop, "Stop", "", IC_STOP},
+	{.Play_Main, "Play the game from its main scene", "F5", IC_PLAY}, {.Play, "Play only the open scene", "F6", IC_INSTANCE}, {.Pause, "Pause", "", IC_PAUSE}, {.Stop, "Stop", "F8", IC_STOP},
 	{.Settings, "Project settings...", "", IC_GEAR}, {.Refresh, "Rescan the project's files", "", IC_REFRESH},
 	{.Set_Main, "Make this the game's first scene", "", IC_SCENE},
 	{.Zoom_In, "Bigger", "Ctrl +", IC_UP}, {.Zoom_Out, "Smaller", "Ctrl -", IC_DOWN}, {.Zoom_Reset, "Reset to 100%", "Ctrl 0", IC_REFRESH},
@@ -47,6 +47,7 @@ Hit :: struct {
 
 Search :: struct {
 	open, focus: bool,
+	from_code: bool,    // somebody was writing a script: the keyboard goes back there
 	buf:  [128]u8,
 	len:  int,
 	sel:  int,
@@ -62,12 +63,14 @@ search_open :: proc(prefix := "") {
 	sr.open, sr.focus, sr.sel, sr.nav = true, true, 0, 0
 	copy(sr.buf[:], prefix)
 	sr.len = len(prefix)
+	sr.from_code = ed.code_focus
 	ed.code_focus = false
-	ed.close_popups = true
+	menu_close()
 }
 
 search_close :: proc() {
 	sr.open = false
+	if sr.from_code && ed.tab == .Script { ed.code_focus = true }
 	mu.get_container(&ed.ui.ctx, T("Search")).open = false
 }
 
@@ -142,7 +145,7 @@ search_build :: proc(raw: string) {
 			for r in sr.recent {
 				dup := false
 				for h in sr.hits { if h.path == r { dup = true; break } }
-				if !dup && file_exists_in(r) { append(&sr.hits, Hit{kind = .File, score = 500, text = r, hint = T("recent"), path = r, icon = file_ic(r), color = file_col(r)}) }
+				if !dup && file_there(r) { append(&sr.hits, Hit{kind = .File, score = 500, text = r, hint = T("recent"), path = r, icon = file_ic(r), color = file_col(r)}) }
 			}
 		} else {
 			for f in ed.files {
@@ -178,11 +181,6 @@ search_build :: proc(raw: string) {
 	if len(sr.hits) > 60 { resize(&sr.hits, 60) }
 }
 
-file_exists_in :: proc(rel: string) -> bool {
-	for f in ed.files { if f == rel { return true } }
-	return false
-}
-
 search_run :: proc(h: Hit) {
 	search_close()
 	switch h.kind {
@@ -203,20 +201,22 @@ search_run :: proc(h: Hit) {
 			ed.code_focus = true
 			place_cursor(d, 0, h.line, false)
 		}
-	case .Command: run_command(h.cmd)
+	case .Command: later(h.cmd)
 	}
 }
 
 run_command :: proc(c: Cmd) {
 	switch c {
-	case .Save: save_current()
+	case .Save: save_all()
 	case .Undo: do_undo()
 	case .Redo: do_redo()
 	case .Duplicate: duplicate_selected()
 	case .Delete_Node: delete_selected()
 	case .New_Node: pick_open()
-	case .Rename_Node: if ed.selected != nil { open_name_dialog(.Rename_Node, n = ed.selected, initial = ed.selected.name) }
+	case .Rename_Node: ask_rename(ed.selected)
+	case .Play_Main: play(main = true)
 	case .Play: play()
+	case .Quit: quit_now()
 	case .Pause: toggle_pause()
 	case .Stop: stop_play()
 	case .Settings: settings_open()
@@ -227,8 +227,8 @@ run_command :: proc(c: Cmd) {
 	case .Zoom_Reset: ui_set_want(1)
 	case .Find_In_Script:
 		if ed.doc != nil { ed.tab = .Script; ed.code_focus = true; ed.find.open = true; ed.find.focus = 1 }
-	case .Show_2D: ed.tab = .Scene; ed.is3d = false
-	case .Show_3D: ed.tab = .Scene; ed.is3d = true
+	case .Show_2D: ed.tab, ed.view3d = .Scene, false
+	case .Show_3D: ed.tab, ed.view3d = .Scene, true
 	case .Tab_Script: ed.tab = .Script; ed.code_focus = ed.doc != nil
 	case .Export_Windows: export_platform("windows")
 	case .Export_Linux: export_platform("linux")
@@ -244,11 +244,7 @@ search_window :: proc(ctx: ^mu.Context, w, h: i32) {
 	if mu.begin_window(ctx, title, cnt.rect, {.NO_RESIZE, .NO_SCROLL, .NO_TITLE}) {
 		mu.layout_row(ctx, {-1}, 30)
 		if sr.focus && ctx.mouse_pressed_bits == {} { mu.set_focus(ctx, mu.get_id(ctx, uintptr(raw_data(sr.buf[:])))); sr.focus = false }
-		tbox(ctx, sr.buf[:], &sr.len)
-		if sr.len == 0 {
-			rr := ctx.last_rect
-			mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Small]), T("File, node, > command, @ node, : line, # text"), {rr.x + 8, rr.y + 9}, mu_col(C_TEXT_DIM))
-		}
+		tbox(ctx, sr.buf[:], &sr.len, T("File, node, > command, @ node, : line, # text"), whole = false) // the "#" it may start with stays
 		search_build(string(sr.buf[:sr.len]))
 		n := len(sr.hits)
 		if sr.nav != 0 && n > 0 { sr.sel = clamp(sr.sel + sr.nav, 0, n - 1) }
@@ -313,18 +309,18 @@ file_col :: proc(f: string) -> [4]u8 { _, c := file_icon(f); return c }
 TEXT_EXTS :: [?]string{".ks", ".nscn", ".nlf", ".nuvia", ".md", ".txt"}
 MAX_TEXT_HITS :: 200
 
-Text_Cache :: struct { query: string, hits: [dynamic]Hit, files_seen: int }
+Text_Cache :: struct { query: string, hits: [dynamic]Hit, files_rev: int }
 tc: Text_Cache
 
 // Case-insensitive search of `q` (at least 2 characters) in every text file; open scripts are read from their buffer
 // so unsaved edits count. The result is cached until the query or the file list changes.
 text_hits :: proc(q: string) {
 	if len(q) < 2 { return }
-	if tc.query != q || tc.files_seen != len(ed.files) {
+	if tc.query != q || tc.files_rev != ed.files_rev {
 		for h in tc.hits { delete(h.text); delete(h.hint) }
 		clear(&tc.hits)
 		delete(tc.query)
-		tc.query, tc.files_seen = strings.clone(q), len(ed.files)
+		tc.query, tc.files_rev = strings.clone(q), ed.files_rev
 		lq := strings.to_lower(q, context.temp_allocator)
 		files: for f in ed.files {
 			ok := false

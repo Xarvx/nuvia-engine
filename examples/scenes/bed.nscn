@@ -1,0 +1,13 @@
+[Node2D] Bed
+    [ColorRect] Soil
+        position = Vec2(-120, -8)
+        size = Vec2(240, 30)
+        color = "#7b4b36"
+    [flowers/flower.nscn] Left
+        position = Vec2(-76, 0)
+    [flowers/flower.nscn] Middle
+        scale = Vec2(1.4, 1.4)
+        $Petals.color = "#ffd166"
+    [flowers/flower.nscn] Right
+        sway = 12.0
+        position = Vec2(76, 0)

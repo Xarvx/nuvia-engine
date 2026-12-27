@@ -1,0 +1,51 @@
+# examples/scenes: the menu of the files, names, and what changes outside
+wait 5
+rclick file:flowers/flower.nscn
+click Rename
+text daisy
+key Return
+expect status flowers/daisy.nscn
+expect file:bed.nscn [flowers/daisy.nscn] Left
+expect file:flowers/rose.nscn [flowers/daisy.nscn] Rose
+expect file:main.nscn [flowers/rose.nscn] Rose
+expect screen daisy.nscn
+# a name that cannot be: the dialog stays, with the reason
+rclick file:bed.nscn
+click Rename
+text con
+key Return
+expect status 'con.nscn' cannot be the name of a file
+expect screen Cancel
+key Escape
+expect not screen Cancel
+# a new scene, that starts as this one
+rclick file:flowers/rose.nscn
+click "New scene based on this one..."
+text big rose
+key Return
+expect "file:flowers/big rose.nscn" [flowers/rose.nscn] BigRose
+expect scene [flowers/rose.nscn] BigRose
+click file:main.nscn
+expect scene ] Garden
+# another program changes a scene that is inside this one
+expect not screen Weed
+write bed.nscn "[Node2D] Bed\n    [flowers/daisy.nscn] Weed\n        position = Vec2(10, 0)\n"
+wait 1.3s
+click tree:Bed1-126,0
+expect screen Weed
+# and this one, with something that is not saved
+click tree:Hint
+key Delete
+expect not scene ] Hint
+write main.nscn "[Node2D] Other\n"
+wait 1.3s
+expect status main.nscn has also changed outside
+expect scene ] Garden
+# closing with something to save asks before
+click file:bed.nscn
+expect screen Unsaved changes in this scene.
+click Cancel
+expect scene ] Garden
+click file:bed.nscn
+click Discard
+expect scene [Node2D] Bed\n    [flowers/daisy.nscn] Weed

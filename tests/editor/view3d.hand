@@ -1,0 +1,6 @@
+# examples/sparks: choosing and moving things in the 3D view
+wait 5
+click tree:Isle
+expect selected Isle
+click 822,310
+expect selected Lighthouse

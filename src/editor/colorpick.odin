@@ -6,25 +6,22 @@ import "core:strconv"
 import "core:strings"
 import mu "vendor:microui"
 import "../engine"
+import ks "../kscript"
 
-// Visual colour picker: the inspector shows a swatch and the hex code; clicking the swatch opens this window with a
-// saturation/value square, a hue bar, an alpha bar, the RGBA sliders and a hex field. Editing is live (undo groups it).
+// Visual colour picker: the inspector shows a swatch and the code of the colour; clicking the swatch opens this window with a
+// saturation/value square, a hue bar, an alpha bar and the RGBA sliders. Editing is live (undo groups it).
 
 Color_Picker :: struct {
-	open:   bool,
-	node:   ^engine.Node,    // the picker closes when the selection moves to another node
-	target: ^engine.Color,
-	title:  string,
-	h, s, v: f32,            // hue 0..360, saturation 0..1, value 0..1 (kept apart so greys do not lose their hue)
-	last:   engine.Color,    // the colour the HSV was derived from: when it changes from outside the HSV is recomputed
-	fresh:  bool,
+	open:  bool,
+	node:  ^Node,         // the picker closes when another node is chosen
+	prop:  ^engine.Prop,
+	h, s, v: f32,         // hue 0..360, saturation 0..1, value 0..1 (kept apart so greys do not lose their hue)
+	last:  engine.Color,  // the colour the HSV was derived from: when it changes from outside the HSV is recomputed
+	fresh: bool,
 }
 
 cp: Color_Picker
 cp_selftest: bool // NUVIA_EDITOR_COLORPICK: open the picker of the first colour row drawn
-hex_text: map[mu.Id]Hex_Buf
-
-Hex_Buf :: struct { buf: [10]u8, n: int }
 
 hsv_to_rgb :: proc(h, s, v: f32) -> [3]f32 {
 	hh := math.mod(h, 360) / 60
@@ -72,41 +69,37 @@ parse_hex :: proc(s: string, c: ^engine.Color) -> bool {
 	return true
 }
 
-// Inspector row: label, swatch (opens the picker) and hex field. Returns true when the colour changed through the hex field.
-color_row :: proc(ctx: ^mu.Context, label: string, c: ^engine.Color) -> bool {
-	changed := false
-	mu.push_id(ctx, label)
+color_now :: proc(n: ^Node, p: ^engine.Prop) -> engine.Color { return (^engine.Color)(uintptr(n) + p.at)^ }
+
+// A colour as a value for a property: "#ff8800", or a list when it is brighter than what that can say.
+color_said :: proc(c: engine.Color) -> ks.Value {
+	for x in c { if x < 0 || x > 1 { return engine.color_value(c) } }
+	return color_hex(c)
+}
+
+// Row of the inspector: the name, a swatch that opens the picker, and the colour as text: #RRGGBB, or #RRGGBBAA.
+color_row :: proc(ctx: ^mu.Context, label: string, n: ^Node, p: ^engine.Prop) {
+	c := color_now(n, p)
 	mu.layout_row(ctx, {LABEL_W, 44, -1}, 0)
-	prop_label(ctx, label)
-	// swatch
+	prop_label(ctx, label, n, p)
 	id := mu.get_id(ctx, "swatch")
 	r := mu.layout_next(ctx)
 	mu.update_control(ctx, id, r, {})
-	mu_fill_round(ctx, r, 4, mu_col(C_BORDER))
+	mu_fill_round(ctx, r, 4, mu_col(ctx.hover_id == id ? C_TEXT_DIM : C_BORDER))
 	// checker behind the alpha so transparency shows
 	inner := mu.Rect{r.x + 1, r.y + 1, r.w - 2, r.h - 2}
 	mu_fill_round(ctx, inner, 3, mu.Color{200, 200, 200, 255})
 	mu.draw_rect(ctx, {inner.x + inner.w / 2, inner.y, inner.w / 2, inner.h / 2}, mu.Color{150, 150, 150, 255})
 	mu.draw_rect(ctx, {inner.x, inner.y + inner.h / 2, inner.w / 2, inner.h / 2}, mu.Color{150, 150, 150, 255})
 	mu.draw_rect(ctx, inner, mu.Color{u8(clamp(c.r, 0, 1) * 255), u8(clamp(c.g, 0, 1) * 255), u8(clamp(c.b, 0, 1) * 255), u8(clamp(c.a, 0, 1) * 255)})
+	if ctx.hover_id == id { ed.cursor = .Hand }
 	if cp_selftest || (ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id) {
 		cp_selftest = false
-		cp.open, cp.node, cp.target, cp.title, cp.fresh = true, ed.selected, c, label, true
-		cp.last = {-1, -1, -1, -1}
+		cp = {open = true, node = n, prop = p, fresh = true, last = {-1, -1, -1, -1}}
 	}
-	// hex field: shows the colour unless it is being typed in
-	hid := mu.get_id(ctx, "hex")
-	st, _ := &hex_text[hid]
-	if st == nil { hex_text[hid] = {}; st = &hex_text[hid] }
-	if ctx.focus_id != hid {
-		txt := color_hex(c^)
-		st.n = copy(st.buf[:], txt)
+	if text, given := text_field(ctx, p.name, color_hex(c)); given {
+		if parse_hex(text, &c) { put(n, p, color_said(c), true) } else { set_status("'%s' is not a color: write it like #FF8800", text) }
 	}
-	if .CHANGE in tbox(ctx, st.buf[:], &st.n) {
-		if parse_hex(string(st.buf[:st.n]), c) { changed = true }
-	}
-	mu.pop_id(ctx)
-	return changed
 }
 
 // A draggable area: returns the mouse position inside r (0..1) while the button is held on it.
@@ -123,9 +116,10 @@ drag_area :: proc(ctx: ^mu.Context, name: string, r: mu.Rect) -> (x, y: f32, act
 
 color_picker_window :: proc(ctx: ^mu.Context, w, h: i32) {
 	if !cp.open { return }
-	if cp.node != ed.selected || cp.target == nil { cp.open = false; return }
-	c := cp.target
-	title := "Color"
+	if cp.node != ed.selected || cp.node == nil || cp.node.kind not_in cp.prop.kinds { cp.open = false; return }
+	c := color_now(cp.node, cp.prop)
+	give :: proc(c: engine.Color) { put(cp.node, cp.prop, color_said(c)); cp.last = color_now(cp.node, cp.prop) }
+	title := T("Color")
 	cnt := mu.get_container(ctx, title)
 	if cp.fresh {
 		cnt.rect = {max(ctx.mouse_pos.x - 230, 8), clamp(ctx.mouse_pos.y - 40, 8, max(h - 430, 8)), 220, 420}
@@ -134,7 +128,7 @@ color_picker_window :: proc(ctx: ^mu.Context, w, h: i32) {
 		mu.bring_to_front(ctx, cnt)
 	}
 	if mu.begin_window(ctx, title, cnt.rect, {.NO_RESIZE}) {
-		if c^ != cp.last { cp.h, cp.s, cp.v = rgb_to_hsv({c.r, c.g, c.b}, cp.h); cp.last = c^ }
+		if c != cp.last { cp.h, cp.s, cp.v = rgb_to_hsv({c.r, c.g, c.b}, cp.h); cp.last = c }
 		changed := false
 		SZ :: 170
 		CELL :: 5
@@ -178,17 +172,17 @@ color_picker_window :: proc(ctx: ^mu.Context, w, h: i32) {
 		if changed {
 			rgb = hsv_to_rgb(cp.h, cp.s, cp.v)
 			c.r, c.g, c.b = rgb.r, rgb.g, rgb.b
-			cp.last = c^
-			mark_changed()
+			give(c)
 		}
 		// exact values
 		names := [4]string{"R", "G", "B", "A"}
 		for i in 0 ..< 4 {
-			v := c[i] * 255
+			@(static) v: f32
+			v = c[i] * 255
 			mu.layout_row(ctx, {18, -1}, 0)
 			mu.label(ctx, names[i])
 			mu.push_id(ctx, names[i])
-			if .CHANGE in mu.slider(ctx, &v, 0, 255, 1, "%.0f") { c[i] = v / 255; mark_changed() }
+			if .CHANGE in mu.slider(ctx, &v, 0, max(v, 255), 1, "%.0f") { c[i] = v / 255; give(c) }
 			mu.pop_id(ctx)
 		}
 		mu.end_window(ctx)

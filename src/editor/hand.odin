@@ -1,0 +1,354 @@
+package editor
+
+import "core:fmt"
+import "core:os"
+import "core:strconv"
+import "core:strings"
+import mu "vendor:microui"
+import SDL "vendor:sdl2"
+import "../engine"
+
+// NUVIA_EDITOR_HAND=<file>: a hand that uses the editor as a person would, for tests. It has its own pointer and keyboard: the
+// real ones do nothing meanwhile, and NUVIA_HIDDEN=1 keeps the window out of sight. One step per line:
+//
+//   click <where>     dclick <where>     rclick <where>     move <where>     wheel <where> <notches>
+//   drag <where> <where> ...             through all of them, with the button held
+//   key ctrl+shift+s      text hello      wait 10 (frames)      wait 1.5s      write notes.ks <text>      remove notes.ks
+//   expect [not] status|screen|scene|selected|doc|file:<path> <text>      what is there has that text
+//   say               the status, the selected node and the scene, to see what happened
+//   shot <png>        quit
+//
+// A click takes more words: ctrl, shift, alt.
+// <where>: 120,300 | tree:Slime1/Body | file:main.nscn | a text that is written there: "Play scene". With +x,+y at the end, that
+// far from its middle. In a text, \n and \" as in KScript. When something is not as expected the editor ends with an error.
+
+@(private = "file")
+Hand :: struct {
+	on:      bool,
+	steps:   []string,
+	at:      int,             // the step it is in
+	todo:    [dynamic]Motion, // what is left of it, one for each frame
+	mouse:   [2]i32,          // in window pixels
+	buttons: u32,
+	held:    SDL.Keymod,      // Ctrl, Shift and Alt
+	failed:  int,
+	until:   u64,
+}
+
+@(private = "file")
+Motion :: struct {
+	kind:   enum { Wait, Move, Down, Up, Key, Text, Wheel },
+	at:     [2]i32,
+	button: u8,
+	clicks: u8,
+	sym:    SDL.Keycode,
+	mod:    SDL.Keymod,
+	text:   string,
+	wheel:  i32,
+}
+
+@(private = "file")
+hand: Hand
+@(private = "file")
+HAND_ID :: 0x4E55 // events with this id are ours
+
+hand_start :: proc(path: string) {
+	data, ok := engine.read_file(path)
+	if !ok { fmt.eprintfln("cannot read %s", path); os.exit(2) }
+	hand = {on = true, steps = strings.split_lines(string(data)), mouse = {-1, -1}}
+}
+
+hand_drives :: proc() -> bool { return hand.on }
+
+// What SDL would say of the pointer.
+hand_mouse :: proc() -> (x, y: i32, buttons: u32) { return hand.mouse.x, hand.mouse.y, hand.buttons }
+
+// The person at the computer does not take part.
+hand_ignores :: proc(e: ^SDL.Event) -> bool {
+	if !hand.on { return false }
+	#partial switch e.type {
+	case .MOUSEMOTION:                       return e.motion.which != HAND_ID
+	case .MOUSEBUTTONDOWN, .MOUSEBUTTONUP:   return e.button.which != HAND_ID
+	case .MOUSEWHEEL:                        return e.wheel.which != HAND_ID
+	case .KEYDOWN, .KEYUP:                   return e.key.windowID != HAND_ID
+	case .TEXTINPUT:                         return e.text.windowID != HAND_ID
+	case .WINDOWEVENT:                       return e.window.event == .FOCUS_GAINED || e.window.event == .FOCUS_LOST
+	}
+	return false
+}
+
+hand_before_frame :: proc() {
+	if !hand.on || SDL.GetTicks64() < hand.until { return }
+	for len(hand.todo) == 0 {
+		if hand.at >= len(hand.steps) { hand_ends(); return }
+		line := strings.trim_space(hand.steps[hand.at])
+		hand.at += 1
+		if line != "" && line[0] != '#' { if problem := hand_step(line); problem != "" { hand_fails(problem) } }
+		if ed.quit { return }
+	}
+	m := hand.todo[0]
+	ordered_remove(&hand.todo, 0)
+	hand_does(m)
+}
+
+@(private = "file")
+hand_ends :: proc() {
+	ed.quit = true
+	if hand.failed > 0 { fmt.printfln("HAND: %d things were not as expected", hand.failed); os.exit(1) }
+	fmt.println("HAND: all as expected")
+}
+
+@(private = "file")
+hand_fails :: proc(what: string) {
+	hand.failed += 1
+	fmt.printfln("HAND: line %d: %s", hand.at, what)
+}
+
+@(private = "file")
+hand_does :: proc(m: Motion) {
+	e: SDL.Event
+	bit := m.button > 0 ? u32(1) << (m.button - 1) : 0
+	hand_holds(m.mod)
+	switch m.kind {
+	case .Wait: return
+	case .Move:
+		e.motion = {type = .MOUSEMOTION, which = HAND_ID, state = hand.buttons, x = m.at.x, y = m.at.y, xrel = m.at.x - hand.mouse.x, yrel = m.at.y - hand.mouse.y}
+		hand.mouse = m.at
+	case .Down, .Up:
+		if m.kind == .Down { hand.buttons |= bit } else { hand.buttons &~= bit }
+		e.button = {type = m.kind == .Down ? .MOUSEBUTTONDOWN : .MOUSEBUTTONUP, which = HAND_ID, button = m.button, clicks = m.clicks, x = hand.mouse.x, y = hand.mouse.y}
+	case .Wheel: e.wheel = {type = .MOUSEWHEEL, which = HAND_ID, y = m.wheel}
+	case .Key:
+		for down in ([]bool{true, false}) {
+			e.key = {type = down ? .KEYDOWN : .KEYUP, windowID = HAND_ID, keysym = {sym = m.sym, scancode = SDL.GetScancodeFromKey(m.sym), mod = m.mod}}
+			SDL.PushEvent(&e)
+		}
+		return
+	case .Text:
+		rest := m.text
+		for len(rest) > 0 { // SDL gives a few letters at a time
+			n := 0
+			for _, i in rest { if i > len(e.text.text) - 5 { break }; n = i }
+			if len(rest) < len(e.text.text) { n = len(rest) }
+			e = {}
+			e.text.type, e.text.windowID = .TEXTINPUT, HAND_ID
+			copy(e.text.text[:], transmute([]u8)rest[:n])
+			SDL.PushEvent(&e)
+			rest = rest[n:]
+		}
+		return
+	}
+	SDL.PushEvent(&e)
+}
+
+// Ctrl, Shift and Alt go down before what is done with them, and up in the frame after it.
+@(private = "file")
+hand_holds :: proc(mod: SDL.Keymod) {
+	KEYS := [?]struct{ flag: SDL.KeymodFlag, sym: SDL.Keycode }{{.LCTRL, .LCTRL}, {.LSHIFT, .LSHIFT}, {.LALT, .LALT}}
+	for k in KEYS {
+		if (k.flag in mod) == (k.flag in hand.held) { continue }
+		e: SDL.Event
+		e.key = {type = k.flag in mod ? .KEYDOWN : .KEYUP, windowID = HAND_ID, keysym = {sym = k.sym, scancode = SDL.GetScancodeFromKey(k.sym), mod = mod}}
+		SDL.PushEvent(&e)
+	}
+	hand.held = mod
+	SDL.SetModState(mod)
+}
+
+@(private = "file")
+hand_step :: proc(line: string) -> (problem: string) {
+	words, after := hand_words(line)
+	rest := after[0]
+	press :: proc(button, clicks: u8, mod: SDL.Keymod) {
+		append(&hand.todo, Motion{kind = .Down, button = button, clicks = clicks, mod = mod}, Motion{kind = .Up, button = button, clicks = clicks, mod = mod})
+	}
+	settle :: proc() { append(&hand.todo, Motion{}, Motion{}, Motion{}) }
+	switch words[0] {
+	case "click", "dclick", "rclick", "move":
+		if len(words) < 2 { return "where?" }
+		at, why := hand_where(words[1])
+		if why != "" { return why }
+		append(&hand.todo, Motion{kind = .Move, at = at}, Motion{})
+		mod: SDL.Keymod
+		for w in words[2:] {
+			switch w {
+			case "ctrl":  mod += {.LCTRL}
+			case "shift": mod += {.LSHIFT}
+			case "alt":   mod += {.LALT}
+			case: return fmt.tprintf("there is no key %s", w)
+			}
+		}
+		switch words[0] {
+		case "click":  press(SDL.BUTTON_LEFT, 1, mod)
+		case "rclick": press(SDL.BUTTON_RIGHT, 1, mod)
+		case "dclick": press(SDL.BUTTON_LEFT, 1, mod); press(SDL.BUTTON_LEFT, 2, mod)
+		}
+		settle()
+	case "drag":
+		if len(words) < 3 { return "from where, and to where?" }
+		from, why := hand_where(words[1])
+		if why != "" { return why }
+		append(&hand.todo, Motion{kind = .Move, at = from}, Motion{}, Motion{kind = .Down, button = SDL.BUTTON_LEFT, clicks = 1})
+		for w in words[2:] {
+			to: [2]i32
+			if to, why = hand_where(w); why != "" { return why }
+			for i in i32(1) ..= 5 { append(&hand.todo, Motion{kind = .Move, at = from + (to - from) * i / 5}) }
+			from = to
+		}
+		append(&hand.todo, Motion{}, Motion{kind = .Up, button = SDL.BUTTON_LEFT, clicks = 1})
+		settle()
+	case "wheel":
+		if len(words) < 3 { return "where, and how much?" }
+		at, why := hand_where(words[1])
+		if why != "" { return why }
+		append(&hand.todo, Motion{kind = .Move, at = at}, Motion{}, Motion{kind = .Wheel, wheel = i32(strconv.parse_int(words[2]) or_else 0)})
+		settle()
+	case "key":
+		m := Motion{kind = .Key}
+		names := strings.split(rest, "+", context.temp_allocator)
+		for name, i in names {
+			if i < len(names) - 1 {
+				switch name {
+				case "ctrl":  m.mod += {.LCTRL}
+				case "shift": m.mod += {.LSHIFT}
+				case "alt":   m.mod += {.LALT}
+				case: return fmt.tprintf("there is no key %s", name)
+				}
+			} else {
+				m.sym = SDL.GetKeyFromName(strings.clone_to_cstring(name, context.temp_allocator))
+				if m.sym == .UNKNOWN { return fmt.tprintf("there is no key %s", name) }
+			}
+		}
+		append(&hand.todo, m)
+		settle()
+	case "text":
+		append(&hand.todo, Motion{kind = .Text, text = strings.clone(hand_text(rest))})
+		settle()
+	case "wait":
+		if strings.has_suffix(rest, "s") { hand.until = SDL.GetTicks64() + u64(1000 * (strconv.parse_f64(rest[:len(rest) - 1]) or_else 1)); append(&hand.todo, Motion{}) } else {
+			for _ in 0 ..< (strconv.parse_int(rest) or_else 1) { append(&hand.todo, Motion{}) }
+		}
+	case "shot": save_shot(rest)
+	case "write":
+		if len(words) < 2 { return "which file?" }
+		path := project_path(words[1])
+		os.make_directory_all(parent_dir(path))
+		if !engine.write_file_whole(path, transmute([]u8)hand_text(after[1])) { return fmt.tprintf("cannot write %s", words[1]) }
+	case "remove": os.remove(project_path(rest))
+	case "quit": hand.at = len(hand.steps)
+	case "say":
+		fmt.printfln("status: %s\nselected: %s\nscene %s%s:\n%s", ed.status, hand_selected(), ed.scene_path, ed.dirty ? " (not saved)" : "", hand_scene())
+	case "expect":
+		if len(words) < 3 { return "what?" }
+		not := words[1] == "not"
+		what, want := words[not ? 2 : 1], hand_text(after[not ? 2 : 1])
+		is: string
+		switch {
+		case what == "status":   is = ed.status
+		case what == "selected": is = hand_selected()
+		case what == "scene":    is = hand_scene()
+		case what == "screen":   is = hand_screen()
+		case what == "doc":      is = ed.doc != nil ? doc_text(ed.doc) : ""
+		case strings.has_prefix(what, "file:"):
+			data, _ := engine.read_file(project_path(what[5:]), context.temp_allocator)
+			is = string(data)
+		case: return fmt.tprintf("there is no %s", what)
+		}
+		right := what == "selected" ? is == want : strings.contains(is, want)
+		if right == not { return fmt.tprintf("%s: %s%q, and it is %q", what, not ? "not " : "", want, is) }
+	case: return fmt.tprintf("there is no step called %s", words[0])
+	}
+	return ""
+}
+
+// The words of a step, and what comes after each one. A word between quotes may have spaces.
+@(private = "file")
+hand_words :: proc(line: string) -> (all, rests: []string) {
+	words, after := make([dynamic]string, context.temp_allocator), make([dynamic]string, context.temp_allocator)
+	for i := 0; i < len(line); {
+		if line[i] == ' ' { i += 1; continue }
+		from, quoted := i, false
+		for i < len(line) && (quoted || line[i] != ' ') { if line[i] == '"' { quoted = !quoted }; i += 1 }
+		word := line[from:i]
+		if len(word) >= 2 && word[0] == '"' && word[len(word) - 1] == '"' { word = word[1:len(word) - 1] }
+		append(&words, word)
+		append(&after, strings.trim_space(line[i:]))
+	}
+	return words[:], after[:]
+}
+
+@(private = "file")
+hand_text :: proc(s: string) -> string {
+	t := s
+	if len(t) >= 2 && t[0] == '"' && t[len(t) - 1] == '"' { t = t[1:len(t) - 1] }
+	t, _ = strings.replace_all(t, `\n`, "\n", context.temp_allocator)
+	t, _ = strings.replace_all(t, `\"`, "\"", context.temp_allocator)
+	return t
+}
+
+@(private = "file")
+hand_where :: proc(word: string) -> (at: [2]i32, problem: string) {
+	name, away := word, [2]i32{}
+	pair :: proc(s: string) -> (p: [2]i32, ok: bool) {
+		comma := strings.index_byte(s, ',')
+		if comma < 0 { return }
+		x := strconv.parse_int(strings.trim_prefix(s[:comma], "+")) or_return
+		y := strconv.parse_int(strings.trim_prefix(s[comma + 1:], "+")) or_return
+		return {i32(x), i32(y)}, true
+	}
+	if p, ok := pair(name); ok { at = p } else {
+		for i := len(name) - 1; i > 0; i -= 1 {
+			if name[i] != '+' && name[i] != '-' { continue }
+			if far, is_pair := pair(name[i:]); is_pair { name, away = name[:i], far; break }
+		}
+		rect: mu.Rect
+		found: bool
+		switch {
+		case strings.has_prefix(name, "tree:"):
+			n := name[5:] == "." ? scene_root() : engine.node_get(scene_root(), name[5:])
+			for row in ed.tree_rects_prev { if n != nil && row.node == n { rect, found = row.r, true } }
+		case strings.has_prefix(name, "file:"): for row in ed.file_rects_prev { if row.path == name[5:] { rect, found = row.r, true } }
+		case: rect, found = hand_written(hand_text(name))
+		}
+		if !found { return {}, fmt.tprintf("%s is not on the screen", word) }
+		at = {rect.x + rect.w / 2, rect.y + rect.h / 2} + away
+	}
+	s := max(ed.ui.scale, 1)
+	return {i32(f32(at.x) * s), i32(f32(at.y) * s)}, ""
+}
+
+// Where a text is, in what was drawn last: what is on top goes after what is below.
+@(private = "file")
+hand_written :: proc(text: string) -> (r: mu.Rect, found: bool) {
+	exact: bool
+	cmd: ^mu.Command
+	for variant in mu.next_command_iterator(&ed.ui.ctx, &cmd) {
+		v := variant.(^mu.Command_Text) or_continue
+		if v.str == text || (!exact && strings.contains(v.str, text)) {
+			exact ||= v.str == text
+			r, found = {v.pos.x, v.pos.y, ed.ui.ctx.text_width(v.font, v.str), ed.ui.ctx.text_height(v.font)}, true
+		}
+	}
+	return
+}
+
+@(private = "file")
+hand_screen :: proc() -> string {
+	sb := strings.builder_make(context.temp_allocator)
+	cmd: ^mu.Command
+	for variant in mu.next_command_iterator(&ed.ui.ctx, &cmd) { if v, ok := variant.(^mu.Command_Text); ok { strings.write_string(&sb, v.str); strings.write_byte(&sb, '\n') } }
+	return strings.to_string(sb)
+}
+
+@(private = "file")
+hand_scene :: proc() -> string { return scene_root() == nil ? "" : engine.scene_to_string(scene_root(), context.temp_allocator) }
+
+// "Slime1/Body, Box": from the scene's root, which is "."
+@(private = "file")
+hand_selected :: proc() -> string {
+	name :: proc(n: ^Node) -> string { return n == nil ? "nothing" : n == scene_root() ? "." : engine.node_own_path(scene_root(), n) }
+	if len(sel_multi) == 0 { return name(ed.selected) }
+	sb := strings.builder_make(context.temp_allocator)
+	for n, i in sel_multi { if i > 0 { strings.write_string(&sb, ", ") }; strings.write_string(&sb, name(n)) }
+	return strings.to_string(sb)
+}

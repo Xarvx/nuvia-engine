@@ -52,7 +52,7 @@ side_list_window :: proc(ctx: ^mu.Context, h: i32) {
 		}
 		for f, i in tr.files {
 			if list_row(ctx, f, IC_GLOBE, {120, 220, 170, 255}, filepath.base(f), i == tr.cur, false, i == tr.cur && tr.dirty ? "*" : "") && i != tr.cur {
-				tr_save(); tr_load(i)
+				if tr_save() { tr_load(i) }
 			}
 		}
 		mu.end_panel(ctx)
@@ -61,11 +61,7 @@ side_list_window :: proc(ctx: ^mu.Context, h: i32) {
 	// ---- Script tab: every script of the project, then the outline of the open one
 	if side_header(ctx, T("SCRIPTS"), T("New script...")) { open_name_dialog(.New_Script, dir = "") }
 	mu.layout_row(ctx, {-1}, 28)
-	tbox(ctx, ed.side_filter[:], &ed.side_filter_len)
-	if ed.side_filter_len == 0 && ctx.focus_id == 0 {
-		fr := ctx.last_rect
-		mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Sans]), T("Filter scripts..."), {fr.x + 8, fr.y + 5}, mu_col(C_TEXT_DIM))
-	}
+	tbox(ctx, ed.side_filter[:], &ed.side_filter_len, T("Filter scripts..."))
 	q := strings.to_lower(string(ed.side_filter[:ed.side_filter_len]), context.temp_allocator)
 	top_h := (body_h - 70) * 55 / 100
 	mu.layout_row(ctx, {-1}, top_h)
@@ -118,9 +114,7 @@ scene_chips :: proc(ctx: ^mu.Context, area: mu.Rect) {
 	x := area.x + 6
 	// drop scenes that no longer exist
 	for i := len(ed.scene_tabs) - 1; i >= 0; i -= 1 {
-		found := false
-		for f in ed.files { if f == ed.scene_tabs[i] { found = true; break } }
-		if !found && ed.scene_tabs[i] != ed.scene_path { ordered_remove(&ed.scene_tabs, i) }
+		if !file_there(ed.scene_tabs[i]) && ed.scene_tabs[i] != ed.scene_path { delete(ed.scene_tabs[i]); ordered_remove(&ed.scene_tabs, i) }
 	}
 	closing := -1
 	for s, i in ed.scene_tabs {

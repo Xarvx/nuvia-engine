@@ -1,0 +1,18 @@
+# examples/scenes: playing the game, stopping it and exporting it
+wait 5
+key F5
+wait 1s
+expect screen Playing
+key F8
+wait 5
+expect screen -- game finished --
+key ctrl+shift+p
+text export windows
+key Return
+expect status Exporting for windows
+# the editor goes on meanwhile
+click tree:Hint
+expect selected Hint
+wait 5s
+expect status Exported for windows
+expect screen All good

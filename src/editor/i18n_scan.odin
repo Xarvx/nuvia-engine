@@ -7,12 +7,12 @@ package editor
 import "core:fmt"
 import "core:os"
 import "core:slice"
-import "core:strconv"
 import "core:strings"
 import "core:unicode/utf8"
 import mu "vendor:microui"
 import SDL "vendor:sdl2"
 import "../engine"
+import ks "../kscript"
 import "../uni"
 
 Used_Text :: struct { key, loc: string, from_scene: bool }
@@ -97,44 +97,27 @@ scan_script :: proc(rel: string, out: ^[dynamic]Used_Text) {
 	}
 }
 
+// The texts written in a scene. One that comes from another scene is found there, unless it is changed in this one.
 scan_scene :: proc(rel: string, out: ^[dynamic]Used_Text, labels: ^[dynamic]Label_Use = nil) {
-	data, ok := engine.read_file(project_path(rel), context.temp_allocator)
-	if !ok { return }
-	kind := ""
-	text, text_line := "", 0
-	no_tr := false
-	font, font_size, box_w := "", 16, f32(0)
-	flush :: proc(rel, kind, text: string, line: int, no_tr: bool, out: ^[dynamic]Used_Text, labels: ^[dynamic]Label_Use, font: string, font_size: int, box_w: f32) {
-		if (kind == "Label" || kind == "TouchButton") && text != "" && !no_tr {
-			add_used(out, text, fmt.tprintf("%s:%d", rel, line), true)
-			if labels != nil { append(labels, Label_Use{strings.clone(text), strings.clone(fmt.tprintf("%s:%d", rel, line)), strings.clone(font), font_size, box_w}) }
+	file := engine.scene_file(rel)
+	has_texts := false
+	for l in file.lines { has_texts ||= !l.is_node && l.name == "text" }
+	if !has_texts { return }
+	visit :: proc(n: ^Node, file: ^engine.Scene_File, out: ^[dynamic]Used_Text, labels: ^[dynamic]Label_Use) {
+		if n.kind in engine.KINDS_TEXT && !n.no_translate && n.text != "" && n.text != engine.node_base(n).text {
+			sb := strings.builder_make(context.temp_allocator)
+			ks.write_quoted(&sb, n.text)
+			place := file.path
+			for l in file.lines { if !l.is_node && l.name == "text" && l.text == strings.to_string(sb) { place = fmt.tprintf("%s:%d", file.path, l.num); break } }
+			add_used(out, n.text, place, true)
+			if labels != nil { append(labels, Label_Use{strings.clone(n.text), strings.clone(place), strings.clone(n.font_path), n.font_size, n.kind == .Label ? n.size.x : 0}) }
 		}
+		for c in n.children { visit(c, file, out, labels) }
 	}
-	ln := 0
-	src := string(data)
-	for line in strings.split_lines_iterator(&src) {
-		ln += 1
-		t := strings.trim_space(line)
-		if strings.has_prefix(t, "[") {
-			flush(rel, kind, text, text_line, no_tr, out, labels, font, font_size, box_w)
-			kind, text, no_tr = "", "", false
-			font, font_size, box_w = "", 16, 0
-			if cl := strings.index_byte(t, ']'); cl > 1 { kind = t[1:cl] }
-			continue
-		}
-		eq := strings.index_byte(t, '=')
-		if eq < 0 { continue }
-		name, val := strings.trim_space(t[:eq]), strings.trim_space(t[eq + 1:])
-		if name == "text" { if s, _, ok2 := unquote_at(val, 0); ok2 { text, text_line = s, ln } }
-		if name == "translate" && (val == "false" || val == "0") { no_tr = true }
-		if name == "font" { if s, _, ok2 := unquote_at(val, 0); ok2 { font = s } }
-		if name == "font_size" { font_size = strconv.parse_int(val) or_else 16 }
-		if name == "size" && strings.has_prefix(val, "Vec2(") { // Vec2(w, h): the box a Label aligns its text in
-			inner := strings.trim_suffix(val[5:], ")")
-			if c := strings.index_byte(inner, ','); c > 0 { box_w = strconv.parse_f32(strings.trim_space(inner[:c])) or_else 0 }
-		}
-	}
-	flush(rel, kind, text, text_line, no_tr, out, labels, font, font_size, box_w)
+	root, _ := engine.load_scene(rel)
+	if root == nil { return }
+	visit(root, file, out, labels)
+	engine.node_destroy(root)
 }
 
 // Width in pixels of the widest line of `text` in a game font.

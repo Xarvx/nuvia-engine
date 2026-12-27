@@ -1,0 +1,12 @@
+[flowers/flower.nscn] Rose
+    sway = 2.0
+    $Stem.position = Vec2(-3, -96)
+    $Stem.size = Vec2(6, 96)
+    $Petals.position = Vec2(0, -104)
+    $Petals.color = "#d62246"
+    $Petals/Heart.color = "#ffd166"
+    [ColorRect] Stem/Leaf
+        position = Vec2(6, 50)
+        rotation = -30
+        size = Vec2(20, 8)
+        color = "#57a773"

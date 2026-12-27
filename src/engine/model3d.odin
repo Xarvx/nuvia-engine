@@ -88,6 +88,16 @@ is_model_file :: proc(path: string) -> bool {
 	return strings.has_suffix(p, ".glb") || strings.has_suffix(p, ".gltf") || strings.has_suffix(p, ".obj")
 }
 
+// Editor: has any of the models that are in use another file now? It is read again by whoever asks for it next; the nodes that
+// already have it keep the old one.
+models_refresh :: proc() -> (changed: bool) {
+	if vfs.pack != nil { return }
+	old := make([dynamic]string, context.temp_allocator)
+	for path, m in models { if file_mtime(fmt.tprintf("%s/%s", vfs.root, path)) != m.stamp { append(&old, path) } }
+	for path in old { delete_key(&models, path) }
+	return len(old) > 0
+}
+
 // Reads a model (once: later calls return the same one). nil = it cannot be read; it has said why.
 load_model :: proc(path: string) -> ^Mesh {
 	p := normalize_path(path)
@@ -106,6 +116,7 @@ load_model :: proc(path: string) -> ^Mesh {
 	model_count += 1
 	m.id = model_count
 	m.path = strings.clone(p)
+	if vfs.pack == nil { m.stamp = file_mtime(fmt.tprintf("%s/%s", vfs.root, p)) }
 	models[m.path] = m
 	return m
 }

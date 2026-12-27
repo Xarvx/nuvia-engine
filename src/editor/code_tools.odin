@@ -13,8 +13,10 @@ DOC_TAB_H :: 30
 
 // ---------------- open documents ----------------
 
-save_all_docs :: proc() {
-	for d in ed.docs { if d.dirty { doc_save(d) } }
+save_all_docs :: proc() -> (ok: bool) {
+	ok = true
+	for d in ed.docs { if d.dirty { ok &= doc_save(d) } }
+	return
 }
 
 find_doc :: proc(path: string) -> ^Doc {
@@ -632,66 +634,4 @@ ac_mouse :: proc(d: ^Doc, ta: SDL.Rect, mx, my: i32) -> bool {
 	i := int((my - r.y - 4) / AC_ROW)
 	if i >= 0 && i < len(ed.ac.items) { ed.ac.sel = i; ac_accept(d) }
 	return true
-}
-
-// NUVIA_EDITOR_KEYS="text{ctrl+f}more{return}": one token per frame is pushed as SDL events (self-test of the editor).
-inject_token :: proc(tok: string) {
-	if len(tok) > 2 && tok[0] == '{' {
-		name := tok[1:len(tok) - 1]
-		mod: SDL.Keymod
-		for strings.has_prefix(name, "ctrl+") || strings.has_prefix(name, "shift+") || strings.has_prefix(name, "alt+") {
-			if strings.has_prefix(name, "ctrl+") { mod += {.LCTRL}; name = name[5:] } else if strings.has_prefix(name, "shift+") { mod += {.LSHIFT}; name = name[6:] } else { mod += {.LALT}; name = name[4:] }
-		}
-		sym: SDL.Keycode
-		switch name {
-		case "f": sym = .F
-		case "h": sym = .H
-		case "d": sym = .D
-		case "w": sym = .W
-		case "a": sym = .A
-		case "space": sym = .SPACE
-		case "slash": sym = .SLASH
-		case "tab": sym = .TAB
-		case "return": sym = .RETURN
-		case "esc": sym = .ESCAPE
-		case "up": sym = .UP
-		case "down": sym = .DOWN
-		case "backspace": sym = .BACKSPACE
-		case "f3": sym = .F3
-		case "end": sym = .END
-		case: return
-		}
-		e := SDL.Event{}
-		e.key = {type = .KEYDOWN, keysym = {sym = sym, mod = mod}}
-		SDL.PushEvent(&e)
-		return
-	}
-	for ch in tok {
-		e := SDL.Event{}
-		e.text.type = .TEXTINPUT
-		buf: [4]u8
-		n := 0
-		if ch < 0x80 { buf[0] = u8(ch); n = 1 }
-		copy(e.text.text[:], buf[:n])
-		SDL.PushEvent(&e)
-	}
-}
-
-split_tokens :: proc(s: string) -> []string {
-	out := make([dynamic]string)
-	i := 0
-	for i < len(s) {
-		if s[i] == '{' {
-			j := strings.index_byte(s[i:], '}')
-			if j < 0 { break }
-			append(&out, s[i:i + j + 1])
-			i += j + 1
-		} else {
-			j := i
-			for j < len(s) && s[j] != '{' { j += 1 }
-			append(&out, s[i:j])
-			i = j
-		}
-	}
-	return out[:]
 }

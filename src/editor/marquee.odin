@@ -1,8 +1,9 @@
 package editor
 
 // Rectangle selection in the 2D and 3D viewports: drag on empty space and everything the rectangle touches
-// (or contains) is selected. Ctrl / Shift add to the current selection.
+// (or contains) is selected. Ctrl / Shift add to the current selection. What another scene brought counts as a whole.
 
+import "core:slice"
 import mu "vendor:microui"
 import SDL "vendor:sdl2"
 import "../engine"
@@ -22,14 +23,19 @@ marquee_rect :: proc() -> mu.Rect {
 marquee_big_enough :: proc() -> bool { r := marquee_rect(); return r.w > 4 || r.h > 4 }
 
 // Applies the nodes found by the rectangle to the selection.
-marquee_apply :: proc(found: []^Node) {
+marquee_apply :: proc(touched: []^Node) {
+	found := make([dynamic]^Node, context.temp_allocator)
+	for n in touched {
+		top := engine.scene_top(n)
+		if !is_scene_root(top) && !slice.contains(found[:], top) { append(&found, top) }
+	}
 	if len(found) == 0 { return }
 	if ed.marq_add {
 		if len(sel_multi) == 0 && ed.selected != nil { append(&sel_multi, ed.selected) }
 		for n in found { if !in_multi(n) { append(&sel_multi, n) } }
 	} else {
 		clear(&sel_multi)
-		if len(found) > 1 { append(&sel_multi, ..found) }
+		if len(found) > 1 { append(&sel_multi, ..found[:]) }
 	}
 	ed.selected = found[len(found) - 1]
 	if len(sel_multi) == 1 { clear(&sel_multi) }
@@ -44,7 +50,8 @@ marquee_finish_2d :: proc() {
 	found := make([dynamic]^Node, context.temp_allocator)
 	root := scene_root()
 	walk :: proc(n: ^Node, root: ^Node, lo, hi: Vec2, out: ^[dynamic]^Node) {
-		if n != root && engine.is_2d(n) && n.visible && !n.locked && !n.freed {
+		if !n.visible || (n.locked && n.scene_path != "") { return } // see pick
+		if n != root && engine.is_2d(n) && !n.locked {
 			t := engine.node_global_transform(n)
 			off, size, area := node_bounds(n)
 			if area {
@@ -75,7 +82,8 @@ marquee_finish_3d :: proc() {
 	found := make([dynamic]^Node, context.temp_allocator)
 	root := scene_root()
 	walk :: proc(n: ^Node, root, cam: ^Node, w, h, rx0, ry0, rx1, ry1: f32, out: ^[dynamic]^Node) {
-		if n != root && engine.is_3d(n) && n.visible && !n.locked && !n.freed {
+		if !n.visible || (n.locked && n.scene_path != "") { return }
+		if n != root && engine.is_3d(n) && !n.locked {
 			m := engine.node_global_matrix3(n)
 			hit := false
 			if n.kind == .Mesh3D { // the 8 corners of its box: touching the rectangle is enough

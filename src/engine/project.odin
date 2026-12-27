@@ -53,7 +53,7 @@ when ODIN_PLATFORM_SUBTARGET == .Android { DEFAULT_MAX_FPS :: 60 } else { DEFAUL
 parse_project :: proc(source: string, warnings: ^[dynamic]string = nil) -> Project {
 	inputs := make([dynamic]Input_Def)
 	autoloads := make([dynamic]Autoload)
-	p := Project{name = "Nuvia Game", main_scene = "main.nscn", width = 1280, height = 720, version = "1.0", version_code = 1, max_fps = DEFAULT_MAX_FPS, render_scale = 0.5, gravity = 980}
+	p := Project{name = strings.clone("Nuvia Game"), main_scene = strings.clone("main.nscn"), width = 1280, height = 720, version = strings.clone("1.0"), version_code = 1, max_fps = DEFAULT_MAX_FPS, render_scale = 0.5, gravity = 980}
 	text := skip_bom(source)
 	line := 0
 	for raw in strings.split_lines_iterator(&text) {
@@ -66,26 +66,26 @@ parse_project :: proc(source: string, warnings: ^[dynamic]string = nil) -> Proje
 		name := key
 		if i := strings.index_byte(key, '.'); i > 0 { name = key[:i + 1] }
 		switch name {
-		case "name":            p.name = strings.clone(val)
-		case "main_scene":      p.main_scene = strings.clone(val)
+		case "name":            set_text(&p.name, val)
+		case "main_scene":      set_text(&p.main_scene, val)
 		case "width":           p.width = setting_int(warnings, line, key, val, p.width, 1, MAX_VIEW)
 		case "height":          p.height = setting_int(warnings, line, key, val, p.height, 1, MAX_VIEW)
-		case "icon":            p.icon = strings.clone(val)
-		case "package":         p.package_name = strings.clone(val)
-		case "orientation":     p.orientation = strings.clone(val)
-		case "version":         p.version = strings.clone(val)
+		case "icon":            set_text(&p.icon, val)
+		case "package":         set_text(&p.package_name, val)
+		case "orientation":     set_text(&p.orientation, val)
+		case "version":         set_text(&p.version, val)
 		case "version_code":    p.version_code = setting_int(warnings, line, key, val, p.version_code, 1, 2_100_000_000)
 		case "gravity":         p.gravity = setting_float(warnings, line, key, val, p.gravity, -1e6, 1e6)
 		case "render_scale":    p.render_scale = setting_float(warnings, line, key, val, p.render_scale, 0.25, 1)
-		case "renderer":        p.renderer = strings.clone(val)
-		case "translations":    p.translations = strings.clone(val)
-		case "locale":          p.locale = strings.clone(val)
-		case "fallback_locale": p.fallback_locale = strings.clone(val)
+		case "renderer":        set_text(&p.renderer, val)
+		case "translations":    set_text(&p.translations, val)
+		case "locale":          set_text(&p.locale, val)
+		case "fallback_locale": set_text(&p.fallback_locale, val)
 		case "font_fallback":   p.font_fallback = clone_list(val)
 		case "y_axis":          p.y_up = strings.equal_fold(val, "up")
-		case "konsole":         p.konsole = strings.to_lower(val)
-		case "konsole_key":     p.konsole_key = strings.clone(val)
-		case "konsole_pass":    p.konsole_pass = strings.clone(val)
+		case "konsole":         set_text(&p.konsole, strings.to_lower(val, context.temp_allocator))
+		case "konsole_key":     set_text(&p.konsole_key, val)
+		case "konsole_pass":    set_text(&p.konsole_pass, val)
 		case "format":          p.format = setting_int(warnings, line, key, val, 0, 0, 1 << 20)
 		case "antialias":       p.no_antialias = val == "false" || val == "0" || val == "off"
 		case "max_fps":         p.max_fps = setting_int(warnings, line, key, val, p.max_fps, 0, 1000)
@@ -105,6 +105,23 @@ parse_project :: proc(source: string, warnings: ^[dynamic]string = nil) -> Proje
 	}
 	p.inputs, p.autoloads = inputs[:], autoloads[:]
 	return p
+}
+
+// Of a project that nobody else has.
+project_destroy :: proc(p: ^Project) {
+	drop :: proc(list: []string) { for s in list { delete(s) }; delete(list) }
+	for s in ([]string{p.name, p.main_scene, p.icon, p.package_name, p.orientation, p.version, p.translations, p.locale, p.fallback_locale, p.renderer, p.konsole, p.konsole_key, p.konsole_pass}) { delete(s) }
+	drop(p.font_fallback)
+	for code, font in p.font_lang { delete(code); delete(font) }
+	delete(p.font_lang)
+	for code, fonts in p.fallback_lang { delete(code); drop(fonts) }
+	delete(p.fallback_lang)
+	for def in p.inputs { delete(def.name); drop(def.keys) }
+	delete(p.inputs)
+	for a in p.autoloads { delete(a.name); delete(a.path) }
+	delete(p.autoloads)
+	for s in p.layer_names { delete(s) }
+	p^ = {}
 }
 
 // `key = value` or `key = "value"`. The value is a piece of the line, or lives in the temp allocator.

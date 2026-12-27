@@ -1,0 +1,35 @@
+# examples/scenes: adding, naming, moving and deleting nodes
+wait 5
+click tree:Grass
+key ctrl+a
+wait 5
+expect screen Create node
+text camera2
+wait 3
+key Return
+expect scene     [ColorRect] Grass\n        position = Vec2(0, 330)\n        z_index = -9\n        size = Vec2(960, 210)\n        color = "#90be6d"\n        [Camera2D] Camera2D\n
+expect selected Grass/Camera2D
+key F2
+wait 3
+text Eye
+key Return
+expect selected Grass/Eye
+key ctrl+z
+key ctrl+z
+expect not scene Camera2D
+click tree:Hint
+key Delete
+expect not scene ] Hint
+key ctrl+z
+expect scene ] Hint
+# copied and pasted
+click tree:Rose
+key ctrl+c
+click tree:Bed1
+key ctrl+v
+expect scene [bed.nscn] Bed1\n        position = Vec2(200, 400)\n        [flowers/rose.nscn] Rose\n
+click tree:Hint
+key ctrl+v
+expect scene     [Label] Hint
+key ctrl+s
+expect file:main.nscn [bed.nscn] Bed1\n        position = Vec2(200, 400)\n        [flowers/rose.nscn] Rose\n

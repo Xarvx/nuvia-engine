@@ -8,6 +8,7 @@ import "core:strings"
 import "core:sync"
 import "core:testing"
 import "../src/engine"
+import ks "../src/kscript"
 
 // Exported games read their files out of one big pack: nobody may free a piece of it.
 @(test)
@@ -102,4 +103,54 @@ project_settings_text :: proc(t: ^testing.T) {
 	again := engine.parse_project(text)
 	testing.expect(t, again.name == p.name && again.height == 360 && again.width == 1280)
 	testing.expect_value(t, engine.project_text(again, text), text)
+}
+
+@(test)
+what_a_check_finds :: proc(t: ^testing.T) {
+	with_game(t, proc(t: ^testing.T) {
+		look :: proc(inside := "") -> (count: int, said: string) {
+			g := engine.g
+			g.edit_mode = true
+			ks.forget_reported(&g.interp)
+			text, _ := engine.vfs_read_string("project.nuvia")
+			g.project = engine.parse_project(text)
+			count = engine.check_project(inside)
+			engine.scenes_forget()
+			return count, what_it_said()
+		}
+		GOOD :: "extends Node2D\nconst LEVELS = [\"level2.nscn\", \"main.nscn\"]\nfunc _ready():\n    Audio.play(\"sounds/hit.wav\")\n    var s = \"level\" + str(3) + \".nscn\"\n    print(\"cannot find photo.png\", s, \".ks\", \"a.txt\")\n    Game.asset(\"art/logo.png\")\n"
+		files := [][2]string{
+			{"project.nuvia", "name = \"T\"\nmain_scene = \"main.nscn\"\nautoload.Score = score.ks\n"},
+			{"main.nscn", "[Node2D] Main\n    script = \"main.ks\"\n    [level2.nscn] L\n"}, {"level2.nscn", "[Node2D] Level\n"},
+			{"main.ks", GOOD}, {"score.ks", "extends Node\nvar points = 0\n"}, {"sounds/hit.wav", "x"}, {"art/logo.es.png", "x"},
+			{".hidden/bad.ks", "func (\n"}, {"export/bad.ks", "func (\n"},
+		}
+		project_with(..files)
+		count, said := look()
+		testing.expect_value(t, count, 4)
+		testing.expect_value(t, said, "")
+
+		more := make([dynamic][2]string, context.temp_allocator)
+		append(&more, ..files)
+		more[0][1] = "name = \"T\"\nmain_scene = \"Main.nscn\"\nautoload.Score = points.ks\nautoload.Input = score.ks\nicon = icon.png\n"
+		more[1][1] = "[Node2D] Main\n    script = \"main.ks\"\n    [Level2.nscn] L\n    [Label] T\n        font = \"none.ttf\"\n"
+		append(&more, [2]string{"bad/broken.ks", "func f(:\n"}, [2]string{"bad/broken.nscn", "[Node2D A\n"},
+			[2]string{"bad/odd.ks", "extends Node\nfunc f():\n    Game.change_scene(\"bad/nothing.nscn\")\n    Audio.play(\"Sounds/hit.wav\")\n"},
+			[2]string{"bad/odd.nscn", "[Node2D] A\n    positon = 1\n    [Sprite2D] B\n        texture = \"none.png\"\n"})
+		project_with(..more[:])
+		count, said = look()
+		testing.expect_value(t, count, 8)
+		for want in ([]string{
+			"project.nuvia: main_scene: the file is called main.nscn, not Main.nscn", "project.nuvia: autoload.Score: there is no file points.ks", "autoload.Input: the engine already has something with that name", "icon: there is no file icon.png",
+			"main.nscn:5: the font none.ttf cannot be read: it is not there", "bad/broken.ks:1", "bad/broken.nscn:1: missing ']'",
+			"bad/odd.ks:3: there is no file bad/nothing.nscn", "bad/odd.ks:4: the file is called sounds/hit.wav, not Sounds/hit.wav", "bad/odd.nscn:2: a Node2D has no 'positon'", "bad/odd.nscn:4: the picture none.png is not there",
+		}) { testing.expectf(t, strings.contains(said, want), "it does not say %q:\n%s", want, said) }
+		when ODIN_OS == .Windows { testing.expect(t, strings.contains(said, "main.nscn:3: the file is called level2.nscn, not Level2.nscn")) }
+
+		// only a folder, or only a file
+		count, said = look("bad")
+		testing.expect(t, count == 4 && !strings.contains(said, "project.nuvia") && strings.contains(said, "bad/broken.ks:1"))
+		count, said = look("score.ks")
+		testing.expect(t, count == 1 && said == "")
+	})
 }

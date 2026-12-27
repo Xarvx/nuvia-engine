@@ -122,7 +122,8 @@ a_scene_inside_another :: proc(t: ^testing.T) {
 @(test)
 scenes_with_mistakes :: proc(t: ^testing.T) {
 	with_game(t, proc(t: ^testing.T) {
-		project_with({"a.nscn", "[Node] A\n    [b.nscn] B\n"}, {"b.nscn", "[Node] B\n    [a.nscn] A\n"}, {"bad.ks", "func _ready(:\n"}, {"good.ks", SLIME_KS}, {"broken.nscn", "[Node] X\n    [Sprite2D Y\n"})
+		project_with({"a.nscn", "[Node] A\n    [b.nscn] B\n"}, {"b.nscn", "[Node] B\n    [a.nscn] A\n"}, {"bad.ks", "func _ready(:\n"}, {"good.ks", SLIME_KS}, {"broken.nscn", "[Node] X\n    [Sprite2D Y\n"},
+			{"part.nscn", "[Node2D] Part\n    [Node2D] Body\n        [Node2D] Head\n"})
 		g := engine.g
 		g.edit_mode = true
 		refused := [][2]string{
@@ -166,6 +167,12 @@ scenes_with_mistakes :: proc(t: ^testing.T) {
 		testing.expect(t, strings.contains(what_it_said(), "@export"))
 		testing.expect_value(t, again(t, "[Node2D] A\n    script = \"bad.ks\"\n    speed = 2\n"), "[Node2D] A\n    script = \"bad.ks\"\n    speed = 2\n") // when it is right again, it has its values
 		what_it_said()
+
+		// a change in a node that the other scene does not have: the closest one it has, and the line stays
+		text := "[Node2D] A\n    [part.nscn] Part\n        $Body/Haed.rotation = 3\n"
+		testing.expect_value(t, again(t, text), text)
+		said := what_it_said()
+		testing.expectf(t, strings.contains(said, "again.nscn:3: 'Part' has nothing at 'Body/Haed' (did you mean 'Head'?)"), "%s", said)
 
 		// a scene that cannot be used leaves an empty node that remembers it
 		for scene in ([]string{"nothing.nscn", "broken.nscn", "a.nscn"}) {
@@ -249,5 +256,76 @@ maps_as_text :: proc(t: ^testing.T) {
 		}
 		testing.expect(t, !engine.tm_set(n, max(int), 0, 1) && !engine.tm_set(n, 0, min(int), 1))
 		engine.node_destroy(n); engine.node_destroy(m)
+	})
+}
+
+@(test)
+a_scene_that_starts_as_another :: proc(t: ^testing.T) {
+	with_game(t, proc(t: ^testing.T) {
+		BIG :: "[slime.nscn] Big\n    speed = 7\n    scale = Vec2(2, 2)\n    $Body.modulate = \"#0000ff\"\n    [Label] Body/Crown\n"
+		MAIN :: "[Node2D] Main\n    [big.nscn] Boss\n        $Body.modulate = \"#ffffff\"\n        $Body/Crown.text = \"king\"\n        [Label] Name\n"
+		project_with({"slime.nscn", SLIME}, {"slime.ks", SLIME_KS}, {"big.nscn", BIG}, {"main.nscn", MAIN})
+		g := engine.g
+		main, err := engine.load_scene("main.nscn")
+		testing.expect_value(t, err, "")
+		engine.node_add_child(g.root, main)
+		boss := engine.node_get(main, "Boss")
+		testing.expect(t, boss.scale == {2, 2} && ks.field_of(boss.native.instance, "speed")^.(f64) == 7)
+		testing.expect(t, engine.node_get(boss, "Body").color == {1, 1, 1, 1} && engine.node_get(boss, "Body/Crown").text == "king" && engine.node_get(boss, "Body/Tag").text == "hi")
+		engine.node_destroy(main)
+
+		g.edit_mode = true
+		big: ^engine.Node
+		big, err = engine.load_scene("big.nscn")
+		testing.expect(t, err == "" && big.scene_path == "slime.nscn" && big.from == nil && engine.node_get(big, "Body").from == big && engine.node_get(big, "Body/Crown").from == nil)
+		testing.expect_value(t, engine.scene_to_string(big, context.temp_allocator), BIG)
+		testing.expect_value(t, engine.node_base(big).scale, engine.Vec2{1, 1})
+		engine.prop_reset(big, engine.node_base(big), engine.find_prop(.Node2D, "scale"))
+		testing.expect(t, !strings.contains(engine.node_to_string(big), "scale"))
+		engine.scene_detach(big)
+		testing.expect(t, strings.has_prefix(engine.node_to_string(big), "[Node2D] Big\n    script = \"slime.ks\"\n    speed = 7\n") && strings.contains(engine.node_to_string(big), "[Label] Eye"))
+		engine.node_destroy(big)
+
+		main, err = engine.load_scene("main.nscn")
+		testing.expect_value(t, engine.scene_to_string(main, context.temp_allocator), MAIN)
+		boss = engine.node_get(main, "Boss")
+		testing.expect(t, engine.node_get(boss, "Body").from == boss && engine.node_get(boss, "Body/Crown").from == boss && engine.scene_top(engine.node_get(boss, "Body/Tag")) == boss)
+		testing.expect_value(t, engine.node_base(engine.node_get(boss, "Body")).color, engine.Color{0, 0, 1, 1}) // as big.nscn says, not slime.nscn
+		testing.expect(t, engine.scene_uses("main.nscn", "slime.nscn") && engine.scene_uses("big.nscn", "slime.nscn") && !engine.scene_uses("slime.nscn", "big.nscn") && engine.scene_uses("a.nscn", "a.nscn"))
+		engine.scene_detach(boss) // now it is made here, but it was still slime.nscn inside big.nscn
+		testing.expect(t, boss.scene_path == "" && engine.node_get(boss, "Body").from == nil)
+		testing.expect_value(t, what_it_said(), "")
+		engine.node_destroy(main)
+		engine.scenes_forget()
+	})
+}
+
+@(test)
+names_that_need_care_in_a_scene :: proc(t: ^testing.T) {
+	with_game(t, proc(t: ^testing.T) {
+		project_with({"slime.nscn", "[Node2D] Slime\n    [Label] it's a \"tag\"\n    [Label] back\\slash\n    [Label] dot.dot = 1\n"})
+		engine.g.edit_mode = true
+		text := "[Node2D] Main\n    [slime.nscn] S\n        $\"back\\\\slash\".text = \"b\"\n        $\"dot.dot = 1\".text = \"c\"\n        $\"it's a \\\"tag\\\"\".text = \"a\"\n"
+		root, err := engine.parse_scene(text, "t.nscn")
+		testing.expect_value(t, err, "")
+		testing.expect_value(t, what_it_said(), "")
+		s := engine.node_get(root, "S")
+		testing.expect(t, s.children[0].text == "a" && s.children[1].text == "b" && s.children[2].text == "c")
+		first := engine.scene_to_string(root, context.temp_allocator)
+		testing.expect_value(t, again(t, first), first)
+		testing.expectf(t, strings.count(first, "$") == 3, "%s", first)
+		// a number at the end goes on counting
+		for want in ([]string{"Coin", "Coin2", "Coin3"}) {
+			n := engine.node_new(.Node, "Coin")
+			engine.node_add_child(root, n)
+			engine.node_unique_name(root, n)
+			testing.expect_value(t, n.name, want)
+		}
+		n := engine.node_new(.Node, "Coin2")
+		engine.node_add_child(root, n)
+		engine.node_unique_name(root, n)
+		testing.expect_value(t, n.name, "Coin4")
+		engine.node_destroy(root)
+		engine.scenes_forget()
 	})
 }

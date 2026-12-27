@@ -1,0 +1,30 @@
+[Node2D] Garden
+    script = "garden.ks"
+    [ColorRect] Sky
+        z_index = -10
+        size = Vec2(960, 540)
+        color = "#bde0fe"
+    [ColorRect] Grass
+        position = Vec2(0, 330)
+        z_index = -9
+        size = Vec2(960, 210)
+        color = "#90be6d"
+    [bed.nscn] Bed1
+        position = Vec2(200, 400)
+    [bed.nscn] Bed2
+        position = Vec2(520, 440)
+        $Left.visible = false
+        $Middle/Petals.color = "#8ecae6"
+        [Label] Middle/Sign
+            position = Vec2(-40, -4)
+            text = "mine"
+            font_size = 14
+            align = "center"
+            size = Vec2(80, 0)
+    [flowers/rose.nscn] Rose
+        position = Vec2(790, 420)
+    [Label] Hint
+        position = Vec2(16, 14)
+        text = "One flower, used many times. Click to plant another."
+        font_size = 20
+        color = "#26415e"

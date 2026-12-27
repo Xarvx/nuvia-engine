@@ -1,5 +1,6 @@
 package engine
 
+import "core:fmt"
 import "core:strings"
 import "core:time"
 import SDL "vendor:sdl2"
@@ -16,6 +17,7 @@ Texture :: struct {
 	missing:   bool,
 	problem:   string,    // of a missing one: "is not there"
 	tried:     time.Tick, // when it was last looked for
+	stamp:     i64,       // when the file was written
 	image3:    ^Image3,   // its pixels for 3D surfaces, made on first use (model3d.odin)
 	no_image3: bool,
 }
@@ -31,6 +33,12 @@ load_texture :: proc(path: string) -> ^Texture {
 	g.textures[t.path] = t
 	texture_fill(t)
 	return t
+}
+
+// Editor: reads again the pictures whose file is another one now.
+textures_refresh :: proc() {
+	if vfs.pack != nil { return }
+	for _, t in g.textures { if !t.missing && file_mtime(fmt.tprintf("%s/%s", vfs.root, t.file)) != t.stamp { texture_fill(t) } }
 }
 
 // While developing, a picture that was missing may have come.
@@ -59,6 +67,7 @@ texture_fill :: proc(t: ^Texture) -> bool {
 	}
 	texture_upload(t, pixels, w, h)
 	t.size, t.missing, t.problem = {f32(w), f32(h)}, false, ""
+	if vfs.pack == nil { t.stamp = file_mtime(fmt.tprintf("%s/%s", vfs.root, file)) }
 	if t.file != file { delete(t.file); t.file = strings.clone(file) } // the cache of localized_path empties when the language changes
 	image3_free(t.image3)
 	t.image3, t.no_image3 = nil, false

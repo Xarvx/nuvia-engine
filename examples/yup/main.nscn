@@ -1,17 +1,17 @@
 [Node2D] Main
     script = "main.ks"
     [ColorRect] Backdrop
+        z_index = -10
         size = Vec2(960, 540)
         color = "#2b2d42"
-        z_index = -10
     [Shape2D] Ground
         position = Vec2(480, 20)
+        body = "static"
         size = Vec2(960, 40)
         color = "#8d99ae"
-        body = "static"
     [Walker2D] Hero
-        position = Vec2(200, 276)
         script = "hero.ks"
+        position = Vec2(200, 276)
         [ColorRect] Look
             position = Vec2(-16, 0)
             size = Vec2(32, 48)
@@ -23,6 +23,5 @@
         font_size = 18
     [Label] Status
         position = Vec2(16, 470)
-        text = ""
         translate = false
         font_size = 18

@@ -134,7 +134,7 @@ los que están en un sitio, además, `position, global_position, rotation, scale
 Lo que no vale se dice con su línea y no cambia nada: `position = 3` da *'position' of Node2D must be a Vec2, got 3*, y un nombre mal escrito, el más parecido
 (*did you mean 'position'?*).
 
-Crear: `var n = ColorRect.new()`. Escenas: `Game.instantiate("enemy.nscn")`, `Game.change_scene("level2.nscn")`.
+Crear: `var n = ColorRect.new()`. Escenas: `Game.instantiate("enemy.nscn")`, `Game.change_scene("level2.nscn")`; ver SCENES.md.
 
 **Un nodo liberado cuenta como `null`** para quien lo guardara: `if target:` basta para saber si sigue ahí, y `target == null` es cierto. Usarlo (leer una propiedad, llamar a un método) es un error que dice qué nodo era.
 

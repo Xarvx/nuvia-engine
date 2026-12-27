@@ -26,15 +26,7 @@ zoom_at :: proc(screen: Vec2, factor: f32) {
 	ed.cam_pos = before - (screen - vp_center()) / ed.cam_zoom
 }
 
-transform_inverse :: proc(t: engine.Transform2D) -> engine.Transform2D {
-	det := t.x.x * t.y.y - t.y.x * t.x.y
-	if det == 0 { return engine.TRANSFORM_IDENTITY }
-	inv := 1 / det
-	xx, xy := t.y.y * inv, -t.x.y * inv
-	yx, yy := -t.y.x * inv, t.x.x * inv
-	o := Vec2{-(xx * t.o.x + yx * t.o.y), -(xy * t.o.x + yy * t.o.y)}
-	return engine.Transform2D{x = {xx, xy}, y = {yx, yy}, o = o}
-}
+transform_inverse :: engine.transform_inverse
 
 // Local-space rectangle of a node. `area` is false for nodes drawn only as a marker.
 node_bounds :: proc(n: ^Node) -> (off, size: Vec2, area: bool) {
@@ -86,11 +78,41 @@ hit_test :: proc(n: ^Node, world: Vec2) -> bool {
 	return abs(local.x) <= 10 / ed.cam_zoom && abs(local.y) <= 10 / ed.cam_zoom
 }
 
+// The node that is on top at a place. What is hidden is not there, with all it holds; a scene that is locked, neither.
 pick :: proc(n: ^Node, world: Vec2, best: ^^Node, best_z: ^int) {
-	if engine.is_2d(n) && n.visible && !n.locked {
-		if hit_test(n, world) && n.z_index >= best_z^ { best^ = n; best_z^ = n.z_index }
-	}
+	if !n.visible || (n.locked && n.scene_path != "") { return }
+	if engine.is_2d(n) && !n.locked && hit_test(n, world) && n.z_index >= best_z^ { best^ = n; best_z^ = n.z_index }
 	for c in n.children { pick(c, world, best, best_z) }
+}
+
+// What a click on a node chooses. When another scene brought it, the whole of that scene; from there, each double click goes one
+// level deeper, down to the node itself, and a click on something else of the same level chooses that.
+pick_level :: proc(hit: ^Node, deeper: bool) -> ^Node {
+	if hit == nil { return nil }
+	levels := make([dynamic]^Node, context.temp_allocator) // from the outside in
+	for n := hit; n != nil; n = n.from { inject_at(&levels, 0, n) }
+	for n, i in levels { if n == ed.selected { return levels[min(deeper ? i + 1 : i, len(levels) - 1)] } }
+	if ed.selected != nil && ed.selected.from != nil { for n in levels { if n.from == ed.selected.from { return n } } }
+	return levels[0]
+}
+
+// Two presses in the view, one right after the other and in the same place.
+view_pressed_twice :: proc(mx, my: i32) -> (twice: bool) {
+	@(static) at: [2]i32
+	@(static) when_: u64
+	now := SDL.GetTicks64()
+	twice = now - when_ < 400 && abs(mx - at.x) < 5 && abs(my - at.y) < 5
+	at, when_ = {mx, my}, twice ? 0 : now // a third one starts again
+	return
+}
+
+// What there is under the pointer: the node a click would choose, and the place of the world.
+view_at :: proc(mx, my: i32) -> (under: ^Node, world: Vec2) {
+	world = screen_to_world({f32(mx), f32(my)})
+	z := min(int)
+	if root := scene_root(); root != nil { pick(root, world, &under, &z) }
+	if st := snap_step(); st > 0 { world = {math.round(world.x / st) * st, math.round(world.y / st) * st} } else { world = {math.round(world.x), math.round(world.y)} }
+	return pick_level(under, false), world
 }
 
 viewport_input :: proc(over_vp: bool, mx, my: i32) {
@@ -156,6 +178,7 @@ viewport_input :: proc(over_vp: bool, mx, my: i32) {
 			hit: ^Node
 			z := min(int)
 			if root := scene_root(); root != nil { pick(root, world, &hit, &z) }
+			hit = pick_level(hit, view_pressed_twice(mx, my))
 			if hit == nil && over_vp {
 				marquee_begin(mx, my, ed.click_ctrl || ed.click_shift)
 			} else if hit != nil && (ed.click_ctrl || ed.click_shift) { // Ctrl / Shift + click adds or removes one node
@@ -329,12 +352,13 @@ frame_rect :: proc(a, b: Vec2) {
 	for i in 0 ..< 4 { line(p[i], p[(i + 1) % 4]) }
 }
 
-draw_overlays :: proc(n: ^Node) {
+draw_overlays :: proc(n: ^Node, inside_hidden := false) {
 	r := engine.g.renderer
-	if engine.is_2d(n) {
+	selected := n == ed.selected || in_multi(n)
+	hidden := inside_hidden || !n.visible
+	if engine.is_2d(n) && (!hidden || selected) {
 		t := engine.node_global_transform(n)
 		off, size, area := node_bounds(n)
-		selected := n == ed.selected || in_multi(n)
 		if area {
 			c := [4]Vec2{off, off + {size.x, 0}, off + size, off + {0, size.y}}
 			s: [4]Vec2
@@ -364,7 +388,7 @@ draw_overlays :: proc(n: ^Node) {
 			line(p - {0, 8}, p + {0, 8})
 		}
 	}
-	for c in n.children { draw_overlays(c) }
+	for c in n.children { draw_overlays(c, hidden) }
 }
 
 // Joint2D: lines to the bodies it ties, and its axis (slider / wheel).

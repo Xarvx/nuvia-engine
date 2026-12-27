@@ -41,7 +41,7 @@ pick_begin :: proc(mode: Pick_Mode, token, title, current: string) {
 	pk.filter_len = 0
 	pk.none_ok = true
 	clear(&pk.exts)
-	mn.pick_open = false
+	np.open = false
 }
 
 pick_file :: proc(token, title: string, exts: []string, current := "") {
@@ -258,25 +258,4 @@ picker_window :: proc(ctx: ^mu.Context, w, h: i32) {
 		mu.end_window(ctx)
 	}
 	if !cnt.open { pk.mode = .None }
-}
-
-// "label  [ path text box ] [...]": the usual path field plus the button that opens the visual picker.
-// Returns {.SUBMIT} when a path was entered with Enter or chosen in the picker (the text box then holds it).
-picker_field :: proc(ctx: ^mu.Context, label: string, buf: []u8, len_: ^int, mode: Pick_Mode, title: string, exts: []string, from: ^Node = nil, label_w: i32 = LABEL_W) -> mu.Result_Set {
-	mu.layout_row(ctx, {label_w, -40, 30}, 26)
-	mu.label(ctx, label)
-	res := tbox(ctx, buf, len_)
-	token := fmt.tprintf("%v", ctx.last_id)
-	if icon_button(ctx, mode == .Node || mode == .Name ? IC_NODE : (mode == .Folder ? IC_FOLDER_OPEN : IC_FOLDER_OPEN), T("Choose from a list..."), false, C_TEXT) {
-		cur := string(buf[:len_^])
-		switch mode {
-		case .File:   pick_file(token, title, exts, cur)
-		case .Node:   pick_node(token, title, from, cur)
-		case .Folder: pick_folder(token, title, cur)
-		case .Name:   pick_name(token, title, exts, cur)
-		case .None:
-		}
-	}
-	if v, ok := pick_take(token); ok { set_buf(buf, len_, v); res += {.SUBMIT} }
-	return res
 }

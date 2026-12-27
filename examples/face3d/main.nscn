@@ -12,24 +12,24 @@
         position = Vec3(0.25, 0.1, 5.2)
         fov = 40
     [Mesh3D] Neck
-        shape = "cylinder"
         position = Vec3(0, -1.15, -0.1)
+        shape = "cylinder"
         size = Vec3(0.7, 0.7, 0.7)
         color = "#f5ccaa"
     [Mesh3D] Body
-        shape = "sphere"
         position = Vec3(0, -2.15, -0.15)
+        shape = "sphere"
         size = Vec3(2.5, 1.8, 1.5)
         color = "#3d8cad"
     [Mesh3D] Face
         model = "face.glb"
         animation = "idle"
     [Mesh3D] Friend
+        position = Vec3(-2.5, 0.1, -2)
+        rotation = Vec3(0, 25, 8)
         model = "face.glb"
         morph.smile = 1
         morph.blink = 1
-        position = Vec3(-2.5, 0.1, -2)
-        rotation = Vec3(0, 25, 8)
         color = "#ffd9c8"
     [TouchButton] Happy
         position = Vec2(1160, 150)

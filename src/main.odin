@@ -6,7 +6,6 @@ import "core:path/filepath"
 import "core:strings"
 import "editor"
 import "engine"
-import ks "kscript"
 
 USAGE :: `Nuvia Engine %s
 
@@ -15,7 +14,7 @@ Usage:
   nuvia run [project_dir]            Run a project (default: current folder)
         [--scene <file.nscn>]
   nuvia new <dir> [name]             Create a new project from the starter template
-  nuvia check <file.ks | dir>        Syntax-check KScript files
+  nuvia check [file | dir]           Look for mistakes: settings, scripts, scenes and the files they name
   nuvia export <platform> [dir]      Export a project. Platforms: windows, linux, macos, android
         [-o <out_dir>] [--install]       (--install: android only, adb install + launch)
   nuvia templates install <platform|all>   Download export templates (windows, linux, macos, android)
@@ -67,8 +66,7 @@ main :: proc() {
 		pname := len(args) > 2 && args[2] != "--empty" ? args[2] : filepath.base(args[1])
 		if !new_project(args[1], pname, empty) { os.exit(1) }
 	case "check":
-		if len(args) < 2 { fmt.eprintln("usage: nuvia check <file.ks | dir>"); os.exit(2) }
-		if !check_path(args[1]) { os.exit(1) }
+		if !check_path(len(args) > 1 ? args[1] : ".") { os.exit(1) }
 	case "templates":
 		if len(args) < 3 || args[1] != "install" { fmt.eprintln("usage: nuvia templates install <windows|linux|macos|android|all>"); os.exit(2) }
 		if !templates_install(args[2], filepath.dir(exe)) { os.exit(1) }
@@ -94,25 +92,36 @@ main :: proc() {
 	}
 }
 
+// Looks for mistakes in a file, a folder or a whole project (engine/check.odin). False = something does not work.
 check_path :: proc(path: string) -> bool {
-	ok_all := true
-	check_file :: proc(p: string) -> bool {
-		data, ok := engine.read_file(p)
-		if !ok { fmt.eprintfln("cannot read %s", p); return false }
-		_, err := ks.parse_script(string(data), p)
-		if err != "" { fmt.eprintln(err); return false }
-		fmt.printfln("ok  %s", p)
-		return true
+	@(static) errors, warnings: int
+	root, inside, has_project := project_of(path)
+	if root == "" { fmt.eprintfln("there is nothing at %s", path); return false }
+	engine.vfs_mount_dir(root)
+	if !engine.init(headless = true, editor = true, no_project = !has_project) { return false }
+	errors, warnings = 0, engine.g.problems // those of the settings
+	engine.g.on_report = proc(error: bool, text: string) { if error { errors += 1 } else { warnings += 1 } }
+	count := engine.check_project(inside)
+	engine.g.on_report = nil
+	plural :: proc(n: int, what: string) -> string { return fmt.tprintf("%d %s%s", n, what, n == 1 ? "" : "s") }
+	if errors + warnings == 0 { fmt.printfln("All good: %s checked", plural(count, "file")) } else {
+		fmt.printfln("%s checked: %s, %s", plural(count, "file"), plural(errors, "error"), plural(warnings, "warning"))
 	}
-	if strings.has_suffix(path, ".ks") { return check_file(path) }
-	infos, err := os.read_all_directory_by_path(path, context.temp_allocator)
-	if err != nil { fmt.eprintfln("cannot read directory %s", path); return false }
-	for info in infos {
-		full, _ := filepath.join({path, info.name}, context.temp_allocator)
-		if info.type == .Directory { if !strings.has_prefix(info.name, ".") && !check_path(full) { ok_all = false } }
-		else if strings.has_suffix(info.name, ".ks") { if !check_file(full) { ok_all = false } }
+	return errors == 0
+}
+
+// The project something belongs to: the nearest folder with a project.nuvia, going up. Without one, the folder it is in.
+project_of :: proc(path: string) -> (root, inside: string, ok: bool) {
+	full, err := os.get_absolute_path(path, context.temp_allocator)
+	if err != nil || !os.exists(full) { return }
+	full, _ = strings.replace_all(full, "\\", "/", context.temp_allocator)
+	full = strings.trim_right(full, "/")
+	for dir := full; dir != ""; dir = dir[:max(strings.last_index_byte(dir, '/'), 0)] {
+		if os.exists(fmt.tprintf("%s/project.nuvia", dir)) { return dir, strings.trim_prefix(full[len(dir):], "/"), true }
 	}
-	return ok_all
+	if os.is_dir(full) { return full, "", false }
+	cut := strings.last_index_byte(full, '/')
+	return full[:cut], full[cut + 1:], false
 }
 
 // `empty`: only project.nuvia and a main scene with one empty Node2D (no example script, no player).

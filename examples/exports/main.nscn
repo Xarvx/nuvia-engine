@@ -3,12 +3,12 @@
     greeting = "Hola desde la escena"
     speed = 90.0
     [Label] Title
+        position = Vec2(-280, -40)
         text = "..."
         font_size = 28
-        position = Vec2(-280, -40)
         color = "#f4f1de"
     [Node2D] Pivot
         [ColorRect] Box
-            size = Vec2(40, 40)
             position = Vec2(-20, -20)
+            size = Vec2(40, 40)
             color = "#ef8354"

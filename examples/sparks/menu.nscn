@@ -18,36 +18,35 @@
         model = "isle.glb"
         size = Vec3(5, 4, 5)
     [Mesh3D] Lighthouse
-        model = "lighthouse.glb"
         position = Vec3(3.2, 0, -2.2)
+        model = "lighthouse.glb"
         size = Vec3(0.6, 0.6, 0.6)
     [Mesh3D] Pine1
-        model = "pine.glb"
         position = Vec3(-3.4, 0, -2)
-    [Mesh3D] Pine2
         model = "pine.glb"
+    [Mesh3D] Pine2
         position = Vec3(-2, 0, -3.4)
+        model = "pine.glb"
         size = Vec3(1.2, 1.2, 1.2)
     [Mesh3D] Nubi
-        model = "nubi.glb"
-        animation = "wave"
         position = Vec3(-1.9, 0, 1.2)
         rotation = Vec3(0, 15, 0)
+        model = "nubi.glb"
+        animation = "wave"
     [Mesh3D] Grump
-        model = "grump.glb"
-        animation = "dance"
         position = Vec3(-3.3, 0, 0.4)
         rotation = Vec3(0, 25, 0)
-        morph.happy = 1.0
+        model = "grump.glb"
+        animation = "dance"
+        morph.happy = 1
     [Mesh3D] Star
-        model = "star.glb"
         position = Vec3(-1.1, 2.4, 1.2)
+        model = "star.glb"
         color = "#ffd860"
         glow = 0.75
         [Lamp3D] Glow
             color = "#ffc860"
             energy = 1.2
-            range = 6
     [Sprite2D] Logo
         position = Vec2(900, 150)
         texture = "logo.png"
@@ -55,7 +54,6 @@
         script = "panel.ks"
         position = Vec2(900, 300)
         [TouchButton] Continue
-            position = Vec2(0, 0)
             size = Vec2(360, 58)
             text = "menu.continue"
             font_size = 28
@@ -72,8 +70,8 @@
         [TouchButton] Language
             position = Vec2(0, 216)
             size = Vec2(360, 58)
-            translate = false
             text = "English"
+            translate = false
             font_size = 28
         [TouchButton] Quit
             position = Vec2(0, 288)
@@ -82,8 +80,8 @@
             font_size = 28
     [Label] Best
         position = Vec2(700, 640)
-        size = Vec2(400, 0)
-        align = "center"
         translate = false
         font_size = 26
+        align = "center"
+        size = Vec2(400, 0)
         color = "#ffc860"

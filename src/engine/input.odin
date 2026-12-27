@@ -167,7 +167,6 @@ key_down :: proc(name: string) -> bool {
 	return sc != .UNKNOWN && code_down(sc)
 }
 
-@(private = "file")
 key_names :: proc() -> []string {
 	names := make([dynamic]string, context.temp_allocator)
 	for sc in 0 ..< PSEUDO_MOUSE { if s := string(SDL.GetScancodeName(SDL.Scancode(sc))); s != "" { append(&names, s) } }

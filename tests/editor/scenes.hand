@@ -1,0 +1,44 @@
+# examples/scenes: scenes inside scenes, in the tree and in the view
+wait 5
+click tree:Bed1
+expect selected Bed1
+expect screen Detach from its scene
+# a scene is folded until somebody opens it
+expect not screen Middle
+click tree:Bed1-126,0
+expect screen Middle
+click tree:Bed1/Middle
+expect selected Bed1/Middle
+expect screen Part of
+# what the other scene brought stays where it is
+key Delete
+expect status part of bed.nscn
+expect scene [bed.nscn] Bed1\n        position
+# the inspector: a change here, that can be put back
+click tree:Hint
+expect selected Hint
+# a click in the view goes in little by little
+click 497,402
+expect selected Bed1
+dclick 497,402
+expect selected Bed1/Middle
+dclick 497,402
+expect selected Bed1/Middle/Petals/Heart
+click 200,120
+# a copy, and everything undone
+click tree:Bed1
+key ctrl+d
+expect selected Bed3
+expect scene [bed.nscn] Bed3
+key ctrl+z
+expect not scene Bed3
+key ctrl+shift+z
+expect scene Bed3
+key ctrl+z
+# free of its scene
+rclick tree:Bed2
+click "Detach from its scene"
+expect not scene [bed.nscn] Bed2
+expect scene [flowers/flower.nscn] Middle
+key ctrl+z
+expect scene [bed.nscn] Bed2

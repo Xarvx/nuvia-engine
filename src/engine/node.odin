@@ -3,6 +3,7 @@ package engine
 import "base:runtime"
 import "core:fmt"
 import "core:slice"
+import "core:strconv"
 import "core:strings"
 import ks "../kscript"
 
@@ -419,8 +420,11 @@ node_unique_name :: proc(parent, child: ^Node) {
 		for c in parent.children { if c != child && c.name == name { return true } }
 		return false
 	}
-	name := child.name
-	for i := 2; taken(parent, child, name); i += 1 { name = fmt.tprintf("%s%d", child.name, i) }
+	if !taken(parent, child, child.name) { return }
+	word, next := strings.trim_right(child.name, "0123456789"), 2 // after "Coin7" comes "Coin8"
+	if number, ok := strconv.parse_int(child.name[len(word):], 10); ok && word != "" && number < 1 << 40 { next = number + 1 } else { word = child.name }
+	name := fmt.tprintf("%s%d", word, next)
+	for ; taken(parent, child, name); next += 1 { name = fmt.tprintf("%s%d", word, next) }
 	set_text(&child.name, name)
 }
 

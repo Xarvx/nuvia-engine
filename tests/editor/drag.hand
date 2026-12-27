@@ -1,0 +1,26 @@
+# examples/scenes: files that are dragged from their panel, and rows of the tree
+wait 5
+# on the view: where it is dropped
+drag file:flowers/flower.nscn 640,300
+expect scene [flowers/flower.nscn] Flower\n
+expect selected Flower
+expect screen flower.nscn
+key ctrl+z
+expect not scene ] Flower\n
+# in the tree: inside a node
+drag file:flowers/rose.nscn tree:Rose
+expect scene [flowers/rose.nscn] Rose\n        position = Vec2(790, 420)\n        [flowers/rose.nscn] Rose\n
+key ctrl+z
+# not inside itself
+drag file:main.nscn 640,300
+expect status This scene cannot be inside itself
+# a row on the edge of another one: before it
+drag tree:Hint tree:Sky+0,-10
+expect scene [Node2D] Garden\n    script = "garden.ks"\n    [Label] Hint
+key ctrl+z
+expect not scene "garden.ks"\n    [Label] Hint
+# a file into a folder: whoever names it says the new place
+drag file:garden.ks file:flowers
+expect scene script = "flowers/garden.ks"
+expect file:main.nscn script = "flowers/garden.ks"
+expect file:flowers/garden.ks extends Node2D

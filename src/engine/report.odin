@@ -38,6 +38,7 @@ report_start :: proc() {
 		g.problems += 1
 		fmt.eprintfln("%s: %s", kind, text)
 		konsole_log(fmt.tprintf("%s: %s", kind, text))
+		if g.on_report != nil { g.on_report(kind == "error", text) }
 	}
 	g.interp.on_error = proc(text: string) { report("error", text) }
 	g.interp.on_warn = proc(text: string) { report("warning", text) }

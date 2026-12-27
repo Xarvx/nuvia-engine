@@ -11,7 +11,8 @@ nuvia export android MiJuego       # -> <Nombre>.apk firmado con la clave de deb
 nuvia export android MiJuego --install   # además lo instala por adb y lo lanza
 ```
 
-`nuvia export` valida todos los `.ks` antes de empaquetar. Linux y macOS salen como `.tar` para conservar el bit de ejecución aunque se exporte desde Windows.
+`nuvia export` hace antes lo mismo que `nuvia check`: mira los ajustes, los scripts, las escenas y los archivos que nombran, y con un error no exporta. También avisa de lo que solo falla
+fuera de Windows, como un archivo nombrado con otras mayúsculas. Linux y macOS salen como `.tar` para conservar el bit de ejecución aunque se exporte desde Windows.
 
 Las plantillas se publican como assets de las *releases* de <https://github.com/Xarvx/nuvia-export-templates> (una por versión del motor, `v<ENGINE_VERSION>`).
 `NUVIA_TEMPLATES_URL` cambia la URL base (espejo o servidor local). También se pueden compilar a mano (ver abajo).

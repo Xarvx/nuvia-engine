@@ -1,10 +1,6 @@
 package editor
 
-import "core:fmt"
 import "core:math"
-import "core:os"
-import "core:path/filepath"
-import "core:strconv"
 import "core:strings"
 import "../engine"
 import "core:text/edit"
@@ -62,6 +58,7 @@ C_BG        :: [4]u8{24, 26, 33, 255}   // panels
 C_BG_DEEP   :: [4]u8{18, 20, 26, 255}   // inputs, code area
 C_BG_RAISED :: [4]u8{32, 35, 44, 255}   // headers, bars
 C_BORDER    :: [4]u8{46, 50, 62, 255}
+C_EDGE      :: [4]u8{74, 82, 102, 255} // of menus and windows
 C_TEXT      :: [4]u8{228, 232, 242, 255}
 C_TEXT_DIM  :: [4]u8{160, 168, 186, 255}
 C_ACCENT    :: [4]u8{88, 145, 255, 255}
@@ -160,33 +157,11 @@ ui_zoom_step :: proc(dir: int) {
 	ui_set_want(s[clamp(best + dir, 0, len(s) - 1)])
 }
 
-prefs_file :: proc() -> string { return fmt.aprintf("%s/.nuvia/editor.txt", home_dir()) }
-
-load_prefs :: proc() {
-	data, ok := engine.read_file(prefs_file(), context.temp_allocator)
-	if !ok { return }
-	for line in strings.split_lines(string(data), context.temp_allocator) {
-		if eq := strings.index_byte(line, '='); eq >= 0 { menus_prefs_load(strings.trim_space(line[:eq]), strings.trim_space(line[eq + 1:])) }
-		if strings.has_prefix(line, "ui_scale") {
-			if eq := strings.index_byte(line, '='); eq >= 0 {
-				if v, vok := strconv.parse_f32(strings.trim_space(line[eq + 1:])); vok { ed.ui.want = clamp(v, 1, 2); ed.ui.scale = 1 }
-			}
-		} else if strings.has_prefix(line, "language") {
-			if eq := strings.index_byte(line, '='); eq >= 0 { lang.want = strings.clone(strings.trim_space(line[eq + 1:])) }
-		}
-	}
-}
-
-save_prefs :: proc() {
-	f := prefs_file()
-	os.make_directory_all(filepath.dir(f))
-	engine.write_file(f, transmute([]byte)fmt.tprintf("ui_scale = %.2f\nlanguage = %s\n%s", ed.ui.want, lang.want == "" ? "auto" : lang.want, menus_prefs_text()))
-}
-
 // Mouse position in UI (logical) units; `nil` outputs are allowed like SDL's.
 mouse_state :: proc(x, y: ^i32) -> u32 {
 	px, py: i32
-	b := SDL.GetMouseState(&px, &py)
+	b: u32
+	if hand_drives() { px, py, b = hand_mouse() } else { b = SDL.GetMouseState(&px, &py) }
 	if ed.lmb_latch { b |= u32(SDL.BUTTON_LMASK) } // a click shorter than a frame still counts for one frame
 	s := max(ed.ui.scale, 1)
 	if x != nil { x^ = i32(f32(px) / s) }
@@ -216,7 +191,8 @@ ui_init :: proc(ui: ^UI, renderer: ^SDL.Renderer) {
 		get_clipboard = proc(_: rawptr) -> (string, bool) {
 			t := SDL.GetClipboardText()
 			if t == nil { return "", false }
-			return string(t), true
+			defer SDL.free(rawptr(t))
+			return strings.clone(string(t), context.temp_allocator), true
 		},
 	)
 	// the text-edit state needs allocators for its undo history (nil allocators crash on the 2nd keystroke)
@@ -397,6 +373,8 @@ mu_fill_round :: proc(ctx: ^mu.Context, rect: mu.Rect, rad: i32, c: mu.Color) {
 	}
 }
 
+drawing_panel: bool // what is being drawn is one of the panels, not a window over them
+
 draw_frame :: proc(ctx: ^mu.Context, rect: mu.Rect, colorid: mu.Color_Type) {
 	c := ctx.style.colors[colorid]
 	#partial switch colorid {
@@ -411,6 +389,10 @@ draw_frame :: proc(ctx: ^mu.Context, rect: mu.Rect, colorid: mu.Color_Type) {
 		mu.draw_rect(ctx, {rect.x, rect.y + rect.h - 1, rect.w, 1}, ctx.style.colors[.BORDER])
 		return
 	case .WINDOW_BG, .PANEL_BG:
+		if colorid == .WINDOW_BG && !drawing_panel { // over the panels, that have the same colour: an edge and a shadow
+			for i in i32(2) ..= 8 { mu.draw_rect(ctx, {rect.x - i, rect.y - i + 2, rect.w + 2 * i, rect.h + 2 * i}, {0, 0, 0, 22}) }
+			mu.draw_rect(ctx, {rect.x - 1, rect.y - 1, rect.w + 2, rect.h + 2}, mu_col(C_EDGE))
+		}
 		mu.draw_rect(ctx, rect, c)
 		return
 	}

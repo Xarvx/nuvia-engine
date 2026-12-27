@@ -4,8 +4,6 @@ package editor
 // preferences). `Panel_Id` / `Dock_Area` / `lay.dock` are the seam for re-docking panels later: every panel is
 // placed from this table (see `panel_rect`), so moving one to another side only changes `lay.dock`, not the panels.
 
-import "core:strconv"
-import mu "vendor:microui"
 import SDL "vendor:sdl2"
 import "../engine"
 
@@ -58,7 +56,7 @@ layout_event :: proc(e: ^SDL.Event, w, h: i32) -> bool {
 	#partial switch e.type {
 	case .MOUSEBUTTONDOWN:
 		if e.button.button == SDL.BUTTON_LEFT {
-			if s := splitter_at(i32(f32(e.button.x) / sc), i32(f32(e.button.y) / sc), w, h); s != .None && !popup_open() {
+			if s := splitter_at(i32(f32(e.button.x) / sc), i32(f32(e.button.y) / sc), w, h); s != .None && !menu_is_open() {
 				lay_drag = s
 				return true
 			}
@@ -82,11 +80,6 @@ layout_event :: proc(e: ^SDL.Event, w, h: i32) -> bool {
 			return true
 		}
 	}
-	return false
-}
-
-popup_open :: proc() -> bool {
-	for name in POPUPS { if mu.get_container(&ed.ui.ctx, name).open { return true } }
 	return false
 }
 
@@ -115,17 +108,4 @@ layout_draw :: proc(w, h: i32) {
 layout_reset :: proc() {
 	lay.left_w, lay.right_w, lay.console_h, lay.left_split = 0, 0, 0, 0
 	save_prefs()
-}
-
-layout_prefs_load :: proc(key, value: string) -> bool {
-	v, ok := strconv.parse_int(value)
-	if !ok { return false }
-	switch key {
-	case "lay_left":    lay.left_w = i32(v)
-	case "lay_right":   lay.right_w = i32(v)
-	case "lay_console": lay.console_h = i32(v)
-	case "lay_split":   lay.left_split = i32(v)
-	case: return false
-	}
-	return true
 }

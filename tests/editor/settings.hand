@@ -1,0 +1,89 @@
+# examples/scenes: the settings of the project
+wait 5
+click Project
+wait 5
+click "Project settings..."
+wait 3
+expect screen GAME
+# a text, a number and one of a few. Nothing is written until it is applied
+click "Name+170,0"
+text My garden
+click Display
+wait 2
+click 960
+text 800
+key Return
+click Orientation+200,0
+wait 5
+click landscape
+expect not file:project.nuvia My garden
+click Apply
+wait 2
+expect status Project settings saved
+expect file:project.nuvia name = "My garden"
+expect file:project.nuvia width = 800
+expect file:project.nuvia orientation = "landscape"
+# a number that is being written counts too
+click 800
+text 640
+click Apply
+wait 2
+expect file:project.nuvia width = 640
+# looking for one, whatever its section
+click "Search settings..."
+text icon
+wait 2
+expect screen Icon (png)
+expect not screen 3D renderer
+click "Icon (png)+200,0"
+text nothing.png
+key Return
+click Apply
+wait 2
+expect screen there is no file nothing.png
+expect not file:project.nuvia nothing.png
+click "nothing.png"
+key ctrl+a
+key Delete
+key Return
+# a new action, and a key for it: Escape too, that closes everything else
+click Input
+wait 2
+click "New action"
+wait 2
+expect screen action1
+click ui_left+430,0
+expect screen Press a button...
+key Escape
+wait 2
+expect screen Left, A, Escape
+click Apply
+wait 2
+expect file:project.nuvia input.ui_left = Left, A, Escape
+expect file:project.nuvia input.action1
+# what is not a key is said, with the one that was meant
+click "Left, A, Escape"
+key ctrl+a
+text Lefft
+click Apply
+wait 2
+expect screen 'Lefft' is not a key name (action ui_left)
+# leaving without applying leaves the file as it was
+key Escape
+wait 2
+expect not screen INPUT ACTIONS
+expect file:project.nuvia input.ui_left = Left, A, Escape
+# what another program writes there is noticed, and what the editor saves does not undo it
+write project.nuvia name = "From outside"\nmain_scene = "main.nscn"\nwidth = 700\nheight = 500\nmine = 1\n
+wait 2s
+expect status project.nuvia has changed outside: this is how it is now
+dclick file:bed.nscn
+wait 5
+click Project
+wait 5
+click "Make this the game's first scene"
+wait 2
+expect file:project.nuvia main_scene = "bed.nscn"
+expect file:project.nuvia name = "From outside"
+expect file:project.nuvia width = 700
+expect file:project.nuvia mine = 1

@@ -1,0 +1,130 @@
+package engine
+
+import "core:fmt"
+import "core:strings"
+import ks "../kscript"
+
+// What can be known of a project without playing it: that its settings, its scripts, its scenes and the files they name are
+// right. `nuvia check` does it, and `nuvia export` before packing: a mistake is better found here than by a player.
+// What does not work is an error; what is only odd, a warning.
+
+// Extensions of what a game reads.
+@(private = "file")
+GAME_FILES := []string{".ks", ".nscn", ".nlf", ".png", ".jpg", ".jpeg", ".bmp", ".ttf", ".otf", ".wav", ".ogg", ".glb", ".gltf", ".obj"}
+
+@(private = "file")
+Names :: struct {
+	files: map[string]bool,   // each file, with its capitals
+	lower: map[string]string, // without them -> with them
+}
+
+// Goes over everything below `inside` ("" = the whole project), once engine.init(headless = true, editor = true) has been
+// done. Gives how many files it has looked into.
+check_project :: proc(inside := "") -> (count: int) {
+	files, ok := project_files(vfs.root)
+	if !ok { tell(true, "the project cannot be read"); return }
+	names: Names
+	names.files.allocator, names.lower.allocator = context.temp_allocator, context.temp_allocator
+	for f in files { names.files[f.rel] = true; names.lower[strings.to_lower(f.rel, context.temp_allocator)] = f.rel }
+
+	if inside == "" || inside == "project.nuvia" { check_settings(&names) }
+	below :: proc(path, inside: string) -> bool { return inside == "" || path == inside || (strings.has_prefix(path, inside) && path[len(inside)] == '/') }
+	for f in files {
+		if !strings.has_suffix(f.rel, ".ks") || !below(f.rel, inside) { continue }
+		count += 1
+		if _, problem := read_script(f.rel); problem != "" { tell(true, "%s", problem); continue }
+		check_script_texts(f.rel, &names)
+	}
+	for f in files {
+		if !strings.has_suffix(f.rel, ".nscn") || !below(f.rel, inside) { continue }
+		count += 1
+		root, err := load_scene(f.rel)
+		if err != "" { tell(true, "%s", err); continue }
+		node_destroy(root)
+		for l in scene_file(f.rel).lines { check_scene_line(f.rel, l, &names) }
+		if ks.gc_should_collect() { ks.gc_collect(&g.interp) }
+	}
+	return
+}
+
+@(private = "file")
+check_settings :: proc(names: ^Names) {
+	p := &g.project
+	need :: proc(names: ^Names, error: bool, setting, path: string) {
+		if path == "" { return }
+		if problem := path_problem(names, path, true); problem != "" { tell(error, "project.nuvia: %s: %s", setting, problem) }
+	}
+	need(names, true, "main_scene", p.main_scene)
+	for a in p.autoloads {
+		if bad := autoload_name_problem(a.name); bad != "" { tell(true, "project.nuvia: autoload.%s: %s", a.name, bad) }
+		need(names, true, fmt.tprintf("autoload.%s", a.name), a.path)
+	}
+	need(names, false, "icon", p.icon)
+	for f in p.font_fallback { need(names, false, "font_fallback", f) }
+	for code, f in p.font_lang { need(names, false, fmt.tprintf("font.%s", code), f) }
+	for code, list in p.fallback_lang { for f in list { need(names, false, fmt.tprintf("font_fallback.%s", code), f) } }
+	list := p.translations
+	for part in strings.split_iterator(&list, ",") {
+		path := strings.trim_space(part)
+		if _, there := names.lower[strings.to_lower(normalize_path(path), context.temp_allocator)]; there { need(names, false, "translations", path) } // when it is not, init() has said it
+	}
+}
+
+// The files a script names in its texts: "sounds/hit.wav". A path made of pieces ("level" + str(n) + ".nscn") cannot be known.
+@(private = "file")
+check_script_texts :: proc(path: string, names: ^Names) {
+	src, ok := vfs_read_temp(path)
+	if !ok { return }
+	tokens, err, _ := ks.tokenize(string(src), context.temp_allocator)
+	if err != "" { return }
+	for t, i in tokens {
+		if t.kind != .String { continue }
+		if i + 1 < len(tokens) && (tokens[i + 1].kind == .Plus || tokens[i + 1].kind == .Percent) { continue }
+		if i > 0 && tokens[i - 1].kind == .Plus { continue }
+		if problem := path_problem(names, t.text, false); problem != "" { warn("%s:%d: %s", path, t.line, problem) }
+	}
+}
+
+// What is missing has been told when the scene was loaded. Here, only what this system finds and another does not.
+@(private = "file")
+check_scene_line :: proc(path: string, l: Scene_Line, names: ^Names) {
+	say :: proc(names: ^Names, path: string, l: Scene_Line, text: string) {
+		p := normalize_path(text)
+		if p in names.files { return }
+		if real, there := names.lower[strings.to_lower(p, context.temp_allocator)]; there { warn("%s:%d: %s", path, l.num, other_capitals(p, real)) }
+	}
+	if l.is_node { if l.scene != "" { say(names, path, l, l.scene) }; return }
+	tokens, err, _ := ks.tokenize(l.text, context.temp_allocator)
+	if err != "" { return }
+	for t in tokens { if t.kind == .String && is_game_file(t.text) { say(names, path, l, t.text) } }
+}
+
+@(private = "file")
+is_game_file :: proc(text: string) -> bool {
+	name := text[strings.last_index_byte(text, '/') + 1:]
+	for ext in GAME_FILES { if len(name) > len(ext) && strings.has_suffix(name, ext) { return true } }
+	return false
+}
+
+@(private = "file")
+other_capitals :: proc(path, real: string) -> string {
+	return fmt.tprintf("the file is called %s, not %s: Windows does not mind, Linux does", real, path)
+}
+
+// What is wrong with a path. "" = nothing, or it is not the path of a file. `sure`: it is meant to be one.
+@(private = "file")
+path_problem :: proc(names: ^Names, text: string, sure: bool) -> string {
+	if !sure && !is_game_file(text) { return "" }
+	path := normalize_path(text)
+	if path in names.files { return "" }
+	if real, there := names.lower[strings.to_lower(path, context.temp_allocator)]; there { return other_capitals(path, real) }
+	if !sure && strings.contains_any(text, " \t\n%{}*?<>|\"") { return "" } // a message, more likely
+	// there may be only versions of it for some languages: logo.es.png
+	dot := strings.last_index_byte(path, '.')
+	if dot > 0 {
+		for f in names.files {
+			if strings.has_prefix(f, path[:dot + 1]) && strings.has_suffix(f, path[dot:]) && strings.index_byte(f[dot + 1:], '/') < 0 { return "" }
+		}
+	}
+	return fmt.tprintf("there is no file %s", path)
+}

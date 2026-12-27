@@ -206,6 +206,16 @@ export_type :: proc(script: ^Script, name: string) -> (type_name: string, ok: bo
 	return script.fields[i].type_name, true
 }
 
+// What an @export variable has when nobody gives it a value. known = false: only the script itself could tell, by running.
+export_default :: proc(script: ^Script, name: string) -> (v: Value, known: bool) {
+	i, found := script.lookup[name]
+	if !found || script.fields[i].decl == nil { return }
+	decl := script.fields[i].decl
+	if decl.init != nil { v, known = fixed_value(decl.init) } else if decl.type != .Array && decl.type != .Dict { v, known = zero_of(decl.type), true }
+	if !known { return nil, false }
+	return coerce(decl.type, v)
+}
+
 // Can an @export variable of the script have that value? "" = yes.
 export_problem :: proc(script: ^Script, name: string, v: Value) -> string {
 	i, found := script.lookup[name]

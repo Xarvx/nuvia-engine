@@ -44,7 +44,7 @@ Código editor: ~9.900 líneas en `src/editor/` (los más grandes: `panels.odin`
 - Formato propio `.nlf` (`nlf_parse`/`nlf_write`), plurales (`plural_category`), huecos `{n}`/`{0}`/`{nombre}`.
 - Pestaña Idiomas: tabla clave x idioma, celdas vacías en rojo, aviso de huecos distintos, filtro, "solo los que faltan",
   añadir/renombrar/borrar claves e idiomas, vista previa de idioma. Editor traducido en en/es/pt/fr/de (`lang/editor.nlf`
-  generado por `tools/gen_editor_lang.py`).
+  la tabla es el propio archivo).
 - Runtime: `tr()/tr_n()/Locale` en KScript, `Label.translate`.
 
 **Interfaz**: escala 100-200 %, paneles redimensionables (`layout.odin`), tema oscuro, barra de título oscura, tooltips, render

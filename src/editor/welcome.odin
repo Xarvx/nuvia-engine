@@ -43,14 +43,6 @@ Welcome :: struct {
 
 wl: Welcome
 
-home_dir :: proc() -> string {
-	h := os.get_env("USERPROFILE", context.temp_allocator)
-	if h == "" { h = os.get_env("HOME", context.temp_allocator) }
-	return strings.clone(engine.normalize_path(h))
-}
-
-recents_file :: proc() -> string { return fmt.aprintf("%s/.nuvia/projects.txt", home_dir()) }
-
 project_display_name :: proc(dir: string) -> string {
 	text, ok := engine.read_file(fmt.tprintf("%s/project.nuvia", dir), context.temp_allocator)
 	if ok {
@@ -68,9 +60,8 @@ project_display_name :: proc(dir: string) -> string {
 
 recents_load :: proc() {
 	clear(&wl.recents)
-	data, ok := engine.read_file(recents_file(), context.temp_allocator)
-	if !ok { return }
-	for line in strings.split_lines(string(data), context.temp_allocator) {
+	text := user_file_read("projects.txt")
+	for line in strings.split_lines_iterator(&text) {
 		parts := strings.split(line, "\t", context.temp_allocator)
 		if len(parts) < 3 { continue }
 		r := Recent{pinned = parts[0] == "1", last = i64(strconv.parse_i64(parts[1]) or_else 0), path = strings.clone(parts[2])}
@@ -83,9 +74,7 @@ recents_load :: proc() {
 recents_save :: proc() {
 	sb := strings.builder_make(context.temp_allocator)
 	for r in wl.recents { fmt.sbprintf(&sb, "%d\t%d\t%s\n", r.pinned ? 1 : 0, r.last, r.path) }
-	f := recents_file()
-	os.make_directory_all(filepath.dir(f))
-	engine.write_file(f, transmute([]byte)strings.to_string(sb))
+	user_file_write("projects.txt", strings.to_string(sb))
 }
 
 now_secs :: proc() -> i64 { return time.time_to_unix(time.now()) }
@@ -101,6 +90,7 @@ recent_touch :: proc(dir: string) {
 	recents_save()
 }
 
+// Another window of the editor, with that project; without one, with the list of them.
 spawn_editor :: proc(exe, dir: string) -> bool {
 	cmd := dir == "" ? []string{exe, "edit"} : []string{exe, "edit", dir}
 	_, err := os.process_start(os.Process_Desc{command = cmd})
@@ -243,11 +233,7 @@ welcome_ui :: proc(ctx: ^mu.Context, cw: i32) {
 	mu.layout_row(ctx, {-side - 12, side}, -1)
 	mu.begin_panel(ctx, "wl_left")
 	mu.layout_row(ctx, {-1}, 32)
-	tbox(ctx, wl.search[:], &wl.search_len)
-	if wl.search_len == 0 && ctx.focus_id == 0 {
-		sr := ctx.last_rect
-		mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Sans]), T("Search projects..."), {sr.x + 8, sr.y + 7}, mu_col(C_TEXT_DIM))
-	}
+	tbox(ctx, wl.search[:], &wl.search_len, T("Search projects..."))
 	mu.layout_row(ctx, {-1}, 8)
 	mu.layout_next(ctx)
 	if wl_card(ctx, IC_PLUS, T("New project"), T("Start an empty project in a folder you choose"), wl.new_mode) { wl.new_mode, wl.selected = true, "" }

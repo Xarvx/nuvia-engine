@@ -75,38 +75,40 @@ tr_load :: proc(i: int) {
 	for w in warns { log_event(.Error, "%s", w) }
 }
 
-tr_save :: proc() {
-	if tr.table == nil || !tr.dirty { return }
-	if engine.write_file(tr_full(tr.files[tr.cur]), transmute([]byte)engine.nlf_write(tr.table)) {
-		tr.dirty = false
-		set_status("Saved %s", tr.files[tr.cur])
-		engine.i18n_reload(engine.g.project) // the viewport previews the new texts
-	} else {
-		set_status("ERROR: could not save %s", tr.files[tr.cur])
-	}
+// False = it could not, and what was written is still there.
+tr_save :: proc() -> bool {
+	if tr.table == nil || !tr.dirty { return true }
+	text := engine.nlf_write(tr.table)
+	defer delete(text)
+	if !engine.write_file_whole(tr_full(tr.files[tr.cur]), transmute([]byte)text) { set_status("ERROR: could not save %s", tr.files[tr.cur]); return false }
+	tr.dirty = false
+	set_status("Saved %s", tr.files[tr.cur])
+	engine.i18n_reload(engine.g.project) // the viewport previews the new texts
+	return true
 }
 
 // First time: a starting file so the workspace is useful right away.
-tr_create_file :: proc() { tr_create_named("game") }
+tr_create_file :: proc() {
+	for i in 1 ..< 100 {
+		rel := i == 1 ? "lang/game.nlf" : fmt.tprintf("lang/game%d.nlf", i)
+		if !os.exists(project_path(rel)) { tr_create_named(rel); return }
+	}
+}
 
 // lang/<name>.nlf with a starting table; it is added to the project's translation files.
-tr_create_named :: proc(name: string) {
-	n := strings.trim_space(name)
-	if n == "" || strings.contains(n, "..") { return }
-	n = strings.trim_suffix(n, ".nlf")
-	rel := strings.has_prefix(n, "lang/") ? fmt.tprintf("%s.nlf", n) : fmt.tprintf("lang/%s.nlf", n)
-	os.make_directory_all(tr_full("lang"))
+tr_create_named :: proc(name: string) -> bool {
+	rel := new_path(strings.has_prefix(strings.trim_space(name), "lang/") ? "" : "lang", name, ".nlf") or_return
 	body := "nlf = 1\nlanguages = en, es\nname.en = English\nname.es = Español\n\n[menu.start]\nnote = Button on the title screen\nen = Start\nes = Iniciar\n"
-	if os.exists(tr_full(rel)) { set_status("%s already exists", rel) } else if !engine.write_file(tr_full(rel), transmute([]byte)body) { set_status("cannot create %s", rel); return }
+	write_new(rel, body) or_return
 	p := &engine.g.project
-	if !strings.contains(p.translations, rel) {
-		p.translations = strings.clone(p.translations == "" ? rel : fmt.tprintf("%s, %s", p.translations, rel))
-		engine.save_project(p^)
-	}
-	log_event(.Add, "Created %s", rel)
+	engine.set_text(&p.translations, p.translations == "" ? rel : fmt.tprintf("%s, %s", p.translations, rel))
+	engine.save_project(p^)
+	log_event(.Info, "Created %s", rel)
+	scan_files()
 	tr_scan()
 	for f, i in tr.files { if f == rel { tr_load(i) } }
 	engine.i18n_reload(p^)
+	return true
 }
 
 tr_rows :: proc(t: ^engine.Nlf) -> []Tr_Row {
@@ -174,7 +176,7 @@ translations_panel :: proc(ctx: ^mu.Context, r: mu.Rect) {
 	// ---- toolbar
 	mu.layout_row(ctx, {260, 90, 90, 14, 130, -1}, 28)
 	if .SUBMIT in mu.button(ctx, fmt.tprintf("%s%s", tr.files[tr.cur], tr.dirty ? " *" : "")) && len(tr.files) > 1 {
-		tr_save(); tr_load((tr.cur + 1) % len(tr.files))
+		if tr_save() { tr_load((tr.cur + 1) % len(tr.files)) }
 		return
 	}
 	if .SUBMIT in mu.button(ctx, T("Save")) { tr_save() }
@@ -184,11 +186,7 @@ translations_panel :: proc(ctx: ^mu.Context, r: mu.Rect) {
 	mu.checkbox(ctx, "", &tr.only_missing)
 
 	mu.layout_row(ctx, {240, 10, 180, 120, 10, 60, 140, -1}, 28)
-	tbox(ctx, tr.filter[:], &tr.filter_len)
-	if tr.filter_len == 0 && ctx.focus_id == 0 {
-		rc := ctx.last_rect
-		mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Small]), T("Search keys and texts..."), {rc.x + 8, rc.y + 7}, mu_col(C_TEXT_DIM))
-	}
+	tbox(ctx, tr.filter[:], &tr.filter_len, T("Search keys and texts..."))
 	mu.layout_next(ctx)
 	tbox(ctx, tr.new_key[:], &tr.new_key_len)
 	if .SUBMIT in mu.button(ctx, T("Add key")) && tr.new_key_len > 0 {

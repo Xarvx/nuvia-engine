@@ -1,0 +1,66 @@
+# examples/scenes: the menus, and the questions
+wait 5
+click File
+wait 5
+expect screen New scene...
+# with one open, the pointer over another button opens that one
+move Run
+wait 5
+expect screen Play only the open scene
+expect not screen New scene...
+key Escape
+wait 2
+expect not screen Play only the open scene
+# the same button closes it
+click View
+wait 8
+expect screen UI SIZE
+click View
+wait 2
+expect not screen UI SIZE
+# near the bottom, it goes up: all of it can be reached
+rclick file:project.nuvia
+wait 5
+click "Copy its path"
+expect status Copied: project.nuvia
+expect not screen Copy its path
+# with a question open, the keyboard is only for it
+click tree:Hint
+rclick file:bed.nscn
+wait 5
+click Delete
+wait 3
+expect screen Delete bed.nscn?
+expect screen The project names it in 2 places.
+key Delete
+expect scene ] Hint
+# a click out of it does nothing: it is still in front
+click 700,600
+click Cancel
+wait 2
+expect not screen Delete bed.nscn?
+rclick file:bed.nscn
+wait 5
+click Delete
+wait 3
+expect screen Delete bed.nscn?
+key Escape
+wait 2
+expect not screen Delete bed.nscn?
+expect file:bed.nscn Bed
+# what is not saved: Enter saves it and goes on
+click tree:Hint
+key Delete
+click file:bed.nscn
+wait 3
+expect screen Unsaved changes in this scene.
+key Escape
+wait 2
+expect scene [Node2D] Garden
+click file:bed.nscn
+wait 3
+key Return
+wait 3
+expect file:main.nscn [flowers/rose.nscn] Rose
+expect not file:main.nscn ] Hint
+expect scene [Node2D] Bed

@@ -1,7 +1,6 @@
 package editor
 
 import "core:os"
-import "core:strings"
 import "../engine"
 
 // Editor translations (UI text of the editor itself; the game's own languages live in engine/i18n.odin).
@@ -17,7 +16,7 @@ Lang_State :: struct {
 	table: ^engine.Nlf,
 	index: map[string]^engine.Nlf_Entry,
 	code:  string, // "en" when nothing to translate
-	want:  string, // what the user chose: "auto" or a code
+	want:  string, // what the user chose: a code, or "" / "auto"
 }
 
 lang: Lang_State
@@ -26,8 +25,7 @@ lang_init :: proc() {
 	lang.table = engine.nlf_parse(EDITOR_LANG_DATA, "editor.nlf")
 	lang.index = make(map[string]^engine.Nlf_Entry)
 	for &e in lang.table.entries { lang.index[e.key] = &e }
-	if lang.want == "" { lang.want = "auto" }
-	if f := os.get_env("NUVIA_EDITOR_LANG", context.temp_allocator); f != "" { lang.want = strings.clone(f) } // self-test hook (does not save)
+	if f := os.get_env("NUVIA_EDITOR_LANG", context.temp_allocator); f != "" { engine.set_text(&lang.want, f) } // a test
 	lang_apply()
 }
 
@@ -35,7 +33,7 @@ lang_available :: proc() -> []string { return lang.table.languages[:] }
 
 lang_apply :: proc() {
 	code := lang.want
-	if code == "auto" {
+	if code == "auto" || code == "" {
 		code = "en"
 		list := engine.i18n_preferred_languages()
 		for l in list {
@@ -65,7 +63,7 @@ lang_name :: proc(code: string) -> string {
 }
 
 lang_set :: proc(want: string) {
-	lang.want = strings.clone(want)
+	engine.set_text(&lang.want, want)
 	lang_apply()
 	save_prefs()
 }

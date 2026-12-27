@@ -190,7 +190,7 @@ PROPS := [?]Prop{
 	{name = "text", kinds = KINDS_TEXT, type = .Text, at = offset_of(Node, text)},
 	{name = "translate", kinds = KINDS_TEXT, type = .Bool, get = proc(n: ^Node) -> ks.Value { return !n.no_translate }, set = proc(n: ^Node, v: ks.Value) -> string { n.no_translate = !v.(bool); return "" }},
 	{name = "action", kinds = {.TouchButton}, type = .Text, at = offset_of(Node, action)},
-	{name = "font", kinds = KINDS_TEXT, type = .Text, at = offset_of(Node, font_path)},
+	{name = "font", kinds = KINDS_TEXT, type = .Text, at = offset_of(Node, font_path), set = node_set_font},
 	{name = "font_size", kinds = KINDS_TEXT, type = .Int, at = offset_of(Node, font_size), lo = 1, hi = 512},
 	{name = "align", kinds = {.Label}, type = .Choice, at = offset_of(Node, align), names = align_names},
 	{name = "size", kinds = {.Label}, type = .Vec2, at = offset_of(Node, size)},
@@ -378,6 +378,14 @@ prop_same :: proc(a, b: ^Node, p: ^Prop) -> bool {
 	return true
 }
 
+// Leaves it as it is in `from`, another node of the same kind: how the inspector puts a value back.
+prop_reset :: proc(n, from: ^Node, p: ^Prop) {
+	if p.flags & {.Read, .Unsaved} != {} || p.type == .Signal { return }
+	if p.name == "map" || p.name == "map_offset" { n.map_offset = tm_offset(from); tm_set_text(n, prop_get(from, find_prop(n.kind, "map"))); return }
+	prop_set(n, p, prop_get(from, p), soft = true)
+	if p.name == "animation" { n.playing = from.playing } // choosing one starts it
+}
+
 // The value as a scene file has it.
 prop_write :: proc(sb: ^strings.Builder, n: ^Node, p: ^Prop) {
 	#partial switch p.type {
@@ -493,6 +501,46 @@ node3d_put_at :: proc(n: ^Node, p: Vec3) {
 	n.pos3 = mat_col(inv, 0) * p.x + mat_col(inv, 1) * p.y + mat_col(inv, 2) * p.z + mat_col(inv, 3)
 }
 
+// Where a node is in the world, to leave it there when another one holds it (the editor, when a row of the tree is dragged).
+World_Place :: struct { flat: Transform2D, deep: Mat4 }
+
+world_place :: proc(n: ^Node) -> (p: World_Place) {
+	if is_2d(n) { p.flat = node_global_transform(n) } else if is_3d(n) { p.deep = node_global_matrix3(n) }
+	return
+}
+
+// What is askew because of a holder that is wider than tall cannot be said with a turn and a scale: it takes the nearest.
+world_put_back :: proc(n: ^Node, p: World_Place) {
+	tidy :: proc(x: f32) -> f32 { return math.round(x * 10000) / 10000 }
+	near :: proc(a, b: Vec3) -> bool { return vlen(a - b) <= 1e-4 * max(vlen(a), vlen(b), 1e-3) }
+	if is_2d(n) {
+		node_put_at(n, world_flip(p.flat.o))
+		for &x in n.position { x = tidy(x) }
+		now := node_global_transform(n)
+		if near({now.x.x, now.x.y, 0}, {p.flat.x.x, p.flat.x.y, 0}) && near({now.y.x, now.y.y, 0}, {p.flat.y.x, p.flat.y.y, 0}) { return }
+		t := p.flat
+		if n.parent != nil && is_2d(n.parent) { t = transform_mul(transform_inverse(node_global_transform(n.parent)), t) }
+		wide := math.sqrt(t.x.x * t.x.x + t.x.y * t.x.y)
+		if wide < 1e-9 { return }
+		n.rotation = tidy(angle_flip(math.atan2(t.x.y, t.x.x)) / DEG)
+		n.scale = {tidy(wide), tidy((t.x.x * t.y.y - t.x.y * t.y.x) / wide)}
+	} else if is_3d(n) {
+		node3d_put_at(n, mat_col(p.deep, 3))
+		for &x in n.pos3 { x = tidy(x) }
+		now := node_global_matrix3(n)
+		if near(mat_col(now, 0), mat_col(p.deep, 0)) && near(mat_col(now, 1), mat_col(p.deep, 1)) && near(mat_col(now, 2), mat_col(p.deep, 2)) { return }
+		m := p.deep
+		if held, ok := node_parent_matrix3(n); ok { m = linalg_inverse(held) * m }
+		x, y, z := mat_col(m, 0), mat_col(m, 1), mat_col(m, 2)
+		size := Vec3{vlen(x), vlen(y), vlen(z)}
+		if min(size.x, size.y, size.z) < 1e-9 { return }
+		if vdot(vcross(x, y), z) < 0 { size.x = -size.x }
+		n.rot3 = euler_from_basis(x / size.x, y / size.y, z / size.z)
+		n.scale3 = size
+		for i in 0 ..< 3 { n.rot3[i], n.scale3[i] = tidy(n.rot3[i]), tidy(n.scale3[i]) }
+	}
+}
+
 @(private = "file")
 node_picture :: proc(n: ^Node) -> ks.Value { return n.texture != nil ? n.texture.path : "" }
 
@@ -501,6 +549,14 @@ node_set_picture :: proc(n: ^Node, v: ks.Value) -> string {
 	path := v.(string)
 	n.texture = path == "" ? nil : load_texture(path)
 	if n.texture != nil && n.texture.missing { warn("the picture %s %s", n.texture.path, n.texture.problem) }
+	return ""
+}
+
+// The file is read now: if it cannot be, that is told with the line that asks for it.
+@(private = "file")
+node_set_font :: proc(n: ^Node, v: ks.Value) -> string {
+	set_text(&n.font_path, normalize_path(v.(string)))
+	if n.font_path != "" { font_file(n.font_path) }
 	return ""
 }
 

@@ -8,11 +8,12 @@ Motor de videojuegos **2D y 3D** (el 3D acaba de nacer) escrito en [Odin](https:
 
 ## Qué incluye
 - **KScript**: clases por archivo, `signal`, `match`, tipado verificado en runtime, GC propio ([docs/KSCRIPT.md](docs/KSCRIPT.md), [docs/GC.md](docs/GC.md)).
-- **Nodos y escenas** `.nscn`: Node2D, Sprite2D, AnimatedSprite2D, TileMap, Label, Camera2D, física 2D con Box2D (Shape2D / Walker2D / Zone2D / Joint2D), audio, tweens.
+- **Nodos y escenas** `.nscn`: Node2D, Sprite2D, AnimatedSprite2D, TileMap, Label, Camera2D... y unas escenas dentro de otras ([docs/SCENES.md](docs/SCENES.md)).
+- **Sonido** con música larga en poca memoria y sonidos que vienen de un sitio ([docs/AUDIO.md](docs/AUDIO.md)), y animaciones con `Flux` ([docs/FLUX.md](docs/FLUX.md)).
 - **3D** (primera luz): `Mesh3D` con modelos `.glb`/`.gltf`/`.obj` animados y texturas, `Camera3D`, `Sun3D` con sombras, `Lamp3D`, `Sky3D`, `Vec3`, vista 3D en el editor, mezclable con UI 2D: [docs/3D.md](docs/3D.md). Cómo pensamos Nuvia: [docs/IDENTITY.md](docs/IDENTITY.md).
 - **Física 2D** con Box2D (ejemplos `physics2d` y `slopes`) (`ColorRect`/`Sprite2D` con `body`, tiles, rampas, rebotes): [docs/PHYSICS.md](docs/PHYSICS.md).
 - **Física 3D** con Jolt: `Mesh3D` con `body`, `Walker3D`, `Zone3D`, `Joint3D`, capas, `Physics3D.raycast`: [docs/PHYSICS3D.md](docs/PHYSICS3D.md).
-- **Editor visual** (árbol, viewport con gizmos, inspector, editor de código con resaltado, pintura de TileMap, undo/redo): [docs/EDITOR.md](docs/EDITOR.md).
+- **Editor visual** en diez idiomas (árbol, vistas 2D y 3D, inspector, editor de código, depurador, pintura de `TileMap`): [docs/EDITOR.md](docs/EDITOR.md).
 - **Táctil**: multitouch y mando virtual (`Joystick`, `TouchButton`): [docs/INPUT.md](docs/INPUT.md).
 - **Exportación** por plantillas + pack `.npk`; APK de Android generado sin Gradle.
 
@@ -25,7 +26,9 @@ Requisitos para compilar: [Odin](https://github.com/odin-lang/Odin/releases) (pr
 build\nuvia.exe run examples\hello   # ejecutar un proyecto
 build\nuvia.exe edit examples\platformer   # abrir el editor
 build\nuvia.exe new MiJuego
-.\build.ps1 -Test                    # tests de KScript
+build\nuvia.exe check examples\hello  # busca errores en scripts, escenas y ajustes sin ejecutar nada
+.\build.ps1 -Test                    # pruebas del motor y del lenguaje
+.\build.ps1 -TestEditor              # pruebas del editor, usado como lo haría una persona
 ```
 
 Exportar (las plantillas se descargan de [Xarvx/nuvia-export-templates](https://github.com/Xarvx/nuvia-export-templates)):
@@ -46,7 +49,7 @@ src/android/    punto de entrada de la plantilla Android
 tools/          scripts para construir plantillas/iconos
 examples/       proyectos de ejemplo
 docs/           documentación
-tests/          tests de KScript
+tests/          pruebas del motor, de KScript y del editor
 ```
 
 ## Licencia

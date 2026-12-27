@@ -18,7 +18,7 @@ live_nodes: [dynamic]Live_Node
 live_sel: int = -1
 live_stamp: u64
 live_raw: string
-live_x, live_y: f32 // the fields being edited (copied from the selected node)
+live_x, live_y: f64 // the fields being edited (copied from the selected node)
 live_shown: int = -2 // which node the fields were copied for
 
 live_dir_path :: proc() -> string { return fmt.tprintf("%s/.nuvia", ed.project_dir) }
@@ -78,7 +78,7 @@ live_panel :: proc(ctx: ^mu.Context) {
 	if len(live_nodes) == 0 { mu.layout_row(ctx, {-1}, 22); mu.label(ctx, T("Waiting for the game...")); return }
 	if live_sel >= 0 && live_sel < len(live_nodes) {
 		n := live_nodes[live_sel]
-		if live_shown != live_sel { live_x, live_y, live_shown = n.x, n.y, live_sel }
+		if live_shown != live_sel { live_x, live_y, live_shown = f64(n.x), f64(n.y), live_sel }
 		mu.layout_row(ctx, {260, 70, 100, 100, 150}, 28)
 		mu.label(ctx, n.path)
 		if n.has_pos {

@@ -37,6 +37,14 @@ dbg_has :: proc(path: string, line: int) -> bool {
 	return false
 }
 
+// A script has another path.
+dbg_moved :: proc(old, new: string) {
+	if old not_in dbg.breaks { return }
+	key, lines := delete_key(&dbg.breaks, old)
+	delete(key)
+	dbg.breaks[strings.clone(new)] = lines
+}
+
 dbg_save_breaks :: proc() {
 	sb := strings.builder_make(context.temp_allocator)
 	for path, lines in dbg.breaks { for l in lines { fmt.sbprintf(&sb, "%s\t%d\n", path, l + 1) } }
@@ -137,7 +145,9 @@ dbg_send :: proc(cmd: string) {
 // F8 / F9 / F10 / F11 (also with the code editor focused). Returns true when the key was used.
 dbg_key :: proc(sym: SDL.Keycode, shift: bool) -> bool {
 	#partial switch sym {
-	case .F8:  if dbg.paused { dbg_send("continue"); return true }
+	case .F8: // stopped at a line, the game goes on; if it was already going, it ends
+		if dbg.paused { dbg_send("continue"); return true }
+		if ed.playing { stop_play(); return true }
 	case .F9:
 		if ed.tab == .Script && ed.doc != nil { dbg_toggle(ed.doc.path, ed.doc.cy); return true }
 	case .F10: if dbg.paused { dbg_send("over"); return true }

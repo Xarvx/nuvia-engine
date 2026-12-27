@@ -1,0 +1,15 @@
+[Node2D] Flower
+    script = "flowers/flower.ks"
+    [ColorRect] Stem
+        position = Vec2(-3, -60)
+        size = Vec2(6, 60)
+        color = "#57a773"
+    [Shape2D] Petals
+        position = Vec2(0, -68)
+        shape = "polygon"
+        points = [Vec2(0, -22), Vec2(5, -16), Vec2(7, -10), Vec2(14, -10), Vec2(21, -7), Vec2(17, 0), Vec2(11, 4), Vec2(14, 10), Vec2(13, 18), Vec2(5, 16), Vec2(0, 12), Vec2(-5, 16), Vec2(-13, 18), Vec2(-14, 10), Vec2(-11, 4), Vec2(-17, 0), Vec2(-21, -7), Vec2(-14, -10), Vec2(-7, -10), Vec2(-5, -16)]
+        color = "#ff6f91"
+        [Shape2D] Heart
+            shape = "circle"
+            size = Vec2(14, 14)
+            color = "#7b2d43"

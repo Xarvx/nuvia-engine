@@ -3,11 +3,12 @@
    .\build.ps1                    build the editor/runtime  -> build\nuvia.exe (+ SDL2.dll)
    .\build.ps1 -Release           optimised build
    .\build.ps1 -Test              run the tests
+   .\build.ps1 -TestEditor        drive the editor as a person would (tests\editor), with its window hidden
    .\build.ps1 -Bench             measure how long KScript takes for each thing (tests\bench)
    .\build.ps1 -Template linux    build an export template for a target (windows|linux|android)
  Odin is looked up in $env:NUVIA_ODIN, then PATH, then ..\_sdk\odin\dist.
 #>
-param([switch]$Release, [switch]$Test, [switch]$Bench, [string]$Template = "")
+param([switch]$Release, [switch]$Test, [switch]$TestEditor, [switch]$Bench, [string]$Template = "")
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot
 $odin = $null
@@ -50,6 +51,41 @@ if ($Bench) {
 
 # scripts that call themselves many times need more than the usual megabyte of stack
 $stack = "-extra-linker-flags:/STACK:8388608"
+
+if ($TestEditor) {
+    # Its own nuvia.exe, so an open editor is not in the way. Each file says in its first line which example it works on: a copy of it.
+    $dir = Join-Path $root "build\test_editor"
+    New-Item -ItemType Directory -Force $dir | Out-Null
+    & $odin build (Join-Path $root "src") $opt.Split(" ") "-out:$dir\nuvia.exe" $stack
+    if ($LASTEXITCODE -ne 0) { throw "build failed" }
+    Copy-Item (Join-Path $odinDir "vendor\sdl2\SDL2.dll") $dir -Force
+    $env:NUVIA_HIDDEN = "1"; $env:NUVIA_EDITOR_LANG = "en"; $env:NUVIA_SAVE_DIR = "$dir\saves"
+    $waiting = [System.Collections.Queue]@(Get-ChildItem (Join-Path $root "tests\editor\*.hand"))
+    $running = @(); $bad = 0
+    while ($waiting.Count -or $running.Count) {
+        while ($waiting.Count -and $running.Count -lt 3) {
+            $file = $waiting.Dequeue()
+            if ((Get-Content $file.FullName -TotalCount 1) -notmatch '^# examples/(\w+)') { throw "$($file.Name): its first line is '# examples/<name>: what it tests'" }
+            $copy = Join-Path $dir $file.BaseName
+            if (Test-Path $copy) { Remove-Item $copy -Recurse -Force }
+            Copy-Item (Join-Path $root "examples\$($Matches[1])") $copy -Recurse
+            $env:NUVIA_EDITOR_HAND = $file.FullName
+            $p = Start-Process "$dir\nuvia.exe" "edit", "." -WorkingDirectory $copy -NoNewWindow -PassThru -RedirectStandardOutput "$copy.txt" -RedirectStandardError "$copy.err.txt"
+            $null = $p.Handle   # without it there is no exit code
+            $running += [pscustomobject]@{ Name = $file.BaseName; Process = $p; Log = "$copy.txt"; Until = (Get-Date).AddMinutes(2) }
+        }
+        Start-Sleep -Milliseconds 100
+        foreach ($t in $running) { if (-not $t.Process.HasExited -and (Get-Date) -gt $t.Until) { $t.Process.Kill(); $t.Process.WaitForExit() } }
+        foreach ($t in @($running | Where-Object { $_.Process.HasExited })) {
+            $ok = $t.Process.ExitCode -eq 0
+            Write-Host "$(if ($ok) { 'ok  ' } else { 'BAD ' }) $($t.Name)"
+            if (-not $ok) { $bad++; Get-Content $t.Log | Where-Object { $_ -match '^HAND' } | ForEach-Object { Write-Host "     $_" } }
+        }
+        $running = @($running | Where-Object { -not $_.Process.HasExited })
+    }
+    if ($bad) { Write-Host "$bad of them did not go as expected: see $dir"; exit 1 }
+    exit 0
+}
 
 if ($Template) {
     switch ($Template) {

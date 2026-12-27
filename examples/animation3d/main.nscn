@@ -3,7 +3,6 @@
     [Sky3D] Sky
         top = "#5c85db"
         bottom = "#dbebff"
-        ambient = 0.45
         fog = 0.01
     [Sun3D] Sun
         rotation = Vec3(-45, 30, 0)
@@ -16,35 +15,35 @@
         color = "#8fbf78"
         body = "static"
     [Mesh3D] Windmill
-        model = "windmill.glb"
-        animation = "spin"
         position = Vec3(-6, 0, -8)
         rotation = Vec3(0, 20, 0)
+        model = "windmill.glb"
+        animation = "spin"
         body = "static"
     [Mesh3D] FastWindmill
+        position = Vec3(8, 0, -12)
+        rotation = Vec3(0, -15, 0)
         model = "windmill.glb"
         play_speed = 2.5
         animation = "spin"
-        position = Vec3(8, 0, -12)
-        rotation = Vec3(0, -15, 0)
         body = "static"
     [Mesh3D] Greeter
-        model = "nubi.glb"
-        animation = "wave"
         position = Vec3(-2.5, 0, -1.5)
         rotation = Vec3(0, 25, 0)
+        model = "nubi.glb"
+        animation = "wave"
         color = "#ffd0c0"
         [Mesh3D] Hat
             bone = "head"
-            shape = "cone"
             position = Vec3(0, 0.62, -0.03)
+            shape = "cone"
             size = Vec3(0.3, 0.42, 0.3)
             color = "#f2c14e"
     [Mesh3D] Runner
-        model = "nubi.glb"
-        animation = "run"
         position = Vec3(2.8, 0, -1.5)
         rotation = Vec3(0, -30, 0)
+        model = "nubi.glb"
+        animation = "run"
         color = "#d8ffc8"
         [Mesh3D] Backpack
             bone = "chest"

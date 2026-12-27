@@ -87,19 +87,22 @@ paste_nodes :: proc() {
 	parent := ed.selected != nil ? ed.selected : scene_root()
 	if parent == nil { return }
 	clear(&sel_multi)
-	last: ^Node
-	count := 0
+	made := make([dynamic]^Node, context.temp_allocator)
 	for part in strings.split(text[len(CLIP_MAGIC):], CLIP_SEP, context.temp_allocator) {
 		n, err := engine.parse_scene(part, ed.scene_path)
 		if err != "" { set_status("%s", err); continue }
-		engine.node_add_child(parent, n)
-		append(&sel_multi, n)
-		last = n
-		count += 1
+		if !scenes_fit(n) || !put_new(n, parent) { engine.node_destroy(n); continue }
+		append(&made, n)
 	}
-	if last == nil { return }
-	ed.selected = last
-	if count < 2 { clear(&sel_multi) }
-	log_event(.Add, "Pasted %d node(s) under '%s'", count, parent.name)
-	mark_changed(true)
+	if len(made) == 0 { return }
+	if len(made) > 1 { append(&sel_multi, ..made[:]) }
+	log_event(.Add, "Pasted %d node(s) under '%s'", len(made), parent.name)
+}
+
+// Can all the scenes that a node has inside be in this one?
+@(private = "file")
+scenes_fit :: proc(n: ^Node) -> bool {
+	if n.scene_path != "" && !scene_fits(n.scene_path) { return false }
+	for c in n.children { if !scenes_fit(c) { return false } }
+	return true
 }

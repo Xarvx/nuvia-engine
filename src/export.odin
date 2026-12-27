@@ -39,8 +39,8 @@ export_project :: proc(platform, project_dir, out_dir, self_exe: string, install
 	if !ok { fmt.eprintfln("%s/project.nuvia not found", project_dir); return false }
 	project := engine.parse_project(ptext)
 
-	// Refuse to export projects with broken scripts: fail at export time, not at the player's.
-	if !check_path(project_dir) { fmt.eprintln("export aborted: fix the script errors above"); return false }
+	// A game with something broken is not exported: it is better to find it now than when somebody plays it.
+	if !check_path(project_dir) { fmt.eprintln("export aborted: fix the errors above"); return false }
 
 	// Release builds ship with the console off unless the developer chose `konsole = on`; --debug ships the full developer console.
 	konsole_value := debug ? "debug" : (project.konsole == "on" ? "on" : "off")

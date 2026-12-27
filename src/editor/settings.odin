@@ -1,150 +1,185 @@
 package editor
 
 import "core:fmt"
+import "core:math"
 import "core:slice"
 import "core:strings"
-import SDL "vendor:sdl2"
 import mu "vendor:microui"
+import SDL "vendor:sdl2"
 import "../engine"
 import ks "../kscript"
 
-// Project settings window (Project > Project settings...): every key of project.nuvia, edited with fields and
-// written back with "Apply".
+// The settings of the project (Project > Project settings...): what project.nuvia says, in a window. SETTINGS says how each one is
+// shown. What is written goes to a copy of the project; only "Apply" puts it in the file.
 
 Settings :: struct {
-	open:      bool,
-	name:      [96]u8, name_len: int,
-	main:      [128]u8, main_len: int,
-	icon:      [128]u8, icon_len: int,
-	pkg:       [128]u8, pkg_len: int,
-	ver:       [32]u8, ver_len: int,
-	trans:     [256]u8, trans_len: int,
-	loc:       [16]u8, loc_len: int,
-	fbk:       [16]u8, fbk_len: int,
-	ffb:       [256]u8, ffb_len: int, // font_fallback (comma separated)
-	orient:    int, // 0 auto, 1 landscape, 2 portrait
-	renderer:  int, // 0 auto, 1 software
-	width, height, version_code, max_fps: f32,
-	render_scale: f32,
-	gravity: f32,
-	aa:        bool,
-	section:   int,
-	query:     [48]u8, query_len: int, // search box above the section list
-	actions:   [dynamic]Action_Row,
-	capture:   int, // action row waiting for a key press (-1: none); capture_on tells if it is active
-	capture_on: bool,
-	keys_prev: [SDL.NUM_SCANCODES]u8,
-	pad_prev:  [30]bool,
-	mouse_prev: u32,
-	cap_rect:  mu.Rect, // the "Press a key..." button (a click on it must not count as Mouse Left)
-	globals:   [dynamic]Global_Row,
-	lang_fonts: [dynamic]Lang_Font_Row,
-	layers:    [32]Layer_Row,
-	problem:   string,
-	yaxis:     int, // 0 down, 1 up
-	kon:       int, // 0 auto (debug only), 1 on (also in release), 2 off
-	kkey:      [32]u8, kkey_len: int,
-	kpass:     [64]u8, kpass_len: int, // typed here, hashed on Apply and cleared: only the hash is saved
-	kpass_hash: string,
+	open:     bool,
+	section:  int,
+	query:    [48]u8, query_len: int,
+	p:        engine.Project, // the copy
+	// what is a list in the file is rows here
+	actions:  [dynamic]Action_Row,
+	globals:  [dynamic]engine.Autoload,
+	fonts:    [dynamic]Font_Row,
+	password: string, // the new one: only its mark is saved
+	problem:  string,
+	capture:  int,     // the action that waits for a key or a button; -1 = none
+	waiting:  mu.Rect, // its button: a click there is not for the action
+	pads:     [30]bool, // the buttons of the gamepads that were down
 }
 
-Action_Row :: struct { name: [48]u8, name_len: int, keys: [96]u8, keys_len: int, builtin: bool }
-// One language of "Fonts per language": its own default font and the fallback fonts tried first (font.<code>, font_fallback.<code>)
-Lang_Font_Row :: struct { code: [16]u8, code_len: int, font: [128]u8, font_len: int, fallback: [256]u8, fb_len: int }
-Layer_Row :: struct { name: [40]u8, name_len: int }
-Global_Row :: struct { name: [48]u8, name_len: int, path: [128]u8, path_len: int }
+Action_Row :: struct { name, keys: string, builtin: bool }
 
-// Every setting by the label it shows, with the section it lives in (the search box lists the ones that match).
-Setting_Entry :: struct { label: string, section: int }
-SETTING_INDEX :: [?]Setting_Entry{
-	{"Name", 0}, {"Main scene", 0},
-	{"Width x Height", 1}, {"Orientation", 1}, {"Y axis", 1}, {"Max FPS (0=off)", 1}, {"3D renderer", 1}, {"3D resolution", 1}, {"3D smooth edges", 1},
-	{"2D gravity (px/s²)", 2}, {"COLLISION LAYER NAMES", 2},
-	{"INPUT ACTIONS", 3}, {"Add keyboard key", 3}, {"New action", 3},
-	{"Translation files", 4}, {"Default language", 4}, {"Fallback language", 4}, {"Fallback fonts (.ttf, comma separated)", 4}, {"FONTS PER LANGUAGE", 4}, {"Add language font", 4},
-	{"GLOBALS (AUTOLOAD)", 5}, {"Add global", 5},
-	{"Konsole in release", 6}, {"Open with (release)", 6}, {"New password", 6}, {"Remove password", 6},
-	{"Icon (png)", 7}, {"Android package", 7}, {"Version", 7}, {"Version code", 7},
+// A language with fonts of its own: the one of the Labels that do not choose any, and those for the letters it does not have.
+Font_Row :: struct { code, font, others: string }
+
+SECTIONS := []string{"General", "Display", "Physics", "Input", "Languages", "Globals", "Konsole", "Export"}
+
+@(private = "file")
+Setting :: struct {
+	section: int,
+	label:   string,
+	kind:    enum { Title, Note, Text, List, File, Whole, Number, Choice, Switch, Unless, Rows },
+	at:      uintptr,  // its field in engine.Project
+	hint:    string,   // Text: what there is when nothing is written
+	words:   []string, // File: how it can end. Choice: the first one is what there is when nothing is said. Switch: no, yes
+	choose:  string,   // File: the title of the list
+	count:   int,      // Whole: how many numbers, one after the other in engine.Project
+	step, least, most: f64,
+	format:  string,
+	rows:    proc(ctx: ^mu.Context), // Rows: a table of its own, under its label
+	only:    proc() -> bool,
 }
 
-SECTIONS :: [?]string{"General", "Display", "Physics", "Input", "Languages", "Globals", "Konsole", "Export"}
+@(private = "file")
+SETTINGS := []Setting{
+	{section = 0, kind = .Title, label = "GAME"},
+	{section = 0, kind = .Text, label = "Name", at = offset_of(engine.Project, name), hint = "Nuvia Game"},
+	{section = 0, kind = .File, label = "Main scene", at = offset_of(engine.Project, main_scene), words = {".nscn"}, choose = "Choose the first scene of the game"},
+	{section = 0, kind = .Note, label = "Saved in project.nuvia. A number changes when it is dragged sideways, and a click lets you write it."},
 
-ORIENTATIONS :: [?]string{"auto", "landscape", "portrait"}
-RENDERERS    :: [?]string{"auto", "software", "gl"}
+	{section = 1, kind = .Title, label = "WINDOW / GAME SIZE"},
+	{section = 1, kind = .Whole, label = "Width x Height", at = offset_of(engine.Project, width), count = 2, step = 1, least = 16, most = engine.MAX_VIEW, format = "%.0f"},
+	{section = 1, kind = .Choice, label = "Orientation", at = offset_of(engine.Project, orientation), words = {"auto", "landscape", "portrait"}},
+	{section = 1, kind = .Title, label = "Y AXIS"},
+	{section = 1, kind = .Switch, label = "Y axis", at = offset_of(engine.Project, y_up), words = {"down", "up"}},
+	{section = 1, kind = .Note, label = "Down: y grows towards the bottom of the screen (like most 2D engines). Up: y grows upwards, the origin is the bottom-left corner and positive rotation is counterclockwise. Changing it moves every node: choose it when the project starts."},
+	{section = 1, kind = .Title, label = "PERFORMANCE / RENDER"},
+	{section = 1, kind = .Whole, label = "Max FPS (0=off)", at = offset_of(engine.Project, max_fps), count = 1, step = 1, least = 0, most = 1000, format = "%.0f"},
+	{section = 1, kind = .Choice, label = "3D renderer", at = offset_of(engine.Project, renderer), words = {"auto", "software", "gl"}},
+	{section = 1, kind = .Number, label = "3D resolution", at = offset_of(engine.Project, render_scale), step = 0.005, least = 0.25, most = 1, format = "%.2f"},
+	{section = 1, kind = .Unless, label = "3D smooth edges", at = offset_of(engine.Project, no_antialias)},
 
-index_of :: proc(list: []string, s: string) -> int {
-	for x, i in list { if x == s { return i } }
-	return 0
+	{section = 2, kind = .Title, label = "PHYSICS"},
+	{section = 2, kind = .Number, label = "2D gravity (px/s²)", at = offset_of(engine.Project, gravity), step = 5, least = -1e6, most = 1e6, format = "%.0f"},
+	{section = 2, kind = .Rows, label = "COLLISION LAYER NAMES", rows = layer_rows},
+
+	{section = 3, kind = .Rows, label = "INPUT ACTIONS", rows = action_rows},
+
+	{section = 4, kind = .Title, label = "LANGUAGES"},
+	{section = 4, kind = .Text, label = "Translation files", at = offset_of(engine.Project, translations)},
+	{section = 4, kind = .Text, label = "Default language", at = offset_of(engine.Project, locale), hint = "auto"},
+	{section = 4, kind = .Text, label = "Fallback language", at = offset_of(engine.Project, fallback_locale)},
+	{section = 4, kind = .List, label = "Fallback fonts (.ttf, comma separated)", at = offset_of(engine.Project, font_fallback)},
+	{section = 4, kind = .Rows, label = "FONTS PER LANGUAGE", rows = font_rows},
+
+	{section = 5, kind = .Rows, label = "GLOBALS (AUTOLOAD)", rows = global_rows},
+
+	{section = 6, kind = .Title, label = "KONSOLE (DEVELOPER CONSOLE)"},
+	{section = 6, kind = .Note, label = "In development runs (Play, nuvia run) and debug exports the Konsole opens with the ` key (or F12). In a normal export it is OFF and cannot be turned on. Choose On only if you want your players to have a console that runs the commands your game registers (Konsole.register)."},
+	{section = 6, kind = .Choice, label = "Konsole in release", at = offset_of(engine.Project, konsole), words = {"auto", "on", "off"}},
+	{section = 6, kind = .Text, label = "Open with (release)", at = offset_of(engine.Project, konsole_key), hint = "ctrl+shift+f10", only = konsole_on},
+	{section = 6, kind = .Rows, label = "PASSWORD", rows = password_rows, only = konsole_on},
+
+	{section = 7, kind = .Title, label = "EXPORT"},
+	{section = 7, kind = .File, label = "Icon (png)", at = offset_of(engine.Project, icon), words = {".png"}, choose = "Choose the game icon"},
+	{section = 7, kind = .Text, label = "Android package", at = offset_of(engine.Project, package_name)},
+	{section = 7, kind = .Text, label = "Version", at = offset_of(engine.Project, version), hint = "1.0"},
+	{section = 7, kind = .Whole, label = "Version code", at = offset_of(engine.Project, version_code), count = 1, step = 0.2, least = 1, most = 2_100_000_000, format = "%.0f"},
 }
+
+@(private = "file")
+SIDE :: 170 // the column of the names
+
+// ---------------- the file ----------------
+
+@(private = "file")
+seen: i64 // when it was written, as far as is known here
+
+// project.nuvia says something else: it was changed here or in another program, or a file it names has another name now.
+project_reread :: proc() {
+	path := project_path("project.nuvia")
+	seen = engine.file_mtime(path)
+	data, ok := engine.read_file(path, context.temp_allocator)
+	if !ok { return }
+	warnings := make([dynamic]string, context.temp_allocator)
+	engine.project_use(engine.parse_project(string(data), &warnings))
+	for w in warnings { log_event(.Error, "%s", w); delete(w) }
+	engine.i18n_reload(engine.g.project)
+}
+
+project_look :: proc() {
+	t := engine.file_mtime(project_path("project.nuvia"))
+	if seen == 0 { seen = t }
+	if t == 0 || t == seen { return }
+	if ed.settings.open { seen = t; set_status("%s has also changed outside: saving it here would undo that", "project.nuvia"); return }
+	project_reread()
+	set_status("%s has changed outside: this is how it is now", "project.nuvia")
+}
+
+project_save :: proc(p: engine.Project) -> bool {
+	if !engine.save_project(p) { set_status("ERROR: could not save %s", "project.nuvia"); return false }
+	project_reread()
+	return true
+}
+
+set_main_scene :: proc() {
+	project_look() // what another program has written there is not undone
+	p := engine.g.project
+	p.main_scene = ed.scene_path
+	if project_save(p) { set_status("Main scene = %s", ed.scene_path) }
+}
+
+// ---------------- the copy ----------------
 
 settings_open :: proc() {
-	p := engine.g.project
 	s := &ed.settings
-	set_buf(s.name[:], &s.name_len, p.name)
-	set_buf(s.main[:], &s.main_len, p.main_scene)
-	set_buf(s.icon[:], &s.icon_len, p.icon)
-	set_buf(s.pkg[:], &s.pkg_len, p.package_name)
-	set_buf(s.ver[:], &s.ver_len, p.version)
-	set_buf(s.trans[:], &s.trans_len, p.translations)
-	set_buf(s.loc[:], &s.loc_len, p.locale == "" ? "auto" : p.locale)
-	set_buf(s.fbk[:], &s.fbk_len, p.fallback_locale)
-	set_buf(s.ffb[:], &s.ffb_len, strings.join(p.font_fallback, ", ", context.temp_allocator))
-	o := ORIENTATIONS
-	r := RENDERERS
-	s.orient = index_of(o[:], p.orientation)
-	s.renderer = index_of(r[:], p.renderer)
-	s.width, s.height = f32(p.width), f32(p.height)
-	s.version_code, s.max_fps = f32(p.version_code), f32(p.max_fps)
-	s.render_scale = p.render_scale
-	s.gravity = p.gravity
-	s.aa = !p.no_antialias
-	clear(&s.actions)
-	clear(&s.globals)
-	clear(&s.lang_fonts)
-	{ // one row per language that has a font or fallback list
-		codes := make([dynamic]string, context.temp_allocator)
-		for c in p.font_lang { append(&codes, c) }
-		for c in p.fallback_lang { if c not_in p.font_lang { append(&codes, c) } }
-		slice.sort(codes[:])
-		for c in codes {
-			r: Lang_Font_Row
-			set_buf(r.code[:], &r.code_len, c)
-			set_buf(r.font[:], &r.font_len, p.font_lang[c] or_else "")
-			set_buf(r.fallback[:], &r.fb_len, strings.join(p.fallback_lang[c] or_else nil, ", ", context.temp_allocator))
-			append(&s.lang_fonts, r)
-		}
-	}
+	settings_forget()
+	project_look()
+	data, _ := engine.read_file(project_path("project.nuvia"), context.temp_allocator)
+	s.p = engine.parse_project(string(data))
 	for a in engine.DEFAULT_ACTIONS {
-		r: Action_Row
-		keys: []string
-		for def in p.inputs { if def.name == a.name { keys = def.keys } }
-		if keys == nil { keys = engine.default_action_keys(a.name) }
-		set_buf(r.name[:], &r.name_len, a.name)
-		set_buf(r.keys[:], &r.keys_len, strings.join(keys, ", ", context.temp_allocator))
-		r.builtin = true
-		append(&s.actions, r)
+		keys := engine.default_action_keys(a.name)
+		for def in s.p.inputs { if def.name == a.name { keys = def.keys } }
+		append(&s.actions, Action_Row{strings.clone(a.name), strings.join(keys, ", "), true})
 	}
-	for def in p.inputs {
-		if is_builtin_action(def.name) { continue }
-		r: Action_Row
-		set_buf(r.name[:], &r.name_len, def.name)
-		set_buf(r.keys[:], &r.keys_len, strings.join(def.keys, ", ", context.temp_allocator))
-		append(&s.actions, r)
-	}
-	for a in p.autoloads {
-		r: Global_Row
-		set_buf(r.name[:], &r.name_len, a.name)
-		set_buf(r.path[:], &r.path_len, a.path)
-		append(&s.globals, r)
-	}
-	for nm, i in p.layer_names { set_buf(s.layers[i].name[:], &s.layers[i].name_len, nm) }
-	s.capture, s.capture_on, s.problem = -1, false, ""
-	s.yaxis = p.y_up ? 1 : 0
-	s.kon = p.konsole == "on" ? 1 : (p.konsole == "off" ? 2 : 0)
-	set_buf(s.kkey[:], &s.kkey_len, p.konsole_key)
-	s.kpass_len = 0
-	s.kpass_hash = p.konsole_pass
+	for def in s.p.inputs { if !is_builtin_action(def.name) { append(&s.actions, Action_Row{strings.clone(def.name), strings.join(def.keys, ", "), false}) } }
+	for a in s.p.autoloads { append(&s.globals, engine.Autoload{strings.clone(a.name), strings.clone(a.path)}) }
+	codes := make([dynamic]string, context.temp_allocator)
+	for c in s.p.font_lang { append(&codes, c) }
+	for c in s.p.fallback_lang { if c not_in s.p.font_lang { append(&codes, c) } }
+	slice.sort(codes[:])
+	for c in codes { append(&s.fonts, Font_Row{strings.clone(c), strings.clone(s.p.font_lang[c]), strings.join(s.p.fallback_lang[c], ", ")}) }
 	s.open = true
+}
+
+settings_close :: proc() {
+	mu.get_container(&ed.ui.ctx, T("Project settings")).open = false
+	ed.settings.open = false
+	settings_forget()
+}
+
+@(private = "file")
+settings_forget :: proc() {
+	s := &ed.settings
+	s.capture = -1
+	for r in s.actions { delete(r.name); delete(r.keys) }
+	for r in s.globals { delete(r.name); delete(r.path) }
+	for r in s.fonts { delete(r.code); delete(r.font); delete(r.others) }
+	clear(&s.actions); clear(&s.globals); clear(&s.fonts)
+	engine.set_text(&s.password, "")
+	engine.set_text(&s.problem, "")
+	engine.project_destroy(&s.p)
 }
 
 is_builtin_action :: proc(name: string) -> bool {
@@ -152,388 +187,358 @@ is_builtin_action :: proc(name: string) -> bool {
 	return false
 }
 
-// Checks the Input and Globals tables; returns "" when they can be saved.
-settings_check :: proc() -> string {
+@(private = "file")
+parts :: proc(list: string) -> []string {
+	out := make([dynamic]string, context.temp_allocator)
+	rest := list
+	for part in strings.split_iterator(&rest, ",") { if t := strings.trim_space(part); t != "" { append(&out, t) } }
+	return out[:]
+}
+
+// Why it cannot be saved as it is, or "".
+settings_problem :: proc() -> string {
 	s := &ed.settings
-	for &r, i in s.actions {
-		n := string(r.name[:r.name_len])
-		if n == "" || strings.contains_any(n, " \t=#") { return fmt.tprintf(T("Input action %d needs a name without spaces"), i + 1) }
-		for &r2, j in s.actions { if j < i && string(r2.name[:r2.name_len]) == n { return fmt.tprintf(T("Input action '%s' appears twice"), n) } }
-		for k in strings.split(string(r.keys[:r.keys_len]), ",", context.temp_allocator) {
-			t := strings.trim_space(k)
-			if t != "" && engine.input_code(t) == .UNKNOWN { return fmt.tprintf(T("'%s' is not a key name (action %s)"), t, n) }
-		}
+	for r, i in s.actions {
+		if r.name == "" || strings.contains_any(r.name, " \t=#") { return fmt.tprintf(T("Input action %d needs a name without spaces"), i + 1) }
+		for q in s.actions[:i] { if q.name == r.name { return fmt.tprintf(T("Input action '%s' appears twice"), r.name) } }
+		for k in parts(r.keys) { if engine.input_code(k) == .UNKNOWN { return fmt.tprintf("%s%s", fmt.tprintf(T("'%s' is not a key name (action %s)"), k, r.name), ks.did_you_mean(k, engine.key_names())) } }
 	}
-	for &r, i in s.lang_fonts {
-		c := string(r.code[:r.code_len])
-		if c == "" || strings.contains_any(c, " \t=#") { return fmt.tprintf(T("Language font %d needs a language code (es, ja, zh-TW...)"), i + 1) }
-		for &r2, j in s.lang_fonts { if j < i && string(r2.code[:r2.code_len]) == c { return fmt.tprintf(T("Language '%s' appears twice in the fonts"), c) } }
+	for r, i in s.fonts {
+		if r.code == "" || strings.contains_any(r.code, " \t=#") { return fmt.tprintf(T("Language font %d needs a language code (es, ja, zh-TW...)"), i + 1) }
+		for q in s.fonts[:i] { if q.code == r.code { return fmt.tprintf(T("Language '%s' appears twice in the fonts"), r.code) } }
 	}
-	for &r, i in s.layers {
-		n := strings.trim_space(string(r.name[:r.name_len]))
-		if n == "" { continue }
-		for &r2, j in s.layers { if j < i && strings.trim_space(string(r2.name[:r2.name_len])) == n { return fmt.tprintf(T("Layer name '%s' appears twice"), n) } }
+	names := s.p.layer_names
+	for n, i in names { for m in names[:i] { if n != "" && m == n { return fmt.tprintf(T("Layer name '%s' appears twice"), n) } } }
+	for r, i in s.globals {
+		if !ks.is_name(r.name) { return fmt.tprintf(T("Global %d needs a name made of letters, digits and _"), i + 1) }
+		if r.name in engine.g.interp.globals { return fmt.tprintf(T("'%s' is already used by the engine"), r.name) }
+		for q in s.globals[:i] { if q.name == r.name { return fmt.tprintf(T("Global '%s' appears twice"), r.name) } }
+		if r.path == "" { return fmt.tprintf(T("Global '%s' needs a script or scene"), r.name) }
 	}
-	for &r, i in s.globals {
-		n := string(r.name[:r.name_len])
-		if !ks.is_name(n) { return fmt.tprintf(T("Global %d needs a name made of letters, digits and _"), i + 1) }
-		if n in engine.g.interp.globals { return fmt.tprintf(T("'%s' is already used by the engine"), n) }
-		for &r2, j in s.globals { if j < i && string(r2.name[:r2.name_len]) == n { return fmt.tprintf(T("Global '%s' appears twice"), n) } }
-		if r.path_len == 0 { return fmt.tprintf(T("Global '%s' needs a script or scene"), n) }
-	}
+	files := make([dynamic]string, context.temp_allocator)
+	append(&files, s.p.main_scene, s.p.icon)
+	append(&files, ..parts(s.p.translations))
+	append(&files, ..s.p.font_fallback)
+	for r in s.fonts { append(&files, r.font); append(&files, ..parts(r.others)) }
+	for r in s.globals { append(&files, r.path) }
+	for f in files { if f != "" && !engine.vfs_exists(f) { return fmt.tprintf(T("there is no file %s"), f) } }
 	return ""
 }
 
 settings_apply :: proc() -> bool {
 	s := &ed.settings
-	g := engine.g
-	s.problem = settings_check()
-	if s.problem != "" { set_status("ERROR: %s", s.problem); return false }
-	{
-		defs := make([dynamic]engine.Input_Def)
-		for &r in s.actions {
-			name := string(r.name[:r.name_len])
-			keys := make([dynamic]string)
-			for k in strings.split(string(r.keys[:r.keys_len]), ",", context.temp_allocator) { if t := strings.trim_space(k); t != "" { append(&keys, strings.clone(t)) } }
-			if r.builtin { // only what differs from the built-in keys
-				d := engine.default_action_keys(name)
-				if strings.join(d, ",", context.temp_allocator) == strings.join(keys[:], ",", context.temp_allocator) { continue }
-			}
-			append(&defs, engine.Input_Def{strings.clone(name), keys[:]})
+	problem := settings_problem()
+	if problem == "" {
+		p := s.p // with the rows: they only have to last until it is written
+		context.allocator = context.temp_allocator
+		inputs := make([dynamic]engine.Input_Def)
+		for r in s.actions {
+			keys := parts(r.keys)
+			if r.builtin && slice.equal(keys, engine.default_action_keys(r.name)) { continue } // only what is not as always
+			append(&inputs, engine.Input_Def{r.name, keys})
 		}
-		g.project.inputs = defs[:]
-		engine.actions_setup(g.project)
-		gl := make([dynamic]engine.Autoload)
-		for &r in s.globals { append(&gl, engine.Autoload{strings.clone(string(r.name[:r.name_len])), strings.clone(string(r.path[:r.path_len]))}) }
-		g.project.autoloads = gl[:]
-		g.project.y_up = s.yaxis == 1
-		for &r, i in s.layers {
-			nm, _ := strings.remove_all(strings.trim_space(string(r.name[:r.name_len])), "\"", context.temp_allocator)
-			g.project.layer_names[i] = strings.clone(nm)
+		p.inputs, p.autoloads = inputs[:], s.globals[:]
+		p.font_lang, p.fallback_lang = {}, {}
+		for r in s.fonts {
+			if r.font != "" { p.font_lang[r.code] = r.font }
+			if others := parts(r.others); len(others) > 0 { p.fallback_lang[r.code] = others }
 		}
-		g.view_size = {f32(g.project.width), f32(g.project.height)}
-		g.project.konsole = s.kon == 1 ? "on" : (s.kon == 2 ? "off" : "")
-		g.project.konsole_key = strings.clone(strings.trim_space(string(s.kkey[:s.kkey_len])))
-		if s.kpass_len > 0 { s.kpass_hash = strings.clone(engine.konsole_hash(string(s.kpass[:s.kpass_len]))); s.kpass_len = 0 }
-		g.project.konsole_pass = s.kpass_hash
+		if p.locale == "auto" { p.locale = "" }
+		if s.password != "" { p.konsole_pass = engine.konsole_hash(s.password) }
+		if !engine.save_project(p) { problem = fmt.tprintf(T("ERROR: could not save %s"), "project.nuvia") }
 	}
-	o := ORIENTATIONS
-	r := RENDERERS
-	g.project.name = strings.clone(string(s.name[:s.name_len]))
-	g.project.main_scene = strings.clone(string(s.main[:s.main_len]))
-	g.project.icon = strings.clone(string(s.icon[:s.icon_len]))
-	g.project.package_name = strings.clone(string(s.pkg[:s.pkg_len]))
-	g.project.version = strings.clone(string(s.ver[:s.ver_len]))
-	g.project.translations = strings.clone(strings.trim_space(string(s.trans[:s.trans_len])))
-	g.project.locale = strings.clone(strings.trim_space(string(s.loc[:s.loc_len])))
-	g.project.fallback_locale = strings.clone(strings.trim_space(string(s.fbk[:s.fbk_len])))
-	{
-		list := make([dynamic]string)
-		for part in strings.split(string(s.ffb[:s.ffb_len]), ",", context.temp_allocator) { if t := strings.trim_space(part); t != "" { append(&list, strings.clone(t)) } }
-		g.project.font_fallback = list[:]
-	}
-	{
-		fl := make(map[string]string)
-		fb := make(map[string][]string)
-		for &r in s.lang_fonts {
-			c := strings.clone(string(r.code[:r.code_len]))
-			if r.font_len > 0 { fl[c] = strings.clone(strings.trim_space(string(r.font[:r.font_len]))) }
-			list := make([dynamic]string)
-			for part in strings.split(string(r.fallback[:r.fb_len]), ",", context.temp_allocator) { if t := strings.trim_space(part); t != "" { append(&list, strings.clone(t)) } }
-			if len(list) > 0 { fb[c] = list[:] }
-		}
-		g.project.font_lang, g.project.fallback_lang = fl, fb
-		engine.i18n.version += 1 // the fonts of the current language may have changed
-	}
-	if g.project.locale == "auto" { g.project.locale = "" }
-	g.project.orientation = s.orient == 0 ? "" : strings.clone(o[s.orient])
-	g.project.renderer = s.renderer == 0 ? "" : strings.clone(r[s.renderer])
-	g.project.width, g.project.height = max(int(s.width), 16), max(int(s.height), 16)
-	g.project.version_code, g.project.max_fps = max(int(s.version_code), 1), max(int(s.max_fps), 0)
-	g.project.render_scale = clamp(s.render_scale, 0.25, 1)
-	g.project.gravity = s.gravity
-	g.project.no_antialias = !s.aa
-	g.view_size = {f32(g.project.width), f32(g.project.height)}
-	if engine.save_project(g.project) {
-		log_event(.Change, "Project settings saved (project.nuvia)")
-		set_status("Project settings saved")
-	} else {
-		set_status("ERROR: could not write project.nuvia")
+	engine.set_text(&s.problem, problem)
+	if problem != "" { set_status("%s", problem); return false }
+	if s.password != "" { engine.set_text(&s.p.konsole_pass, engine.konsole_hash(s.password)); engine.set_text(&s.password, "") }
+	project_reread()
+	log_event(.Change, "Project settings saved (project.nuvia)")
+	set_status("Project settings saved")
+	return true
+}
+
+// ---------------- a key for an action ----------------
+
+// While an action waits, the first key or button that goes down is for it. true = it was.
+settings_capture :: proc(e: ^SDL.Event) -> bool {
+	s := &ed.settings
+	if !s.open || s.capture < 0 { return false }
+	#partial switch e.type {
+	case .KEYDOWN: capture_add(e.key.keysym.scancode)
+	case .KEYUP, .TEXTINPUT:
+	case .MOUSEBUTTONDOWN:
+		if point_in(s.waiting, i32(f32(e.button.x) / ed.ui.scale), i32(f32(e.button.y) / ed.ui.scale)) || e.button.button < 1 || e.button.button > 5 { return false }
+		capture_add(SDL.Scancode(engine.PSEUDO_MOUSE + int(e.button.button) - 1))
+	case: return false
 	}
 	return true
 }
 
-choice_row :: proc(ctx: ^mu.Context, label: string, names: []string, cur: ^int) {
-	w := make([]i32, len(names) + 1, context.temp_allocator)
-	w[0] = 110
-	for i in 1 ..= len(names) { w[i] = 86 }
-	mu.layout_row(ctx, w, 26)
-	mu.label(ctx, label)
-	for n, i in names {
-		id := mu.get_id(ctx, n)
-		r := mu.layout_next(ctx)
-		mu.update_control(ctx, id, r, {})
-		on := cur^ == i
-		hov := ctx.hover_id == id
-		mu_fill_round(ctx, r, 4, mu_col(on ? C_ACCENT_BG : (hov ? [4]u8{44, 49, 62, 255} : [4]u8{32, 35, 44, 255})))
-		mu.draw_control_text(ctx, n, r, .TEXT, {})
-		if ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id { cur^ = i }
-	}
-}
-
-text_row :: proc(ctx: ^mu.Context, label: string, buf: []u8, n: ^int) {
-	mu.layout_row(ctx, {150, -1}, 26)
-	mu.label(ctx, label)
-	tbox(ctx, buf, n)
-}
-
-// Appends a key / button name to the keys of the row being captured.
-capture_add :: proc(s: ^Settings, name: string) {
-	if name == "" || s.capture < 0 || s.capture >= len(s.actions) { return }
+@(private = "file")
+capture_add :: proc(code: SDL.Scancode) {
+	s := &ed.settings
+	name := engine.input_code_name(code)
+	if name == "" || s.capture >= len(s.actions) { return }
 	r := &s.actions[s.capture]
-	cur := string(r.keys[:r.keys_len])
-	set_buf(r.keys[:], &r.keys_len, cur == "" ? name : fmt.tprintf("%s, %s", cur, name))
-	s.capture_on = false
+	if !slice.contains(parts(r.keys), name) { engine.set_text(&r.keys, r.keys == "" ? name : fmt.tprintf("%s, %s", r.keys, name)) }
+	s.capture = -1
 }
 
-// Keeps the previous mouse / gamepad state fresh while nothing is being captured.
-capture_idle :: proc(s: ^Settings) {
-	mx, my: i32
-	s.mouse_prev = mouse_state(&mx, &my)
-	s.pad_prev = engine.pad_snapshot()
+@(private = "file")
+capture_pads :: proc() {
+	s := &ed.settings
+	now := engine.pad_snapshot()
+	for down, i in now { if down && !s.pads[i] && s.capture >= 0 { capture_add(SDL.Scancode(engine.PSEUDO_PAD + i)) } }
+	s.pads = now
 }
 
-// One row of the key capture: while `capture_on`, the first key, mouse button or gamepad button that goes down is appended.
-capture_key :: proc(s: ^Settings) {
-	mx, my: i32
-	mb := mouse_state(&mx, &my)
-	over_button := point_in(s.cap_rect, mx, my)
-	for b in 0 ..< 5 {
-		bit := u32(1) << u32(b)
-		if mb & bit != 0 && s.mouse_prev & bit == 0 && !over_button && s.capture_on { capture_add(s, engine.input_code_name(SDL.Scancode(engine.PSEUDO_MOUSE + b))) }
-	}
-	s.mouse_prev = mb
-	pads := engine.pad_snapshot()
-	for v, i in pads {
-		if v && !s.pad_prev[i] && s.capture_on { capture_add(s, engine.input_code_name(SDL.Scancode(engine.PSEUDO_PAD + i))) }
-	}
-	s.pad_prev = pads
-	state := SDL.GetKeyboardState(nil)
-	for sc in 4 ..< SDL.NUM_SCANCODES {
-		down := state[sc]
-		if down != 0 && s.keys_prev[sc] == 0 && s.capture >= 0 && s.capture < len(s.actions) {
-			capture_add(s, string(SDL.GetScancodeName(SDL.Scancode(sc))))
-			s.capture_on = false
-		}
-		s.keys_prev[sc] = down
-	}
+// ---------------- the window ----------------
+
+@(private = "file")
+name_of :: proc(ctx: ^mu.Context, label: string) {
+	r := mu.layout_next(ctx)
+	font := mu.Font(&ed.ui.fonts[.Sans])
+	if ctx.text_width(font, label) > r.w - 4 { font = mu.Font(&ed.ui.fonts[.Small]) }
+	if w := ctx.text_width(font, label); w > r.w - 4 { ui_tip(&ed.ui, mu.get_id(ctx, "name"), r, mu.mouse_over(ctx, r), label) }
+	mu.push_clip_rect(ctx, r)
+	mu.draw_text(ctx, font, label, {r.x + 2, r.y + (r.h - ctx.text_height(font)) / 2}, mu_col(C_TEXT))
+	mu.pop_clip_rect(ctx)
 }
 
-section_header :: proc(ctx: ^mu.Context, title: string) {
+@(private = "file")
+title_row :: proc(ctx: ^mu.Context, title: string) {
 	mu.layout_row(ctx, {-1}, 26)
-	mu.label(ctx, title)
+	r := mu.layout_next(ctx)
+	font := mu.Font(&ed.ui.fonts[.Bold])
+	mu.draw_text(ctx, font, title, {r.x + 2, r.y + (r.h - ctx.text_height(font)) / 2}, mu_col(C_TEXT_DIM))
 }
 
-settings_section :: proc(ctx: ^mu.Context, s: ^Settings) {
-	o := ORIENTATIONS
-	r := RENDERERS
-	switch s.section {
-	case 0: // General
-		section_header(ctx, T("GAME"))
-		text_row(ctx, T("Name"), s.name[:], &s.name_len)
-		picker_field(ctx, T("Main scene"), s.main[:], &s.main_len, .File, T("Choose the first scene of the game"), []string{".nscn"}, label_w = 150)
-		mu.layout_row(ctx, {-1}, 40)
-		mu.label(ctx, T("Saved in project.nuvia. Drag the number fields, or double-click to type."))
-	case 1: // Display
-		section_header(ctx, T("WINDOW / GAME SIZE"))
-		mu.layout_row(ctx, {150, 120, 120}, 26)
-		mu.label(ctx, T("Width x Height"))
-		num(ctx, &s.width, 1, "%.0f")
-		num(ctx, &s.height, 1, "%.0f")
-		choice_row(ctx, T("Orientation"), o[:], &s.orient)
-		section_header(ctx, T("Y AXIS"))
-		ya := [?]string{"down", "up"}
-		choice_row(ctx, T("Y axis"), ya[:], &s.yaxis)
-		mu.layout_row(ctx, {-1}, 66)
-		mu.text(ctx, T("Down: y grows towards the bottom of the screen (like most 2D engines). Up: y grows upwards, the origin is the bottom-left corner and positive rotation is counterclockwise. Changing it moves every node: choose it when the project starts."))
-		section_header(ctx, T("PERFORMANCE / RENDER"))
-		mu.layout_row(ctx, {150, 120}, 26)
-		mu.label(ctx, T("Max FPS (0=off)"))
-		num(ctx, &s.max_fps, 1, "%.0f")
-		choice_row(ctx, T("3D renderer"), r[:], &s.renderer)
-		mu.layout_row(ctx, {150, 120}, 26)
-		mu.label(ctx, T("3D resolution"))
-		num(ctx, &s.render_scale, 0.005, "%.2f")
-		mu.layout_row(ctx, {150, -1}, 26)
-		mu.label(ctx, T("3D smooth edges"))
-		mu.checkbox(ctx, "", &s.aa)
-	case 2: // Physics
-		section_header(ctx, T("PHYSICS"))
-		mu.layout_row(ctx, {150, 120}, 26)
-		mu.label(ctx, T("2D gravity (px/s²)"))
-		num(ctx, &s.gravity, 5, "%.0f")
-		section_header(ctx, T("COLLISION LAYER NAMES"))
-		mu.layout_row(ctx, {-1}, 48)
-		mu.text(ctx, T("Scripts can use the name instead of the number: body.layer = \"enemies\". A layer without a name keeps working by its number."))
-		for row in 0 ..< 16 { // two columns: 1-16 and 17-32
-			mu.layout_row(ctx, {26, 210, 26, 210}, 26)
-			for i in ([2]int{row, row + 16}) {
-				mu.push_id(ctx, uintptr(i + 1))
-				mu.label(ctx, fmt.tprintf("%d", i + 1))
-				tbox(ctx, s.layers[i].name[:], &s.layers[i].name_len)
-				mu.pop_id(ctx)
-			}
+// A name and a text. `key` tells it apart from the other fields.
+@(private = "file")
+text_cell :: proc(ctx: ^mu.Context, key, label, value: string, hint := "") -> (text: string, given: bool) {
+	mu.layout_row(ctx, {SIDE, -1}, 26)
+	name_of(ctx, label)
+	text, given = text_field(ctx, fmt.tprintf("settings.%s", key), value, hint = hint)
+	return strings.trim_space(text), given
+}
+
+@(private = "file")
+file_cell :: proc(ctx: ^mu.Context, key, label, value: string, ends: []string, choose: string) -> (text: string, given: bool) {
+	mu.layout_row(ctx, {SIDE, -40, 30}, 26)
+	name_of(ctx, label)
+	token := fmt.tprintf("settings.%s", key)
+	text, given = text_field(ctx, token, value)
+	if icon_button(ctx, IC_FOLDER_OPEN, T("Choose from a list...")) { pick_file(token, T(choose), ends, value) }
+	if picked, ok := pick_take(token); ok { return picked, picked != value }
+	return strings.trim_space(text), given
+}
+
+@(private = "file")
+setting_row :: proc(ctx: ^mu.Context, r: ^Setting) {
+	if r.only != nil && !r.only() { return }
+	at := rawptr(uintptr(&ed.settings.p) + r.at)
+	label := T(r.label)
+	mu.push_id(ctx, r.label)
+	defer mu.pop_id(ctx)
+	switch r.kind {
+	case .Title: title_row(ctx, label)
+	case .Note:  note(ctx, label)
+	case .Rows:
+		title_row(ctx, label)
+		r.rows(ctx)
+	case .Text:
+		if text, given := text_cell(ctx, r.label, label, (^string)(at)^, r.hint); given { engine.set_text((^string)(at), text) }
+	case .File:
+		if text, given := file_cell(ctx, r.label, label, (^string)(at)^, r.words, r.choose); given { engine.set_text((^string)(at), text) }
+	case .List:
+		list := (^[]string)(at)
+		if text, given := text_cell(ctx, r.label, label, strings.join(list^, ", ", context.temp_allocator)); given {
+			for x in list { delete(x) }
+			delete(list^)
+			list^ = slice.clone(parts(text))
+			for &x in list { x = strings.clone(x) }
 		}
-	case 3: // Input
-		section_header(ctx, T("INPUT ACTIONS"))
-		mu.layout_row(ctx, {-1}, 44)
-		mu.text(ctx, T("Each action lists the keys that trigger it (names like Space, Left, A, Left Shift). Use Input.is_action_pressed(\"name\"). The ui_* actions come with defaults."))
-		if s.capture_on { capture_key(s) } else {
-			capture_idle(s) // keep the key state fresh so a held key does not count when capture starts
-			state := SDL.GetKeyboardState(nil)
-			for sc in 4 ..< SDL.NUM_SCANCODES { s.keys_prev[sc] = state[sc] }
+	case .Choice:
+		value := (^string)(at)
+		mu.layout_row(ctx, {SIDE, 200}, 26)
+		name_of(ctx, label)
+		if i := choice(ctx, r.words, value^ == "" ? r.words[0] : value^); i >= 0 { engine.set_text(value, i == 0 ? "" : r.words[i]) }
+	case .Switch:
+		mu.layout_row(ctx, {SIDE, 200}, 26)
+		name_of(ctx, label)
+		if i := choice(ctx, r.words, r.words[(^bool)(at)^ ? 1 : 0]); i >= 0 { (^bool)(at)^ = i == 1 }
+	case .Unless:
+		@(static) yes: bool // microui knows a box by where its value is
+		yes = !(^bool)(at)^
+		mu.layout_row(ctx, {SIDE, -1}, 26)
+		name_of(ctx, label)
+		if .CHANGE in mu.checkbox(ctx, "", &yes) { (^bool)(at)^ = !yes }
+	case .Whole:
+		w := [3]i32{SIDE, 110, 110}
+		mu.layout_row(ctx, w[:r.count + 1], 26)
+		name_of(ctx, label)
+		for i in 0 ..< r.count {
+			x := (^int)(uintptr(at) + uintptr(i * size_of(int)))
+			if y, changed, _ := number_cell(ctx, i, f64(x^), r.step, r.format, true); changed { x^ = int(math.round(clamp(y, r.least, r.most))) }
 		}
-		del := -1
-		for &a, i in s.actions {
-			mu.push_id(ctx, uintptr(i))
-			mu.layout_row(ctx, {120, -150, 112, 28}, 26)
-			if a.builtin { mu.label(ctx, string(a.name[:a.name_len])) } else { tbox(ctx, a.name[:], &a.name_len) }
-			tbox(ctx, a.keys[:], &a.keys_len)
-			waiting := s.capture_on && s.capture == i
-			if .SUBMIT in mu.button(ctx, waiting ? T("Press a button...") : T("Add keyboard key")) { s.capture, s.capture_on = i, !waiting }
-			if waiting { s.cap_rect = ctx.last_rect }
-			if !a.builtin { if .SUBMIT in mu.button(ctx, "x") { del = i } } else { mu.label(ctx, "") }
-			mu.pop_id(ctx)
-		}
-		if del >= 0 { ordered_remove(&s.actions, del); s.capture_on = false }
-		mu.layout_row(ctx, {160, -1}, 30)
-		if .SUBMIT in mu.button(ctx, T("New action")) { a: Action_Row; set_buf(a.name[:], &a.name_len, fmt.tprintf("action%d", len(s.actions) + 1)); append(&s.actions, a) }
-	case 4: // Languages
-		section_header(ctx, T("LANGUAGES"))
-		text_row(ctx, T("Translation files"), s.trans[:], &s.trans_len)
-		text_row(ctx, T("Default language"), s.loc[:], &s.loc_len)
-		text_row(ctx, T("Fallback language"), s.fbk[:], &s.fbk_len)
-		text_row(ctx, T("Fallback fonts (.ttf, comma separated)"), s.ffb[:], &s.ffb_len)
-		section_header(ctx, T("FONTS PER LANGUAGE"))
-		mu.layout_row(ctx, {-1}, 66)
-		mu.text(ctx, T("Han characters look different in Japanese and Chinese, so each language can have its own fonts. 'Font' is used by the Labels that do not choose one; 'Fallback fonts' are tried first in that language, then the general list above."))
-		del_f := -1
-		for &lr, i in s.lang_fonts {
-			mu.push_id(ctx, uintptr(i))
-			mu.layout_row(ctx, {-1}, 4)
-			mu.layout_next(ctx)
-			text_row(ctx, T("Language code"), lr.code[:], &lr.code_len)
-			picker_field(ctx, T("Font"), lr.font[:], &lr.font_len, .File, T("Choose a font"), []string{".ttf"}, label_w = 150)
-			text_row(ctx, T("Fallback fonts"), lr.fallback[:], &lr.fb_len)
-			mu.layout_row(ctx, {150, 90, -1}, 26)
-			mu.label(ctx, "")
-			if .SUBMIT in mu.button(ctx, T("Remove")) { del_f = i }
-			mu.pop_id(ctx)
-		}
-		if del_f >= 0 { ordered_remove(&s.lang_fonts, del_f) }
-		mu.layout_row(ctx, {200, -1}, 30)
-		if .SUBMIT in mu.button(ctx, T("Add language font")) { lr: Lang_Font_Row; append(&s.lang_fonts, lr) }
-	case 5: // Globals
-		section_header(ctx, T("GLOBALS (AUTOLOAD)"))
-		mu.layout_row(ctx, {-1}, 66)
-		mu.text(ctx, T("Scripts or scenes created when the game starts, in this order. They stay alive when the scene changes and any script can use them by name, e.g. Score.points. Pick names of your own."))
-		del, up := -1, -1
-		for &gr, i in s.globals {
-			mu.push_id(ctx, uintptr(i))
-			mu.layout_row(ctx, {-1}, 4)
-			mu.layout_next(ctx)
-			text_row(ctx, T("Name"), gr.name[:], &gr.name_len)
-			picker_field(ctx, T("Script or scene"), gr.path[:], &gr.path_len, .File, T("Choose a script or scene"), []string{".ks", ".nscn"}, label_w = 150)
-			mu.layout_row(ctx, {150, 90, 90, -1}, 26)
-			mu.label(ctx, "")
-			if i > 0 && .SUBMIT in mu.button(ctx, T("Move up")) { up = i }
-			if !(i > 0) { mu.label(ctx, "") }
-			if .SUBMIT in mu.button(ctx, T("Remove")) { del = i }
-			mu.pop_id(ctx)
-		}
-		if up > 0 { s.globals[up], s.globals[up - 1] = s.globals[up - 1], s.globals[up] }
-		if del >= 0 { ordered_remove(&s.globals, del) }
-		mu.layout_row(ctx, {160, -1}, 30)
-		if .SUBMIT in mu.button(ctx, T("Add global")) { gr: Global_Row; append(&s.globals, gr) }
-	case 6: // Konsole
-		section_header(ctx, T("KONSOLE (DEVELOPER CONSOLE)"))
-		mu.layout_row(ctx, {-1}, 66)
-		mu.text(ctx, T("In development runs (Play, nuvia run) and debug exports the Konsole opens with the ` key (or F12). In a normal export it is OFF and cannot be turned on. Choose On only if you want your players to have a console that runs the commands your game registers (Konsole.register)."))
-		kon := [?]string{"auto", "on", "off"}
-		choice_row(ctx, T("Konsole in release"), kon[:], &s.kon)
-		if s.kon == 1 {
-			text_row(ctx, T("Open with (release)"), s.kkey[:], &s.kkey_len)
-			text_row(ctx, T("New password"), s.kpass[:], &s.kpass_len)
-			mu.layout_row(ctx, {-1}, 44)
-			mu.text(ctx, s.kpass_hash != "" ? T("A password is set. Type a new one to change it. Only a hash is saved.") : T("No password: anyone who knows the key combination can open it. Default combination: ctrl+shift+f10."))
-			if s.kpass_hash != "" {
-				mu.layout_row(ctx, {200, -1}, 28)
-				if .SUBMIT in mu.button(ctx, T("Remove password")) { s.kpass_hash = "" }
-			}
-		}
-	case 7: // Export
-		section_header(ctx, T("EXPORT"))
-		picker_field(ctx, T("Icon (png)"), s.icon[:], &s.icon_len, .File, T("Choose the game icon"), []string{".png"}, label_w = 150)
-		text_row(ctx, T("Android package"), s.pkg[:], &s.pkg_len)
-		text_row(ctx, T("Version"), s.ver[:], &s.ver_len)
-		mu.layout_row(ctx, {150, 120}, 26)
-		mu.label(ctx, T("Version code"))
-		num(ctx, &s.version_code, 0.2, "%.0f")
+	case .Number:
+		mu.layout_row(ctx, {SIDE, 110}, 26)
+		name_of(ctx, label)
+		x := (^f32)(at)
+		if y, changed, _ := number_cell(ctx, 0, f64(x^), r.step, r.format, false); changed { x^ = f32(clamp(y, r.least, r.most)) }
 	}
+}
+
+@(private = "file")
+konsole_on :: proc() -> bool { return ed.settings.p.konsole == "on" }
+
+@(private = "file")
+layer_rows :: proc(ctx: ^mu.Context) {
+	note(ctx, T("Scripts can use the name instead of the number: body.layer = \"enemies\". A layer without a name keeps working by its number."))
+	names := &ed.settings.p.layer_names
+	for row in 0 ..< 16 { // two columns: 1-16 and 17-32
+		mu.layout_row(ctx, {26, 210, 26, 210}, 26)
+		for i in ([2]int{row, row + 16}) {
+			mu.label(ctx, fmt.tprint(i + 1))
+			if text, given := text_field(ctx, fmt.tprintf("settings.layer%d", i), names[i]); given {
+				name, _ := strings.remove_all(strings.trim_space(text), "\"", context.temp_allocator)
+				engine.set_text(&names[i], name)
+			}
+		}
+	}
+}
+
+@(private = "file")
+action_rows :: proc(ctx: ^mu.Context) {
+	s := &ed.settings
+	note(ctx, T("Each action lists the keys that trigger it (names like Space, Left, A, Left Shift). Use Input.is_action_pressed(\"name\"). The ui_* actions come with defaults."))
+	capture_pads()
+	drop := -1
+	add, wait := T("Add keyboard key"), T("Press a button...")
+	w := max(ctx.text_width(ctx.style.font, add), ctx.text_width(ctx.style.font, wait)) + 20
+	for &a, i in s.actions {
+		mu.push_id(ctx, uintptr(i + 1))
+		mu.layout_row(ctx, {120, -(w + 28 + 2 * ctx.style.spacing + 1), w, 28}, 26)
+		if a.builtin { name_of(ctx, a.name) } else if text, given := text_field(ctx, fmt.tprintf("settings.action%d", i), a.name); given { engine.set_text(&a.name, strings.trim_space(text)) }
+		if text, given := text_field(ctx, fmt.tprintf("settings.keys%d", i), a.keys, whole = false); given { engine.set_text(&a.keys, strings.trim_space(text)) }
+		if .SUBMIT in mu.button(ctx, s.capture == i ? wait : add) { s.capture = s.capture == i ? -1 : i }
+		if s.capture == i { s.waiting = ctx.last_rect }
+		if a.builtin { mu.layout_next(ctx) } else if icon_button(ctx, IC_CLOSE_X, T("Remove")) { drop = i }
+		mu.pop_id(ctx)
+	}
+	if drop >= 0 { delete(s.actions[drop].name); delete(s.actions[drop].keys); ordered_remove(&s.actions, drop); s.capture = -1 }
+	if buttons(ctx, {"New action"}) == 0 {
+		name := "action"
+		for n := 1;; n += 1 {
+			name = fmt.tprintf("action%d", n)
+			used := false
+			for a in s.actions { used ||= a.name == name }
+			if !used { break }
+		}
+		append(&s.actions, Action_Row{strings.clone(name), "", false})
+	}
+}
+
+@(private = "file")
+font_rows :: proc(ctx: ^mu.Context) {
+	s := &ed.settings
+	note(ctx, T("Han characters look different in Japanese and Chinese, so each language can have its own fonts. 'Font' is used by the Labels that do not choose one; 'Fallback fonts' are tried first in that language, then the general list above."))
+	drop := -1
+	for &f, i in s.fonts {
+		mu.push_id(ctx, uintptr(i + 1))
+		if text, given := text_cell(ctx, fmt.tprintf("code%d", i), T("Language code"), f.code); given { engine.set_text(&f.code, text) }
+		if text, given := file_cell(ctx, fmt.tprintf("font%d", i), T("Font"), f.font, FONT_FILES, "Choose a font"); given { engine.set_text(&f.font, text) }
+		if text, given := text_cell(ctx, fmt.tprintf("others%d", i), T("Fallback fonts"), f.others); given { engine.set_text(&f.others, text) }
+		if buttons(ctx, {"Remove"}, SIDE) == 0 { drop = i }
+		mu.pop_id(ctx)
+	}
+	if drop >= 0 { f := s.fonts[drop]; delete(f.code); delete(f.font); delete(f.others); ordered_remove(&s.fonts, drop) }
+	if buttons(ctx, {"Add language font"}) == 0 { append(&s.fonts, Font_Row{}) }
+}
+
+@(private = "file")
+global_rows :: proc(ctx: ^mu.Context) {
+	s := &ed.settings
+	note(ctx, T("Scripts or scenes created when the game starts, in this order. They stay alive when the scene changes and any script can use them by name, e.g. Score.points. Pick names of your own."))
+	drop, up := -1, -1
+	for &g, i in s.globals {
+		mu.push_id(ctx, uintptr(i + 1))
+		if text, given := text_cell(ctx, fmt.tprintf("global%d", i), T("Name"), g.name); given { engine.set_text(&g.name, text) }
+		if text, given := file_cell(ctx, fmt.tprintf("path%d", i), T("Script or scene"), g.path, {".ks", ".nscn"}, "Choose a script or scene"); given { engine.set_text(&g.path, text) }
+		switch buttons(ctx, i > 0 ? {"Remove", "Move up"} : {"Remove"}, SIDE) {
+		case 0: drop = i
+		case 1: up = i
+		}
+		mu.pop_id(ctx)
+	}
+	if up > 0 { slice.swap(s.globals[:], up, up - 1) }
+	if drop >= 0 { delete(s.globals[drop].name); delete(s.globals[drop].path); ordered_remove(&s.globals, drop) }
+	if buttons(ctx, {"Add global"}) == 0 { append(&s.globals, engine.Autoload{}) }
+}
+
+@(private = "file")
+password_rows :: proc(ctx: ^mu.Context) {
+	s := &ed.settings
+	if text, given := text_cell(ctx, "password", T("New password"), s.password); given { engine.set_text(&s.password, text) }
+	if s.p.konsole_pass == "" { note(ctx, T("No password: anyone who knows the key combination can open it. Default combination: ctrl+shift+f10.")); return }
+	note(ctx, T("A password is set. Type a new one to change it. Only a hash is saved."))
+	if buttons(ctx, {"Remove password"}) == 0 { engine.set_text(&s.p.konsole_pass, "") }
+}
+
+// Buttons in a row, each one as wide as its text. Gives which one was pressed, or -1.
+buttons :: proc(ctx: ^mu.Context, names: []string, from: i32 = 0) -> (pressed: int) {
+	widths := make([dynamic]i32, context.temp_allocator)
+	if from > 0 { append(&widths, from) }
+	for n in names { append(&widths, max(ctx.text_width(ctx.style.font, T(n)) + 36, 110)) }
+	mu.layout_row(ctx, widths[:], 28)
+	if from > 0 { mu.layout_next(ctx) }
+	pressed = -1
+	for n, i in names { if .SUBMIT in mu.button(ctx, T(n)) { pressed = i } }
+	return
 }
 
 settings_window :: proc(ctx: ^mu.Context, w, h: i32) {
 	s := &ed.settings
 	if !s.open { return }
-	cnt := mu.get_container(ctx, T("Project settings"))
-	if cnt.rect.w == 0 { cnt.rect = {(w - 760) / 2, 60, 760, min(h - 90, 660)}; cnt.open = true }
-	if mu.begin_window(ctx, T("Project settings"), cnt.rect, {.NO_RESIZE}) {
+	title := T("Project settings")
+	cnt := mu.get_container(ctx, title)
+	if cnt.rect.w == 0 || !cnt.open { cnt.rect = {(w - 760) / 2, 60, 760, min(h - 90, 660)}; cnt.open = true; mu.bring_to_front(ctx, cnt) }
+	done := false
+	if mu.begin_window(ctx, title, cnt.rect, {.NO_RESIZE}) {
+		// The section of this frame: when another one is chosen, the field that is being written there has yet to give what it has
+		section, query := s.section, strings.to_lower(strings.trim_space(string(s.query[:s.query_len])), context.temp_allocator)
 		mu.layout_row(ctx, {190, -1}, -76)
 		mu.begin_panel(ctx, "settings_sections")
 		mu.layout_row(ctx, {-1}, 28)
-		tbox(ctx, s.query[:], &s.query_len)
-		names := SECTIONS
-		if s.query_len > 0 { // search: the settings whose label matches, in the current language or in English
-			q := strings.to_lower(string(s.query[:s.query_len]), context.temp_allocator)
-			found := 0
-			for e, k in SETTING_INDEX {
-				shown := T(e.label)
-				if !strings.contains(strings.to_lower(shown, context.temp_allocator), q) && !strings.contains(strings.to_lower(e.label, context.temp_allocator), q) { continue }
-				found += 1
-				mu.layout_row(ctx, {-1}, 40)
-				id := mu.get_id(ctx, uintptr(k + 1000))
-				rc := mu.layout_next(ctx)
-				mu.update_control(ctx, id, rc, {})
-				hov := ctx.hover_id == id
-				mu_fill_round(ctx, rc, 4, mu_col(s.section == e.section ? C_ACCENT_BG : (hov ? [4]u8{44, 49, 62, 255} : [4]u8{0, 0, 0, 0})))
-				mu.draw_control_text(ctx, shown, {rc.x, rc.y, rc.w, 22}, .TEXT, {})
-				mu.draw_control_text(ctx, T(names[e.section]), {rc.x, rc.y + 18, rc.w, 20}, .TEXT, {})
-				if ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id { s.section = e.section }
-			}
-			if found == 0 { mu.layout_row(ctx, {-1}, 26); mu.label(ctx, T("No results.")) }
-		}
-		for n, i in names {
-			if s.query_len > 0 { break }
+		tbox(ctx, s.query[:], &s.query_len, T("Search settings..."))
+		for name, i in SECTIONS {
 			mu.layout_row(ctx, {-1}, 30)
-			id := mu.get_id(ctx, n)
-			rc := mu.layout_next(ctx)
-			mu.update_control(ctx, id, rc, {})
-			on := s.section == i
-			hov := ctx.hover_id == id
-			mu_fill_round(ctx, rc, 4, mu_col(on ? C_ACCENT_BG : (hov ? [4]u8{44, 49, 62, 255} : [4]u8{0, 0, 0, 0})))
-			mu.draw_control_text(ctx, T(n), rc, .TEXT, {})
-			if ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id { s.section = i }
+			id, r := mu.get_id(ctx, name), mu.layout_next(ctx)
+			mu.update_control(ctx, id, r, {})
+			mu_fill_round(ctx, r, 4, mu_col(section == i && query == "" ? C_ACCENT_BG : ctx.hover_id == id ? {44, 49, 62, 255} : {0, 0, 0, 0}))
+			mu.draw_control_text(ctx, T(name), r, .TEXT, {})
+			if ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id { s.section, s.query_len, s.capture = i, 0, -1 }
 		}
 		mu.end_panel(ctx)
 		mu.begin_panel(ctx, "settings_body")
-		settings_section(ctx, s)
+		found := false
+		for &r in SETTINGS {
+			if query == "" { if r.section == section { setting_row(ctx, &r) }; continue }
+			if r.kind == .Title || r.kind == .Note { continue }
+			if !strings.contains(strings.to_lower(T(r.label), context.temp_allocator), query) && !strings.contains(strings.to_lower(r.label, context.temp_allocator), query) { continue }
+			found = true
+			setting_row(ctx, &r)
+		}
+		if query != "" && !found { mu.layout_row(ctx, {-1}, 26); mu.label(ctx, T("No results.")) }
 		mu.end_panel(ctx)
-		if s.problem != "" { mu.layout_row(ctx, {-1}, 26); mu.label(ctx, s.problem) } else { mu.layout_row(ctx, {-1}, 8); mu.layout_next(ctx) }
-		mu.layout_row(ctx, {120, 140, 120, -1}, 30)
-		if .SUBMIT in mu.button(ctx, T("Apply")) { settings_apply() }
-		if .SUBMIT in mu.button(ctx, T("Apply & close")) { if settings_apply() { s.open = false } }
-		if .SUBMIT in mu.button(ctx, T("Cancel")) { s.open = false }
+		mu.layout_row(ctx, {-1}, 22)
+		r := mu.layout_next(ctx)
+		if s.problem != "" { mu.draw_text(ctx, ctx.style.font, s.problem, {r.x + 4, r.y + 2}, mu_col(C_WARN)) }
+		switch buttons(ctx, {"Apply", "Apply & close", "Cancel"}) {
+		case 0: settings_apply()
+		case 1: done = settings_apply()
+		case 2: done = true
+		}
 		mu.end_window(ctx)
 	}
-	if !cnt.open { s.open = false } else if !s.open { cnt.open = false }
+	if done || !cnt.open { settings_close() }
 }
