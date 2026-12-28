@@ -59,11 +59,13 @@ make_apk :: proc(x: ^Export) -> bool {
 	desk := fmt.tprintf("%s/.making", x.out)
 	os.remove_all(desk)
 	defer os.remove_all(desk)
-	ICONS :: "res/mipmap-xxxhdpi"
-	os.make_directory_all(fmt.tprintf("%s/%s", desk, ICONS))
-	SIDE :: 192
-	icon := x.icon.pixels != nil ? engine.png_of(engine.picture_square(x.icon, SIDE), SIDE, SIDE) : template_file(x, "ic_launcher.png") or_return
-	if !engine.write_file(fmt.tprintf("%s/%s/ic_launcher.png", desk, ICONS), icon) || !engine.write_file(fmt.tprintf("%s/AndroidManifest.xml", desk), transmute([]byte)manifest) {
+	for folder in ([]string{"mipmap-xxxhdpi", "mipmap-anydpi-v26", "values"}) { os.make_directory_all(fmt.tprintf("%s/res/%s", desk, folder)) }
+	icon, back := x.icon, x.project.icon_background == "" ? "#ffffff" : x.project.icon_background
+	if icon.pixels == nil { // the one of Nuvia
+		icon, _ = engine.picture_read(template_file(x, "ic_launcher.png") or_return)
+		if x.project.icon_background == "" { back = "#1e222e" }
+	}
+	if !icon_write(fmt.tprintf("%s/res", desk), icon, back) || !engine.write_file(fmt.tprintf("%s/AndroidManifest.xml", desk), transmute([]byte)manifest) {
 		fmt.eprintfln("nothing can be written in %s", desk)
 		return false
 	}
@@ -112,11 +114,31 @@ make_apk :: proc(x: ^Export) -> bool {
 	}
 
 	if x.install {
-		run_program("adb", {tools.adb, "install", "-r", path}) or_return
+		says, ran, put := run_program_says("adb", {tools.adb, "install", "-r", path})
+		if !put {
+			if ran { fmt.eprintfln("the phone has not taken it: %s", phone_problem(says)) }
+			return false
+		}
 		run_program("adb", {tools.adb, "shell", "monkey", "-p", id, "-c", "android.intent.category.LAUNCHER", "1"}) or_return
 		fmt.println("  it is on the phone, and open. What it says: adb logcat -s Nuvia SDL SDL/APP")
 	}
 	return true
+}
+
+// What adb says when it does not work, for people. What is not known is told as it is.
+phone_problem :: proc(says: string) -> string {
+	for p in ([][2]string{
+		{"no devices", "none is plugged in, or USB debugging is off (Settings > Developer options)"},
+		{"unauthorized", "its screen asks whether it trusts this computer"},
+		{"offline", "it does not answer: unplug it and plug it in again"},
+		{"more than one device", "there is more than one plugged in: leave only one"},
+		{"UPDATE_INCOMPATIBLE", "it has this game signed with another key. Remove it from the phone first: its saved games go with it"},
+		{"VERSION_DOWNGRADE", "it has a newer version of this game: version_code has to be higher"},
+		{"INSUFFICIENT_STORAGE", "it has no room for it"},
+		{"OLDER_SDK", "its Android is too old: the games need Android 10"},
+		{"NO_MATCHING_ABIS", "its processor cannot run it: the games are for arm64"},
+	}) { if strings.contains(says, p[0]) { return p[1] } }
+	return strings.trim_space(says)
 }
 
 @(private = "file")

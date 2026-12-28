@@ -32,6 +32,7 @@ Las plantillas se publican en las *releases* de <https://github.com/Xarvx/nuvia-
 |---|---|
 | `name` | El nombre que se ve: en las propiedades del `.exe`, bajo el icono del móvil, en el `.app` |
 | `icon` | Un PNG, mejor cuadrado y de 512 px o más. Es el icono del `.exe`, de la ventana, del `.apk` y del `.app`. Sin él, el de Nuvia |
+| `icon_background` | El color de detrás del icono en Android, si el dibujo tiene huecos: `#2a3050`. Sin él, blanco ([cómo se ve](#el-icono-en-el-móvil)) |
 | `package` | Identificador (`com.miestudio.mijuego`): Android `applicationId`, macOS `CFBundleIdentifier`. Por defecto `dev.nuvia.<nombre>` |
 | `version`, `version_code` | La versión que se ve, y el número entero que Android compara al actualizar |
 | `orientation` | `landscape`, `portrait`, `auto`; si falta se deduce de `width/height` |
@@ -98,6 +99,18 @@ nuvia export android MiJuego --aab --key C:\claves\mi.keystore
 - Una clave (`*.keystore`, `*.jks`) nunca va dentro del juego exportado, aunque esté en la carpeta del proyecto.
 
 En el editor, *Archivo > Exportar para Google Play...* pide las dos cosas, y si todavía no hay ninguna clave la crea. Recuerda dónde está el archivo, pero no la contraseña.
+
+### El icono en el móvil
+
+Cada móvil recorta los iconos a su gusto: un círculo, un cuadrado de esquinas redondas... Nuvia mira el tuyo y lo prepara:
+
+- Si **llena su cuadrado**, llena también esa forma. Lo que esté pegado a las esquinas se pierde.
+- Si es **un dibujo con huecos alrededor**, se ve entero, lo más grande que cabe sin que lo recorten, sobre el color de `icon_background`.
+
+### Probarlo en el móvil
+
+`nuvia export android MiJuego --debug --install`, o en el editor *Archivo > Probar en el móvil (Android)*: con el móvil conectado por USB y la depuración USB activada
+(Ajustes > Opciones de desarrollador), lo instala y lo abre. Lleva la Konsole completa.
 
 ### Antes de subirlo a Google Play
 

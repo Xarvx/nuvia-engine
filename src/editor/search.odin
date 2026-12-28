@@ -17,7 +17,7 @@ import "../uni"
 Cmd :: enum {
 	Save, Undo, Redo, Duplicate, Delete_Node, New_Node, Rename_Node, Play_Main, Play, Pause, Stop, Settings, Refresh, Quit,
 	Set_Main, Zoom_In, Zoom_Out, Zoom_Reset, Find_In_Script, Show_2D, Show_3D, Tab_Script, Tab_Text,
-	Export_Windows, Export_Linux, Export_Macos, Export_Android, Export_Shop,
+	Export_Windows, Export_Linux, Export_Macos, Export_Android, Export_Shop, Try_Phone,
 }
 
 Cmd_Info :: struct { cmd: Cmd, label: string, keys: string, icon: mu.Icon }
@@ -34,6 +34,7 @@ COMMANDS := [?]Cmd_Info{
 	{.Tab_Script, "Script editor", "", IC_SCRIPT}, {.Tab_Text, "Languages", "", IC_GLOBE},
 	{.Export_Windows, "Export Windows", "", IC_EXPORT}, {.Export_Linux, "Export Linux", "", IC_EXPORT}, {.Export_Macos, "Export macOS", "", IC_EXPORT},
 	{.Export_Android, "Export Android", "", IC_EXPORT}, {.Export_Shop, "Export for Google Play...", "", IC_EXPORT},
+	{.Try_Phone, "Try it on the phone (Android)", "", IC_PLAY},
 }
 
 Hit_Kind :: enum { File, Node, Command, Line }
@@ -375,6 +376,7 @@ run_command :: proc(c: Cmd) {
 	case .Export_Macos: export_platform("macos")
 	case .Export_Android: export_platform("android")
 	case .Export_Shop: shop_open()
+	case .Try_Phone: export_platform("android", try = true)
 	}
 }
 

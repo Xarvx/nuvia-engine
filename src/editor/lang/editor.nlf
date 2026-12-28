@@ -8207,3 +8207,36 @@ ja = 2 つのパスワードが同じではありません
 zh = 两次输入的密码不一致
 zh-TW = 兩次輸入的密碼不一致
 ko = 두 비밀번호가 같지 않습니다
+
+[Try it on the phone (Android)]
+es = Probar en el móvil (Android)
+pt = Testar no celular (Android)
+fr = L'essayer sur le téléphone (Android)
+de = Auf dem Handy ausprobieren (Android)
+ru = Попробовать на телефоне (Android)
+ja = スマートフォンで試す (Android)
+zh = 在手机上试玩 (Android)
+zh-TW = 在手機上試玩 (Android)
+ko = 휴대폰에서 해 보기 (Android)
+
+[Behind the icon (Android)]
+es = Detrás del icono (Android)
+pt = Atrás do ícone (Android)
+fr = Derrière l'icône (Android)
+de = Hinter dem Symbol (Android)
+ru = Фон значка (Android)
+ja = アイコンの背景 (Android)
+zh = 图标背景 (Android)
+zh-TW = 圖示背景 (Android)
+ko = 아이콘 배경 (Android)
+
+['%s' is not a colour: write it like #2a3050]
+es = '%s' no es un color: escríbelo como #2a3050
+pt = '%s' não é uma cor: escreva como #2a3050
+fr = « %s » n'est pas une couleur : écrivez-la comme #2a3050
+de = '%s' ist keine Farbe: Schreib sie wie #2a3050
+ru = '%s' — не цвет: напишите его как #2a3050
+ja = 「%s」は色ではありません。#2a3050 のように書いてください
+zh = “%s”不是颜色：请写成 #2a3050 这样
+zh-TW = 「%s」不是顏色：請寫成 #2a3050 這樣
+ko = '%s'은(는) 색이 아닙니다. #2a3050처럼 적으세요

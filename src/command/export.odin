@@ -118,7 +118,7 @@ export :: proc(x: ^Export, program, skip: string) -> bool {
 say_what_goes :: proc(files: []engine.Project_File, rules: []string) {
 	count, size: int
 	for f in files { if f.out { count += 1; size += f.size } }
-	if count > 0 { fmt.printfln("export_skip leaves out %s, %s", plural(count, "file"), size_text(size)) }
+	if count > 0 { fmt.printfln("left out of the game: %s, %s", plural(count, "file"), size_text(size)) }
 
 	unread := engine.files_unread(files)
 	size = 0

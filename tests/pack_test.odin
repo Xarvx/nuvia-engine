@@ -155,12 +155,15 @@ project_settings_text :: proc(t: ^testing.T) {
 	p.height = 360
 	p.inputs = nil
 	p.export_skip = {"*.psd", "art/drafts"}
+	p.icon_background = "#2a3050"
 	text := engine.project_text(p, before)
 	testing.expectf(t, strings.has_prefix(text, "# my game\nheight = 360\nname = \"Say \\\"hi\\\"\"\n\nfuture = 3\nwidth = 1280\n"), "%s", text)
 	testing.expect(t, !strings.contains(text, "input.jump"))
 	again := engine.parse_project(text)
 	testing.expect(t, again.name == p.name && again.height == 360 && again.width == 1280)
-	testing.expect(t, len(again.export_skip) == 2 && again.export_skip[1] == "art/drafts")
+	testing.expect(t, len(again.export_skip) == 2 && again.export_skip[1] == "art/drafts" && again.icon_background == "#2a3050")
+	odd: [dynamic]string
+	testing.expect(t, engine.parse_project("icon_background = blue\n", &odd).icon_background == "" && len(odd) == 1)
 	testing.expect_value(t, engine.project_text(again, text), text)
 }
 

@@ -96,7 +96,8 @@ SETTINGS := []Setting{
 
 	{section = 7, kind = .Title, label = "EXPORT"},
 	{section = 7, kind = .File, label = "Icon (png)", at = offset_of(engine.Project, icon), words = {".png"}, choose = "Choose the game icon"},
-	{section = 7, kind = .Text, label = "Android package", at = offset_of(engine.Project, package_name)},
+	{section = 7, kind = .Text, label = "Behind the icon (Android)", at = offset_of(engine.Project, icon_background), hint = "#ffffff"},
+	{section = 7, kind = .Text, label = "Android package", at = offset_of(engine.Project, package_name), hint = "com.studio.game"},
 	{section = 7, kind = .Text, label = "Version", at = offset_of(engine.Project, version), hint = "1.0"},
 	{section = 7, kind = .Whole, label = "Version code", at = offset_of(engine.Project, version_code), count = 1, step = 0.2, least = 1, most = 2_100_000_000, format = "%.0f"},
 	{section = 7, kind = .List, label = "Leave out of the game", at = offset_of(engine.Project, export_skip), hint = "*.psd, art/drafts"},
@@ -221,6 +222,8 @@ settings_problem :: proc() -> string {
 		for q in s.globals[:i] { if q.name == r.name { return fmt.tprintf(T("Global '%s' appears twice"), r.name) } }
 		if r.path == "" { return fmt.tprintf(T("Global '%s' needs a script or scene"), r.name) }
 	}
+	if s.p.package_name != "" { if problem := engine.package_problem(s.p.package_name); problem != "" { return fmt.tprintf("%s: %s", T("Android package"), problem) } }
+	if _, ok := engine.color_from_hex(s.p.icon_background); !ok && s.p.icon_background != "" { return fmt.tprintf(T("'%s' is not a colour: write it like #2a3050"), s.p.icon_background) }
 	files := make([dynamic]string, context.temp_allocator)
 	append(&files, s.p.main_scene, s.p.icon)
 	append(&files, ..parts(s.p.translations))

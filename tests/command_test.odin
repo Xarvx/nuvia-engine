@@ -281,9 +281,54 @@ pictures_as_icons :: proc(t: ^testing.T) {
 	testing.expect(t, big[(1 * 4 + 1) * 4 + 3] == 255 && big[(1 * 4 + 2) * 4 + 3] == 0 && big[3] == 0)
 	small := engine.picture_square(p, 1) // half of it is seen, with its colour
 	testing.expect_value(t, [4]u8{small[0], small[1], small[2], small[3]}, [4]u8{200, 100, 50, 128})
+	// one that is not small grows without steps: from black to white, all the grays there are in between
+	half := make([]u8, 100 * 100 * 4, context.temp_allocator)
+	for i in 0 ..< 100 * 100 { v := u8(i % 100 < 50 ? 0 : 255); copy(half[i * 4:], []u8{v, v, v, 255}) }
+	row := engine.picture_square({half, 100, 100}, 200)[100 * 200 * 4:]
+	testing.expect(t, row[0] == 0 && row[98 * 4] == 0 && row[99 * 4] == 64 && row[100 * 4] == 191 && row[101 * 4] == 255 && row[199 * 4 + 3] == 255)
 	again, ok := engine.picture_read(engine.png_of(two[:], 2, 1))
 	defer engine.picture_free(&again)
 	testing.expect(t, ok && again.w == 2 && again.h == 1 && again.pixels[0] == 200 && again.pixels[7] == 0)
+}
+
+// What a phone shows of the icon of a game, whatever its shape is.
+@(test)
+the_icon_of_a_phone :: proc(t: ^testing.T) {
+	SIDE, MIDDLE :: 432, 216
+	at :: proc(layer: []u8, x, y: int) -> [4]u8 { c := layer[(y * SIDE + x) * 4:]; return {c[0], c[1], c[2], c[3]} }
+	made :: proc(side: int, paint: proc(x, y: int) -> [4]u8) -> engine.Picture {
+		pixels := make([]u8, side * side * 4, context.temp_allocator)
+		for y in 0 ..< side { for x in 0 ..< side { c := paint(x, y); copy(pixels[(y * side + x) * 4:], c[:]) } }
+		return {pixels, side, side}
+	}
+	// one that fills its square, with round corners: it fills everything, with the colour that is nearest
+	layer, whole := command.icon_layer(made(64, proc(x, y: int) -> [4]u8 {
+		corner := [2]int{max(8 - x, x - 55, 0), max(8 - y, y - 55, 0)}
+		if corner.x * corner.x + corner.y * corner.y > 64 { return {} }
+		return x < 32 ? {200, 0, 0, 255} : {0, 0, 200, 255}
+	}))
+	testing.expect(t, whole)
+	for y in 0 ..< SIDE { for x in 0 ..< SIDE { if c := at(layer, x, y); c != {200, 0, 0, 255} && c != {0, 0, 200, 255} { testing.expectf(t, false, "%d, %d: %v", x, y, c); return } } }
+	testing.expect(t, at(layer, 0, 0).r == 200 && at(layer, SIDE - 1, SIDE - 1).b == 200 && at(layer, 100, 430).r == 200)
+	// a drawing that is small and at a side: in the middle, and as big as it can be inside of the circle that nobody cuts
+	layer, whole = command.icon_layer(made(100, proc(x, y: int) -> [4]u8 { return x >= 5 && x < 35 && y >= 50 && y < 80 ? {0, 200, 0, 255} : {} }))
+	testing.expect(t, !whole)
+	x0, x1, y0, y1, most := SIDE, 0, SIDE, 0, 0
+	for y in 0 ..< SIDE {
+		for x in 0 ..< SIDE {
+			if at(layer, x, y).a == 0 { continue }
+			x0, x1, y0, y1 = min(x0, x), max(x1, x), min(y0, y), max(y1, y)
+			most = max(most, (x - MIDDLE) * (x - MIDDLE) + (y - MIDDLE) * (y - MIDDLE))
+		}
+	}
+	testing.expectf(t, abs(x0 + x1 - SIDE) <= 4 && abs(y0 + y1 - SIDE) <= 4, "from %d to %d, and from %d to %d", x0, x1, y0, y1)
+	testing.expectf(t, most <= 134 * 134 && most > 128 * 128, "%d", most)
+	// one with nothing to see is no reason to break
+	_, whole = command.icon_layer(made(8, proc(x, y: int) -> [4]u8 { return {} }))
+	testing.expect(t, !whole)
+
+	testing.expect(t, strings.contains(command.phone_problem("adb.exe: no devices/emulators found"), "USB debugging"))
+	testing.expect_value(t, command.phone_problem(" Failure [SOMETHING_NEW]\n"), "Failure [SOMETHING_NEW]")
 }
 
 // ---------------- ZIP ----------------

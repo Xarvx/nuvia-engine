@@ -111,13 +111,14 @@ outside_every :: proc() -> u32 {
 	return ed.playing || xp.on ? 50 : 1000
 }
 
-// Exports the open project, while the editor goes on. key: for Google Play, signed with it (shop.odin); its password goes where only
-// the exporter sees it. new: that key has to be made.
-export_platform :: proc(platform: string, key := "", pass := "", new := false) {
+// Exports the open project, while the editor goes on. try: a game to try, in the phone that is plugged in. key: for Google Play, signed
+// with it (shop.odin); its password goes where only the exporter sees it. new: that key has to be made.
+export_platform :: proc(platform: string, key := "", pass := "", new := false, try := false) {
 	if xp.on { set_status("It is still exporting for %s", xp.platform); return }
 	if !save_all() { return }
 	command := make([dynamic]string, context.temp_allocator)
 	append(&command, ed.exe_path, "export", platform, ed.project_dir)
+	if try { append(&command, "--debug", "--install") }
 	surroundings: []string // none = those of the editor
 	if key != "" {
 		append(&command, "--aab", "--key", key)
