@@ -27,7 +27,7 @@ build\nuvia.exe run examples\hello   # ejecutar un proyecto
 build\nuvia.exe edit examples\platformer   # abrir el editor
 build\nuvia.exe new MiJuego
 build\nuvia.exe check examples\hello  # busca errores en scripts, escenas y ajustes sin ejecutar nada
-.\build.ps1 -Test                    # pruebas del motor y del lenguaje
+.\build.ps1 -Test                    # pruebas del motor, del lenguaje y de los ejemplos
 .\build.ps1 -TestEditor              # pruebas del editor, usado como lo haría una persona
 ```
 
