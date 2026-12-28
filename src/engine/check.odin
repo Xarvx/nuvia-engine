@@ -51,6 +51,7 @@ check_project :: proc(inside := "", exported := false) -> (count: int) {
 			count += 1
 			root, err := load_scene(f.rel)
 			if err != "" { tell(true, "%s", err); continue }
+			check_tiles(f.rel, root)
 			node_destroy(root)
 			for l in scene_file(f.rel).lines { check_scene_line(f.rel, l, &names) }
 			if ks.gc_should_collect() { ks.gc_collect(&g.interp) }
@@ -135,6 +136,17 @@ check_scene_line :: proc(path: string, l: Scene_Line, names: ^Names) {
 	tokens, err, _ := ks.tokenize(l.text, context.temp_allocator)
 	if err != "" { return }
 	for t in tokens { if t.kind == .String && is_game_file(t.text) { say(names, path, l, t.text) } }
+}
+
+// When the picture of a map changes, or its `tile_size` is not the one of the picture, it names tiles that are not there.
+@(private = "file")
+check_tiles :: proc(path: string, n: ^Node) {
+	if n.kind == .TileMap && n.texture != nil && !n.texture.missing {
+		sheet := tile_sheet(n)
+		w := Tile_Walk{blocks = tile_blocks(&n.tiles)}
+		for _, id in tile_next(&w) { if id >= sheet.x * sheet.y { no_such_tile(n, id, sheet, fmt.tprintf("%s: ", path)); break } }
+	}
+	for c in n.children { if c.scene_path == "" { check_tiles(path, c) } } // the copy of a scene is looked at in its own file
 }
 
 is_game_file :: proc(text: string) -> bool {

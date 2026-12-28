@@ -19,7 +19,8 @@ import "../engine"
 // How many tiles the picture has, to the right and down. Without a picture, the first colours.
 sheet_size :: proc(n: ^Node) -> [2]int {
 	if n.texture == nil { return {8, 4} }
-	return {engine.tm_columns(n), max(int(n.texture.size.y / max(n.tile_size.y, 1)), 1)}
+	size := engine.tile_sheet(n)
+	return {max(size.x, 1), max(size.y, 1)}
 }
 
 // A click takes a tile to paint with it, and a right click makes it solid, or not any more.
@@ -71,7 +72,7 @@ tile_rows :: proc(ctx: ^mu.Context, n: ^Node) {
 	}
 	mu.end_panel(ctx)
 	note(ctx, T("Paint (B): click places it, Shift+click erases, Ctrl+click takes the one that is there."))
-	note(ctx, fmt.tprintf(T("Tiles: %d   Tileset columns: %d"), n.tiles.count, engine.tm_columns(n)))
+	note(ctx, fmt.tprintf(T("Tiles: %d   Tileset columns: %d"), n.tiles.count, sheet_size(n).x))
 }
 
 // Makes a tile solid, or not any more.
@@ -154,13 +155,10 @@ draw_brush :: proc(n: ^Node) {
 	case:
 		v: [4]SDL.Vertex
 		tint := SDL.Color{255, 255, 255, 170}
-		part, at: Vec2
-		if tex := n.texture; tex != nil && tex.size.x > 0 && tex.size.y > 0 {
-			cols := engine.tm_columns(n)
-			part = ts / tex.size
-			at = Vec2{f32(ed.paint_tile % cols), f32(ed.paint_tile / cols)} * part
-		} else { tint = engine.tile_color(ed.paint_tile); tint.a = 170 }
-		for uv, i in ([4]Vec2{at, at + {part.x, 0}, at + part, at + {0, part.y}}) { v[i] = {{corners[i].x, corners[i].y}, tint, {uv.x, uv.y}} }
+		part, there := [2]Vec2{}, true
+		if n.texture != nil { part, there = engine.tile_part(n, ed.paint_tile, engine.tile_sheet(n)) } else { tint = engine.tile_color(ed.paint_tile); tint.a = 170 }
+		if !there { break } // its picture does not have it: only the edge of the cell
+		for uv, i in ([4]Vec2{part[0], {part[1].x, part[0].y}, part[1], {part[0].x, part[1].y}}) { v[i] = {{corners[i].x, corners[i].y}, tint, {uv.x, uv.y}} }
 		order := [6]i32{0, 1, 2, 0, 2, 3}
 		SDL.RenderGeometry(r, n.texture == nil ? nil : n.texture.handle, &v[0], 4, &order[0], 6)
 	}

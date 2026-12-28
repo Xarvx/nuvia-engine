@@ -30,6 +30,8 @@ with_screen :: proc(t: ^testing.T, body: proc(t: ^testing.T), background := "") 
 		if back != "" { engine.project_use({width = SIDE, height = SIDE, background = back}) }
 		g.view_size = {SIDE, SIDE}
 		todo(t)
+		said := what_it_said()
+		testing.expect(t, !strings.contains(said, "cannot be drawn"), said) // SDL refused something: draw2d.odin
 		SDL.DestroyRenderer(g.renderer)
 		SDL.FreeSurface(surface)
 		g.renderer = nil
@@ -881,12 +883,136 @@ a_huge_picture :: proc(t: ^testing.T) {
 			}
 		}
 		n.flip = false
+		n.size = {40, 100_000} // it ends on the screen at both sides
+		left, right := seen(n, 20, 1, 0)
+		testing.expectf(t, left == RED && right == none, "%x and %x", left, right)
+		n.flip = true
+		left, right = seen(n, 45, 1, 0)
+		testing.expectf(t, left == none && right == none && pixel(50, 32) == RED, "%x and %x", left, right)
+		n.flip, n.size = false, {100_000, 4} // and one that is only long
+		left, right = seen(n, 80, 1, 0)
+		testing.expectf(t, left == RED && right == RED, "%x and %x", left, right)
+		left, right = seen(n, -20, 1, 0)
+		testing.expectf(t, left == none && right == none, "%x and %x", left, right)
+		n.size = {}
 		for scale in ([]f32{1100, 3000, 100_000, 1e7}) { // no more than one of its pixels is seen
-			left, right := seen(n, 80, scale, 0)
+			left, right = seen(n, 80, scale, 0)
 			testing.expectf(t, left == RED && right == RED, "%v times larger: %x and %x", scale, left, right)
 			left, right = seen(n, -20, scale, 0)
 			testing.expectf(t, left == none && right == none, "%v times larger: %x and %x", scale, left, right)
 		}
 		for scale in ([]f32{3000, 1e7, 1e20, 1e38}) { for angle in ([]f32{0, 30, 90}) { seen(n, 20, scale, angle) } } // whatever it draws, it goes on
+	})
+}
+
+// Pictures of 2 x 2 in a row: all of them red, and the last one green. `down`: one under another.
+@(private = "file")
+row_of :: proc(count: int, down := false) -> string {
+	px := make([][4]u8, count * 4, context.temp_allocator)
+	for &p, i in px {
+		at := down ? i / 4 : i % (count * 2) / 2
+		p = at == count - 1 ? {0, 255, 0, 255} : {255, 0, 0, 255}
+	}
+	w, h := down ? 2 : count * 2, down ? count * 2 : 2
+	return string(engine.png_of((cast([^]u8)raw_data(px))[:len(px) * 4], w, h))
+}
+
+// 6/7 + 1/7 goes a hair past the end, and when something has a corner out of its picture SDL draws neither that nor what goes with it: with
+// seven in a row, somebody who walked was not there in one step of each seven, and a map with seven tiles was never seen.
+@(test)
+the_last_picture_of_a_sheet :: proc(t: ^testing.T) {
+	for cols in 1 ..= 1024 {
+		for i in 0 ..< cols {
+			p := engine.sheet_part(i, cols, 1)
+			if p[0].x < 0 || p[1].x > 1 || p[1].x <= p[0].x { testing.expectf(t, false, "the %d of %d: %v", i, cols, p); return }
+		}
+	}
+	with_screen(t, proc(t: ^testing.T) {
+		root := engine.g.root
+		for count in ([]int{7, 13, 15, 51, 56}) {
+			for down in ([]bool{false, true}) {
+				file := fmt.tprintf("row%d%v.png", count, down)
+				project_with({file, row_of(count, down)})
+				a, b := add(root, .AnimatedSprite2D, "A"), add(root, .AnimatedSprite2D, "B") // the same picture: they are drawn together
+				for n, i in ([]^engine.Node{a, b}) {
+					engine.node_set(n, "texture", file)
+					if down { n.vframes = count } else { n.hframes = count }
+					n.position, n.size = {f32(16 + 32 * i), 16}, {20, 20}
+				}
+				b.frame = count - 1
+				dust := add(root, .Particles2D, "Dust")
+				engine.node_set(dust, "texture", file)
+				if down { dust.vframes = count } else { dust.hframes = count }
+				dust.position, dust.playing = {16, 48}, false
+				dust.spray.life, dust.spray.speed, dust.spray.size, dust.spray.colors.count = 10, 0, 20, 1
+				engine.particles_burst(dust, 1)
+				px := picture()
+				testing.expectf(t, px[16 * SIDE + 16] == RED && px[16 * SIDE + 48] == GREEN && px[48 * SIDE + 16] == RED, "%d, down: %v", count, down)
+				dust.cloud.all[0].age = 9.999
+				testing.expectf(t, pixel(16, 48) == GREEN, "a particle with %d, down: %v: %x", count, down, pixel(16, 48))
+				for n in ([]^engine.Node{a, b, dust}) { engine.node_destroy(n) }
+			}
+		}
+	})
+}
+
+// A map with a tile that its picture does not have: that one is not seen, all the others are, and it is told once.
+@(test)
+the_tiles_of_a_map :: proc(t: ^testing.T) {
+	with_screen(t, proc(t: ^testing.T) {
+		project_with({"seven.png", row_of(7)}, {"seven2.png", row_of(7)})
+		n := add(engine.g.root, .TileMap, "Level")
+		engine.node_set(n, "texture", "seven.png")
+		engine.node_set(n, "tile_size", ks.Vec2{2, 2})
+		engine.node_set(n, "map", "0,1,2,3,4,5,6")
+		n.scale = {4, 4}
+		none := pixel(60, 60)
+		row :: proc() -> (seen: [8]u32) { px := picture(); for &c, i in seen { c = px[4 * SIDE + 4 + i * 8] }; return }
+		testing.expect_value(t, row(), [8]u32{RED, RED, RED, RED, RED, RED, GREEN, none})
+		testing.expect_value(t, what_it_said(), "")
+
+		engine.node_set(n, "map", "0,1,99,3,7,5,6,0")
+		testing.expect_value(t, row(), [8]u32{RED, RED, none, RED, none, RED, GREEN, RED})
+		row()
+		said := what_it_said()
+		testing.expectf(t, strings.count(said, "has no tile") == 1 && strings.contains(said, "Level: seven.png has no tile") && strings.contains(said, "Vec2(2, 2) it has 7, from 0 to 6"), "%s", said)
+
+		m := add(engine.g.root, .TileMap, "Other") // each tile larger than the picture
+		engine.node_set(m, "texture", "seven.png")
+		engine.node_set(m, "map", "0")
+		row()
+		said = what_it_said()
+		testing.expect(t, strings.contains(said, "Other: seven.png has no tile 0: with tile_size = Vec2(16, 16) it has none"), said)
+		engine.node_destroy(m)
+
+		// a picture that is missing says so in every cell, and nothing else is told about it
+		engine.node_set(n, "texture", "nowhere7.png")
+		what_it_said()
+		seen := row()
+		for c, i in seen { testing.expectf(t, c != none, "the cell %d", i) }
+		testing.expect_value(t, what_it_said(), "")
+
+		// seven in a picture that is not a multiple of seven
+		wide: [100 * 2][4]u8
+		for &p, i in wide { p = i % 100 >= 87 ? {0, 255, 0, 255} : {255, 0, 0, 255} }
+		project_with({"wide7.png", string(engine.png_of((cast([^]u8)&wide)[:size_of(wide)], 100, 2))})
+		engine.node_set(n, "texture", "wide7.png")
+		engine.node_set(n, "tile_size", ks.Vec2{100.0 / 7, 2})
+		engine.node_set(n, "map", "6")
+		n.scale = {1, 4}
+		testing.expect_value(t, pixel(8, 4), GREEN)
+		testing.expect_value(t, engine.tile_sheet(n), [2]int{7, 1})
+		testing.expect_value(t, what_it_said(), "")
+	})
+}
+
+@(test)
+a_tile_that_is_not_there_in_a_scene :: proc(t: ^testing.T) {
+	with_game(t, proc(t: ^testing.T) {
+		project_with({"seven3.png", row_of(7)}, {"level7.nscn", "[TileMap] Level\n    texture = \"seven3.png\"\n    tile_size = Vec2(2, 2)\n    map = \"0,6,9\"\n"},
+			{"game7.nscn", "[Node2D] Game\n    [level7.nscn] Level\n"})
+		engine.check_project()
+		said := what_it_said()
+		testing.expectf(t, strings.count(said, "has no tile") == 1 && strings.contains(said, "level7.nscn: Level: seven3.png has no tile 9"), "%s", said)
 	})
 }

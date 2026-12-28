@@ -38,6 +38,7 @@ Tiles :: struct {
 	order:  [dynamic]^Tile_Block, // by rows, and each row from the left; see tile_blocks
 	sorted: bool,
 	count:  int,           // of cells with a tile
+	told:   bool,          // that its picture does not have one of them
 }
 
 @(private = "file")
@@ -142,9 +143,29 @@ tm_clear :: proc(n: ^Node) { n.tm_rev += 1; tiles_clear(&n.tiles) }
 // Something else that its collisions depend on is different.
 tm_changed :: proc(n: ^Node) { n.tm_rev += 1 }
 
-tm_columns :: proc(n: ^Node) -> int {
-	if n.texture == nil || n.tile_size.x <= 0 { return 1 }
-	return max(int(n.texture.size.x / n.tile_size.x), 1)
+// How many tiles its picture has, to the right and down.
+tile_sheet :: proc(n: ^Node) -> [2]int {
+	if n.texture == nil { return {} }
+	size := n.texture.size / {max(n.tile_size.x, 1), max(n.tile_size.y, 1)}
+	return {int(size.x + 0.001), int(size.y + 0.001)} // with a tile_size of 100.0 / 7 there are seven
+}
+
+// The part of the picture that a tile takes. ok = false: it does not have that one.
+tile_part :: proc(n: ^Node, id: int, sheet: [2]int) -> (part: [2]Vec2, ok: bool) {
+	if n.texture.missing { return {{0, 0}, {1, 1}}, true } // each one is the square that says so
+	if id >= sheet.x * sheet.y { return }
+	at := Vec2{f32(id % sheet.x), f32(id / sheet.x)}
+	from, to := at * n.tile_size / n.texture.size, (at + 1) * n.tile_size / n.texture.size
+	return {from, {min(to.x, 1), min(to.y, 1)}}, true
+}
+
+// It is not drawn, and it is told once for each map.
+no_such_tile :: proc(n: ^Node, id: int, sheet: [2]int, place := "") {
+	if n.tiles.told { return }
+	n.tiles.told = true
+	count := sheet.x * sheet.y
+	has := count > 0 ? fmt.tprintf("it has %d, from 0 to %d", count, count - 1) : "it has none"
+	warn("%s%s: %s has no tile %d: with tile_size = Vec2(%v, %v) %s", place, n.name, n.texture.path, id, n.tile_size.x, n.tile_size.y, has)
 }
 
 // bounds of used cells (inclusive)
@@ -327,9 +348,8 @@ tm_draw :: proc(t: Transform2D, n: ^Node) {
 	x1, y1 := int(math.floor(clamp(hi.x, -FAR, FAR))), int(math.floor(clamp(hi.y, -FAR, FAR)))
 
 	tex := n.texture
-	cols := tm_columns(n)
-	uv: Vec2 = {1, 1}
-	if tex != nil && tex.size.x > 0 && tex.size.y > 0 { uv = ts / tex.size }
+	sheet := tile_sheet(n)
+	unknown := -1
 	tint := draw_color(n.color)
 	right, down := transform_xform_basis(t, {ts.x, 0}), transform_xform_basis(t, {0, ts.y})
 
@@ -348,15 +368,19 @@ tm_draw :: proc(t: Transform2D, n: ^Node) {
 				id := int(b.ids[y][x])
 				if id < 0 { continue }
 				col := tint
-				a: Vec2
-				if tex != nil {
-					a = Vec2{f32(id % cols), f32(id / cols)} * uv
-				} else { col = tile_color(id) }
+				part := [2]Vec2{{0, 0}, {1, 1}}
+				if tex == nil { col = tile_color(id) } else {
+					there: bool
+					part, there = tile_part(n, id, sheet)
+					if !there { unknown, col = id, {} }
+				}
 				p := transform_xform(t, Vec2{f32(at.x + x), f32(at.y + y)} * ts)
-				v[0], v[1], v[2], v[3] = corner(p, a, col), corner(p + right, a + {uv.x, 0}, col), corner(p + right + down, a + uv, col), corner(p + down, a + {0, uv.y}, col)
+				a, b := part[0], part[1]
+				v[0], v[1], v[2], v[3] = corner(p, a, col), corner(p + right, {b.x, a.y}, col), corner(p + right + down, b, col), corner(p + down, {a.x, b.y}, col)
 				v = v[4:]
 			}
 		}
 	}
 	batch_done()
+	if unknown >= 0 { no_such_tile(n, unknown, sheet) }
 }

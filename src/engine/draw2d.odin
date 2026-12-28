@@ -227,6 +227,7 @@ Batch :: struct {
 @(private = "file") batch: Batch
 @(private = "file") BATCH_MOST :: 16384 // corners
 @(private = "file") LARGE      :: 4096 * 2048 // pixels
+@(private = "file") LONG       :: 32768       // pixels of one side
 @(private = "file") FAR        :: 1e6
 
 @(private = "file")
@@ -249,7 +250,8 @@ batch_send :: proc() {
 		blend :: proc(mode: SDL.BlendMode) { if batch.tex != nil { SDL.SetTextureBlendMode(batch.tex, mode) } else { SDL.SetRenderDrawBlendMode(g.renderer, mode) } }
 		if batch.adds { blend(.ADD) }
 		if batch.plain { tame_large_ones() }
-		SDL.RenderGeometry(g.renderer, batch.tex, raw_data(batch.verts), i32(len(batch.verts)), raw_data(batch.index), i32(len(batch.index)))
+		bad := SDL.RenderGeometry(g.renderer, batch.tex, raw_data(batch.verts), i32(len(batch.verts)), raw_data(batch.index), i32(len(batch.index)))
+		if bad != 0 { warn("a part of what is on the screen cannot be drawn: %s", SDL.GetError()) }
 		if batch.adds { blend(.BLEND) }
 	}
 	clear(&batch.verts)
@@ -257,8 +259,8 @@ batch_send :: proc() {
 }
 
 // Without a card, what is huge is too much for SDL. It stretches a picture whole before it cuts what is out of the screen: one of 100 000
-// pixels a side asks for 40 GB. So of the large ones it is only given what is seen. And it counts in whole numbers: what is very far away
-// goes past them.
+// pixels a side asks for 40 GB, and one with a side of more than 65 535 is not even tried. So of the large ones it is only given what is
+// seen. And it counts in whole numbers: what is very far away goes past them.
 @(private = "file")
 tame_large_ones :: proc() {
 	b := &batch
@@ -270,7 +272,8 @@ tame_large_ones :: proc() {
 		v := [4]^SDL.Vertex{&b.verts[t[0]], &b.verts[t[1]], &b.verts[t[2]], &b.verts[t[5]]}
 		from, to := v[0]^, v[2]^
 		if v[1].position != {to.position.x, from.position.y} || v[3].position != {from.position.x, to.position.y} { continue } // it is turned
-		if abs((to.position.x - from.position.x) * (to.position.y - from.position.y)) < LARGE { continue }
+		wide, high := abs(to.position.x - from.position.x), abs(to.position.y - from.position.y)
+		if wide * high < LARGE && max(wide, high) < LONG { continue }
 		only_seen(&from.position.x, &to.position.x, &from.tex_coord.x, &to.tex_coord.x, f32(w), b.area.x)
 		only_seen(&from.position.y, &to.position.y, &from.tex_coord.y, &to.tex_coord.y, f32(h), b.area.y)
 		for c, k in v {
@@ -297,7 +300,7 @@ only_seen :: proc(a, b, u, v: ^f32, pixels, screen: f32) {
 		p, q = p <= q ? math.floor(p) : math.ceil(p), p <= q ? math.ceil(q) : math.floor(q)
 		a^, b^ = a^ + (p - from) * each, a^ + (q - from) * each
 	}
-	u^, v^ = (p + 0.01) / pixels, (q + (p < q ? 0.01 : -0.01)) / pixels // SDL drops the fraction, and with less than a whole one it counts one less
+	u^, v^ = clamp((p + 0.01) / pixels, 0, 1), clamp((q + (p < q ? 0.01 : -0.01)) / pixels, 0, 1) // SDL drops the fraction, and with less than a whole one it counts one less
 }
 
 // Room for some corners and for the triangles between them, which are to be written at once: `first` is the number of the first

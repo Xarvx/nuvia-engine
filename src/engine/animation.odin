@@ -25,10 +25,14 @@ sprite_cell_size :: proc(n: ^Node) -> Vec2 {
 sprite_uv :: proc(n: ^Node) -> [2]Vec2 {
 	if n.kind != .AnimatedSprite2D { return {{0, 0}, {1, 1}} }
 	h, v := max(n.hframes, 1), max(n.vframes, 1)
-	f := clamp(n.frame, 0, h * v - 1)
-	cw, ch := 1 / f32(h), 1 / f32(v)
-	x, y := f32(f % h) * cw, f32(f / h) * ch
-	return {{x, y}, {x + cw, y + ch}}
+	return sheet_part(clamp(n.frame, 0, h * v - 1), h, v)
+}
+
+// The part of a sheet that one of its pictures takes. Where it ends is divided, not added up: 6/7 + 1/7 goes a hair past the picture, and
+// when one corner is out of it SDL does not draw that one, nor any of those that go with it.
+sheet_part :: proc(frame, cols, rows: int) -> [2]Vec2 {
+	at, all := Vec2{f32(frame % cols), f32(frame / cols)}, Vec2{f32(cols), f32(rows)}
+	return {at / all, (at + 1) / all}
 }
 
 // The frames of one entry of `animations`: "run:4-9", or "jump:10" for a single one.

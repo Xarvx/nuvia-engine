@@ -14,6 +14,8 @@ Rejilla de baldosas tomadas de una hoja de tiles. Un tile `id` es la celda `id` 
 
 Sin `texture` se dibujan cuadrados de color plano por id (útil para prototipar).
 
+Una baldosa que la hoja no tiene (`set_cell(0, 0, 99)` con una hoja de 8, o una `tile_size` que no es la de la imagen) no se dibuja, y se dice una vez por mapa cuál es y cuántas hay; las demás se ven igual. `nuvia check` también lo dice de las que hay en las escenas.
+
 ## API KScript
 
 | Miembro | Descripción |

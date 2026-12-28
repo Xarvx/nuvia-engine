@@ -299,10 +299,7 @@ shades_of :: proc(n: ^Node) -> (table: [SHADES]Color) {
 speck_uv :: proc(n: ^Node, t: f32) -> [2]Vec2 {
 	h, v := max(n.hframes, 1), max(n.vframes, 1)
 	if h * v == 1 { return {{0, 0}, {1, 1}} }
-	frame := clamp(int(t * f32(h * v)), 0, h * v - 1)
-	cell := Vec2{1 / f32(h), 1 / f32(v)}
-	at := Vec2{f32(frame % h), f32(frame / h)} * cell
-	return {at, at + cell}
+	return sheet_part(clamp(int(t * f32(h * v)), 0, h * v - 1), h, v)
 }
 
 // The ones without a picture have these: a soft one and a round one, side by side.
