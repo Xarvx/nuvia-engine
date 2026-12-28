@@ -156,6 +156,8 @@ what_cannot_be_exported :: proc(t: ^testing.T) {
 		no(t, program, "export", "amiga", DESK + "/game")
 		no(t, program, "export", "linux", DESK + "/game", "-o", DESK + "/game") // among its own files
 		no(t, program, "export", "linux", DESK + "/game", "--install")
+		no(t, program, "export", "linux", DESK + "/game", "--aab")
+		no(t, program, "export", "android", DESK + "/game", "--aab", "--debug")
 		no(t, program, "export", "android", DESK + "/game") // there is no template
 		testing.expect(t, !os.exists(DESK + "/game/export"))
 
@@ -184,6 +186,25 @@ what_cannot_be_exported :: proc(t: ^testing.T) {
 		put("game/main.ks", "func f(:\n")
 		no(t, program, "export", "linux", DESK + "/game") // what is broken
 	})
+}
+
+// The lists of an .aab, as Google's bundletool 1.18.3 writes them for the same game.
+@(test)
+the_lists_of_an_aab :: proc(t: ^testing.T) {
+	hex :: proc(data: []byte) -> string { sb := strings.builder_make(context.temp_allocator); for b in data { fmt.sbprintf(&sb, "%02x", b) }; return strings.to_string(sb) }
+	testing.expect_value(t, hex(command.bundle_config()), "0a081206312e31382e3312061204080110021a110a0f6173736574732f67616d652e6e706b")
+	testing.expect_value(t, hex(command.bundle_native()), "0a150a0d6c69622f61726d36342d76386112040a020803")
+	testing.expect_value(t, hex(command.bundle_assets()), "0a0a0a066173736574731200")
+	for c in ([][2]string{
+		{"AndroidManifest.xml", "base/manifest/AndroidManifest.xml"}, {"classes.dex", "base/dex/classes.dex"}, {"resources.pb", "base/resources.pb"},
+		{"res/mipmap/ic.png", "base/res/mipmap/ic.png"}, {"assets/game.npk", "base/assets/game.npk"},
+	}) { testing.expect_value(t, command.bundle_place(c[0]), c[1]) }
+
+	LIST :: "Keystore type: PKCS12\r\n\r\nYour keystore contains 3 entries\r\n\r\nAlias name: my, game\r\nCreation date: Dec 28, 2026\r\nEntry type: PrivateKeyEntry\r\nCertificate chain length: 1\r\n\r\nAlias name: friend\r\nEntry type: trustedCertEntry\r\n\r\nAlias name: other\r\nEntry type: PrivateKeyEntry\r\n"
+	names := command.key_names(LIST)
+	testing.expect(t, len(names) == 2 && names[0] == "my, game" && names[1] == "other")
+	testing.expect_value(t, len(command.key_names("")), 0)
+	for c in ([][2]string{{"C:/keys/My Game.keystore", "mygame"}, {"studio-2.jks", "studio-2"}, {"/home/a/ключ.keystore", "game"}}) { testing.expect_value(t, command.key_name_for(c[0]), c[1]) }
 }
 
 @(test)

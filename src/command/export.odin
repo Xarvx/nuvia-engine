@@ -39,6 +39,8 @@ Export :: struct {
 	pack:           []byte,
 	icon:           engine.Picture, // no pixels = the game has none
 	debug, install: bool,
+	shop:           bool,   // android: an .aab, for Google Play
+	key, key_name:  string, // android: of who makes the game
 }
 
 @(private)
@@ -50,7 +52,9 @@ export_command :: proc(c: Call) -> bool {
 	x.dir, _, ok = project_at(len(c.words) > 1 ? c.words[1] : ".")
 	if !ok { return false }
 	x.debug, x.install = "--debug" in c.options, "--install" in c.options
-	if x.install && x.target.id != "android" { fmt.eprintln("--install is only for android"); return false }
+	x.shop, x.key, x.key_name = "--aab" in c.options, c.options["--key"], c.options["--key-name"]
+	if x.target.id != "android" { for o in ([]string{"--install", "--aab", "--key", "--key-name"}) { if o in c.options { fmt.eprintfln("%s is only for android", o); return false } } }
+	if x.shop && (x.install || x.debug) { fmt.eprintfln("%s is for an .apk: an .aab is only for Google Play", x.install ? "--install" : "--debug"); return false }
 
 	// where it goes: a folder of the project is not part of the game
 	x.out = c.options["-o"]

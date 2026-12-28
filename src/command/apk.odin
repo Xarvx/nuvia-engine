@@ -6,32 +6,41 @@ import "core:os"
 import "core:strings"
 import "../engine"
 
-// The games of Android: an .apk made here, without Gradle, with the template (libmain.so, libSDL2.so, classes.dex and the
-// manifest) and the pack. What makes and signs it are tools of Android Studio:
+// The games of Android: an .apk, or the .aab that Google Play asks for (aab.odin), made here and without Gradle, with the template
+// (libmain.so, libSDL2.so and classes.dex) and the pack. What makes and signs them are tools of Android Studio:
 //   aapt2      turns the manifest and the icon into what Android reads
-//   apksigner  signs it; with a key for trying things, that is made the first time (~/.nuvia/debug.keystore)
+//   apksigner  signs the .apk, and jarsigner the .aab (key.odin)
 //   adb        puts it on the phone, for --install
 // The libraries go without compressing and at multiples of 16 KB, as the newest phones want them.
 
 OLDEST_ANDROID :: 29 // API: the first one that Odin builds for
+TARGET_ANDROID :: 36 // the one the games are made for. Google Play asks for a newer one each August: 36 since 2026
+KNOWS_ANDROID  :: 33 // the first android.jar that has all that the manifest says
 
+// The manifest is not in the template: it changes with what the shops ask for, and the programs do not.
 @(private = "file")
-Tools :: struct { aapt2, android_jar, apksigner, java, keytool, adb: string }
+MANIFEST := #load("../../tools/android/AndroidManifest.xml.tmpl", string)
+
+@(private)
+Tools :: struct { aapt2, android_jar, apksigner, adb: string }
 
 @(private = "file")
 EXE :: ".exe" when ODIN_OS == .Windows else ""
+
+@(private = "file")
+SHOP_MOST :: 500_000_000 // bytes: what Google Play takes in the main piece of an .aab, and here there is no other one
 
 @(private)
 make_apk :: proc(x: ^Export) -> bool {
 	tools := tools_find() or_return
 	id := package_of(x)
 	if problem := engine.package_problem(id); problem != "" { fmt.eprintfln("project.nuvia: package: %s", problem); return false }
+	key := key_find(x.key, x.key_name) or_return
 
 	parts: [3][]byte
 	names := [3]string{"libmain.so", "libSDL2.so", "classes.dex"}
 	for name, i in names { if i > 0 { parts[i] = template_file(x, name) or_return } }
 	parts[0] = x.runtime
-	manifest := string(template_file(x, "AndroidManifest.xml.tmpl") or_return)
 
 	turn := "sensorLandscape"
 	switch x.project.orientation {
@@ -40,9 +49,10 @@ make_apk :: proc(x: ^Export) -> bool {
 	case "landscape":
 	case:             if x.project.height > x.project.width { turn = "sensorPortrait" }
 	}
+	manifest := MANIFEST
 	for what in ([][2]string{
 		{"@PACKAGE@", id}, {"@VERSION_CODE@", fmt.tprint(x.project.version_code)}, {"@VERSION_NAME@", manifest_text(x.project.version)},
-		{"@LABEL@", manifest_text(x.project.name)}, {"@ORIENTATION@", turn},
+		{"@LABEL@", manifest_text(x.project.name)}, {"@ORIENTATION@", turn}, {"@OLDEST@", fmt.tprint(OLDEST_ANDROID)}, {"@TARGET@", fmt.tprint(TARGET_ANDROID)},
 	}) { manifest, _ = strings.replace_all(manifest, what[0], what[1], context.temp_allocator) }
 
 	// everything is done in a folder apart: what there was stays until the new one is complete
@@ -58,32 +68,48 @@ make_apk :: proc(x: ^Export) -> bool {
 		return false
 	}
 	run_program("aapt2", {tools.aapt2, "compile", "--dir", "res", "-o", "res.zip"}, desk) or_return
-	run_program("aapt2", {tools.aapt2, "link", "-o", "base.apk", "--manifest", "AndroidManifest.xml", "-I", tools.android_jar, "res.zip"}, desk) or_return
-	base, found := engine.read_file(fmt.tprintf("%s/base.apk", desk))
+	link := make([dynamic]string, context.temp_allocator)
+	append(&link, tools.aapt2, "link", "-o", "base.zip", "--manifest", "AndroidManifest.xml", "-I", tools.android_jar)
+	if x.shop { append(&link, "--proto-format") }
+	append(&link, "res.zip")
+	run_program("aapt2", link[:], desk) or_return
+	base, found := engine.read_file(fmt.tprintf("%s/base.zip", desk))
 	if !found { fmt.eprintln("aapt2 has not made its part"); return false }
 
-	unsigned := fmt.tprintf("%s/unsigned.apk", desk)
+	ext := x.shop ? ".aab" : ".apk"
+	place :: proc(x: ^Export, name: string) -> string { return x.shop ? bundle_place(name) : name }
+	unsigned := fmt.tprintf("%s/unsigned%s", desk, ext)
 	file := engine.file_out_open(unsigned)
 	z := engine.Zip{file = &file}
 	at, count := 0, 0
-	for f in engine.zip_next(base, &at) { engine.zip_add_packed(&z, f.name, f.method, f.crc, f.size, f.data, 4); count += 1 }
+	for f in engine.zip_next(base, &at) { engine.zip_add_packed(&z, place(x, f.name), f.method, f.crc, f.size, f.data, 4); count += 1 }
 	if count == 0 { fmt.eprintln("what aapt2 has made cannot be read"); return false }
-	engine.zip_add(&z, names[2], parts[2], 4)
-	for i in 0 ..< 2 { engine.zip_add(&z, fmt.tprintf("lib/arm64-v8a/%s", names[i]), parts[i], 16 << 10) }
-	engine.zip_add(&z, "assets/game.npk", x.pack, 4)
+	engine.zip_add(&z, place(x, names[2]), parts[2], 4)
+	for i in 0 ..< 2 { engine.zip_add(&z, place(x, fmt.tprintf("lib/arm64-v8a/%s", names[i])), parts[i], 16 << 10) }
+	engine.zip_add(&z, place(x, "assets/game.npk"), x.pack, 4)
+	if x.shop {
+		engine.zip_add(&z, "base/native.pb", bundle_native())
+		engine.zip_add(&z, "base/assets.pb", bundle_assets())
+		engine.zip_add(&z, "BundleConfig.pb", bundle_config())
+	}
+	size := z.at
 	_, fits := engine.zip_end(&z)
 	written := engine.file_out_close(&file)
-	if !fits { fmt.eprintln("the game is too big for an .apk, which can have 4 GB"); return false }
+	if !fits { fmt.eprintfln("the game is too big for an %s, which can have 4 GB", ext); return false }
 	if !written { fmt.eprintfln("%s cannot be written: is there room in the disk?", unsigned); return false }
 
-	key := debug_key(tools) or_return
-	signed := fmt.tprintf("%s/signed.apk", desk)
-	run_program("apksigner", {tools.java, "-jar", tools.apksigner, "sign", "--ks", key, "--ks-pass", "pass:android", "--key-pass", "pass:android",
-		"--min-sdk-version", fmt.tprint(OLDEST_ANDROID), "--v4-signing-enabled", "false", "--alignment-preserved", "true", "--out", signed, unsigned}) or_return
-	path := fmt.tprintf("%s/%s.apk", x.out, x.name)
+	signed := fmt.tprintf("%s/signed%s", desk, ext)
+	if x.shop { sign_aab(key, unsigned, signed) or_return } else { sign_apk(tools.apksigner, key, unsigned, signed) or_return }
+	path := fmt.tprintf("%s/%s%s", x.out, x.name, ext)
 	os.remove(path)
 	if err := os.rename(signed, path); err != nil { fmt.eprintfln("%s cannot be written (%v)", path, err); return false }
-	done(x, path, fmt.tprintf("\n  it is called %s for Android, and it is signed with the key for trying things", id))
+	done(x, path, fmt.tprintf("\n  it is called %s for Android, version %s (%d), and it is signed with %s", id, x.project.version, x.project.version_code,
+		key.own ? fmt.tprintf("your key '%s'", key.name) : "the key for trying things"))
+	if x.shop {
+		if !key.own { fmt.println("  Google Play only takes it with a key of yours: --key <file>") }
+		if x.project.package_name == "" { fmt.println("  that name cannot be another one once it is published: say yours in project.nuvia, like package = com.studio.game") }
+		if size > SHOP_MOST { fmt.printfln("  it is %s, and Google Play takes games of up to 500 MB in one piece", size_text(size)) }
+	}
 
 	if x.install {
 		run_program("adb", {tools.adb, "install", "-r", path}) or_return
@@ -111,30 +137,38 @@ manifest_text :: proc(s: string) -> string {
 // ---------------- the tools ----------------
 
 @(private = "file")
+env :: proc(name: string) -> string { return os.get_env(name, context.temp_allocator) }
+
+@(private = "file")
+first :: proc(places: []string, inside: string) -> string {
+	for p in places { if p != "" && os.exists(fmt.tprintf("%s%s", p, inside)) { return p } }
+	return ""
+}
+
+@(private = "file")
 tools_find :: proc() -> (t: Tools, ok: bool) {
-	env :: proc(name: string) -> string { return os.get_env(name, context.temp_allocator) }
-	first :: proc(places: []string, inside: string) -> string {
-		for p in places { if p != "" && os.exists(fmt.tprintf("%s%s", p, inside)) { return p } }
-		return ""
-	}
 	home := engine.home_dir()
 	sdk := first({env("ANDROID_HOME"), env("ANDROID_SDK_ROOT"), fmt.tprintf("%s/Android/Sdk", env("LOCALAPPDATA")),
 		fmt.tprintf("%s/Android/Sdk", home), fmt.tprintf("%s/Library/Android/sdk", home)}, "/build-tools")
 	if sdk == "" { fmt.eprintln("the SDK of Android is not found: install Android Studio, or say where it is in ANDROID_HOME"); return }
 	tools := newest(fmt.tprintf("%s/build-tools", sdk), "aapt2" + EXE)
 	platform := newest(fmt.tprintf("%s/platforms", sdk), "android.jar")
-	if tools == "" || platform == "" { fmt.eprintfln("the SDK of Android in %s has no %s: add them in the SDK Manager of Android Studio", sdk, tools == "" ? "build-tools" : "platforms"); return }
+	if v, _ := version_in(platform[strings.last_index_byte(platform, '/') + 1:]); platform != "" && v[0] < KNOWS_ANDROID { platform = "" }
+	if tools == "" || platform == "" { fmt.eprintfln("the SDK of Android in %s has no %s: add them in the SDK Manager of Android Studio", sdk, tools == "" ? "build-tools" : fmt.tprintf("platforms from %d on", KNOWS_ANDROID)); return }
 	t.aapt2 = fmt.tprintf("%s/aapt2%s", tools, EXE)
 	t.apksigner = fmt.tprintf("%s/lib/apksigner.jar", tools)
 	t.android_jar = fmt.tprintf("%s/android.jar", platform)
 	t.adb = fmt.tprintf("%s/platform-tools/adb%s", sdk, EXE)
-
-	// Java: the one that has been said, or the one that comes in Android Studio, or whatever answers to its name
-	java := first({env("JAVA_HOME"), fmt.tprintf("%s/Android/Android Studio/jbr", env("ProgramFiles")), "/Applications/Android Studio.app/Contents/jbr/Contents/Home",
-		"/opt/android-studio/jbr", fmt.tprintf("%s/android-studio/jbr", home)}, "/bin/java" + EXE)
-	t.java = java == "" ? "java" : fmt.tprintf("%s/bin/java%s", java, EXE)
-	t.keytool = java == "" ? "keytool" : fmt.tprintf("%s/bin/keytool%s", java, EXE)
 	return t, true
+}
+
+// A program of Java: of the one that has been said, or of the one that comes in Android Studio, or whatever answers to its name.
+@(private)
+java_tool :: proc(name: string) -> string {
+	inside := fmt.tprintf("/bin/%s%s", name, EXE)
+	home := first({env("JAVA_HOME"), fmt.tprintf("%s/Android/Android Studio/jbr", env("ProgramFiles")), "/Applications/Android Studio.app/Contents/jbr/Contents/Home",
+		"/opt/android-studio/jbr", fmt.tprintf("%s/android-studio/jbr", engine.home_dir())}, inside)
+	return home == "" ? name : fmt.tprintf("%s%s", home, inside)
 }
 
 // The folder with the highest version, among the ones that have that file: "36.0.0", "android-35". "" = none.
@@ -165,18 +199,6 @@ version_in :: proc(name: string) -> (v: [4]int, ok: bool) {
 		case: return {}, false
 		}
 	}
-	return
-}
-
-@(private = "file")
-debug_key :: proc(t: Tools) -> (path: string, ok: bool) {
-	dir := fmt.tprintf("%s/.nuvia", engine.home_dir())
-	path = fmt.tprintf("%s/debug.keystore", dir)
-	if os.exists(path) { return path, true }
-	os.make_directory_all(dir)
-	fmt.printfln("a key to sign the games that are being tried: %s", path)
-	ok = run_program("keytool", {t.keytool, "-genkeypair", "-keystore", path, "-storepass", "android", "-keypass", "android",
-		"-alias", "nuviadebug", "-keyalg", "RSA", "-keysize", "2048", "-validity", "10000", "-dname", "CN=Nuvia Debug,O=Nuvia"})
 	return
 }
 

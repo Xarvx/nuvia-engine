@@ -2,6 +2,7 @@ package command
 
 import "core:fmt"
 import "core:os"
+import "core:strings"
 
 // Programs of others that are needed for something: curl and tar to download, the ones of Android's SDK to make an .apk.
 // How they ended is in `exit_code`: in Windows, Odin says `success` of all of them.
@@ -9,10 +10,17 @@ import "core:os"
 // Runs one and waits for it. What it says is only shown when it fails.
 @(private)
 run_program :: proc(what: string, command: []string, folder := "") -> bool {
+	says, ran, ok := run_program_says(what, command, folder)
+	if ran && !ok { fmt.eprintfln("%s: it did not work:\n%s", what, says) }
+	return ok
+}
+
+// The same, for what it says, also when it does not work. ran = false: it could not even be run. (In the temp allocator.)
+@(private)
+run_program_says :: proc(what: string, command: []string, folder := "") -> (says: string, ran, ok: bool) {
 	state, out, errors, err := os.process_exec(os.Process_Desc{command = command, working_dir = folder}, context.temp_allocator)
-	if err != nil { fmt.eprintfln("%s: '%s' cannot be run (%v)", what, command[0], err); return false }
-	if state.exit_code != 0 { fmt.eprintfln("%s: it did not work:\n%s%s", what, string(out), string(errors)); return false }
-	return true
+	if err != nil { fmt.eprintfln("%s: '%s' cannot be run (%v)", what, command[0], err); return }
+	return strings.concatenate({string(out), string(errors)}, context.temp_allocator), true, state.exit_code == 0
 }
 
 // Brings a file from the net, saying how it goes. What there was at `path` stays until the new one has come whole.

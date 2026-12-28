@@ -10,6 +10,7 @@ nuvia export linux   MiJuego       # -> MiJuego.linux.tar   (tar -xf; ./run.sh)
 nuvia export macos   MiJuego       # -> MiJuego.macos.tar   (MiJuego.app dentro; arm64, sin firmar)
 nuvia export android MiJuego       # -> MiJuego.apk
 nuvia export android MiJuego --install   # además lo pone en el móvil conectado por adb, y lo abre
+nuvia export android MiJuego --aab --key mi.keystore   # -> MiJuego.aab, lo que pide Google Play
 ```
 
 - El juego queda en `export/<plataforma>/` dentro del proyecto, o donde diga `-o <carpeta>`. Esa carpeta nunca entra en el pack.
@@ -68,14 +69,40 @@ export_skip = *.psd, borradores, arte/hero/*.png, /notas.txt
 
 ## Publicar en Android
 
-El `.apk` sale firmado con una clave de pruebas que se crea sola (`~/.nuvia/debug.keystore`). Sirve para instalarlo y repartirlo, pero no para una tienda. Con tu propia clave:
+| | Sale | Para qué |
+|---|---|---|
+| `nuvia export android MiJuego` | `MiJuego.apk` | Se instala tal cual: para probarlo, para tu web, para tiendas como itch.io |
+| `nuvia export android MiJuego --aab` | `MiJuego.aab` | Google Play, que hace con él el `.apk` de cada móvil. No se puede instalar directamente |
+
+### Tu clave
+
+Un móvil solo cambia un juego por su versión nueva si las dos llevan la misma firma. Sin decir nada más, Nuvia firma con una clave de pruebas que se crea sola
+(`~/.nuvia/debug.keystore`): vale para probar, pero Google Play no la acepta. La tuya se hace una vez:
 
 ```powershell
-keytool -genkeypair -keystore mi.keystore -alias mijuego -keyalg RSA -keysize 2048 -validity 10000   # una vez; guárdala bien
-apksigner sign --ks mi.keystore --alignment-preserved --out MiJuego-firmado.apk MiJuego.apk
+nuvia key C:\claves\mi.keystore
 ```
 
-Google Play pide un `.aab` a las aplicaciones nuevas, y Nuvia todavía no lo hace. Otras tiendas (itch.io, Amazon...) admiten el `.apk`.
+Y desde entonces se firma con ella, tanto un `.aab` como un `.apk`:
+
+```powershell
+nuvia export android MiJuego --aab --key C:\claves\mi.keystore
+```
+
+- **Guárdala fuera del proyecto y con una copia.** Quien la tenga puede publicar en tu nombre, y si la pierdes no podrás actualizar los juegos que repartas por tu cuenta.
+- La contraseña se pide al hacerla y al exportar, y no se ve al escribirla. Nunca va en la orden ni en `project.nuvia`. Para exportar sin nadie delante, se deja en
+  `NUVIA_KEY_PASS`.
+- Vale también una clave que ya tuvieras, de Android Studio o de `keytool`. Si su archivo tiene más de una, `--key-name mijuego` dice cuál. La clave y su archivo tienen que
+  tener la misma contraseña, que es lo habitual.
+- Lo único que se puede leer de ella en el juego es su nombre, que es el del archivo.
+
+### Antes de subirlo a Google Play
+
+- `package = com.miestudio.mijuego` en `project.nuvia`: ese nombre no se puede cambiar una vez publicado.
+- `version_code` más alto que el de la vez anterior.
+- Un juego de hasta 500 MB (`export_skip` deja fuera lo que sobre).
+- El juego dice que está hecho para Android 16 (API 36), que es lo que Google Play exige desde agosto de 2026. Lo pone `nuvia` al exportar, no la plantilla: cuando pidan
+  otra versión bastará con un Nuvia nuevo.
 
 ## Estado verificado
 
@@ -83,6 +110,7 @@ Google Play pide un `.aab` a las aplicaciones nuevas, y Nuvia todavía no lo hac
 |---|---|
 | Windows x64 | **Verificado**: el juego se abre desde el escritorio con su icono y sin terminal, también con datos añadidos detrás (como los de una firma) y cortado |
 | Android arm64 | **Verificado en un Galaxy S25 Ultra (Android 16)**: instala, arranca, render GLES2, táctil multitouch y mando virtual responden. Mínimo API 29, solo arm64 (Odin no genera armv7). **No probado en gama baja/media**: ver abajo |
+| `.aab` de Google Play | **Comprobado con `bundletool` 1.18.3**, la herramienta de Google: lo da por válido y hace con él `.apk` bien firmados y alineados a 16 KB. Todavía no se ha subido ninguno a Google Play, ni se ha probado en un móvil un juego hecho para Android 16 |
 | Linux x64 | **Verificado en Ubuntu 26.04 dentro de WSL2** (2026-12-26): los 25 ejemplos y una partida entera de `examples/sparks` exportado, por software, con OpenGL (Mesa) y con la GPU (Mesa D3D12). Sonido por PulseAudio: lo que sale es igual al archivo original (WAV y OGG). No ejecutado en un PC con Linux instalado. El `.tar` exportado se abre y arranca en WSL (2026-12-27). El sistema debe tener `libasound2`, `libpulse0`, `libxss1` y `libdecor-0-0` (los traen los escritorios habituales, no un Ubuntu mínimo) |
 | macOS arm64 | Plantilla compilada por CI (incluye Jolt, Box2D es de Odin; el CI la arranca sin pantalla y corre `physics_smoke`); **no ejecutado** en un Mac real todavía. Sin firmar ni notarizar (clic derecho > Abrir). El `Info.plist` y el icono (`.icns`) se han leído de vuelta, no vistos en un Mac |
 
@@ -96,10 +124,12 @@ Solo se probó en un móvil de gama muy alta. Lo que se hizo para no depender de
 ## Compilar las plantillas tú mismo
 
 - **Windows:** `.\build.ps1 -Template windows` -> `build\templates\windows_x86_64\`.
-- **Android:** `.\build.ps1 -Template android` (usa `tools/android/build_template.ps1`). Necesita Android SDK (build-tools, una plataforma estable), NDK, JDK 17+ y `gh` (descarga el código fuente de SDL2) en Windows. `NUVIA_ANDROID_WORK` fija una carpeta de trabajo (conviene en un disco grande). Produce `libmain.so`, `libSDL2.so`, `classes.dex`, manifest y icono en `build\templates\android_arm64\`. El APK final se arma sin Gradle (aapt2 + ZIP propio alineado a 16 KB + apksigner).
+- **Android:** `.\build.ps1 -Template android` (usa `tools/android/build_template.ps1`). Necesita Android SDK (build-tools, una plataforma estable), NDK, JDK 17+ y `gh` (descarga el código fuente de SDL2) en Windows. `NUVIA_ANDROID_WORK` fija una carpeta de trabajo (conviene en un disco grande). Produce `libmain.so`, `libSDL2.so`, `classes.dex` y el icono en `build\templates\android_arm64\`. El APK final se arma sin Gradle (aapt2 + ZIP propio alineado a 16 KB + apksigner).
 - **Linux / macOS:** compilar en ese sistema (Odin no enlaza cruzado desde Windows sin sysroot): `sh <odin>/vendor/stb/src/build_stb.sh && odin build src -o:speed -out:nuvia` y copiar a `build/templates/linux_x86_64/` o `macos_arm64/` junto a `libSDL2` si no es del sistema (en macOS el `sdl2` de Homebrew es ahora `sdl2-compat` y exige SDL3: el CI compila SDL2 2.32.8 real). Para Physics3D, `sh tools/jolt/build_posix.sh` y `-define:NUVIA_JOLT=true`; para Box2D en Linux, `bash <odin>/vendor/box2d/build_box2d.sh`. El repositorio de plantillas lo automatiza con un workflow.
 
 Detalles del APK: el `.so` va sin comprimir y alineado a 16 KB (requisito de Android 15+); `extractNativeLibs=false`; la firma es v2/v3 (`apksigner --alignment-preserved`).
+El `.aab` lleva las mismas piezas ordenadas de otra manera (`src/command/aab.odin`) y lo firma `jarsigner`, porque `apksigner` no sabe. El manifiesto de los dos es
+`tools/android/AndroidManifest.xml.tmpl`, que va dentro de `nuvia`; la versión de Android para la que se hacen es `TARGET_ANDROID` (`src/command/apk.odin`).
 
 ## Konsole en las exportaciones
 

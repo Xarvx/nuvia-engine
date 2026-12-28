@@ -3,7 +3,8 @@
    libmain.so      the Nuvia runtime (Odin, -subtarget:android), entry point SDL_main
    libSDL2.so      SDL2 built from source with the NDK
    classes.dex     SDL's Java glue (SDLActivity...) compiled with javac + d8
-   AndroidManifest.xml.tmpl, ic_launcher.png
+   ic_launcher.png
+ (The manifest is not here: whoever exports has it inside, src\command\apk.odin.)
  Needs: Android SDK (build-tools, one platform), NDK, JDK 17+, Odin, `gh` or `curl` (to fetch the SDL source once).
  Heavy intermediates (SDL source/objects) go to -WorkDir (default: $env:NUVIA_ANDROID_WORK, else build\android_work);
  put it on a roomy drive:  .\tools\android\build_template.ps1 -WorkDir X:\nuvia-android
@@ -90,8 +91,7 @@ if ($LASTEXITCODE -ne 0) { throw "odin android build failed" }
 Copy-Item $sdlSo "$dst\libSDL2.so" -Force
 foreach ($so in 'libmain.so', 'libSDL2.so') { & "$llvm\llvm-strip.exe" --strip-unneeded "$dst\$so" }
 
-# ---- manifest template + default icon ----
-Copy-Item (Join-Path $PSScriptRoot "AndroidManifest.xml.tmpl") $dst -Force
+# ---- default icon ----
 $icon = Join-Path $repo "Icon.png"
 if (Test-Path $icon) {
     Add-Type -AssemblyName System.Drawing
