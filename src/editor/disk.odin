@@ -42,11 +42,11 @@ scripts_look :: proc() {
 		t := engine.file_mtime(project_path(d.path))
 		if t == 0 || t == d.stamp { continue }
 		d.stamp = t
-		data, ok := engine.read_file(project_path(d.path), context.temp_allocator)
+		text, ok := engine.read_text(project_path(d.path))
 		if !ok { continue }
-		same := doc_says(d, string(data))
+		same := doc_says(d, text)
 		if !same && doc_dirty(d) { set_status("%s has also changed outside: saving it here would undo that", d.path); continue }
-		doc_set_again(d, string(data))
+		doc_set_again(d, text)
 		if !same { set_status("%s has changed outside: this is how it is now", d.path) }
 	}
 }
@@ -57,10 +57,10 @@ scenes_look :: proc() {
 	commit_if_idle_now()
 	engine.scenes_refresh()
 	if !mine { restore_scene(ed.history.now); return } // what is changed here stays; the rest is as those scenes say now
-	data, ok := engine.vfs_read_temp(ed.scene_path)
+	there, ok := engine.vfs_text(ed.scene_path)
 	if !ok { set_status("%s is no longer there: saving makes it again", ed.scene_path); ed.dirty = true; return }
 	if ed.dirty { set_status("%s has also changed outside: saving it here would undo that", ed.scene_path); return }
-	scene, err := engine.parse_scene(string(data), ed.scene_path)
+	scene, err := engine.parse_scene(there, ed.scene_path)
 	if err != "" { set_status("%s", err); return }
 	text := engine.scene_to_string(scene)
 	defer delete(text)

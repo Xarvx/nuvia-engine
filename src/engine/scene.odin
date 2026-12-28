@@ -53,7 +53,6 @@ Scene_Line :: struct {
 	problem: string,      // why the value cannot be read
 }
 
-MAX_SCENE_NODES :: 200_000 // that one scene can make, with the ones inside it
 MAX_SCENE_DEPTH :: 32      // scenes inside scenes
 
 // ---------------- reading ----------------
@@ -91,7 +90,7 @@ scene_read :: proc(src, path: string) -> (lines: []Scene_Line, nodes: int, err: 
 			append(&open, nodes)
 			nodes += 1
 		} else if len(open) == 0 {
-			problem = "a property before any node"
+			problem = "a scene begins with its root node, like this: [Node2D] Main"
 		} else {
 			problem = read_prop_line(&l)
 			l.node = open[max(level, 1) - 1]
@@ -190,10 +189,10 @@ scene_load_file :: proc(f: ^Scene_File) {
 	if err := virtual.arena_init_growing(&f.memory, 64 << 10); err != nil { f.error = "there is no memory left"; return }
 	context.allocator = virtual.arena_allocator(&f.memory)
 	if vfs.pack == nil { f.stamp = file_mtime(fmt.tprintf("%s/%s", vfs.root, f.path)) }
-	data, ok := vfs_read_temp(f.path)
+	text, ok := vfs_text(f.path)
 	if !ok { f.error = fmt.aprintf("there is no scene %s", f.path); return }
 	problem: string
-	f.lines, f.nodes, problem = scene_read(string(data), f.path)
+	f.lines, f.nodes, problem = scene_read(text, f.path)
 	f.error = strings.clone(problem)
 }
 
@@ -343,7 +342,8 @@ scene_make :: proc(f: ^Scene_File) -> (root: ^Node, err: string) {
 		here.line = l.num
 		if !l.is_node { scene_apply(made[l.node], &l); continue }
 		scene_nodes += 1
-		if scene_nodes > MAX_SCENE_NODES { return nil, fmt.tprintf("%s:%d: too many nodes: more than %d", f.path, l.num, MAX_SCENE_NODES) }
+		if scene_nodes > MAX_NODES { return nil, fmt.tprintf("%s:%d: too many nodes: more than %d", f.path, l.num, MAX_NODES) }
+		if !g.edit_mode && nodes_full() { return nil, fmt.tprintf("%s:%d: %s", f.path, l.num, TOO_MANY_NODES) }
 		n := l.scene != "" ? scene_inside(&l) : node_new(l.kind, l.name)
 		if l.scene == "" && l.name != "" { if bad := node_rename(n, l.name); bad != "" { warn("the name %s", bad) } }
 		made[l.node] = n
@@ -421,14 +421,14 @@ scene_set :: proc(n: ^Node, key: string, v: ks.Value, text: string) -> (problem:
 
 	names := make([dynamic]string, context.temp_allocator)
 	node_vtable.names(&n.native, &names)
-	if n.script_path == "" { return fmt.tprintf("a %s has no '%s'%s", NODE_KIND_NAMES[n.kind], key, ks.did_you_mean(key, names[:])) }
+	if n.script_path == "" { return fmt.tprintf("%s has no '%s'%s", ks.a_or_an(NODE_KIND_NAMES[n.kind]), key, ks.did_you_mean(key, names[:])) }
 	script, compiled := g.interp.scripts[n.script_path]
 	if !compiled { keep_script_var(n, key, text); return "" } // it will be there when the script can be read
 	if _, exported := ks.export_type(script, key); !exported {
 		if _, there := script.lookup[key]; there { return fmt.tprintf("'%s' of %s can only have a value here with @export before its var", key, n.script_path) }
 		clear(&names)
 		for m in script.members { if m.exported { append(&names, m.name) } }
-		return fmt.tprintf("neither a %s nor %s has '%s'%s", NODE_KIND_NAMES[n.kind], n.script_path, key, ks.did_you_mean(key, names[:]))
+		return fmt.tprintf("neither %s nor %s has '%s'%s", ks.a_or_an(NODE_KIND_NAMES[n.kind]), n.script_path, key, ks.did_you_mean(key, names[:]))
 	}
 	if inst := n.native.instance; inst != nil {
 		if bad, _ := ks.set_export(&g.interp, inst, key, ks.detach_value(v)); bad != "" { return bad }
@@ -473,7 +473,7 @@ attach_script :: proc(n: ^Node, path: string) -> (problem: string) {
 	if problem != "" { return }
 	if !script_fits(script.extends, n.kind) {
 		if _, known := node_kind_from_name(script.extends); known {
-			warn("%s is for a %s (extends %s), and '%s' is a %s", p, script.extends, script.extends, n.name, NODE_KIND_NAMES[n.kind])
+			warn("%s is for %s (extends %s), and '%s' is %s", p, ks.a_or_an(script.extends), script.extends, n.name, ks.a_or_an(NODE_KIND_NAMES[n.kind]))
 		} else { warn("%s: extends %s: %s", p, script.extends, unknown_kind(script.extends)) }
 	}
 	if !g.edit_mode { ks.instantiate(&g.interp, script, &n.native) }
@@ -485,15 +485,74 @@ read_script :: proc(path: string) -> (script: ^ks.Script, problem: string) {
 	known: bool
 	script, known = g.interp.scripts[path]
 	if known && (!g.edit_mode || (loading != nil && loading.read[path])) { return }
-	src, ok := vfs_read_temp(path)
-	if !ok { return nil, fmt.tprintf("there is no script %s", path) }
+	there: bool
+	script, problem, there = compile_file(path)
+	if !there { return nil, fmt.tprintf("there is no script %s", path) }
+	if problem == "" && loading != nil { loading.read[script.path] = true }
+	return
+}
+
+// The script of that path as its file is now, and what is wrong with it.
+compile_file :: proc(path: string) -> (script: ^ks.Script, problem: string, there: bool) {
+	src := vfs_text(path) or_return
 	err: string
 	{
 		context.allocator = runtime.default_allocator() // it is for all the nodes that have it
-		script, err = ks.compile(&g.interp, string(src), path)
+		script, err = ks.compile(&g.interp, src, path)
 	}
-	if err != "" { defer delete(err); return nil, fmt.tprintf("%s", err) }
-	if loading != nil { loading.read[script.path] = true }
+	if err != "" { defer delete(err, runtime.default_allocator()); return nil, fmt.tprintf("%s", err), true }
+	if !g.edit_mode { tell_never_called(script, src) }
+	return script, "", true
+}
+
+tell_never_called :: proc(script: ^ks.Script, src: string) {
+	for fn in script.order { if why, sure := never_called(fn.name, src); sure { warn("%s:%d: %s", script.path, fn.line, why) } }
+}
+
+// The functions of a script that the engine calls by itself.
+CALLED := []string{"_ready", "_process", "_physics_process", "_exit_tree"}
+
+// What is wrong with a function that nobody calls and was meant to be one of those: "_proces", "_Ready", or what other engines call them.
+// `sure` = it cannot be for somebody else.
+never_called :: proc(name, src: string) -> (why: string, sure: bool) {
+	for c in CALLED { if name == c { return } }
+	is, how := "", ""
+	switch name {
+	case "_input", "_unhandled_input", "_unhandled_key_input", "_gui_input": how = "a key is asked for in _process(delta), with Input.is_action_just_pressed(\"jump\")"
+	case "_init", "__init__", "_enter_tree", "_start", "_awake", "Start", "Awake": is = "_ready"
+	case "_update", "Update", "LateUpdate":      is = "_process"
+	case "_integrate_forces", "FixedUpdate":     is = "_physics_process"
+	case "OnDestroy", "OnDisable", "_notification": is = "_exit_tree"
+	case: if name[0] == '_' || same_letters(name) { is = ks.closest(name, CALLED) }
+	}
+	if is == "" && how == "" && !strings.has_prefix(name, "_on_") { return }
+	if words_like(src, name) > 1 { return } // somebody uses it
+	switch {
+	case how != "": return fmt.tprintf("nobody calls %s(): %s", name, how), true
+	case is != "":  return fmt.tprintf("nobody calls %s(): did you mean %s()?", name, is), name[0] == '_' || !same_letters(name)
+	}
+	return fmt.tprintf("nobody calls %s(): connect it to its signal in _ready(), like this: $Button.pressed.connect(%s)", name, name), false
+}
+
+// ready, Ready, physicsProcess: one of the four, but for its _ and its capitals.
+@(private = "file")
+same_letters :: proc(name: string) -> bool {
+	plain :: proc(s: string) -> string { t, _ := strings.remove_all(strings.to_lower(s, context.temp_allocator), "_", context.temp_allocator); return t }
+	for c in CALLED { if plain(name) == plain(c) { return true } }
+	return false
+}
+
+// How many times that word is in a text.
+@(private = "file")
+words_like :: proc(text, word: string) -> (count: int) {
+	letter :: proc(s: string, i: int) -> bool { return i >= 0 && i < len(s) && (s[i] == '_' || s[i] >= 0x80 || (s[i] | 32 >= 'a' && s[i] | 32 <= 'z') || (s[i] >= '0' && s[i] <= '9')) }
+	for at := 0; at < len(text); {
+		i := strings.index(text[at:], word)
+		if i < 0 { break }
+		at += i
+		if !letter(text, at - 1) && !letter(text, at + len(word)) { count += 1 }
+		at += len(word)
+	}
 	return
 }
 

@@ -132,7 +132,7 @@ a_game_for_linux_and_macos :: proc(t: ^testing.T) {
 		testing.expect(t, list[2].path == "AC DC live/game.npk" && !list[2].can_run)
 		testing.expect(t, list[3].path == "AC DC live/run.sh" && list[3].can_run && strings.contains(string(list[3].data), "./acdclive"))
 		testing.expect(t, engine.vfs_mount_pack(list[2].data))
-		settings, _ := engine.vfs_read_string("project.nuvia")
+		settings, _ := engine.vfs_text("project.nuvia")
 		testing.expect(t, strings.has_suffix(settings, "konsole = on\n"))
 		engine.vfs.pack = nil
 

@@ -174,8 +174,7 @@ name_places :: proc(path, name: string, nth: int) -> (n: Naming) {
 	defer engine.scripts_once(false)
 	for f in ed.files {
 		if sort := file_sort(f); sort != .Script && sort != .Scene { continue }
-		data, _ := engine.read_file(project_path(f), context.temp_allocator)
-		n.files[f] = string(data)
+		n.files[f], _ = engine.read_text(project_path(f))
 	}
 	src := n.files[path]
 	said, err := ks.names_said(src, path, context.temp_allocator)

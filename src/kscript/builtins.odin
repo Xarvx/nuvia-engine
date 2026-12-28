@@ -392,6 +392,7 @@ array_method :: proc(it: ^Interp, a: ^Array, m: Method, args: []Value, line: int
 	case .append, .push_back:
 		if len(a.items) >= MAX_LIST { rt_error(it, line, "this list is too long"); return nil, true }
 		append(&a.items, ..args)
+		gc.since += len(args)
 		return nil, true
 	case .pop_back:
 		if len(a.items) == 0 { rt_error(it, line, "pop_back() of an empty list"); return nil, true }

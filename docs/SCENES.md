@@ -103,4 +103,6 @@ nivel.nscn:7: 'Slime1' has nothing at 'Cuerp' (did you mean 'Cuerpo'?)
 
 Si lo que no se entiende es una propiedad, un script o una imagen, el resto de la escena sigue sin ello, y el editor guarda esa línea para
 no perderla: se ve al final del inspector, en *Sin entender*. Si lo que falla es la forma del archivo, la escena no se abre.
-Los límites son 32 escenas unas dentro de otras y 200 000 nodos.
+Los límites son 32 escenas unas dentro de otras y 100 000 nodos.
+
+Una escena escrita o guardada con otro programa se lee igual en UTF-8, en UTF-16 o con las letras de Windows.

@@ -18,12 +18,17 @@ GC_String :: struct { s: string, epoch: u32 }
 
 // A host object whose lifetime the GC decides: when no root reaches `n` after marking, `finalize(n)` runs
 // and must release the memory that owns it (it may NOT touch other tracked objects).
-GC_Native :: struct { n: ^Native, finalize: proc(n: ^Native) }
+GC_Native :: struct { n: ^Native, finalize: proc(n: ^Native), size: int }
 
-gc_track_native :: proc(n: ^Native, finalize: proc(n: ^Native)) {
-	append(&gc.tracked, GC_Native{n, finalize})
-	gc.since += 2
+// size = its bytes, all in all.
+gc_track_native :: proc(n: ^Native, finalize: proc(n: ^Native), size: int) {
+	append(&gc.tracked, GC_Native{n, finalize, size})
+	gc.since += units(size)
 }
+
+// What things weigh is counted in units of some 32 bytes: how much has been made, and how much is alive.
+units :: proc(bytes: int) -> int { return 1 + bytes / 32 }
+MEGABYTE :: 1 << 15 // units
 
 GC_State :: struct {
 	epoch:       u32,
@@ -35,8 +40,8 @@ GC_State :: struct {
 	strings:     map[rawptr]GC_String, // data pointer -> owned string
 	tracked:     [dynamic]GC_Native,   // host objects (nodes, tweens) reclaimed through a finalizer
 	found:       [dynamic]Value,       // while marking: reached, but not looked inside yet
-	since:       int,                  // allocation pressure since the last collection
-	live:        int,                  // pressure units alive after the last collection
+	since:       int,                  // units made since the last collection
+	live:        int,                  // units alive after it
 	requested:   bool,
 	collections: int,
 	freed_total: int,
@@ -44,7 +49,7 @@ GC_State :: struct {
 
 gc: GC_State
 
-GC_MIN_THRESHOLD :: 20_000
+GC_MIN_THRESHOLD :: 2 * MEGABYTE
 
 // Starts from nothing, without freeing: for tests, where every one has a memory of its own.
 gc_forget :: proc() { gc = GC_State{epoch = gc.epoch} }
@@ -76,7 +81,7 @@ gc_new_instance :: proc() -> ^Instance {
 gc_string :: proc(s: string) -> string {
 	if len(s) == 0 { return s }
 	gc.strings[raw_data(s)] = GC_String{s, gc.epoch}
-	gc.since += 1 + len(s) / 32
+	gc.since += units(len(s))
 	return s
 }
 
@@ -85,7 +90,8 @@ gc_object_count :: proc() -> int {
 	return len(gc.arrays) + len(gc.dicts) + len(gc.callables) + len(gc.signals) + len(gc.instances) + len(gc.strings) + len(gc.tracked)
 }
 
-gc_should_collect :: proc() -> bool { return gc.requested || gc.since > max(GC_MIN_THRESHOLD, gc.live) }
+// When there is as much garbage as there may be living things: looking at all of them costs the same however much is thrown away.
+gc_should_collect :: proc() -> bool { return gc.requested || gc.since > clamp(gc.live, GC_MIN_THRESHOLD, MAX_GARBAGE / 4) }
 
 // Asks for a collection at the next safe point (scripts cannot collect in the middle of a call).
 gc_request :: proc() { gc.requested = true }
@@ -147,14 +153,14 @@ gc_collect :: proc(it: ^Interp) -> int {
 	// arrays
 	n := 0
 	for a in gc.arrays {
-		if a.gc_epoch == gc.epoch { gc.arrays[n] = a; n += 1; live += 1 + len(a.items) / 8 } else { delete(a.items); free(a); freed += 1 }
+		if a.gc_epoch == gc.epoch { gc.arrays[n] = a; n += 1; live += units(len(a.items) * size_of(Value)) } else { delete(a.items); free(a); freed += 1 }
 	}
 	resize(&gc.arrays, n)
 
 	// dicts (keys are owned by the dict)
 	n = 0
 	for d in gc.dicts {
-		if d.gc_epoch == gc.epoch { gc.dicts[n] = d; n += 1; live += 1 + len(d.items) / 8 } else {
+		if d.gc_epoch == gc.epoch { gc.dicts[n] = d; n += 1; live += 1 + len(d.items) * DICT_ENTRY } else {
 			for k in d.order { delete(k) }
 			delete(d.order)
 			delete(d.items)
@@ -178,21 +184,21 @@ gc_collect :: proc(it: ^Interp) -> int {
 
 	n = 0
 	for i in gc.instances {
-		if i.gc_epoch == gc.epoch { gc.instances[n] = i; n += 1; live += 4 } else { delete(i.fields); free(i); freed += 1 }
+		if i.gc_epoch == gc.epoch { gc.instances[n] = i; n += 1; live += 2 + units(len(i.fields) * size_of(Value)) } else { delete(i.fields); free(i); freed += 1 }
 	}
 	resize(&gc.instances, n)
 
 	// host objects: unreachable ones are finalized (nodes, tweens)
 	n = 0
 	for t in gc.tracked {
-		if t.n.gc_epoch == gc.epoch { gc.tracked[n] = t; n += 1; live += 2 } else { t.finalize(t.n); freed += 1 }
+		if t.n.gc_epoch == gc.epoch { gc.tracked[n] = t; n += 1; live += units(t.size) } else { t.finalize(t.n); freed += 1 }
 	}
 	resize(&gc.tracked, n)
 
 	// strings
 	dead := make([dynamic]rawptr, context.temp_allocator)
 	for p, e in gc.strings {
-		if e.epoch == gc.epoch { live += 1 + len(e.s) / 32 } else { append(&dead, p) }
+		if e.epoch == gc.epoch { live += units(len(e.s)) } else { append(&dead, p) }
 	}
 	for p in dead {
 		delete(gc.strings[p].s)

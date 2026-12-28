@@ -138,7 +138,8 @@ Ver [3D.md](3D.md).
   ```
 
 - Dos segundos después de escribir se revisa: rojo = error, amarillo = aviso, azul = nota. La lista está en *Problemas*, y un clic en la barra
-  de debajo del código lleva al siguiente.
+  de debajo del código lleva al siguiente. También se avisa de una función que nadie llama y parece del motor (`_proces`, `_Ready`).
+- Un script de otro programa puede venir en UTF-8, en UTF-16 o con las letras de Windows: se lee bien, y aquí se guarda en UTF-8.
 - Al buscar, `Aa` distingue mayúsculas y acentos, y `[ab]` busca solo palabras enteras.
 - La lista de la izquierda tiene los scripts del proyecto (el clic derecho ofrece lo mismo que en *Archivos*) y lo que hay dentro del abierto.
 

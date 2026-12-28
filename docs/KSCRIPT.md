@@ -157,11 +157,25 @@ Las letras integradas son finas y sencillas, y tienen los signos de los idiomas 
 
 ## Errores
 
-**Antes de ejecutar** (`nuvia check`, el editor y la exportación los enseñan con `archivo:línea`): los de sintaxis, y también nombres declarados dos veces, constantes que cambian, funciones del script llamadas con argumentos de más o de menos, `break` fuera de un bucle, parámetros con valor por defecto antes de otros sin él, y variables usadas antes de tener valor. Un script con uno de estos no carga.
+**Antes de ejecutar** (`nuvia check`, el editor y la exportación los enseñan con `archivo:línea`): los de sintaxis, y también nombres declarados dos veces, constantes que cambian, funciones del script llamadas con argumentos de más o de menos, `break` fuera de un bucle, parámetros con valor por defecto antes de otros sin él, variables usadas antes de tener valor, y líneas que no hacen nada (`fire` sin sus paréntesis, `x == 3` en lugar de `x = 3`). Un script con uno de estos no carga. El mensaje dice qué escribir: `there is no '++': write x += 1`, y lo mismo con lo que se trae de otros lenguajes (`let`, `def`, `None`, `await`, `Vector2`...).
 
-**En marcha**: la función donde ocurre termina, el error se escribe con su línea y con quién la llamó, y el juego sigue. El mismo error repetido cada fotograma se escribe una vez, y otra al llegar a 100, 1 000...
+Si una función parece hecha para que la llame el motor y nadie la llama (`_proces`, `_Ready`, `_input`), se avisa: el motor llama a `_ready`, `_process`, `_physics_process` y `_exit_tree`.
 
-**Límites**, para que un script nunca cuelgue el juego: 20 millones de pasos (vueltas de bucle y llamadas) y unos 128 MB de listas y textos por llamada del motor, y 1 000 llamadas unas dentro de otras (menos en Android, donde la pila es más pequeña). Al pasarse, esa llamada termina con un error.
+**En marcha**: la función donde ocurre termina, el error se escribe con su línea y con quién la llamó, y el juego sigue. El mismo error repetido cada fotograma se escribe una vez, y otra al llegar a 100, 1 000... Los que solo se distinguen en un número o en un nombre, diez veces.
+
+**Límites**, para que un descuido no cuelgue el juego ni llene el ordenador:
+
+| Qué | Hasta dónde | Y después |
+|---|---|---|
+| Una llamada del motor (`_process`, una señal...) | 20 millones de pasos (vueltas de bucle y llamadas) o 10 segundos | Termina con un error. Si le pasa tres veces a la misma función, no se llama más hasta que cambie el script. |
+| Listas y textos que deja atrás una sola llamada | unos 128 MB | Termina con un error. |
+| Llamadas unas dentro de otras | 1 000 (menos en Android, donde la pila es más pequeña) | Termina con un error. |
+| Nodos que existen a la vez | 100 000 (con 10 000 en escena ya se avisa) | `new()` e `instantiate()` dan un error. |
+| Lo que escriben `print` y los avisos | 10 000 líneas o 1 MB de golpe, y una décima parte más cada segundo | Lo que sobra no se escribe, y se dice cuántas líneas faltan. |
+
+Mientras una función trabaja, el juego espera: `while Game.time - start < 2:` no espera dos segundos, no termina nunca. Para hacer algo más tarde, cuenta el tiempo en `_process(delta)` o usa `Flux.new().wait(2).call(self.name)`; si hay mucho que hacer, haz una parte en cada fotograma.
+
+**Los archivos** pueden estar en UTF-8, en UTF-16 o con las letras de Windows, y con cualquier final de línea: un script, una escena o `project.nuvia` escritos con otro programa se leen igual. El editor los guarda en UTF-8.
 
 ## Rendimiento
 

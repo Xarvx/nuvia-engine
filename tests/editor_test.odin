@@ -23,7 +23,7 @@ open_project :: proc(files: ..[2]string) {
 	clear(&editor.sel_multi)
 	editor.ed = editor.Editor{project_dir = dir, cam_zoom = 1}
 	editor.ed.ui.ctx.frame = 1 // as if something had been drawn
-	project, _ := engine.vfs_read_string("project.nuvia")
+	project, _ := engine.vfs_text("project.nuvia")
 	engine.g.project = engine.parse_project(project)
 	engine.g.on_report = editor.problem_heard
 	editor.scan_files()

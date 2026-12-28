@@ -203,6 +203,9 @@ Cada paso fijo (60 Hz, tras `_physics_process`), en el orden del árbol, para qu
 
 Box2D sólo se pone en marcha si la escena tiene algo sólido, y cada escena empieza con un mundo nuevo. En el editor la física no corre.
 
+**Cuando algo no puede ser**: muchos cuerpos nacidos en el mismo punto se apartan solos (si son cientos salen despedidos: mejor repartirlos un poco), y
+uno que sale disparado sin control (dos atados de tamaños muy distintos, o uno dentro de otro) vuelve a donde estaba, quieto, y se avisa.
+
 ### En pantallas de más de 60 Hz
 La física da siempre 60 pasos por segundo, y muchas pantallas enseñan 75, 120 o 144 imágenes. Para que lo que mueve no se quede quieto en
 una y salte en la siguiente, entre dos pasos cada cosa se ve de camino entre donde estaba y donde está. Vale para los cuerpos, los

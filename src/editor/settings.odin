@@ -117,10 +117,10 @@ seen: i64 // when it was written, as far as is known here
 project_reread :: proc() {
 	path := project_path("project.nuvia")
 	seen = engine.file_mtime(path)
-	data, ok := engine.read_file(path, context.temp_allocator)
+	text, ok := engine.read_text(path)
 	if !ok { return }
 	warnings := make([dynamic]string, context.temp_allocator)
-	engine.project_use(engine.parse_project(string(data), &warnings))
+	engine.project_use(engine.parse_project(text, &warnings))
 	for w in warnings { log_event(.Error, "%s", w); delete(w) }
 	engine.i18n_reload(engine.g.project)
 	texts_show()
@@ -154,8 +154,8 @@ settings_open :: proc() {
 	s := &ed.settings
 	settings_forget()
 	project_look()
-	data, _ := engine.read_file(project_path("project.nuvia"), context.temp_allocator)
-	s.p = engine.parse_project(string(data))
+	text, _ := engine.read_text(project_path("project.nuvia"))
+	s.p = engine.parse_project(text)
 	for a in engine.DEFAULT_ACTIONS {
 		keys := engine.default_action_keys(a.name)
 		for def in s.p.inputs { if def.name == a.name { keys = def.keys } }

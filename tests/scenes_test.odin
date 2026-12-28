@@ -32,7 +32,7 @@ every_example_scene_comes_back_the_same :: proc(t: ^testing.T) {
 		for dir in dirs {
 			if dir.type != .Directory { continue }
 			engine.vfs_mount_dir(fmt.tprintf("examples/%s", dir.name))
-			project, _ := engine.vfs_read_string("project.nuvia")
+			project, _ := engine.vfs_text("project.nuvia")
 			engine.g.project = engine.parse_project(project)
 			files, _ := os.read_all_directory_by_path(fmt.tprintf("examples/%s", dir.name), context.temp_allocator)
 			for file in files {
@@ -128,7 +128,7 @@ scenes_with_mistakes :: proc(t: ^testing.T) {
 		g.edit_mode = true
 		refused := [][2]string{
 			{"", "there are no nodes"},
-			{"position = 1\n", "t.nscn:1: a property before any node"},
+			{"position = 1\n", "t.nscn:1: a scene begins with its root node, like this: [Node2D] Main"},
 			{"[Node2D] A\n   [Node2D] B\n", "t.nscn:2: each level takes 4 spaces, and this line has 3"},
 			{"[Node2D] A\n        [Node2D] B\n", "t.nscn:2: bad indentation"},
 			{"[Node2D] A\n[Node2D] B\n", "t.nscn:2: a scene has one root node"},

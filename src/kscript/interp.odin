@@ -5,6 +5,7 @@ import "core:fmt"
 import "core:hash"
 import "core:math"
 import "core:strings"
+import "core:time"
 
 // Runs scripts by walking their syntax tree. Names were already worked out by resolve.odin: the variables of a function are
 // places in `stack`, the ones of a script are places in Instance.fields.
@@ -14,6 +15,7 @@ import "core:strings"
 
 MAX_CALL_DEPTH :: 1000
 MAX_STEPS      :: 20_000_000 // loop turns and calls of one top-level call; guards against infinite loops
+MAX_TIME       :: 10.0       // its seconds, for the loops that do a lot in each turn
 MAX_GARBAGE    :: 4_000_000  // what one top-level call may leave behind (gc.since), some 128 MB: nothing is collected until it ends
 STACK_VALUES   :: 64 * 1024  // variables and arguments of all the calls in progress
 NATIVE_STACK   :: 512 * 1024 // bytes of the thread's stack scripts may use (the host can allow more: Interp.native_stack)
@@ -40,12 +42,18 @@ Interp :: struct {
 	frames:   [dynamic]Frame,
 	depth:    int, // calls in progress
 	steps:    int,
+	look:     int,       // the step in which the clock is looked at
+	looked:   time.Tick, // when it was
+	spent:    f64,       // seconds until then
 	max_steps, max_garbage: int,
+	most:     int,       // gc.since cannot go past here in this call
 	ret:      Value,
 	failed:   bool,
 	give_up:  bool, // the error is one of those that end the whole call, not only the function where it happens
 	error:    string,         // "path:line: message", and who called it
+	kind:     u64,            // of that error: its line, and what it says but for the names and numbers in it
 	reported: map[string]int, // errors already shown and how many times each one happened
+	alike:    map[u64]Alike,  // how many different ones of each kind
 	memory:   runtime.Allocator, // for what is kept of an error: it may happen while the one of the context is only for a while
 	native_top:   uintptr, // where the thread's stack was when the host came in
 	native_stack: int,
@@ -64,7 +72,7 @@ interp_init :: proc(it: ^Interp) {
 	it.stack = make([]Value, STACK_VALUES)
 	it.frames = make([dynamic]Frame, 0, 64)
 	it.memory = context.allocator
-	it.reported = make(map[string]int)
+	it.reported, it.alike = make(map[string]int), make(map[u64]Alike)
 	it.native_stack, it.max_steps, it.max_garbage = NATIVE_STACK, MAX_STEPS, MAX_GARBAGE
 	it.on_print = proc(msg: string) { fmt.println(msg) }
 	it.on_error = proc(msg: string) { fmt.eprintln("error:", msg) }
@@ -100,7 +108,19 @@ rt_error :: proc(it: ^Interp, line: int, format: string, args: ..any) {
 		if c.fn != nil && c.line > 0 { fmt.sbprintf(&sb, "\n    called from %s:%d, in %s()", c.script.path, c.line, c.fn.name) }
 	}
 	it.error = strings.to_string(sb)
+	it.kind = kind_of(f != nil && f.script != nil ? f.script.path : "", at, format, it.error)
 }
+
+// What is wrong in the same way in the same line: `font_size = 41.5` in one frame, `font_size = 41.6` in the next one.
+kind_of :: proc(path: string, line: int, format, text: string) -> u64 {
+	kind := hash.fnv64a(transmute([]u8)path) + u64(line)
+	for i := 0; i + 3 < len(format); i += 1 { // "%s: %s" has no words of its own
+		if is_letter(format[i]) && is_letter(format[i + 1]) && is_letter(format[i + 2]) { return hash.fnv64a(transmute([]u8)format, kind) }
+	}
+	for c in transmute([]u8)text { if !is_digit(c) && c != '.' && c != '-' { kind = (kind ~ u64(c)) * 0x100000001b3 } }
+	return kind
+}
+@(private = "file") is_letter :: proc(c: u8) -> bool { return (c | 32) >= 'a' && (c | 32) <= 'z' }
 
 // Where the host came in: the error, if there was one, ends here. The same one every frame would flood the log: it is shown
 // once, and again when it has happened 100, 1000... times.
@@ -109,18 +129,20 @@ report_if_failed :: proc(it: ^Interp) {
 	defer if !it.give_up || it.depth == 0 { it.failed, it.give_up = false, false }
 	if it.error == "" { return } // already said, on its way out
 	context.allocator = it.memory // for who shows it, too
-	if len(it.reported) > 512 { forget_reported(it) }
-	times := it.reported[it.error] + 1
-	show := times == 1
-	for n := 100; n <= times; n *= 10 { show ||= n == times }
-	if show { it.on_error(times == 1 ? it.error : fmt.tprintf("%s (%d times so far)", it.error, times)) }
-	if times == 1 { it.reported[it.error] = 1 } else { it.reported[it.error] = times; delete(it.error) }
-	it.error = ""
+	defer { delete(it.error); it.error = "" }
+	before, known := &it.reported[it.error]
+	if !known { warn_once(it, it.error, it.kind, MOST_ALIKE, true); return }
+	before^ += 1
+	for n := 100; n <= before^; n *= 10 { if n == before^ { it.on_error(fmt.tprintf("%s (%d times so far)", it.error, n)) } }
 }
+
+Alike :: struct { count: int, last: time.Tick }
+MOST_ALIKE :: 10 // of the same line, with another name or another number in them, one after another
 
 // Something odd that is no reason to stop the script: it is said once for each line of code.
 warn :: proc(it: ^Interp, format: string, args: ..any) {
-	warn_once(it, strings.concatenate({place_now(it), fmt.tprintf(format, ..args)}, context.temp_allocator))
+	place, text := place_now(it), fmt.tprintf(format, ..args)
+	warn_once(it, strings.concatenate({place, text}, context.temp_allocator), kind_of(place, 0, format, text), MOST_ALIKE)
 }
 
 // "player.ks:12: ", the line that is running; "" = no script is.
@@ -129,19 +151,28 @@ place_now :: proc(it: ^Interp) -> string {
 	return f != nil && f.script != nil && f.script.path != "" ? fmt.tprintf("%s:%d: ", f.script.path, f.line) : ""
 }
 
-// The same for a text that already says where it is. An `error` is worse than a warning: something is missing in the game.
-warn_once :: proc(it: ^Interp, text: string, error := false) {
+// The same for a text that already says where it is, up to `most` of the same kind. An `error` is worse than a warning: something is
+// missing in the game.
+warn_once :: proc(it: ^Interp, text: string, kind: u64, most: int, error := false) {
 	if text in it.reported { return }
 	context.allocator = it.memory
 	if len(it.reported) > 512 { forget_reported(it) }
+	a := it.alike[kind]
+	now := time.tick_now()
+	if time.tick_diff(a.last, now) > 20 * time.Second { a.count = 0 } // somebody who is correcting it, and not a game that does it in every frame
+	a = {a.count + 1, now}
+	it.alike[kind] = a
+	if a.count > most { return }
 	it.reported[strings.clone(text)] = 1
-	if error { it.on_error(text) } else { it.on_warn(text) }
+	said := a.count == most ? fmt.tprintf("%s\n    (that makes %d like this one: the next ones are not told)", text, most) : text
+	if error { it.on_error(said) } else { it.on_warn(said) }
 }
 
 // After a script changed, its old errors are news again.
 forget_reported :: proc(it: ^Interp) {
 	for msg in it.reported { delete(msg, it.memory) }
 	clear(&it.reported)
+	clear(&it.alike)
 }
 
 // ---------------- scripts and instances ----------------
@@ -180,13 +211,20 @@ init_field :: proc(it: ^Interp, inst: ^Instance, m: ^Var_Decl) {
 		inst.fields[m.index] = zero_of(m.type)
 		return
 	}
-	if it.depth == 0 { it.steps = 0 }
+	begin(it)
 	old := enter(it, inst, inst.script, m.line)
 	v := eval(it, m.init)
 	if !it.failed { v = checked(it, m.type, m.type_name, m.name, v, m.line) }
 	if !it.failed { inst.fields[m.index] = v }
 	leave(it, old)
 	report_if_failed(it)
+}
+
+// What to do with a value that a variable of that type cannot have.
+@(private = "file")
+to_fit :: proc(v: Value, t: Type) -> string {
+	_, is_float := v.(f64)
+	return is_float && t == .Int ? TO_INT : ""
 }
 
 // `var speed: float` without a value: 0.0, not null (which is not a float).
@@ -228,7 +266,7 @@ export_problem :: proc(script: ^Script, name: string, v: Value) -> string {
 	if !found { return "" }
 	f := &script.fields[i]
 	if _, fits := coerce(f.type, v); fits { return "" }
-	return fmt.tprintf("cannot assign %s to '%s: %s'", type_name_of(v), name, f.type_name)
+	return fmt.tprintf("cannot assign %s to '%s: %s'%s", type_name_of(v), name, f.type_name, to_fit(v, f.type))
 }
 
 // Sets an @export var from the host (scene files). found = false: the script has none with that name.
@@ -281,13 +319,22 @@ hot_swap :: proc(it: ^Interp, inst: ^Instance, script: ^Script) {
 
 // ---------------- the host calls ----------------
 
+// Whoever it calls has all the steps and all the time. And some room, even if another one has filled everything in this frame.
+@(private = "file")
+begin :: #force_inline proc(it: ^Interp) {
+	if it.depth > 0 { return }
+	it.steps, it.look, it.looked, it.spent = 0, LOOK_EVERY, {}, 0
+	it.most = max(it.max_garbage, gc.since + it.max_garbage / 16)
+}
+@(private = "file") LOOK_EVERY :: 256 // steps
+
 // Calls a script method by name. Returns (result, found). A method may leave out the last parameters it does not use:
 // `func _process():` works too.
 call_method :: proc(it: ^Interp, inst: ^Instance, name: string, args: ..Value) -> (Value, bool) {
 	if inst == nil { return nil, false }
 	fn, found := inst.script.funcs[name]
 	if !found { return nil, false }
-	if it.depth == 0 { it.steps = 0 }
+	begin(it)
 	v := call_func(it, fn, inst, args[:min(len(args), len(fn.params))])
 	report_if_failed(it)
 	return v, true
@@ -295,7 +342,7 @@ call_method :: proc(it: ^Interp, inst: ^Instance, name: string, args: ..Value) -
 
 call_callable :: proc(it: ^Interp, c: ^Callable, args: []Value) -> Value {
 	if c == nil { return nil }
-	if it.depth == 0 { it.steps = 0 }
+	begin(it)
 	v := invoke(it, c, c.fn != nil ? args[:min(len(args), len(c.fn.params))] : args)
 	report_if_failed(it)
 	return v
@@ -303,7 +350,7 @@ call_callable :: proc(it: ^Interp, c: ^Callable, args: []Value) -> Value {
 
 emit_signal :: proc(it: ^Interp, s: ^Signal, args: ..Value) {
 	if s == nil || len(s.listeners) == 0 { return }
-	if it.depth == 0 { it.steps = 0 }
+	begin(it)
 	signal_emit(it, s, args)
 }
 
@@ -314,8 +361,18 @@ emit_signal :: proc(it: ^Interp, s: ^Signal, args: ..Value) {
 // Read once, it can be worked out as many times as wanted.
 Expression :: struct { code: Expr, value: Value, constant: bool }
 
-// All it needs lives in `allocator`.
+// All it needs lives in `allocator`. Nearly all of them are a value written down: only the value stays, not how it was written.
 read_expression :: proc(src: string, allocator := context.allocator) -> (x: Expression, err: string) {
+	runtime.DEFAULT_TEMP_ALLOCATOR_TEMP_GUARD(ignore = allocator == context.temp_allocator)
+	x, err = parse_expression(src, context.temp_allocator)
+	if err != "" || !x.constant { return parse_expression(src, allocator) }
+	if text, is_text := x.value.(string); is_text { x.value = strings.clone(text, allocator) }
+	x.code = nil
+	return
+}
+
+@(private = "file")
+parse_expression :: proc(src: string, allocator: runtime.Allocator) -> (x: Expression, err: string) {
 	context.allocator = allocator
 	toks, bad, _ := tokenize(src)
 	if bad != "" { return {}, bad }
@@ -331,7 +388,7 @@ read_expression :: proc(src: string, allocator := context.allocator) -> (x: Expr
 // What the expression gives. Texts in it may belong to the expression: detach_value() before keeping them.
 expression_value :: proc(it: ^Interp, x: ^Expression) -> (v: Value, err: string) {
 	if x.constant { return x.value, "" }
-	if it.depth == 0 { it.steps = 0 }
+	begin(it)
 	old := enter(it, nil, nil, 0)
 	v = eval(it, x.code)
 	leave(it, old)
@@ -468,9 +525,15 @@ may_run :: #force_no_inline proc(it: ^Interp, wanted: ^Func_Decl, self: ^Instanc
 		if now, still := self.script.funcs[fn.name]; still { fn = now } else { rt_error(it, 0, "the function '%s' is no longer in %s", fn.name, self.script.path) }
 	}
 	here := uintptr(&fn)
-	if it.depth == 0 { it.native_top = here }
-	used := int(here > it.native_top ? here - it.native_top : it.native_top - here)
 	append(&it.frames, Frame{self = self, fn = fn, script = fn.script, base = it.top - count, line = fn.line})
+	if it.depth == 0 {
+		it.native_top = here
+		if fn.endless > 0 { // it did not end the last time: it has a tenth of the steps and of the time
+			if fn.endless >= ENDLESS { return fn, false }
+			it.steps, it.spent = it.max_steps - it.max_steps / 10, MAX_TIME * 0.9
+		}
+	}
+	used := int(here > it.native_top ? here - it.native_top : it.native_top - here)
 	if !tick(it, fn.line) || it.failed { return fn, false }
 	if count > len(fn.params) || count < fn.required { rt_error(it, fn.line, "%s", bad_count(fn, count)); return fn, false }
 	if it.depth >= MAX_CALL_DEPTH || used > it.native_stack || it.top - count + fn.slots >= len(it.stack) { rt_overflow(it, fn); return fn, false }
@@ -597,6 +660,7 @@ no_function :: #force_no_inline proc(it: ^Interp, owner: ^Native, id: ^Ident_Exp
 	if owner != nil && owner.vt.get != nil && !owner.dead {
 		if _, has := owner.vt.get(owner, id.name); has { rt_error(it, id.line, "'%s' of %s is not a function: write it without parentheses", id.name, owner.class_name); return }
 	}
+	if hint := word_hint(id.name); hint != "" { rt_error(it, id.line, "there is no function '%s': %s", id.name, hint); return }
 	rt_error(it, id.line, "there is no function '%s'%s", id.name, did_you_mean(id.name, names_near(it, owner, it.self, true)))
 }
 
@@ -765,17 +829,36 @@ exec_block :: proc(it: ^Interp, b: Block) -> Flow {
 @(private = "file")
 tick :: #force_inline proc(it: ^Interp, line: int) -> bool {
 	it.steps += 1
-	return it.steps <= it.max_steps && gc.since <= it.max_garbage ? true : too_far(it, line)
+	return it.steps < it.look && gc.since <= it.most ? true : too_far(it, line)
 }
 
 @(private = "file")
-too_far :: proc(it: ^Interp, line: int) -> bool {
-	if it.steps > it.max_steps { rt_error(it, line, "script exceeded the execution limit (infinite loop?)") } else {
-		rt_error(it, line, "too many texts and lists made at once: is this loop ever going to end? (if it is, split the work between several frames)")
+too_far :: #force_no_inline proc(it: ^Interp, line: int) -> bool {
+	now := time.tick_now()
+	if it.steps <= it.max_steps && gc.since <= it.most { // only a look at the clock
+		// A moment that lasts is not a loop without end: it is loading something big, or somebody is looking at it in the debugger
+		if it.looked != {} { it.spent += min(time.duration_seconds(time.tick_diff(it.looked, now)), 0.25) }
+		it.looked = now
+		it.look = min(it.steps + LOOK_EVERY, it.max_steps + 1)
+		if it.spent < MAX_TIME { return true }
 	}
 	it.give_up = true
+	f := it.frames[0].fn // the one the engine called, and will call again
+	if f != nil {
+		f.endless = f.endless > 0 && time.duration_seconds(time.tick_diff(f.endless_at, now)) < 60 ? f.endless + 1 : 1
+		f.endless_at = now
+	}
+	over := f != nil && f.endless == ENDLESS ? fmt.tprintf(". It is the third time: %s() is not called any more until the script changes", f.name) : ""
+	if gc.since > it.most {
+		rt_error(it, line, "too many things made at once: does this loop ever end? If it only has a lot to do, do a part of it in each frame%s", over)
+	} else {
+		rt_error(it, line, "this goes on without end, so it was stopped: the game waits while a function runs. To wait for something, count the time in _process(delta) or use Flux; if there is a lot to do, do a part of it in each frame%s", over)
+	}
 	return false
 }
+
+// A function that never ends stops the game for a second or more every time. After these many times one after another, it is left alone.
+@(private = "file") ENDLESS :: 3
 
 @(private = "file")
 exec :: proc(it: ^Interp, s: Stmt) -> Flow {
@@ -910,7 +993,7 @@ exec_for :: #force_no_inline proc(it: ^Interp, st: ^For_Stmt) -> Flow {
 @(private = "file")
 checked :: #force_no_inline proc(it: ^Interp, t: Type, type_name, name: string, v: Value, line: int) -> Value {
 	r, fits := coerce(t, v)
-	if !fits { rt_error(it, line, "cannot assign %s to '%s: %s'", type_name_of(v), name, type_name) }
+	if !fits { rt_error(it, line, "cannot assign %s to '%s: %s'%s", type_name_of(v), name, type_name, to_fit(v, t)) }
 	return r
 }
 
@@ -933,7 +1016,7 @@ exec_assign :: #force_no_inline proc(it: ^Interp, st: ^Assign) {
 			if f.type != .Any { v = checked(it, f.type, f.type_name, f.name, v, st.line) }
 		} else if t.type != .Any {
 			r, fits := coerce(t.type, v)
-			if !fits { rt_error(it, st.line, "cannot assign %s to '%s: %s'", type_name_of(v), t.name, declared_type(it, t)) }
+			if !fits { rt_error(it, st.line, "cannot assign %s to '%s: %s'%s", type_name_of(v), t.name, declared_type(it, t), to_fit(v, t.type)) }
 			v = r
 		}
 		if !it.failed { place^ = v }
@@ -966,7 +1049,7 @@ set_outside :: #force_no_inline proc(it: ^Interp, x: ^Ident_Expr, op: Token_Kind
 	}
 	if owner != nil && set_host(it, owner, x.name, v, line) { return }
 	if x.name in it.globals { rt_error(it, line, "cannot assign to '%s': it belongs to the engine", x.name) } else {
-		rt_error(it, line, "undefined variable '%s'%s", x.name, did_you_mean(x.name, names_near(it, owner, it.self, true)))
+		no_such_name(it, owner, x.name, line)
 	}
 }
 
@@ -1223,8 +1306,21 @@ find_name :: #force_no_inline proc(it: ^Interp, x: ^Ident_Expr) -> Value {
 @(private = "file")
 find_method_name :: #force_no_inline proc(it: ^Interp, owner: ^Native, x: ^Ident_Expr) -> Value {
 	if owner != nil && !owner.dead { if c := bind_host(owner, x.name); c != nil { return c } }
-	rt_error(it, x.line, "undefined identifier '%s'%s", x.name, did_you_mean(x.name, names_near(it, owner, it.self, true)))
+	no_such_name(it, owner, x.name, x.line)
 	return nil
+}
+
+@(private = "file")
+no_such_name :: #force_no_inline proc(it: ^Interp, owner: ^Native, name: string, line: int) {
+	if f := cur_frame(it); f != nil && f.fn != nil {
+		for l in f.fn.locals {
+			if l.name != name { continue }
+			rt_error(it, line, l.from > line ? "'%s' has no value yet: it is declared later, in line %d" : "'%s' only lives inside the block of line %d: declare it before that block", name, l.from)
+			return
+		}
+	}
+	if hint := word_hint(name); hint != "" { rt_error(it, line, "there is nothing called '%s': %s", name, hint); return }
+	rt_error(it, line, "there is nothing called '%s'%s", name, did_you_mean(name, names_near(it, owner, it.self, true)))
 }
 
 @(private = "file")

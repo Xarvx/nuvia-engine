@@ -4,9 +4,9 @@ Mark & sweep preciso sobre todo lo que un script puede crear en el heap: `Array`
 
 ## Cuándo se ejecuta
 
-Sólo en un **punto seguro**: al final de cada fotograma (`engine.step`), cuando no hay ningún marco de script activo. Se dispara cuando la presión de asignación desde la última recogida (`gc.since`) supera `max(20 000, vivo tras la última)`. Un script no puede recolectar a mitad de una llamada: `Game.gc_collect()` sólo *solicita* una recogida que se hace al final del fotograma.
+Sólo en un **punto seguro**: al final de cada fotograma (`engine.step`), cuando no hay ningún marco de script activo. Se dispara cuando la presión de asignación desde la última recogida (`gc.since`) supera lo que quedó vivo tras la última (y al menos 2 MB). Se cuenta en unidades de 32 bytes, lo que cada cosa ocupa de verdad: una lista de un millón de números pesa más que cien vacías, y un nodo, lo suyo. Un script no puede recolectar a mitad de una llamada: `Game.gc_collect()` sólo *solicita* una recogida que se hace al final del fotograma.
 
-Como nada se recoge hasta que la llamada termina, hay un tope de lo que una sola puede dejar atrás (`MAX_GARBAGE`, unos 128 MB): al pasarlo, la llamada acaba con un error.
+Como nada se recoge hasta que la llamada termina, hay un tope de lo que una sola puede dejar atrás (`MAX_GARBAGE`, unos 128 MB): al pasarlo, la llamada acaba con un error. A las que vienen detrás en el mismo fotograma les queda siempre un poco: no pagan lo de otra. Si lo que los scripts guardan pasa de 256 MB se avisa una vez, porque casi siempre es una lista que solo crece.
 
 `Game.gc_objects` (objetos rastreados vivos) y `Game.gc_collections` (nº de recogidas) sirven para depurar.
 
@@ -20,7 +20,7 @@ Como nada se recoge hasta que la llamada termina, hay un tope de lo que una sola
 
 ## Nodos y Flux (objetos del motor)
 
-Nodos y `Flux` se registran con `ks.gc_track_native(&n.native, finalizador)` (`node_new`, `flux_new`). Tras marcar, todo objeto registrado que nadie alcanza se finaliza (`node_finalize`, `flux_finalize`: liberan solo su propia memoria, nunca tocan otros objetos rastreados).
+Nodos y `Flux` se registran con `ks.gc_track_native(&n.native, finalizador, bytes)` (`node_new`, `flux_new`). Tras marcar, todo objeto registrado que nadie alcanza se finaliza (`node_finalize`, `flux_finalize`: liberan solo su propia memoria, nunca tocan otros objetos rastreados).
 
 - Un nodo es alcanzable si está en el árbol (raíz), o si un script, un Flux o una zona lo referencia. `node_trace` marca hijos, **padre** (quien guarda un hijo mantiene vivos a sus ancestros, así `get_parent()` nunca apunta a memoria liberada), `prev_overlaps` y las señales.
 - Un nodo `queue_free`d (tombstone) o creado con `Tipo.new()` y nunca añadido al árbol se reclama en cuanto ningún script lo guarda. Un Flux mantiene vivos los nodos que mueve, también cuando ha acabado: se le puede dar a `play()` otra vez.
@@ -43,7 +43,7 @@ Nodos y `Flux` se registran con `ks.gc_track_native(&n.native, finalizador)` (`n
 
 - `tests/kscript_test.odin`: libera basura (arrays, dicts, strings, ciclos), conserva datos vivos tras varias recogidas con reutilización de memoria, comprueba que señales/callables/instancias sobreviven y que no se recolecta con un script en ejecución.
 - `examples/gc_stress`: basura por fotograma + nodos con script que se crean y liberan + señales + Flux. 6 000 fotogramas, 749 recogidas, `keep` intacto, sin errores.
-- Sólo basura de valores (9 000 fotogramas, 400 iteraciones/fotograma): memoria plana (43–45 MB) y objetos estabilizados en ~20 800.
+- Sólo basura de valores (9 000 fotogramas, 400 iteraciones/fotograma): memoria plana.
 
 ## Limitaciones conocidas
 

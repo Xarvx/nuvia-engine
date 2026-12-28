@@ -176,7 +176,7 @@ what_a_check_finds :: proc(t: ^testing.T) {
 			g := engine.g
 			g.edit_mode = true
 			ks.forget_reported(&g.interp)
-			text, _ := engine.vfs_read_string("project.nuvia")
+			text, _ := engine.vfs_text("project.nuvia")
 			g.project = engine.parse_project(text)
 			count = engine.check_project(inside, exported)
 			engine.scenes_forget()

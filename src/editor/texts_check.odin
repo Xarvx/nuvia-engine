@@ -94,7 +94,7 @@ places_look :: proc() {
 			uses_of_nodes(f, root, root)
 			engine.node_destroy(root)
 		case live: f.stops = uses_of_code(f, doc_text(d))
-		case: if data, ok := engine.read_file(project_path(path), context.temp_allocator); ok { f.stops = uses_of_code(f, string(data)) }
+		case: if text, ok := engine.read_text(project_path(path)); ok { f.stops = uses_of_code(f, text) }
 		}
 	}
 	gone := make([dynamic]string, context.temp_allocator)

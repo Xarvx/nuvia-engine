@@ -156,3 +156,13 @@ sane_vector :: proc(v: [$N]f32, most: f32) -> (out: [N]f32) {
 	for x, i in v { out[i] = sane_number(x, most) }
 	return
 }
+
+// What they give back can be wild too: a tiny body tied to a heavy one may shake harder and harder, until its numbers mean nothing.
+tame :: proc(v: [$N]f32, most: f32) -> bool {
+	for x in v { if !(abs(x) <= most) { return false } }
+	return true
+}
+
+went_wild :: proc(n: ^Node) {
+	warn("'%s' went out of control, so it is back where it was, and still. It happens when bodies tied by joints are of very different sizes or weights, or one is inside the other", n.name)
+}

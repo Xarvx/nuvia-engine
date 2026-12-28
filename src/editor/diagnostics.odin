@@ -62,7 +62,7 @@ PARSE_HINTS := [][2]string {
 	{"expected a value, found the end", "Something is missing after the last operator or comma."},
 	{"expected a value", "Add the missing value, or remove what is left over."},
 	{"inconsistent indentation", "Use 4 spaces per level and do not mix tabs and spaces: this line should line up with an earlier one."},
-	{"unterminated string", "Add the matching \" (or ') at the end of the text."},
+	{"this text is never closed", "Add the matching \" (or ') at the end of the text."},
 	{"unexpected character", "Remove it, or put it inside quotes if it is meant to be text."},
 	{"cannot assign to constant", "Declare it with 'var' if it needs to change."},
 	{"missing argument", "Give it that argument, or a value of its own where the function is written: func f(a = 0):"},
@@ -74,7 +74,7 @@ friendly_parse_error :: proc(raw, path: string) -> (line: int, msg, hint: string
 	size: int
 	n, _ := strconv.parse_int(text, 10, &size)
 	line, text = max(n - 1, 0), strings.trim_prefix(text[size:], ": ")
-	hint = strings.contains(text, "cannot be here") ? "Move it inside a function such as _ready()." : "See the KScript guide (docs/KSCRIPT.md)."
+	hint = strings.contains(text, "outside the functions there are only") ? "Move it inside a function such as _ready()." : "See the KScript guide (docs/KSCRIPT.md)."
 	for h in PARSE_HINTS { if strings.has_prefix(text, h[0]) { hint = h[1]; break } }
 	first := strings.to_upper(text[:min(1, len(text))], context.temp_allocator)
 	return line, strings.concatenate({first, text[min(1, len(text)):]}), strings.clone(hint)
@@ -102,6 +102,7 @@ Checker :: struct {
 	script: ^ks.Script,
 	fn:     ^ks.Func_Decl, // the one being looked at
 	kind:   engine.Node_Kind,
+	text:   string,
 	lines:  []string,
 	out:    ^[dynamic]Diag,
 }
@@ -243,6 +244,7 @@ check_script :: proc(c: ^Checker) {
 	for m in c.script.members { check_expr(c, m.init) }
 	for fn in c.script.order {
 		c.fn = fn
+		if why, sure := engine.never_called(fn.name, c.text); why != "" { add_diag(c, fn.line, fn.name, sure ? .Warning : .Info, fmt.aprintf("%s%s", strings.to_upper(why[:1], context.temp_allocator), why[1:]), fmt.aprintf("The engine calls these by itself: %s.", strings.join(engine.CALLED, ", ", context.temp_allocator))) }
 		for p in fn.params { check_expr(c, p.default) }
 		check_block(c, fn.body)
 	}
@@ -271,7 +273,7 @@ doc_diagnose :: proc(d: ^Doc) {
 		return
 	}
 
-	c := Checker{script = script, out = &d.diags}
+	c := Checker{script = script, text = text, out = &d.diags}
 	c.lines = strings.split_lines(text, context.temp_allocator)
 	c.kind, _ = engine.node_kind_from_name(script.extends)
 	context.allocator = virtual.arena_allocator(&arena) // map iteration helpers may allocate

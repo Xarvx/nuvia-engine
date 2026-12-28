@@ -443,9 +443,9 @@ move_path :: proc(rel, dst: string) -> bool {
 	for f in ed.files {
 		sort := file_sort(f)
 		if sort != .Scene && sort != .Script && !strings.has_suffix(f, ".nuvia") { continue }
-		data, ok := engine.read_file(project_path(f), context.temp_allocator)
+		now, ok := engine.read_text(project_path(f))
 		if !ok { continue }
-		text, count := all_renamed(string(data), moves[:], folder, sort)
+		text, count := all_renamed(now, moves[:], folder, sort)
 		if count == 0 { continue }
 		if file_set_text(f, text) { places += count }
 	}

@@ -64,7 +64,7 @@ flux_new :: proc(autostart: bool) -> ^Flux {
 	f.speed, f.loops, f.autostart = 1, 1, autostart
 	f.finished = ks.new_signal("finished")
 	f.native = {class_name = "Flux", data = f, vt = flux_vtable()}
-	ks.gc_track_native(&f.native, flux_finalize)
+	ks.gc_track_native(&f.native, flux_finalize, size_of(Flux) + 100)
 	flux_list(f)
 	return f
 }
@@ -113,7 +113,7 @@ flux_next_stage :: proc(f: ^Flux) { if n := len(f.steps); n > 0 && f.steps[n - 1
 flux_go :: proc(f: ^Flux, n: ^Node, name: string, target: ks.Value, seconds: f32) -> (problem: string) {
 	p := find_prop(n.kind, name)
 	now, found := flux_value(n, p, name)
-	if !found { return fmt.tprintf("a %s has no '%s'%s", NODE_KIND_NAMES[n.kind], name, did_you_mean_prop(n, name)) }
+	if !found { return fmt.tprintf("%s has no '%s'%s", ks.a_or_an(NODE_KIND_NAMES[n.kind]), name, did_you_mean_prop(n, name)) }
 	if p != nil && .Read in p.flags { return fmt.tprintf("'%s' %s", name, ks.READ_ONLY) }
 	range := p != nil && p.type == .Range // it goes from a least and a most to others
 	_, count := parts_of(now, range)

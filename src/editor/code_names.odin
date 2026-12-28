@@ -226,8 +226,7 @@ args_of :: proc(d: Decl) -> []Decl {
 script_lines :: proc(path: string) -> []string {
 	out := make([dynamic]string, context.temp_allocator)
 	if d := find_doc(path); d != nil { for l in d.lines { append(&out, string(l[:])) }; return out[:] }
-	data, _ := engine.vfs_read_temp(path)
-	text := string(data)
+	text, _ := engine.vfs_text(path)
 	for line in strings.split_lines_iterator(&text) { append(&out, line) }
 	return out[:]
 }

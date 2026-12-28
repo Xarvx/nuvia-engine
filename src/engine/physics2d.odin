@@ -52,6 +52,9 @@ Rec2 :: struct {
 	from:  b2.Transform, // where it goes from. Only while the walkers move
 	moved: bool, // dynamic: in this step
 	stray: bool, // dynamic: what it is in moved, and it did not
+	twin:  bool, // dynamic: it is exactly where another one is
+	met:   struct { step, count: int }, // how many others it met in that step
+	mark:  int,  // touch_now
 
 	// Walker2D
 	carry:    Vec2,      // speed of the platform it stands on, or jumped from
@@ -80,6 +83,9 @@ P2 :: struct {
 	rev:     int,
 	epoch:   int,
 	look:    [dynamic]^Node, // they are not what they were: who touches them has to be looked at again after the step
+	step:    int,
+	marks:   int,
+	contacts: [dynamic]b2.ContactData, // room for contacts2d_of
 }
 p2 := P2{gravity = {0, GRAVITY_2D}}
 
@@ -186,6 +192,7 @@ p2_init :: proc() -> bool {
 	def := b2.DefaultWorldDef()
 	def.gravity = p2.gravity
 	p2.world = b2.CreateWorld(def)
+	b2.World_SetCustomFilterCallback(p2.world, on_meeting2d, nil)
 	p2.ready = b2.World_IsValid(p2.world)
 	return p2.ready
 }
@@ -243,6 +250,7 @@ physics2d_step :: proc(dt: f32) {
 	if !p2_sync(last = true) { return }
 	walkers2d_step(dt)
 	for r in p2.recs { if r.going == .Going { b2.Body_SetTargetTransform(r.body, {p = r.at, q = rot_of(r.turn)}, dt, true) } }
+	p2.step += 1
 	b2.World_Step(p2.world, dt, 4)
 	poses2d_out()
 	snapped := joints2d_break()
@@ -262,6 +270,18 @@ poses2d_out :: proc() {
 		r.moved = false
 		if r.going == .Going { r.going = .There }
 		if r.mode != .Dynamic { continue }
+		if moved && !(tame(b2.Body_GetPosition(r.body), 1e9) && tame(b2.Body_GetLinearVelocity(r.body), 1e6)) { // Box2D would crash with that body
+			went_wild(n)
+			rec2_drop(r)
+			n.velocity, n.spin0.z = {}, 0
+			p2.rev = -1 // it has another one in the next step
+			continue
+		}
+		if r.twin { // two circles with the same centre have nowhere to go: a hair to one side is enough
+			r.twin = false
+			b2.Body_SetTransform(r.body, b2.Body_GetPosition(r.body) + b2.RotateVector(b2.MakeRot(f32(r.place) * 2.4), {0.05, 0}), b2.Body_GetRotation(r.body))
+			for s in shapes_of(r) { b2.Shape_SetFilter(s, {}); b2.Shape_SetFilter(s, filter_of(n)) } // Box2D would go on with what it found when they met
+		}
 		t := above_of(&up, n)
 		if !moved && !r.stray && t == r.above { continue }
 		r.stray = false
@@ -274,15 +294,17 @@ poses2d_out :: proc() {
 
 // ---------------- who touches whom ----------------
 
+@(private = "file")
+Touch_Pair :: struct { a, b: ^Node, at: [2]int, on: bool }
+
 // Box2D says which pairs of shapes have news. A node can have many shapes: each pair of nodes is looked at, and then told.
 @(private = "file")
 touches2d_out :: proc() {
-	Pair :: struct { a, b: ^Node, at: [2]int, on: bool }
-	pairs := make([dynamic]Pair, context.temp_allocator)
-	add :: proc(pairs: ^[dynamic]Pair, a, b: ^Node) {
+	pairs := make([dynamic]Touch_Pair, context.temp_allocator)
+	add :: proc(pairs: ^[dynamic]Touch_Pair, a, b: ^Node) {
 		if a == nil || b == nil || a.kind == .Walker2D || b.kind == .Walker2D { return } // walkers find it out by themselves
 		place :: proc(n: ^Node) -> int { return n.rec2 != nil ? n.rec2.place : -1 }
-		p := Pair{a = a, b = b, at = {place(a), place(b)}}
+		p := Touch_Pair{a = a, b = b, at = {place(a), place(b)}}
 		if p.at.x > p.at.y { p = {a = b, b = a, at = p.at.yx} }
 		append(pairs, p)
 	}
@@ -292,20 +314,41 @@ touches2d_out :: proc() {
 	for e in ev.endEvents[:ev.endCount] { add(&pairs, whose(e.shapeIdA), whose(e.shapeIdB)) }
 	for n in p2.look { for o in n.near { add(&pairs, n, o) } }
 	clear(&p2.look)
-	slice.stable_sort_by(pairs[:], proc(p, q: Pair) -> bool { return p.at.x < q.at.x || (p.at.x == q.at.x && p.at.y < q.at.y) })
-	for &p, i in pairs { p.on = i > 0 && pairs[i - 1].a == p.a && pairs[i - 1].b == p.b ? pairs[i - 1].on : bodies_touch(p.a, p.b) }
+	slice.stable_sort_by(pairs[:], proc(p, q: Touch_Pair) -> bool { return p.at.x < q.at.x || (p.at.x == q.at.x && p.at.y < q.at.y) })
+	for from := 0; from < len(pairs); {
+		to := from + 1
+		for to < len(pairs) && pairs[to].a == pairs[from].a { to += 1 }
+		touch_now(pairs[from:to])
+		from = to
+	}
 
 	Walker :: struct { node: ^Node, now: []^Node }
 	walkers := make([dynamic]Walker, context.temp_allocator)
-	for r in p2.recs { if r.node.kind == .Walker2D { append(&walkers, Walker{r.node, walker2d_near(r)}) } }
+	for r in p2.recs { if r.node != nil && r.node.kind == .Walker2D { append(&walkers, Walker{r.node, walker2d_near(r)}) } }
 
 	for p in pairs { touch_tell(p.a, p.b, p.on) }
 	for w in walkers { near_now(w.node, w.now) }
 }
 
+// Which of these pairs touch now. All of them are of the same `a`: when they are many, what it touches is looked at only once.
+@(private = "file")
+touch_now :: proc(run: []Touch_Pair) {
+	r := run[0].a.rec2
+	if r == nil { return }
+	if len(run) < 4 { for &p in run { p.on = bodies_touch(p.a, p.b) }; return }
+	p2.marks += 1
+	for c in contacts2d_of(r.body) {
+		for s in ([2]b2.ShapeId{c.shapeIdA, c.shapeIdB}) { if n := cast(^Node)b2.Shape_GetUserData(s); n != nil && n.rec2 != nil { n.rec2.mark = p2.marks } }
+	}
+	for &p in run { p.on = p.b.rec2 != nil && p.b.rec2.mark == p2.marks }
+}
+
+// They are good until it is asked again.
 contacts2d_of :: proc(body: b2.BodyId) -> []b2.ContactData {
-	most := b2.Body_GetContactCapacity(body)
-	return most <= 0 ? nil : b2.Body_GetContactData(body, make([]b2.ContactData, most, context.temp_allocator))
+	most := int(b2.Body_GetContactCapacity(body))
+	if most <= 0 { return nil }
+	if len(p2.contacts) < most { resize(&p2.contacts, most) }
+	return b2.Body_GetContactData(body, p2.contacts[:most])
 }
 
 @(private = "file")
@@ -331,6 +374,30 @@ MOVER_BIT :: u64(1) << 62
 @(private = "file")
 filter_of :: proc(n: ^Node) -> b2.Filter { return {categoryBits = u64(n.layer), maskBits = u64(n.mask) | (n.kind == .Walker2D ? 0 : MOVER_BIT)} }
 
+// Box2D asks it when two shapes come near for the first time, or again. A thousand bodies born at the same point would be half a million
+// pairs, and seconds without a frame: of the ones that are in its very middle, each one meets a few in every step, and that is enough to
+// push them apart. In a pile where each one has its place, all of them count.
+@(private = "file")
+on_meeting2d :: proc "c" (a, b: b2.ShapeId, _: rawptr) -> bool {
+	MOST :: 8
+	of :: proc "contextless" (s: b2.ShapeId) -> ^Rec2 { n := cast(^Node)b2.Shape_GetUserData(s); return n != nil ? n.rec2 : nil }
+	x, y := of(a), of(b)
+	if x == nil || y == nil || (x.mode != .Dynamic && y.mode != .Dynamic) { return true }
+	d := b2.Body_GetPosition(x.body) - b2.Body_GetPosition(y.body)
+	far := abs(d.x) + abs(d.y)
+	if far < 0.001 {
+		later := x.mode == .Dynamic && (y.mode != .Dynamic || x.place > y.place) ? x : y
+		later.twin = true
+	}
+	thin :: proc "contextless" (r: ^Rec2) -> f32 { return min(abs(r.form.size.x * r.form.x.x), abs(r.form.size.y * r.form.y.y)) }
+	if x.mode != .Dynamic || y.mode != .Dynamic || far > min(thin(x), thin(y)) * 0.9 { return true }
+	for r in ([2]^Rec2{x, y}) { if r.met.step != p2.step { r.met = {p2.step, 0} } }
+	if x.met.count >= MOST || y.met.count >= MOST { return false }
+	x.met.count += 1
+	y.met.count += 1
+	return true
+}
+
 @(private = "file")
 shape_def :: proc(n: ^Node) -> b2.ShapeDef {
 	d := b2.DefaultShapeDef()
@@ -342,6 +409,7 @@ shape_def :: proc(n: ^Node) -> b2.ShapeDef {
 	d.invokeContactCreation = true // so that what is resting finds what is put under it
 	d.userData = rawptr(n)
 	d.filter = filter_of(n)
+	d.enableCustomFiltering = n.kind in KINDS_BODY2D
 	return d
 }
 
@@ -414,6 +482,7 @@ mass_out :: proc(r: ^Rec2) {
 	if !(d.mass > 0) || !(d.rotationalInertia < 1e30) { d = {1, {}, 100} } // squashed flat, or as big as the world
 	d.rotationalInertia *= mass2_of(r.node) / d.mass
 	d.mass = mass2_of(r.node)
+	d.rotationalInertia = max(d.rotationalInertia, d.mass) // like a wheel of a pixel and a half, at least: with less, anything makes it spin like mad
 	b2.Body_SetMassData(r.body, d)
 }
 

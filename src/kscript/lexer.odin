@@ -98,9 +98,11 @@ tokenize :: proc(src: string, allocator := context.allocator) -> (tokens: [dynam
 		if at_line_start && len(open) == 0 {
 			col := 0
 			j := i
-			for j < n && (src[j] == ' ' || src[j] == '\t') {
-				col += src[j] == '\t' ? 4 : 1
-				j += 1
+			for j < n {
+				size, width := blank(src[j:])
+				if size == 0 { break }
+				col += width
+				j += size
 			}
 			// blank line or only a comment: it does not count
 			if j >= n { break }
@@ -122,7 +124,7 @@ tokenize :: proc(src: string, allocator := context.allocator) -> (tokens: [dynam
 					pop(&indents)
 					emit(&tokens, .Dedent, line)
 				}
-				if col != indents[len(indents) - 1] { return tokens, "inconsistent indentation", line }
+				if col != indents[len(indents) - 1] { return tokens, fmt.aprintf("inconsistent indentation: this line is not in line with any of the blocks above%s", mixed_indent(src)), line }
 			}
 		}
 
@@ -159,12 +161,13 @@ tokenize :: proc(src: string, allocator := context.allocator) -> (tokens: [dynam
 			word := src[from:i]
 			if k, found := keyword_kind(word); found { emit(&tokens, k, line) } else { append(&tokens, Token{kind = .Ident, text = strings.clone(word), line = line, at = from}) }
 		case c >= 0x80:
-			r, w := utf8.decode_rune_in_string(src[i:])
-			switch r {
-			case '\u00A0', '\u200B', '\u2060', '\uFEFF', '\u3000': i += w // invisible spaces that come with text copied from a web page
-			case '“', '”', '„', '‘', '’': return tokens, "these quotes come from a text editor: write plain \" or '", line
-			case: return tokens, fmt.aprintf("unexpected character '%c'", r), line
-			}
+			size, _ := blank(src[i:])
+			if size == 0 { r, _ := utf8.decode_rune_in_string(src[i:]); return tokens, odd_char(r), line }
+			i += size
+		case strings.has_prefix(src[i:], "//"): return tokens, "comments begin with #, not with //. (To divide it is /: between two int it already gives an int)", line
+		case strings.has_prefix(src[i:], "/*"): return tokens, "comments begin with #, in every line of them", line
+		case (c == '+' || c == '-') && i + 1 < n && src[i + 1] == c && line_ends(src[i + 2:]):
+			return tokens, fmt.aprintf("there is no '%c%c': write x %c= 1", c, c, c), line
 		case:
 			k, size := match_punct(src[i:])
 			if size == 0 {
@@ -174,7 +177,7 @@ tokenize :: proc(src: string, allocator := context.allocator) -> (tokens: [dynam
 				case c == '!': return tokens, "unexpected character '!': write 'not'", line
 				case c == ';': return tokens, "unexpected character ';': write one statement per line", line
 				}
-				return tokens, fmt.aprintf("unexpected character '%c'", rune(c)), line
+				return tokens, odd_char(rune(c)), line
 			}
 			#partial switch k {
 			case .LParen, .LBracket, .LBrace: append(&open, Open{k, line})
@@ -194,6 +197,58 @@ tokenize :: proc(src: string, allocator := context.allocator) -> (tokens: [dynam
 	for len(indents) > 1 { pop(&indents); emit(&tokens, .Dedent, line) }
 	emit(&tokens, .EOF, line)
 	return tokens, "", line
+}
+
+// Bytes of the blank that `s` starts with, and how many columns it takes; 0 bytes = it is not one. Text copied from a web page brings
+// some that look like a space and are not, and some that cannot be seen at all.
+@(private)
+blank :: proc(s: string) -> (size, width: int) {
+	switch s[0] {
+	case ' ':  return 1, 1
+	case '\t': return 1, 4
+	case 0 ..< 0x80: return 0, 0
+	}
+	r, w := utf8.decode_rune_in_string(s)
+	switch r {
+	case '\u00A0', '\u2007', '\u202F': return w, 1
+	case '\u3000': return w, 2
+	case '\u00AD', '\u200B', '\u200E', '\u200F', '\u2060', '\uFEFF': return w, 0
+	}
+	return 0, 0
+}
+
+// Is there nothing else in this line but a ')' or a comment?
+@(private = "file")
+line_ends :: proc(s: string) -> bool {
+	rest := strings.trim_left(s, " \t\r")
+	return rest == "" || rest[0] == '\n' || rest[0] == '#' || rest[0] == ')'
+}
+
+@(private = "file")
+odd_char :: proc(r: rune) -> string {
+	switch r {
+	case '“', '”', '„', '«', '»', '‘', '’', '´', '`': return strings.clone("these quotes come from a text editor: write plain \" or '")
+	case '。': return strings.clone("'。' is a full stop of another keyboard: write '.'")
+	case '、': return strings.clone("'、' is a comma of another keyboard: write ','")
+	case '「', '」': return strings.clone("write plain \" around a text")
+	case '\uFF01' ..= '\uFF5E': return fmt.aprintf("'%c' is the wide one of a Chinese or Japanese keyboard: write '%c'", r, r - 0xFEE0)
+	case 0 ..< 0x20, 0x7F ..< 0xA0, utf8.RUNE_ERROR: return fmt.aprintf("there is something here that cannot be seen (U+%04X): write this line again, and save the file as UTF-8", int(r))
+	}
+	return fmt.aprintf("unexpected character '%c'", r)
+}
+
+// For what is wrong with the indentation: what they see in line may not be, with tabs in some lines and spaces in others.
+@(private)
+mixed_indent :: proc(src: string) -> string {
+	tabs, spaces, num := 0, 0, 0
+	text := src
+	for line in strings.split_lines_iterator(&text) {
+		num += 1
+		if strings.trim_space(line) == "" { continue }
+		if line[0] == '\t' && tabs == 0 { tabs = num }
+		if line[0] == ' ' && spaces == 0 { spaces = num }
+	}
+	return tabs > 0 && spaces > 0 ? fmt.tprintf(". Line %d begins with a tab and line %d with spaces: use only one of the two", tabs, spaces) : ""
 }
 
 // 12, 1_000, 0xFF, 0b1010, 3.5, .5, 2e-3
@@ -253,7 +308,7 @@ read_text :: proc(s: string) -> (text: string, size: int, err: string) {
 	quote := s[0]
 	i := 1
 	sb := strings.builder_make()
-	for i < len(s) && s[i] != '\n' {
+	loop: for i < len(s) && s[i] != '\n' {
 		c := s[i]
 		i += 1
 		if c == quote { return strings.to_string(sb), i, "" }
@@ -273,12 +328,12 @@ read_text :: proc(s: string) -> (text: string, size: int, err: string) {
 			}
 			i += 4
 			strings.write_rune(&sb, rune(code))
-		case '\n': strings.builder_destroy(&sb); return "", 0, "unterminated string"
+		case '\n': break loop
 		case: strings.write_byte(&sb, c)
 		}
 	}
 	strings.builder_destroy(&sb)
-	return "", 0, "unterminated string"
+	return "", 0, fmt.aprintf("this text is never closed: there is no %c at its end", quote)
 }
 
 @(private)

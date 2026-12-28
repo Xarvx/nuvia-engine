@@ -1,5 +1,6 @@
 package tests
 
+import "core:fmt"
 import "core:math/rand"
 import "core:reflect"
 import "core:slice"
@@ -298,6 +299,53 @@ hero :: proc() -> ^editor.Doc {
 at :: proc(d: ^editor.Doc, text: string, plus := 0) -> Spot {
 	for l, y in d.lines { if i := strings.index(string(l[:]), text); i >= 0 { return {y, i + plus} } }
 	return {}
+}
+
+// What the editor marks in a script: the line, how bad it is, and what it says.
+@(test)
+what_is_wrong_with_a_script :: proc(t: ^testing.T) {
+	with_game(t, proc(t: ^testing.T) {
+		defer close_project()
+		open_project({"main.ks", ""})
+		marks :: proc(code: string) -> string {
+			d := editor.doc_new("main.ks", code)
+			defer editor.doc_free(d)
+			editor.doc_diagnose(d)
+			sb := strings.builder_make(context.temp_allocator)
+			for g in d.diags { fmt.sbprintfln(&sb, "%d %v %s | %s", g.line + 1, g.sev, g.msg, g.hint) }
+			return strings.to_string(sb)
+		}
+		CALLS :: "The engine calls these by itself: _ready, _process, _physics_process, _exit_tree."
+		for c in ([][2]string{
+			{"extends Node2D\nfunc _process(delta):\n    rotation += delta\n", ""},
+			{"extends Node2D\nfunc _proces(delta):\n    rotation += delta\n", "2 Warning Nobody calls _proces(): did you mean _process()? | " + CALLS + "\n"},
+			{"extends Node2D\nfunc process(delta):\n    pass\n", "2 Info Nobody calls process(): did you mean _process()? | " + CALLS + "\n"}, // it may be for another script
+			{"extends Node2D\nfunc _on_play_pressed():\n    pass\n", "2 Info Nobody calls _on_play_pressed(): connect it to its signal in _ready(), like this: $Button.pressed.connect(_on_play_pressed) | " + CALLS + "\n"},
+			{"extends Node2D\nfunc _ready():\n    $B.pressed.connect(_on_play_pressed)\nfunc _on_play_pressed():\n    pass\n", ""},
+			{"extends Node2D\nfunc fire():\n    pass\nfunc _ready():\n    fire\n", "5 Error 'fire' alone does nothing: to call it, write fire() | See the KScript guide (docs/KSCRIPT.md).\n"},
+			{"extends Node2D\nprint(1)\n", "2 Error 'print' cannot be here: outside the functions there are only extends, var, const, signal and func | Move it inside a function such as _ready().\n"},
+			{"extends Node2D\nfunc _ready():\n    print(\"hi)\n", "3 Error This text is never closed: there is no \" at its end | Add the matching \" (or ') at the end of the text.\n"},
+		}) { testing.expect_value(t, marks(c[0]), c[1]) }
+	})
+}
+
+// A script that another program saved in UTF-16 is read, and what the editor saves is UTF-8.
+@(test)
+a_script_that_is_not_utf8 :: proc(t: ^testing.T) {
+	with_game(t, proc(t: ^testing.T) {
+		defer close_project()
+		wide := make([dynamic]u8, context.temp_allocator)
+		append(&wide, 0xFF, 0xFE)
+		for r in "var año = 1\r\n" { append(&wide, u8(r), u8(r >> 8)) }
+		open_project({"main.ks", string(wide[:])})
+		editor.open_script("main.ks")
+		d := editor.ed.doc
+		says(t, d, "var año = 1\n")
+		editor.change(d, {0, len(d.lines[0])}, {0, len(d.lines[0])}, "2")
+		testing.expect(t, editor.doc_save(d))
+		data, _ := engine.read_file("build/test_project/main.ks", context.temp_allocator)
+		testing.expect_value(t, string(data), "var año = 12\r\n")
+	})
 }
 
 @(test)

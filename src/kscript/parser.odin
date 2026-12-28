@@ -7,6 +7,7 @@ MAX_NESTING :: 64  // blocks and parentheses inside one another
 MAX_CHAIN   :: 256 // operators, calls or indexes one after another in the same expression
 
 Parser :: struct {
+	src:     string, // only for the messages
 	toks:    []Token,
 	pos:     int,
 	err:     string, // "path:line: what is wrong"
@@ -19,7 +20,7 @@ parse_script :: proc(src: string, path: string, said: ^[dynamic]Said = nil) -> (
 	toks, lerr, line := tokenize(src)
 	defer delete(toks) // the texts stay: the tree uses them
 	if lerr != "" { return nil, fmt.aprintf("%s:%d: %s", path, line, lerr) }
-	p := Parser{toks = toks[:]}
+	p := Parser{src = src, toks = toks[:]}
 	script = new(Script)
 	script.path = path
 	script.funcs = make(map[string]^Func_Decl)
@@ -55,6 +56,19 @@ parse_script :: proc(src: string, path: string, said: ^[dynamic]Said = nil) -> (
 	fail(p, fmt.tprintf("expected %s, found %s", what != "" ? what : token_text(k), token_text(peek(p).kind)))
 	return peek(p)
 }
+// The end of a statement, or of a line outside the functions. `first` = the word it began with.
+@(private) expect_end :: proc(p: ^Parser, first := "") {
+	if match(p, .Newline) || p.err != "" { return }
+	t := peek(p)
+	last := p.toks[max(p.pos - 1, 0)]
+	hint := word_hint(first)
+	if hint == "" && last.kind == .Ident { hint = word_hint(last.text) }
+	#partial switch t.kind {
+	case .Ident, .String, .Int, .Float, .Dollar, .KW_True, .KW_False, .KW_Null, .KW_Self:
+		if hint == "" && last.kind == .Ident { hint = fmt.tprintf("what a function takes goes in parentheses: %s(...)", last.text) }
+	}
+	fail(p, fmt.tprintf("expected the end of the line, found %s%s%s", token_text(t.kind), hint != "" ? ": " : "", hint))
+}
 @(private) skip_newlines :: proc(p: ^Parser) { for check(p, .Newline) { advance(p) } }
 @(private) expect_ident :: proc(p: ^Parser, what: string) -> string { return expect(p, .Ident, what).text }
 @(private) expect_name :: proc(p: ^Parser, what: string) -> (name: string, at: int) { t := expect(p, .Ident, what); return t.text, t.at }
@@ -72,7 +86,7 @@ parse_top_level :: proc(p: ^Parser) {
 	case .KW_Extends:
 		advance(p)
 		p.script.extends = expect_ident(p, "class name")
-		expect(p, .Newline)
+		expect_end(p)
 	case .KW_Signal:
 		advance(p)
 		sd := Signal_Decl{line = t.line}
@@ -86,7 +100,7 @@ parse_top_level :: proc(p: ^Parser) {
 			expect(p, .RParen)
 		}
 		append(&p.script.signals, sd)
-		expect(p, .Newline)
+		expect_end(p)
 	case .KW_Var, .KW_Const:
 		append(&p.script.members, parse_var_decl(p))
 	case .At: // annotations: @ready var x = $Child   /   @export var speed: float = 5.0
@@ -110,13 +124,10 @@ parse_top_level :: proc(p: ^Parser) {
 		f := parse_func(p)
 		append(&p.script.order, f)
 	case .Ident:
-		switch t.text {
-		case "def", "function", "fn", "fun": fail(p, fmt.tprintf("functions are written with 'func', not '%s'", t.text))
-		case "let", "int", "float", "bool", "String": fail(p, fmt.tprintf("'%s' cannot start a line: variables are written 'var name = value'", t.text))
-		case "class", "import", "from", "include": fail(p, fmt.tprintf("KScript has no '%s': each file is one class", t.text))
-		case: fail(p, fmt.tprintf("'%s' cannot be here: %s", t.text, TOP_ONLY))
-		}
-	case .Indent: fail(p, "inconsistent indentation")
+		hint := word_hint(t.text)
+		if next := p.toks[min(p.pos + 1, len(p.toks) - 1)].kind; hint == "" && (next == .Assign || next == .Colon || next == .ColonAssign) { hint = fmt.tprintf("a variable is declared with var: var %s = ...", t.text) }
+		fail(p, fmt.tprintf("'%s' cannot be here: %s", t.text, hint != "" ? hint : TOP_ONLY))
+	case .Indent: wrong_indent(p)
 	case:         fail(p, fmt.tprintf("%s cannot be here: %s", token_text(t.kind), TOP_ONLY))
 	}
 }
@@ -135,7 +146,7 @@ parse_var_decl :: proc(p: ^Parser) -> ^Var_Decl {
 		if match(p, .Assign) { d.init = parse_expr(p) }
 	}
 	if d.is_const && d.init == nil { fail(p, fmt.tprintf("the constant '%s' needs a value", d.name), d.line) }
-	expect(p, .Newline)
+	expect_end(p)
 	return d
 }
 
@@ -160,8 +171,23 @@ parse_func :: proc(p: ^Parser) -> ^Func_Decl {
 	return f
 }
 
+@(private) wrong_indent :: proc(p: ^Parser) { fail(p, fmt.tprintf("inconsistent indentation: this line goes further in than the one above, which does not open a block%s", mixed_indent(p.src))) }
+
+@(private)
+expect_colon :: proc(p: ^Parser) {
+	if match(p, .Colon) { return }
+	t := peek(p)
+	why := ""
+	#partial switch t.kind {
+	case .Assign: why = ": to compare, write =="
+	case .LBrace: why = ": a block begins with ':' and its lines go further in, without { }"
+	case .Ident:  if t.text == "then" || t.text == "do" { why = fmt.tprintf(": write ':' instead of '%s'", t.text) }
+	}
+	fail(p, fmt.tprintf("expected ':', found %s%s", token_text(t.kind), why))
+}
+
 parse_block :: proc(p: ^Parser) -> (block: Block) {
-	expect(p, .Colon)
+	expect_colon(p)
 	defer p.nesting -= 1
 	if !deeper(p) { return }
 	if !match(p, .Newline) {
@@ -169,7 +195,7 @@ parse_block :: proc(p: ^Parser) -> (block: Block) {
 		if s := parse_stmt(p); s != nil { append(&block, s) }
 		return
 	}
-	expect(p, .Indent, "indented block")
+	if !match(p, .Indent) { fail(p, fmt.tprintf("expected indented lines after this ':'. If it has nothing to do yet, write pass in it%s", mixed_indent(p.src)), p.toks[max(p.pos - 1, 0)].line); return }
 	for !check(p, .Dedent) && !check(p, .EOF) && p.err == "" {
 		skip_newlines(p)
 		if check(p, .Dedent) { break }
@@ -222,7 +248,7 @@ parse_stmt :: proc(p: ^Parser) -> Stmt {
 		s := new(Match_Stmt)
 		s.line = t.line
 		s.subject = parse_expr(p)
-		expect(p, .Colon)
+		expect_colon(p)
 		expect(p, .Newline)
 		expect(p, .Indent, "indented match body")
 		for !check(p, .Dedent) && !check(p, .EOF) && p.err == "" {
@@ -243,7 +269,7 @@ parse_stmt :: proc(p: ^Parser) -> Stmt {
 		s := new(Return_Stmt)
 		s.line = t.line
 		if !check(p, .Newline) { s.value = parse_expr(p) }
-		expect(p, .Newline)
+		expect_end(p)
 		return s
 	case .KW_Break:
 		advance(p); expect(p, .Newline)
@@ -258,7 +284,7 @@ parse_stmt :: proc(p: ^Parser) -> Stmt {
 		s := new(Pass_Stmt); s.line = t.line
 		return s
 	case .KW_Func: fail(p, "a function cannot be written inside another one"); return nil
-	case .Indent:  fail(p, "inconsistent indentation"); return nil
+	case .Indent:  wrong_indent(p); return nil
 	}
 
 	// expression or assignment
@@ -274,14 +300,82 @@ parse_stmt :: proc(p: ^Parser) -> Stmt {
 		a.target = e
 		a.op = op
 		a.value = parse_expr(p)
-		expect(p, .Newline)
+		expect_end(p)
 		return a
 	}
 	s := new(Expr_Stmt)
 	s.line = t.line
 	s.expr = e
-	expect(p, .Newline)
+	expect_end(p, t.kind == .Ident ? t.text : "")
+	if p.err == "" && !has_call(e) { fail(p, does_nothing(e), t.line) }
 	return s
+}
+
+// Somebody meant something with it: `fire` without its parentheses, == instead of =.
+@(private = "file")
+does_nothing :: proc(e: Expr) -> string {
+	#partial switch x in e {
+	case ^Ident_Expr:
+		if hint := word_hint(x.name); hint != "" { return hint }
+		return fmt.tprintf("'%s' alone does nothing: to call it, write %s()", x.name, x.name)
+	case ^Member: return fmt.tprintf("'%s' alone does nothing: to call it, write %s()", x.name, x.name)
+	case ^Binary: if x.op == .Eq { return "this only compares, and does nothing with the answer: to give a value, write = once" }
+	case ^Lit:    if _, is_text := x.value.(string); is_text { return "a text alone does nothing: comments begin with #" }
+	}
+	return "this works something out and does nothing with it: write return before it, or keep it in a variable"
+}
+
+@(private = "file")
+has_call :: proc(e: Expr) -> bool {
+	any_call :: proc(list: []Expr) -> bool { for e in list { if has_call(e) { return true } }; return false }
+	switch x in e {
+	case ^Lit, ^Ident_Expr, ^Self_Expr: return false
+	case ^Unary:      return has_call(x.operand)
+	case ^Binary:     return has_call(x.left) || has_call(x.right)
+	case ^Compare:    return any_call(x.items[:])
+	case ^Call:       return true
+	case ^Member:     return has_call(x.object)
+	case ^Index_Expr: return has_call(x.object) || has_call(x.index)
+	case ^Array_Lit:  return any_call(x.items[:])
+	case ^Dict_Lit:   return any_call(x.keys[:]) || any_call(x.values[:])
+	case ^Ternary:    return has_call(x.cond) || has_call(x.then_) || has_call(x.else_)
+	}
+	return false
+}
+
+// What somebody who comes from another language may write where it means nothing, and how it is said here. "" = nothing is known of it.
+@(private)
+word_hint :: proc(word: string) -> string {
+	switch word {
+	case "let", "local", "auto", "dim", "int", "float", "bool", "str", "string", "String", "double", "char", "val", "mut": return "variables are written: var name = value"
+	case "def", "function", "fn", "fun", "sub", "void", "proc", "public", "private", "protected", "static", "override", "virtual": return "functions are written: func name(a, b):"
+	case "elseif", "elsif", "elif": return "write elif, in line with its if"
+	case "switch", "case", "default", "when", "select": return "to choose between several values, write match x: and inside, in a line for each, 1: or 2, 3: or _: for the rest"
+	case "foreach", "repeat", "loop", "until", "do", "forever": return "loops are written: for x in list:, for i in 10: or while a < b:"
+	case "try", "except", "catch", "finally", "raise", "throw": return "there is nothing to catch: what goes wrong is told, and the game goes on"
+	case "await", "yield", "async": return "a function cannot stop and wait: connect the signal to another function, or use Flux.new().wait(2).call(self.name)"
+	case "import", "include", "using", "require", "class", "class_name", "namespace", "package", "struct", "interface": return "each file is one class. The others are used through their scenes: Game.instantiate(\"enemy.nscn\")"
+	case "enum": return "write each one: const WALK = 0. Or use texts, \"walk\""
+	case "new": return "a node is made with Node2D.new(), and a whole scene with Game.instantiate(\"enemy.nscn\")"
+	case "delete", "del", "destroy": return "a node goes away with node.queue_free(), and what is in a list with list.erase(x)"
+	case "global", "nonlocal": return "the variables written outside the functions are already seen from all of them"
+	case "end", "endif", "begin", "then", "fi", "done": return "a block begins with ':' and ends where its indentation does"
+	case "echo", "puts", "printf", "println", "console", "Debug": return "to write something: print(\"text\", x)"
+	case "onready": return "write @ready var x = $Child"
+	case "export":  return "write @export var speed = 5.0"
+	case "None", "nil", "NULL", "undefined", "nullptr": return "write null"
+	case "True":    return "write true"
+	case "False":   return "write false"
+	case "this":    return "write self"
+	case "elapsed", "Time", "OS": return "the seconds since the game began are Game.time"
+	case "Vector2", "Vector2i", "vec2": return "write Vec2"
+	case "Vector3", "Vector3i", "vec3": return "write Vec3"
+	case "get_tree", "SceneTree": return "the game is called Game: Game.change_scene(\"menu.nscn\"), Game.paused, Game.quit()"
+	case "preload", "load", "instance", "Instantiate", "PackedScene": return "a scene is brought with Game.instantiate(\"enemy.nscn\"), and a picture is only its path: texture = \"hero.png\""
+	case "Timer", "sleep", "delay": return "to do something later: Flux.new().wait(2).call(self.name)"
+	case "GetComponent": return "a node is taken with $Child or get_node(\"path\")"
+	}
+	return ""
 }
 
 // += gives .Plus and so on; .Assign = nothing to work out first; .EOF = not an assignment.

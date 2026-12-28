@@ -53,6 +53,9 @@ Engine :: struct {
 	pending_scene: string,
 	headless: bool, // no window (used by tests / CI)
 	edit_mode: bool, // editor: scenes are loaded but scripts are NOT executed
+	talk:      Talk, // how much it has said (report.odin)
+	heavy:     bool, // it has been told that its scripts keep too much
+	placed:    int,  // nodes in the tree
 }
 
 g: ^Engine
@@ -66,12 +69,11 @@ init :: proc(headless := false, editor := false, no_project := false) -> bool {
 	ks.interp_init(&g.interp)
 	// scripts may use the stack this thread has, but for what the engine needs when the deepest of them calls it
 	g.interp.native_stack = clamp(stack_room() - 256 << 10, 128 << 10, 4 << 20)
-	g.interp.on_print = proc(msg: string) { fmt.println(msg); konsole_log(msg) }
 	report_start()
 	g.interp.gc_roots = gc_roots
 	register_bindings()
 
-	ptext, ok := vfs_read_string("project.nuvia")
+	ptext, ok := vfs_text("project.nuvia")
 	if no_project { ptext, ok = "name = \"Nuvia\"\nwidth = 1280\nheight = 720\n", true } // welcome screen: no project yet
 	if !ok {
 		cannot_start("project.nuvia is not there")
@@ -113,6 +115,7 @@ project_use :: proc(p: Project) {
 
 shutdown :: proc() {
 	if g == nil { return }
+	report_end()
 	save_write()
 	audio_shutdown()
 	gl_close()
@@ -207,7 +210,7 @@ step :: proc(dt: f64, rest: ^f64) {
 	update_particles(dt)
 	audio_update(dt)
 	flush_freed()
-	if ks.gc_should_collect() { ks.gc_collect(&g.interp) } // safe point: no script is running
+	if ks.gc_should_collect() { ks.gc_collect(&g.interp); report_weight() } // safe point: no script is running
 }
 
 // At the end of each frame: all that was asked to the temp allocator is given back. It keeps only its first block, of 4 MB, so a

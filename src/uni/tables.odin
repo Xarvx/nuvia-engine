@@ -10,10 +10,18 @@ import "core:unicode/utf8"
 @(private)
 WESTERN := [32]rune{'€', 0x81, '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', 0x8D, 'Ž', 0x8F, 0x90, '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', 0x9D, 'ž', 'Ÿ'}
 
-// A text as other programs leave it, in UTF-8 and without its mark: Excel saves in UTF-16 ("Unicode text") or in the ANSI
-// of Windows ("CSV"), where an é is not UTF-8.
+// A text as other programs leave it, in UTF-8, without its mark and with lines that end in \n: Excel saves in UTF-16 ("Unicode text")
+// or in the ANSI of Windows ("CSV"), where an é is not UTF-8, and so did the notepad for many years. What is already right is not copied.
 text_of :: proc(data: []byte, allocator := context.temp_allocator) -> string {
+	text := unmarked(data, allocator)
+	if strings.index_byte(text, '\r') >= 0 && strings.index_byte(text, '\n') < 0 { text, _ = strings.replace_all(text, "\r", "\n", allocator) } // an old Mac
+	return text
+}
+
+@(private = "file")
+unmarked :: proc(data: []byte, allocator := context.temp_allocator) -> string {
 	if strings.has_prefix(string(data), "\xEF\xBB\xBF") { return string(data[3:]) }
+	if utf8.valid_string(string(data)) { return string(data) }
 	sb := strings.builder_make(allocator)
 	if big := strings.has_prefix(string(data), "\xFE\xFF"); big || strings.has_prefix(string(data), "\xFF\xFE") {
 		units := make([]u16, len(data) / 2 - 1, context.temp_allocator)
@@ -29,8 +37,12 @@ text_of :: proc(data: []byte, allocator := context.temp_allocator) -> string {
 		}
 		return strings.to_string(sb)
 	}
-	if utf8.valid_string(string(data)) { return string(data) }
-	for b in data { strings.write_rune(&sb, b >= 0x80 && b < 0xA0 ? WESTERN[b - 0x80] : rune(b)) }
+	for at := 0; at < len(data); { // what is UTF-8 stays as it is, and what is not is a letter of Windows
+		r, size := utf8.decode_rune(data[at:])
+		if b := data[at]; r == utf8.RUNE_ERROR && size <= 1 { r = b >= 0x80 && b < 0xA0 ? WESTERN[b - 0x80] : rune(b) }
+		strings.write_rune(&sb, r)
+		at += max(size, 1)
+	}
 	return strings.to_string(sb)
 }
 

@@ -73,6 +73,7 @@ gc_roots :: proc() {
 @(private = "file")
 class_methods := [?]ks.Host_Method{
 	{use = "new(name: String = \"\") -> Node", run = proc(it: ^ks.Interp, self: ^ks.Native, a: []ks.Value) -> ks.Value {
+		if nodes_full() { ks.rt_error(it, 0, "new: %s", TOO_MANY_NODES); return nil }
 		n := node_new(Node_Kind(uintptr(self.data)))
 		if name := a[0].(string); name != "" { if bad := node_rename(n, name); bad != "" { ks.rt_error(it, 0, "new: the name %s", bad); return nil } }
 		return node_value(n)

@@ -107,8 +107,8 @@ unsaved_found :: proc() -> (name: string, list: []Unsaved) {
 		data, _ := engine.read_file(own_file(f.name), context.temp_allocator)
 		found := make([dynamic]Unsaved, context.temp_allocator)
 		for u in unsaved_read(string(data)) {
-			now, there := engine.read_file(project_path(u.path), context.temp_allocator)
-			if !there || !same_text(string(now), u.text) { append(&found, u) }
+			now, there := engine.read_text(project_path(u.path))
+			if !there || !same_text(now, u.text) { append(&found, u) }
 		}
 		if len(found) == 0 { engine.remove_file(own_file(f.name)); continue }
 		if t := engine.file_mtime(own_file(f.name)); t >= best { best, name, list = t, strings.clone(f.name, context.temp_allocator), found[:] }

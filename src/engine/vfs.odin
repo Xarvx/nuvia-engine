@@ -4,6 +4,7 @@ import "base:runtime"
 import "core:encoding/endian"
 import "core:fmt"
 import "core:strings"
+import "../uni"
 
 // Virtual file system: reads game files either from a project folder on disk
 // (development) or from an .npk pack (exported games). Paths always use '/'.
@@ -110,7 +111,7 @@ vfs_read :: proc(path: string, allocator := context.allocator) -> ([]byte, bool)
 	return read_file(fmt.tprintf("%s/%s", vfs.root, p), allocator)
 }
 
-// Frees a buffer returned by vfs_read / vfs_read_string once the caller is done with it
+// Frees a buffer returned by vfs_read once the caller is done with it
 // (pack entries are slices of the mounted pack and must not be freed).
 vfs_release :: proc(data: []byte) {
 	if vfs.pack == nil && len(data) > 0 { delete(data) }
@@ -119,9 +120,10 @@ vfs_release :: proc(data: []byte) {
 // A file that is only needed until the end of the frame: nothing to release.
 vfs_read_temp :: proc(path: string) -> ([]byte, bool) { return vfs_read(path, context.temp_allocator) }
 
-vfs_read_string :: proc(path: string) -> (string, bool) {
-	b, ok := vfs_read(path)
-	return string(b), ok
+// The same for a file of text: it comes in UTF-8, whatever program wrote it.
+vfs_text :: proc(path: string) -> (string, bool) {
+	data, ok := vfs_read_temp(path)
+	return uni.text_of(data), ok
 }
 
 vfs_exists :: proc(path: string) -> bool {

@@ -331,6 +331,14 @@ poses3d_out :: proc() {
 		if !was && !r.awake && !r.stray && above == r.above { continue }
 		r.stray = false
 		at, turn := pose3_of(r)
+		if !(tame(at, 1e9) && tame([4]f32{turn.x, turn.y, turn.z, turn.w}, 2) && tame(physics3d_get_velocity(r.node), 1e5)) {
+			n := r.node
+			went_wild(n)
+			rec3_drop(r)
+			n.vel3, n.spin0 = {}, {}
+			p3.rev = -1 // it has another body in the next step
+			continue
+		}
 		between_note(r.node, true)
 		node3d_put(r.node, at, turn, &up)
 		r.pos, r.rot, r.above = r.node.pos3, r.node.rot3, above
@@ -357,7 +365,7 @@ touches3d_out :: proc() {
 	clear(&p3.news)
 	for n in p3.look { for o in n.near { add(&pairs, n, o) } }
 	clear(&p3.look)
-	for r in p3.recs { if r.woke { for o in r.node.near { add(&pairs, r.node, o) } } }
+	for r in p3.recs { if r.node != nil && r.woke { for o in r.node.near { add(&pairs, r.node, o) } } }
 	slice.stable_sort_by(pairs[:], proc(p, q: Pair) -> bool { return p.at.x < q.at.x || (p.at.x == q.at.x && p.at.y < q.at.y) })
 	for &p, i in pairs {
 		p.on = i > 0 && pairs[i - 1].a == p.a && pairs[i - 1].b == p.b ? pairs[i - 1].on : bodies3_touch(p.a, p.b)
@@ -366,7 +374,7 @@ touches3d_out :: proc() {
 
 	Walker :: struct { node: ^Node, now: []^Node }
 	walkers := make([dynamic]Walker, context.temp_allocator)
-	for r in p3.recs { if r.node.kind == .Walker3D { append(&walkers, Walker{r.node, walker3d_near(r)}) } }
+	for r in p3.recs { if r.node != nil && r.node.kind == .Walker3D { append(&walkers, Walker{r.node, walker3d_near(r)}) } }
 
 	for p in pairs { if p.a.kind != .Walker3D && p.b.kind != .Walker3D { touch_tell(p.a, p.b, p.on) } }
 	for w in walkers { near_now(w.node, w.now) }

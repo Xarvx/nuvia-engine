@@ -62,7 +62,7 @@ Case :: struct { code, want: string }
 	expect_err(t, in_ready("print(\"a\" + 1)"), "cannot use '+' with String and int (str() makes a text of anything)")
 	expect_err(t, in_ready("var s = \"x\"\nwhile true:\n    s = s + s"), "too ")
 	expect_err(t, in_ready("print(\"ab\" * 99999999999)"), "too long")
-	expect_err(t, "var a = \"abc", "unterminated string")
+	expect_err(t, "var a = \"abc", "this text is never closed")
 	expect_err(t, "var a = “abc”", "write plain")
 }
 
@@ -132,7 +132,7 @@ Case :: struct { code, want: string }
 		{"func f():\n    if a = 1:\n        pass", "expected ':', found '='"},
 		{"func f():\n    if a && b:\n        pass", "write 'and'"},
 		{"func f():\n    if a:\n        pass\n    else if b:\n        pass", "write 'elif'"},
-		{"def f():\n    pass", "written with 'func'"},
+		{"def f():\n    pass", "functions are written: func name(a, b):"},
 		{"print(1)", "'print' cannot be here"},
 		{"func f():\n    var x = 1 +", "expected a value, found the end of the line"},
 		{"func f():\n   var x = 1\n     var y = 2", "inconsistent indentation"},
@@ -148,9 +148,9 @@ Case :: struct { code, want: string }
 @(test) scripts_that_never_end :: proc(t: ^testing.T) {
 	expect_out(t, in_ready("print(down(150))", "func down(n):\n    return 0 if n == 0 else 1 + down(n - 1)"), "150\n") // deep, but it ends
 	expect_err(t, in_ready("a()", "func a():\n    b()\nfunc b():\n    a()"), "stack overflow in")
-	expect_err(t, in_ready("twice(60)", "func twice(n):\n    if n > 0:\n        twice(n - 1)\n        twice(n - 1)"), "execution limit") // 2^60 calls
+	expect_err(t, in_ready("twice(60)", "func twice(n):\n    if n > 0:\n        twice(n - 1)\n        twice(n - 1)"), "goes on without end") // 2^60 calls
 	expect_err(t, in_ready("s.connect(self.again)\ns.emit()", "signal s\nfunc again():\n    s.emit()\n    s.emit()"), "stack overflow")
-	expect_err(t, in_ready("while true:\n    var a = \"x\" * 1000"), "too many texts and lists")
+	expect_err(t, in_ready("while true:\n    var a = \"x\" * 1000"), "too many things made at once")
 }
 
 @(test) calls_and_types :: proc(t: ^testing.T) {
@@ -252,7 +252,7 @@ errors_seen: int
 	node := new(ks.Native)
 	node.class_name = "Node"
 	other := ks.instantiate(it, script, node)
-	ks.gc_track_native(node, proc(n: ^ks.Native) { finalized += 1; free(n) })
+	ks.gc_track_native(node, proc(n: ^ks.Native) { finalized += 1; free(n) }, 64)
 	c := ks.new_callable()
 	c.name, c.fn, c.bound = "on_hit", script.funcs["on_hit"], other
 	ks.field_of(gc_test_inst, "held")^ = c

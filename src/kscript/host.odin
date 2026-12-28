@@ -113,11 +113,13 @@ bad_argument :: #force_no_inline proc(it: ^Interp, m: ^Host_Method, p: ^Host_Par
 	what := p.type_name
 	#partial switch p.type {
 	case .Callable: what = "a function, without parentheses"
-	case .Object:   what = fmt.tprintf("a %s", p.type_name)
+	case .Object:   what = a_or_an(p.type_name)
 	}
+	hint := ""
+	if _, is_float := got.(f64); is_float && p.type == .Int { what, hint = "an int", TO_INT }
 	is := type_name_of(got)
 	if n := native_of(got); n != nil && n.dead { is = "one that was freed" } else if is_plain(got) { is = to_string(got) }
-	rt_error(it, 0, "%s: '%s' must be %s, got %s", m.use, p.name, what, is)
+	rt_error(it, 0, "%s: '%s' must be %s, got %s%s", m.use, p.name, what, is, hint)
 }
 
 find_method :: proc(list: []Host_Method, name: string) -> ^Host_Method {
@@ -157,6 +159,7 @@ READ_ONLY :: "cannot be changed: it is only to be read"
 
 // "must be a bool, got String"
 must_be :: proc(what: string, got: Value) -> string {
+	if _, ok := got.(f64); ok && what == "an int" { return fmt.tprintf("must be an int, got %s%s", to_string(got), TO_INT) }
 	if s, ok := got.(string); ok { return fmt.tprintf("must be %s, got \"%s\"", what, s) }
 	return fmt.tprintf("must be %s, got %s", what, is_plain(got) ? to_string(got) : type_name_of(got))
 }
@@ -167,6 +170,13 @@ is_plain :: proc(v: Value) -> bool {
 	case bool, i64, f64, Vec2, Vec3: return true
 	}
 	return false
+}
+
+@(private) TO_INT :: ": int(round(x)) makes one of it"
+
+// "a Label", "an AnimatedSprite2D"
+a_or_an :: proc(name: string) -> string {
+	return fmt.tprintf("%s %s", name != "" && strings.index_byte("AEIOUaeiou", name[0]) >= 0 ? "an" : "a", name)
 }
 
 // ---------------- did you mean...? ----------------

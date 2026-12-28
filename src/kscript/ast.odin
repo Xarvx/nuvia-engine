@@ -1,5 +1,7 @@
 package kscript
 
+import "core:time"
+
 // The syntax tree. The parser builds it; resolve.odin then works out what every name is, once, so that running a script never
 // has to look a variable up by its text.
 
@@ -118,6 +120,8 @@ Func_Decl :: struct {
 	script:   ^Script,
 	slots:    int, // places its variables need
 	plain:    bool, // no declared types nor values of their own in its parameters: they need nothing done
+	endless:  int,  // times it did not end, one after another (interp.odin: too_far)
+	endless_at: time.Tick,
 	locals:   [dynamic]Local_Info,
 }
 

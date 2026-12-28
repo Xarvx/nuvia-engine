@@ -404,7 +404,9 @@ dict_set :: proc(d: ^Dict, k: string, v: Value) {
 	ck := strings.clone(k)
 	append(&d.order, ck)
 	d.items[ck] = v
+	gc.since += DICT_ENTRY
 }
+@(private) DICT_ENTRY :: 3 // units
 
 dict_erase :: proc(d: ^Dict, k: string) -> bool {
 	if k not_in d.items { return false }

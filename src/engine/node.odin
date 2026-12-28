@@ -230,12 +230,17 @@ Node :: struct {
 is_2d :: proc(n: ^Node) -> bool { return n.kind in KINDS_2D }
 is_3d :: proc(n: ^Node) -> bool { return n.kind in KINDS_3D }
 
+// All the nodes there can be, in the tree or not. The next one is not made: that is some 250 MB already, and a fifth of a second for each frame.
+MAX_NODES :: 100_000
+TOO_MANY_NODES :: "there are 100000 nodes already. Are the ones that are over freed with queue_free()?"
+nodes_full :: proc() -> bool { return len(ks.gc.tracked) >= MAX_NODES }
+
 node_new :: proc(kind: Node_Kind, name := "") -> ^Node {
 	n := new(Node)
 	node_init_defaults(n, kind)
 	n.name = strings.clone(name == "" ? NODE_KIND_NAMES[kind] : name)
 	n.action = strings.clone(n.action) // it was a literal
-	ks.gc_track_native(&n.native, node_finalize) // only heap nodes: node_init_defaults also runs on stack temporaries
+	ks.gc_track_native(&n.native, node_finalize, size_of(Node) + 200) // only heap nodes: node_init_defaults also runs on stack temporaries
 	return n
 }
 
@@ -398,6 +403,8 @@ node_enter_tree :: proc(n: ^Node) {
 	if n.in_tree || n.freed { return }
 	n.in_tree = true
 	n.entered = g.between.step
+	g.placed += 1
+	if g.placed == MANY_NODES && len(g.interp.frames) > 0 { warn("there are already %d nodes in the game. Free the ones that are over with queue_free(); and for a big map, a TileMap is a single node", MANY_NODES) }
 	for c in children_now(n) { if c.parent == n { node_enter_tree(c) } }
 	// `_ready` comes once in a lifetime, and after the ones of its children
 	if !n.in_tree || n.ready { return }
@@ -407,9 +414,12 @@ node_enter_tree :: proc(n: ^Node) {
 	ks.call_method(&g.interp, n.native.instance, "_ready")
 }
 
+MANY_NODES :: 10_000
+
 node_exit_tree :: proc(n: ^Node) {
 	if !n.in_tree { return }
 	n.in_tree = false
+	g.placed -= 1
 	for c in children_now(n) { if c.parent == n { node_exit_tree(c) } }
 	node_let_go(n)
 	if n.native.instance != nil { ks.call_method(&g.interp, n.native.instance, "_exit_tree") }

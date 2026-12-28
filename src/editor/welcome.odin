@@ -40,9 +40,9 @@ wl: Welcome
 
 // What project.nuvia says, or the name of the folder.
 project_display_name :: proc(dir: string) -> string {
-	text, ok := engine.read_file(fmt.tprintf("%s/project.nuvia", dir), context.temp_allocator)
+	text, ok := engine.read_text(fmt.tprintf("%s/project.nuvia", dir))
 	if !ok { return strings.clone(filepath.base(dir)) }
-	p := engine.parse_project(string(text))
+	p := engine.parse_project(text)
 	defer engine.project_destroy(&p)
 	return strings.clone(p.name)
 }

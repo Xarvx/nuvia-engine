@@ -92,9 +92,9 @@ doc_free :: proc(d: ^Doc) {
 }
 
 doc_open :: proc(path: string) -> ^Doc {
-	data, ok := engine.read_file(project_path(path), context.temp_allocator)
+	text, ok := engine.read_text(project_path(path))
 	if !ok { set_status("cannot read %s", path); return nil }
-	d := doc_new(path, string(data))
+	d := doc_new(path, text)
 	d.stamp = engine.file_mtime(project_path(path))
 	return d
 }

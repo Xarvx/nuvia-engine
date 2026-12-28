@@ -12,7 +12,6 @@ package engine
 //   dbg_...                   : the debugger (debug.odin)
 // Nothing here exists in a release build: konsole_decide() gave Off, and live_update goes no further.
 
-import "base:runtime"
 import "core:fmt"
 import "core:path/filepath"
 import "core:slice"
@@ -179,18 +178,12 @@ reload_scripts :: proc() -> (reloaded, failed: int) {
 		s, done := fresh[n.script_path]
 		if !done {
 			old := g.interp.scripts[n.script_path]
-			if src, ok := vfs_read_temp(n.script_path); ok {
-				err: string
-				{
-					context.allocator = runtime.default_allocator() // as in read_script()
-					s, err = ks.compile(&g.interp, string(src), n.script_path)
-				}
-				if err != "" {
-					failed += 1
-					g.interp.on_error(fmt.tprintf("%s%s", err, old != nil ? " (the old version keeps running)" : ""))
-					delete(err, runtime.default_allocator())
-				} else if s != old { reloaded += 1 }
-			}
+			err: string
+			s, err, _ = compile_file(n.script_path)
+			if err != "" {
+				failed += 1
+				g.interp.on_error(fmt.tprintf("%s%s", err, old != nil ? " (the old version keeps running)" : ""))
+			} else if s != nil && s != old { reloaded += 1 }
 			fresh[n.script_path] = s
 		}
 		inst := n.native.instance

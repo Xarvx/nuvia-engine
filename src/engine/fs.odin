@@ -5,12 +5,19 @@ import "core:os"
 import "core:strings"
 import "core:time"
 import "core:unicode/utf8"
+import "../uni"
 
 // Thin wrappers so the rest of the engine does not depend on core:os signature changes.
 read_file :: proc(path: string, allocator := context.allocator) -> ([]byte, bool) {
 	data, err := os.read_entire_file(path, allocator)
 	if err != nil { delete(data, allocator); return nil, false }
 	return data, true
+}
+
+// A file of text, in UTF-8 whatever program wrote it.
+read_text :: proc(path: string) -> (string, bool) {
+	data, ok := read_file(path, context.temp_allocator)
+	return uni.text_of(data), ok
 }
 
 write_file :: proc(path: string, data: []byte) -> bool {

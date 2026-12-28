@@ -8,7 +8,6 @@ import "core:testing"
 import "../src/engine"
 import ks "../src/kscript"
 
-@(private = "file")
 new_in :: proc(parent: ^engine.Node, kind: engine.Node_Kind, name: string) -> ^engine.Node {
 	n := engine.node_new(kind, name)
 	engine.node_add_child(parent, n)

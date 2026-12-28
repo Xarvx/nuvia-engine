@@ -42,8 +42,9 @@ check_project :: proc(inside := "", exported := false) -> (count: int) {
 		for f in files {
 			if f.out != out || !strings.has_suffix(f.rel, ".ks") || !below(f.rel, inside) { continue }
 			count += 1
-			if _, problem := read_script(f.rel); problem != "" { tell(true, "%s", problem); continue }
-			check_script_texts(f.rel, &names)
+			script, problem := read_script(f.rel)
+			if problem != "" { tell(true, "%s", problem); continue }
+			check_script(script, &names)
 		}
 		for f in files {
 			if f.out != out || !strings.has_suffix(f.rel, ".nscn") || !below(f.rel, inside) { continue }
@@ -104,12 +105,15 @@ check_settings :: proc(names: ^Names) {
 	}
 }
 
-// The files a script names in its texts: "sounds/hit.wav". A path made of pieces ("level" + str(n) + ".nscn") cannot be known.
+// Its functions that nobody calls, and the files it names in its texts: "sounds/hit.wav". A path made of pieces ("level" + str(n) + ".nscn")
+// cannot be known.
 @(private = "file")
-check_script_texts :: proc(path: string, names: ^Names) {
-	src, ok := vfs_read_temp(path)
+check_script :: proc(script: ^ks.Script, names: ^Names) {
+	path := script.path
+	src, ok := vfs_text(path)
 	if !ok { return }
-	tokens, err, _ := ks.tokenize(string(src), context.temp_allocator)
+	tell_never_called(script, src)
+	tokens, err, _ := ks.tokenize(src, context.temp_allocator)
 	if err != "" { return }
 	for t, i in tokens {
 		if t.kind != .String { continue }

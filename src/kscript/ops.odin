@@ -71,9 +71,22 @@ other_op :: #force_no_inline proc(it: ^Interp, op: Token_Kind, a, b: Value, line
 	}
 	_, text_a := a.(string)
 	_, text_b := b.(string)
-	hint := op == .Plus && text_a != text_b ? " (str() makes a text of anything)" : (a == nil || b == nil ? " (something here has no value)" : "")
+	hint := ""
+	switch {
+	case op == .Plus && text_a != text_b: hint = " (str() makes a text of anything)"
+	case a == nil || b == nil:            hint = " (something here has no value)"
+	case text_a != text_b && (is_number(a) || is_number(b)): hint = " (int() or float() make a number of a text)"
+	}
 	rt_error(it, line, "cannot use '%s' with %s and %s%s", TOKEN_SIGN[op], type_name_of(a), type_name_of(b), hint)
 	return nil
+}
+
+@(private = "file")
+is_number :: proc(v: Value) -> bool {
+	#partial switch _ in v {
+	case i64, f64: return true
+	}
+	return false
 }
 
 @(private = "file")

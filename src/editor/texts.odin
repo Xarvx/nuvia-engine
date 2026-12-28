@@ -104,13 +104,13 @@ texts_open :: proc(path: string) -> bool {
 	if path == tr.path { return true }
 	if tr.table != nil { texts_save() or_return }
 	rel := strings.clone(path, context.temp_allocator)
-	data, ok := engine.read_file(project_path(rel), context.temp_allocator)
+	now, ok := engine.read_text(project_path(rel))
 	if !ok { set_status("cannot read %s", rel); return false }
 	texts_close()
 	engine.set_text(&tr.path, rel)
 	tr.stamp = engine.file_mtime(project_path(rel))
 	problems := make([dynamic]string, context.temp_allocator)
-	tr.table = engine.nlf_parse(string(data), rel, &problems)
+	tr.table = engine.nlf_parse(now, rel, &problems)
 	for p in problems { log_event(.Error, "%s", p); delete(p) }
 	text := engine.nlf_write(tr.table)
 	defer delete(text)
@@ -173,9 +173,9 @@ texts_look :: proc() {
 	t := engine.file_mtime(project_path(tr.path))
 	if t == 0 || t == tr.stamp { return }
 	tr.stamp = t
-	data, ok := engine.read_file(project_path(tr.path), context.temp_allocator)
+	there, ok := engine.read_text(project_path(tr.path))
 	if !ok { return }
-	table := engine.nlf_parse(string(data), tr.path)
+	table := engine.nlf_parse(there, tr.path)
 	defer engine.nlf_free(table)
 	text := engine.nlf_write(table)
 	defer delete(text)

@@ -263,8 +263,7 @@ file_says :: proc(path: string) -> (text: string, ok: bool) {
 	if d := find_doc(path); d != nil { return doc_text(d), true }
 	if path == ed.scene_path { return ed.history.now, true }
 	if tr.table != nil && path == tr.path { return tr.history.now, true }
-	data := engine.read_file(project_path(path), context.temp_allocator) or_return
-	return string(data), true
+	return engine.read_text(project_path(path))
 }
 
 @(private = "file")

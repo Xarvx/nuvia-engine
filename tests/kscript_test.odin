@@ -135,7 +135,7 @@ func _ready():
 	_, err2 := run_script("func _ready():\n    var x = 1 / 0\n")
 	testing.expect(t, strings.contains(err2, "division by zero"), err2)
 	_, err3 := run_script("func _ready():\n    while true:\n        pass\n")
-	testing.expect(t, strings.contains(err3, "execution limit"), err3)
+	testing.expect(t, strings.contains(err3, "goes on without end"), err3)
 }
 
 @(test) syntax_errors_have_line_numbers :: proc(t: ^testing.T) {
@@ -239,7 +239,7 @@ finalized: int
 	finalized = 0
 	keep := new(ks.Native)
 	drop1, drop2 := new(ks.Native), new(ks.Native)
-	for n in ([]^ks.Native{keep, drop1, drop2}) { ks.gc_track_native(n, fin) }
+	for n in ([]^ks.Native{keep, drop1, drop2}) { ks.gc_track_native(n, fin, 64) }
 	ks.field_of(gc_test_inst, "held")^ = keep // reachable through the instance
 	ks.gc_collect(it)
 	testing.expectf(t, finalized == 2, "finalized %d, want 2", finalized)

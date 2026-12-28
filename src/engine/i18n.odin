@@ -502,10 +502,10 @@ i18n_reload :: proc(p: Project) {
 	for part in strings.split_iterator(&list, ",") {
 		path := strings.trim_space(part)
 		if path == "" { continue }
-		src, ok := vfs_read_temp(path)
+		src, ok := vfs_text(path)
 		if !ok { warn("project.nuvia: there is no translations file \"%s\"", path); continue }
 		problems := make([dynamic]string, context.temp_allocator)
-		append(&i18n.files, nlf_parse(string(src), path, &problems))
+		append(&i18n.files, nlf_parse(src, path, &problems))
 		for w in problems { warn("%s", w); delete(w) }
 	}
 	i18n_rebuild()
