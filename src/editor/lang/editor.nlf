@@ -7987,3 +7987,69 @@ ja = 画面に固定
 zh = 固定在屏幕
 zh-TW = 固定在螢幕
 ko = 화면에 고정
+
+[Leave out of the game]
+es = Dejar fuera del juego
+pt = Deixar fora do jogo
+fr = Laisser hors du jeu
+de = Aus dem Spiel weglassen
+ru = Не включать в игру
+ja = ゲームに入れない
+zh = 不放入游戏
+zh-TW = 不放入遊戲
+ko = 게임에서 빼기
+
+[Put it in the game]
+es = Meterlo en el juego
+pt = Colocar no jogo
+fr = Le mettre dans le jeu
+de = Ins Spiel aufnehmen
+ru = Включить в игру
+ja = ゲームに入れる
+zh = 放入游戏
+zh-TW = 放入遊戲
+ko = 게임에 넣기
+
+[Out of the exported game]
+es = Fuera del juego exportado
+pt = Fora do jogo exportado
+fr = Hors du jeu exporté
+de = Nicht im exportierten Spiel
+ru = Не входит в экспортированную игру
+ja = 書き出したゲームには入らない
+zh = 不在导出的游戏中
+zh-TW = 不在匯出的遊戲中
+ko = 내보낸 게임에 들어가지 않음
+
+[%s stays out of the exported game]
+es = %s se queda fuera del juego exportado
+pt = %s fica fora do jogo exportado
+fr = %s reste hors du jeu exporté
+de = %s kommt nicht ins exportierte Spiel
+ru = %s не войдёт в экспортированную игру
+ja = %s は書き出したゲームに入りません
+zh = %s 不会放入导出的游戏
+zh-TW = %s 不會放入匯出的遊戲
+ko = %s: 내보낸 게임에 들어가지 않습니다
+
+[%s goes in the game again]
+es = %s vuelve a ir en el juego
+pt = %s volta a ir no jogo
+fr = %s est de nouveau dans le jeu
+de = %s ist wieder im Spiel
+ru = %s снова входит в игру
+ja = %s はまたゲームに入ります
+zh = %s 重新放入游戏
+zh-TW = %s 重新放入遊戲
+ko = %s: 다시 게임에 들어갑니다
+
+[What is only for making the game, with commas between: *.psd is every file that ends like that, drafts a file or a folder wherever it is, and art/drafts the one that is there.]
+es = Lo que solo sirve para hacer el juego, separado por comas: *.psd es todo archivo que acabe así, drafts un archivo o una carpeta esté donde esté, y art/drafts la que está justo ahí.
+pt = O que só serve para fazer o jogo, separado por vírgulas: *.psd é todo arquivo que termina assim, drafts um arquivo ou uma pasta onde quer que esteja, e art/drafts a que está exatamente ali.
+fr = Ce qui ne sert qu'à faire le jeu, séparé par des virgules : *.psd est tout fichier qui finit ainsi, drafts un fichier ou un dossier où qu'il soit, et art/drafts celui qui est à cet endroit.
+de = Was nur zum Erstellen des Spiels dient, durch Kommas getrennt: *.psd ist jede Datei mit dieser Endung, drafts eine Datei oder ein Ordner an beliebiger Stelle, und art/drafts genau der an diesem Ort.
+ru = То, что нужно только для создания игры, через запятую: *.psd — все файлы с таким окончанием, drafts — файл или папка в любом месте, а art/drafts — именно по этому пути.
+ja = ゲームを作るためだけのものをコンマで区切って書きます。*.psd はそう終わるすべてのファイル、drafts はどこにあってもその名前のファイルかフォルダー、art/drafts はその場所のものだけです。
+zh = 只在制作游戏时用到的内容，用逗号分隔：*.psd 是所有以此结尾的文件，drafts 是任意位置的同名文件或文件夹，art/drafts 则只是该位置的那一个。
+zh-TW = 只在製作遊戲時用到的內容，以逗號分隔：*.psd 是所有以此結尾的檔案，drafts 是任何位置的同名檔案或資料夾，art/drafts 則只是該位置的那一個。
+ko = 게임을 만들 때만 쓰는 것을 쉼표로 나누어 적습니다. *.psd는 그렇게 끝나는 모든 파일, drafts는 어디에 있든 그 이름의 파일이나 폴더, art/drafts는 바로 그 위치의 것입니다.

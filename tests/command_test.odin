@@ -166,6 +166,21 @@ what_cannot_be_exported :: proc(t: ^testing.T) {
 		testing.expect_value(t, len(engine.vfs.entries), 3)
 		engine.vfs.pack = nil
 
+		// what `export_skip` leaves out is not in it, and does not matter if it is broken; but the game has to be able to start
+		put("game/drafts/a.ks", "func f(:\n")
+		no(t, program, "export", "linux", DESK + "/game")
+		put("game/project.nuvia", "export_skip = drafts, *.PSD\n")
+		put("game/art/hero.psd", "layers")
+		testing.expect_value(t, command.obey({"export", "linux", DESK + "/game", "-o", DESK + "/out"}, program), 0)
+		tar, _ = engine.read_file(DESK + "/out/Nuvia Game.linux.tar")
+		testing.expect(t, engine.vfs_mount_pack(tar_read(t, tar)[2].data))
+		testing.expect(t, len(engine.vfs.entries) == 4 && engine.vfs_exists("icon.png") && !engine.vfs_exists("art/hero.psd") && !engine.vfs_exists("drafts/a.ks"))
+		engine.vfs.pack = nil
+		put("game/project.nuvia", "export_skip = main.nscn\n")
+		os.remove(DESK + "/game/drafts/a.ks")
+		no(t, program, "export", "linux", DESK + "/game")
+		put("game/project.nuvia", "")
+
 		put("game/main.ks", "func f(:\n")
 		no(t, program, "export", "linux", DESK + "/game") // what is broken
 	})

@@ -24,14 +24,15 @@ project_text_with_konsole :: proc(text, value: string) -> string {
 Project_File :: struct {
 	rel, full: string, // inside the project, on disk
 	size:      int,
+	out:       bool,   // `export_skip` leaves it out of the game
 }
 
-// Builds an .npk pack with every file of a project, in alphabetical order (the same project gives the same pack), except
-// what starts with a dot, the `export` folder and `skip`, another folder of it.
+// Builds an .npk pack with those files of a project (the same ones give the same pack).
 // Layout: "NPK1" u32 count | entries{u16 pathlen, path, u64 offset, u64 size}... | data
 // `konsole`: when not empty, the packed project.nuvia gets `konsole = <konsole>` (off | on | debug): the ONLY thing the runtime reads.
-pack_directory :: proc(project_dir: string, konsole := "", skip := "") -> (pack: []byte, ok: bool) {
-	files := project_files(project_dir, skip) or_return
+pack_files :: proc(all: []Project_File, konsole := "") -> (pack: []byte, ok: bool) {
+	files := make([dynamic]Project_File, context.temp_allocator)
+	for f in all { if !f.out { append(&files, f) } }
 	if len(files) == 0 { return nil, false }
 	settings: []byte // project.nuvia, as the pack is going to have it
 	defer delete(settings)
@@ -74,13 +75,59 @@ pack_directory :: proc(project_dir: string, konsole := "", skip := "") -> (pack:
 // What there may be in the folder of a project and is not of the game: hidden files, and the folder of the exported ones.
 pack_skips :: proc(name: string, depth: int) -> bool { return strings.has_prefix(name, ".") || (depth == 0 && name == "export") }
 
-// Every file of a project, in alphabetical order. A folder that cannot be read is an error: a game without some of its files
-// is worse than none. (It lives in the temp allocator.)
-project_files :: proc(dir: string, skip := "") -> (files: []Project_File, ok: bool) {
+// Every file of a project, in alphabetical order, except what starts with a dot, the `export` folder and `skip`, another folder of
+// it. `rules`: its `export_skip`. A folder that cannot be read is an error: a game without some of its files is worse than none.
+// (It lives in the temp allocator.)
+project_files :: proc(dir: string, skip := "", rules: []string = nil) -> (files: []Project_File, ok: bool) {
 	list := make([dynamic]Project_File, context.temp_allocator)
 	files_below(dir, "", skip, &list, 0) or_return
+	if len(rules) > 0 { for &f in list { f.out = left_out(rules, f.rel) != "" } }
 	slice.sort_by(list[:], proc(a, b: Project_File) -> bool { return a.rel < b.rel })
 	return list[:], true
+}
+
+// Which of the rules of `export_skip` leaves that file or folder out of the game. "" = none.
+// "*.psd" or "drafts" is all that is called like that, wherever it is; with a "/" in it, like "art/drafts" or "art/*.psd", it is looked
+// for from the folder of the project. A folder goes with all it has inside. `*` is any piece of a name; capitals do not matter.
+left_out :: proc(rules: []string, path: string) -> string {
+	if path == "project.nuvia" { return "" } // without it there is no game
+	low: string
+	for rule in rules {
+		want := strings.to_lower(normalize_path(rule), context.temp_allocator)
+		if want == "" { continue }
+		if low == "" { low = strings.to_lower(path, context.temp_allocator) }
+		for end in 1 ..= len(low) { // each of the folders it is in, and itself
+			if (end == len(low) || low[end] == '/') && path_like(want, low[:end]) { return rule }
+		}
+	}
+	return ""
+}
+
+@(private = "file")
+path_like :: proc(rule, path: string) -> bool {
+	if strings.index_byte(rule, '/') < 0 { return name_like(rule, path[strings.last_index_byte(path, '/') + 1:]) }
+	r, p := strings.trim_left(rule, "/"), path
+	for {
+		i, j := strings.index_byte(r, '/'), strings.index_byte(p, '/')
+		if (i < 0) != (j < 0) || !name_like(i < 0 ? r : r[:i], j < 0 ? p : p[:j]) { return false }
+		if i < 0 { return true }
+		r, p = r[i + 1:], p[j + 1:]
+	}
+}
+
+@(private = "file")
+name_like :: proc(rule, name: string) -> bool {
+	r, n := 0, 0
+	star, from := -1, 0 // the last `*`, and what comes after the piece it has taken
+	for n < len(name) {
+		switch {
+		case r < len(rule) && rule[r] == '*':     star, from = r, n; r += 1
+		case r < len(rule) && rule[r] == name[n]: r += 1; n += 1
+		case star >= 0:                           from += 1; r, n = star + 1, from
+		case: return false
+		}
+	}
+	return strings.trim_left(rule[r:], "*") == ""
 }
 
 @(private = "file")
@@ -99,7 +146,7 @@ files_below :: proc(dir, rel, skip: string, files: ^[dynamic]Project_File, depth
 			if serr != nil { fmt.eprintfln("cannot read %s (%v)", full, serr); return false }
 			what = target
 		}
-		if what.type == .Directory { files_below(full, path, skip, files, depth + 1) or_return } else { append(files, Project_File{path, full, int(what.size)}) }
+		if what.type == .Directory { files_below(full, path, skip, files, depth + 1) or_return } else { append(files, Project_File{rel = path, full = full, size = int(what.size)}) }
 	}
 	return true
 }

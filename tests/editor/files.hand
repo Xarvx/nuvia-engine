@@ -49,3 +49,49 @@ expect scene ] Garden
 click file:bed.nscn
 click Discard
 expect scene [Node2D] Bed\n    [flowers/daisy.nscn] Weed
+# what is not for the exported game: a file, a folder, and the one that is in a folder that is out
+click file:main.nscn
+wait 5
+rclick file:flowers/rose.nscn
+click "Leave out of the game"
+expect status flowers/rose.nscn stays out of the exported game
+expect file:project.nuvia export_skip = "flowers/rose.nscn"
+rclick file:flowers/rose.nscn
+click "Put it in the game"
+expect status flowers/rose.nscn goes in the game again
+expect not file:project.nuvia export_skip
+rclick file:flowers
+click "Leave out of the game"
+expect file:project.nuvia export_skip = "/flowers"
+rclick file:flowers/rose.nscn
+expect screen Out of the exported game
+expect not screen Leave out of the game
+key Escape
+# its new name is also the one of the settings
+rclick file:flowers
+click Rename
+key ctrl+a
+text plants
+key Return
+expect file:project.nuvia export_skip = "/plants"
+expect file:bed.nscn [plants/daisy.nscn] Weed
+# the first scene has to be in it
+rclick file:main.nscn
+click "Leave out of the game"
+expect not file:project.nuvia main.nscn,
+expect file:project.nuvia export_skip = "/plants"
+key Escape
+# and the settings say the rest
+click Project
+wait 5
+click "Project settings..."
+wait 3
+click Export
+wait 2
+click "Leave out of the game+200,0"
+key End
+text , *.psd, drafts
+key Return
+click Apply
+wait 2
+expect file:project.nuvia export_skip = "/plants, *.psd, drafts"

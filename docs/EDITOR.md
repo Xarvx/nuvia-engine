@@ -84,6 +84,7 @@ Ver [3D.md](3D.md).
   en el inspector, se le dan. Soltados en el código, escriben su ruta.
 - Renombrar o mover un archivo o una carpeta corrige también las escenas, los scripts y los ajustes que lo nombran.
 - Borrar pregunta antes y dice en cuántos sitios se nombra. Lo borrado va a la papelera del sistema.
+- Lo que solo sirve para hacer el juego se puede **dejar fuera** de él con el clic derecho, y se ve apagado ([cómo funciona](EXPORT.md#dejar-archivos-fuera-del-juego)).
 - **Cambios desde fuera**: si otro programa cambia una imagen, un modelo, un script, una escena o `project.nuvia`, el editor lo ve. Si aquí
   también había cambios sin guardar, avisa antes de pisar nada.
 

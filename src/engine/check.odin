@@ -14,38 +14,65 @@ GAME_FILES := []string{".ks", ".nscn", ".nlf", ".png", ".jpg", ".jpeg", ".bmp", 
 
 @(private = "file")
 Names :: struct {
-	files: map[string]bool,   // each file, with its capitals
+	files: map[string]bool,   // each file, with its capitals: does it go in the game?
 	lower: map[string]string, // without them -> with them
+	loose: bool,              // who names them is not in the game: it does not matter if they are not either
 }
 
 // Goes over everything below `inside` ("" = the whole project), once engine.init(headless = true, editor = true) has been
-// done. Gives how many files it has looked into.
-check_project :: proc(inside := "") -> (count: int) {
-	files, ok := project_files(vfs.root)
+// done. `exported`: only what goes in the game, which is not all when there is an `export_skip`. Gives how many files it has
+// looked into.
+check_project :: proc(inside := "", exported := false) -> (count: int) {
+	files, ok := project_files(vfs.root, "", g.project.export_skip)
 	if !ok { tell(true, "the project cannot be read"); return }
 	names: Names
 	names.files.allocator, names.lower.allocator = context.temp_allocator, context.temp_allocator
-	for f in files { names.files[f.rel] = true; names.lower[strings.to_lower(f.rel, context.temp_allocator)] = f.rel }
+	vfs.out.allocator = context.temp_allocator
+	defer vfs.out = nil
+	for f in files {
+		low := strings.to_lower(f.rel, context.temp_allocator)
+		names.files[f.rel], names.lower[low] = !f.out, f.rel
+		if f.out { vfs.out[low] = true }
+	}
 
 	if inside == "" || inside == "project.nuvia" { check_settings(&names) }
 	below :: proc(path, inside: string) -> bool { return inside == "" || path == inside || (strings.has_prefix(path, inside) && path[len(inside)] == '/') }
-	for f in files {
-		if !strings.has_suffix(f.rel, ".ks") || !below(f.rel, inside) { continue }
-		count += 1
-		if _, problem := read_script(f.rel); problem != "" { tell(true, "%s", problem); continue }
-		check_script_texts(f.rel, &names)
-	}
-	for f in files {
-		if !strings.has_suffix(f.rel, ".nscn") || !below(f.rel, inside) { continue }
-		count += 1
-		root, err := load_scene(f.rel)
-		if err != "" { tell(true, "%s", err); continue }
-		node_destroy(root)
-		for l in scene_file(f.rel).lines { check_scene_line(f.rel, l, &names) }
-		if ks.gc_should_collect() { ks.gc_collect(&g.interp) }
+	for out in ([]bool{false, true}) {
+		if out { if exported { break }; names.loose, vfs.out = true, nil }
+		for f in files {
+			if f.out != out || !strings.has_suffix(f.rel, ".ks") || !below(f.rel, inside) { continue }
+			count += 1
+			if _, problem := read_script(f.rel); problem != "" { tell(true, "%s", problem); continue }
+			check_script_texts(f.rel, &names)
+		}
+		for f in files {
+			if f.out != out || !strings.has_suffix(f.rel, ".nscn") || !below(f.rel, inside) { continue }
+			count += 1
+			root, err := load_scene(f.rel)
+			if err != "" { tell(true, "%s", err); continue }
+			node_destroy(root)
+			for l in scene_file(f.rel).lines { check_scene_line(f.rel, l, &names) }
+			if ks.gc_should_collect() { ks.gc_collect(&g.interp) }
+		}
 	}
 	return
 }
+
+// The files of a game that Nuvia does not read, which are of no use to who plays it. (In the temp allocator.)
+files_unread :: proc(files: []Project_File) -> []Project_File {
+	list := make([dynamic]Project_File, context.temp_allocator)
+	next: for f in files {
+		if f.out || f.rel == "project.nuvia" { continue }
+		for exts in ([][]string{GAME_FILES, {".bin", ".mtl", ".ttc", ".gif", ".tga"}}) { // a model comes with some of these
+			for ext in exts { if len(f.rel) > len(ext) && strings.equal_fold(f.rel[len(f.rel) - len(ext):], ext) { continue next } }
+		}
+		append(&list, f)
+	}
+	return list[:]
+}
+
+@(private)
+stays_out :: proc(path: string) -> string { return fmt.tprintf("export_skip leaves %s out of the exported game", path) }
 
 @(private = "file")
 check_settings :: proc(names: ^Names) {
@@ -64,6 +91,12 @@ check_settings :: proc(names: ^Names) {
 	for f in p.font_fallback { need(names, false, "font_fallback", f) }
 	for code, f in p.font_lang { need(names, false, fmt.tprintf("font.%s", code), f) }
 	for code, list in p.fallback_lang { for f in list { need(names, false, fmt.tprintf("font_fallback.%s", code), f) } }
+	for rule in p.export_skip {
+		if strings.index_byte(rule, '*') >= 0 { continue } // "*.psd" may be there for when there is one
+		used := false
+		for f in names.files { if left_out({rule}, f) != "" { used = true; break } }
+		if !used { warn("project.nuvia: export_skip: there is no file %s", rule) }
+	}
 	list := p.translations
 	for part in strings.split_iterator(&list, ",") {
 		path := strings.trim_space(part)
@@ -86,12 +119,12 @@ check_script_texts :: proc(path: string, names: ^Names) {
 	}
 }
 
-// What is missing has been told when the scene was loaded. Here, only what this system finds and another does not.
+// What is missing has been told when the scene was loaded. Here, only what this system finds and another does not, or the exported game.
 @(private = "file")
 check_scene_line :: proc(path: string, l: Scene_Line, names: ^Names) {
 	say :: proc(names: ^Names, path: string, l: Scene_Line, text: string) {
 		p := normalize_path(text)
-		if p in names.files { return }
+		if goes, there := names.files[p]; there { if !goes && !names.loose { warn("%s:%d: %s", path, l.num, stays_out(p)) }; return }
 		if real, there := names.lower[strings.to_lower(p, context.temp_allocator)]; there { warn("%s:%d: %s", path, l.num, other_capitals(p, real)) }
 	}
 	if l.is_node { if l.scene != "" { say(names, path, l, l.scene) }; return }
@@ -117,7 +150,7 @@ other_capitals :: proc(path, real: string) -> string {
 path_problem :: proc(names: ^Names, text: string, sure: bool) -> string {
 	if !sure && !is_game_file(text) { return "" }
 	path := normalize_path(text)
-	if path in names.files { return "" }
+	if goes, there := names.files[path]; there { return goes || names.loose ? "" : stays_out(path) }
 	if real, there := names.lower[strings.to_lower(path, context.temp_allocator)]; there { return other_capitals(path, real) }
 	if !sure && strings.contains_any(text, " \t\n%{}*?<>|\"") { return "" } // a message, more likely
 	// there may be only versions of it for some languages: logo.es.png

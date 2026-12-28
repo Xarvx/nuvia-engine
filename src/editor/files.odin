@@ -249,17 +249,21 @@ file_row :: proc(ctx: ^mu.Context, row: ^File_Row, r: mu.Rect) {
 	for k in 1 ..= row.depth { mu.draw_rect(ctx, {r.x + 14 + i32(k - 1) * 16, r.y, 1, r.h}, mu_col(C_BORDER)) }
 	text_y := r.y + (r.h - ctx.text_height(ctx.style.font)) / 2
 	x := r.x + 6 + ind
+	out := engine.left_out(engine.g.project.export_skip, row.path) != ""
+	name_col := out ? C_TEXT_DIM : C_TEXT
+	if out { ui_tip(&ed.ui, id, r, hovered, T("Out of the exported game")) }
 	if row.folder {
 		shut := ed.collapsed[row.path]
 		mu.draw_icon(ctx, shut ? IC_CHEVRON_R : IC_CHEVRON_D, {x, r.y + 4, 16, 16}, mu_col(C_TEXT_DIM))
-		mu.draw_icon(ctx, IC_FOLDER, {x + 18, r.y + 4, 16, 16}, mu_col({230, 190, 110, 255}))
-		mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Bold]), row.name, {x + 40, text_y}, mu_col(C_TEXT))
+		mu.draw_icon(ctx, IC_FOLDER, {x + 18, r.y + 4, 16, 16}, mu_col({230, 190, 110, out ? 127 : 255}))
+		mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Bold]), row.name, {x + 40, text_y}, mu_col(name_col))
 		if pressed { fold_folder(row.path, !shut) }
 		return
 	}
 	ic, col := file_icon(row.path)
+	if out { col.a /= 2 }
 	mu.draw_icon(ctx, ic, {x + 18, r.y + 4, 16, 16}, mu_col(col))
-	mu.draw_text(ctx, ctx.style.font, row.name, {x + 40, text_y}, mu_col(C_TEXT))
+	mu.draw_text(ctx, ctx.style.font, row.name, {x + 40, text_y}, mu_col(name_col))
 	if row.codes != "" { // the languages it has a version for; the arrow shows them
 		w := ctx.text_width(ctx.style.font, row.name)
 		mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Small]), row.codes, {x + 40 + w + 10, text_y + 1}, mu_col(C_TEXT_DIM))
@@ -426,10 +430,30 @@ move_path :: proc(rel, dst: string) -> bool {
 	return true
 }
 
+// Leaves a file or a folder out of the exported game, or puts it back in: `export_skip`, in the settings of the project.
+file_skip :: proc(rel: string) {
+	project_look() // what another program has written there is not undone
+	p := engine.g.project
+	rules := make([dynamic]string, context.temp_allocator)
+	for r in p.export_skip { if !skips_only(r, rel) { append(&rules, r) } }
+	back := len(rules) < len(p.export_skip)
+	if !back { append(&rules, strings.index_byte(rel, '/') < 0 ? fmt.tprintf("/%s", rel) : rel) } // with a "/" it is that one, and no other with its name
+	p.export_skip = rules[:]
+	if !project_save(p) { return }
+	if back { set_status("%s goes in the game again", rel) } else { set_status("%s stays out of the exported game", rel) }
+}
+
+// Does that rule of `export_skip` speak only about that file?
+skips_only :: proc(rule, rel: string) -> bool {
+	r := engine.normalize_path(rule)
+	return strings.index_byte(r, '/') >= 0 && strings.equal_fold(strings.trim_left(r, "/"), rel)
+}
+
 // A text of the project where a path has changed, and how many times it was there. A path is written between quotes, in the
 // line of a node that is another scene, or in the settings.
 path_renamed :: proc(text, old, new: string, folder: bool, sort: File_Sort) -> (out: string, count: int) {
 	if old == "" || !strings.contains(text, old) { return text, 0 }
+	if sort != .Scene && sort != .Script { return settings_renamed(text, old, new, folder) }
 	sb := strings.builder_make(context.temp_allocator)
 	from := 0
 	for at := 0; at < len(text); {
@@ -444,10 +468,6 @@ path_renamed :: proc(text, old, new: string, folder: bool, sort: File_Sort) -> (
 		switch {
 		case before == '"' || before == '\'': opens, closes = true, after == before
 		case sort == .Scene:                  opens, closes = before == '[', after == ']'
-		case sort == .Script:
-		case: // the settings: a = b, c
-			opens = strings.index_byte(" \t=,", before) >= 0
-			closes = strings.index_byte(" \t\r\n,", after) >= 0
 		}
 		if !opens || !(folder ? after == '/' : closes) { continue }
 		strings.write_string(&sb, text[from:i])
@@ -458,6 +478,36 @@ path_renamed :: proc(text, old, new: string, folder: bool, sort: File_Sort) -> (
 	if count == 0 { return text, 0 }
 	strings.write_string(&sb, text[from:])
 	return strings.to_string(sb), count
+}
+
+// The settings: `a = b, c`, sometimes with quotes around it all. A folder is only named by export_skip.
+@(private = "file")
+settings_renamed :: proc(text, old, new: string, folder: bool) -> (out: string, count: int) {
+	sb := strings.builder_make(context.temp_allocator)
+	rest := text
+	for line in strings.split_lines_after_iterator(&rest) {
+		eq := strings.index_byte(line, '=')
+		key := eq < 0 ? "" : strings.trim_space(line[:eq])
+		if key == "" || key[0] == '#' || key[0] == ';' || key == "name" { strings.write_string(&sb, line); continue }
+		strings.write_string(&sb, line[:eq + 1])
+		list := line[eq + 1:]
+		for {
+			comma := strings.index_byte(list, ',')
+			part := comma < 0 ? list : list[:comma]
+			path := strings.trim(part, " \t\r\n\"/")
+			if (path == old && (!folder || key == "export_skip")) || (folder && under(path, old)) {
+				at := strings.index(part, path)
+				strings.write_string(&sb, part[:at])
+				strings.write_string(&sb, new)
+				strings.write_string(&sb, part[at + len(old):])
+				count += 1
+			} else { strings.write_string(&sb, part) }
+			if comma < 0 { break }
+			strings.write_byte(&sb, ',')
+			list = list[comma + 1:]
+		}
+	}
+	return count == 0 ? text : strings.to_string(sb), count
 }
 
 // In how many places of the project is a file named?

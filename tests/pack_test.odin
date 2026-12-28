@@ -68,21 +68,77 @@ a_packed_project :: proc(t: ^testing.T) {
 	for f in ([][2]string{{"project.nuvia", "name = x\nkonsole = on\n"}, {"ui/export/a.txt", "inside"}, {"ui/Hero.txt", "hero"}, {"empty.txt", ""}, {"export/old.txt", "no"}, {".hidden", "no"}}) {
 		testing.expect(t, engine.write_file_whole(strings.concatenate({DIR, "/", f[0]}, context.temp_allocator), transmute([]byte)f[1]))
 	}
-	pack, ok := engine.pack_directory(DIR, "off")
-	if !testing.expect(t, ok) { return }
+	files, read_all := engine.project_files(DIR)
+	pack, ok := engine.pack_files(files, "off")
+	if !testing.expect(t, read_all && ok) { return }
 	defer delete(pack)
 	for cut in ([]int{0, 5, 20, 60}) { testing.expect(t, !engine.vfs_mount_pack(pack[:cut])) }
 	testing.expect(t, engine.vfs.pack == nil)
 	if !testing.expect(t, engine.vfs_mount_pack(pack)) { return }
-	defer { delete(engine.vfs.entries); for k in engine.vfs.told { delete(k) }; delete(engine.vfs.told) }
+	defer { delete(engine.vfs.entries); for k in engine.vfs.told { delete(k, runtime.default_allocator()) }; delete(engine.vfs.told) }
 	testing.expect_value(t, len(engine.vfs.entries), 4)
 	read :: proc(path: string) -> string { b, found := engine.vfs_read(path); return found ? string(b) : "<none>" }
 	testing.expect_value(t, read("ui/export/a.txt"), "inside")
 	testing.expect_value(t, read("ui/hero.TXT"), "hero")
+	{ // who reads a file for a while does not leave in that memory what is kept: that it was called in another way
+		block: [4096]u8
+		short: mem.Arena
+		mem.arena_init(&short, block[:])
+		context.temp_allocator = mem.arena_allocator(&short)
+		data, _ := engine.vfs_read_temp("UI/hero.txt")
+		testing.expect(t, string(data) == "hero" && len(engine.vfs.told) == 2)
+		for name in engine.vfs.told { at := uintptr(raw_data(name)); testing.expect(t, at < uintptr(&block) || at >= uintptr(&block) + size_of(block)) }
+	}
 	testing.expect_value(t, read("ui/x/../Hero.txt"), "hero")
 	testing.expect_value(t, read("empty.txt"), "")
 	testing.expect_value(t, read("export/old.txt"), "<none>")
 	testing.expect_value(t, read("project.nuvia"), "name = x\nkonsole = off\n")
+}
+
+// Something can go wrong while the memory in use is one for a while, like the one of a scene that is being read. What is kept of it
+// is not there, or it would be lost with it.
+@(test)
+what_is_said_is_not_lost :: proc(t: ^testing.T) {
+	with_game(t, proc(t: ^testing.T) {
+		it := &engine.g.interp
+		main := play(t, "[Node2D] Main\n    script = \"main.ks\"\n", "extends Node2D\nfunc bad():\n    var a = null\n    a.b()\n")
+		block := make([]u8, 1 << 20)
+		defer delete(block)
+		{
+			short: mem.Arena
+			mem.arena_init(&short, block)
+			context.allocator = mem.arena_allocator(&short)
+			engine.warn("something odd")
+			call(main, "bad")
+			_, problem := ks.eval_expression(it, "1 / 0")
+			testing.expect(t, problem != "")
+			ks.rt_error(it, 0, "something bad")
+			ks.report_if_failed(it)
+		}
+		said := what_it_said()
+		testing.expect(t, strings.contains(said, "something odd") && strings.contains(said, "something bad"), said)
+		for text in it.reported { at := uintptr(raw_data(text)); testing.expect(t, at < uintptr(raw_data(block)) || at >= uintptr(raw_data(block)) + uintptr(len(block)), text) }
+		testing.expect(t, len(it.reported) >= 2)
+		ks.forget_reported(it)
+	})
+}
+
+// `export_skip`: what each rule leaves out of the game.
+@(test)
+what_stays_out_of_a_game :: proc(t: ^testing.T) {
+	for c in ([]struct { rule, path: string, out: bool }{
+		{"*.psd", "art/hero.PSD", true}, {"*.psd", "art/hero.psd.png", false}, {"*.PSD", "hero.psd", true},
+		{"drafts", "drafts/a/b.png", true}, {"drafts", "art/drafts/b.png", true}, {"drafts", "art/drafts.png", false}, {"drafts/", "art/drafts/b.png", true},
+		{"art/drafts", "art/drafts/x/y.png", true}, {"art/drafts", "more/art/drafts/x.png", false}, {"art/*.psd", "art/x.psd", true}, {"art/*.psd", "art/old/x.psd", false},
+		{"art/*/raw", "art/hero/raw/1.png", true}, {"art\\drafts", "art/drafts/1.png", true}, {"./art/drafts", "art/drafts/1.png", true},
+		{"/notes.txt", "notes.txt", true}, {"/notes.txt", "docs/notes.txt", false}, {"notes.txt", "docs/notes.txt", true},
+		{"*_old*", "ui/menu_old_2.nscn", true}, {"a*b*c.x", "aXbYbZc.x", true}, {"a*b*c.x", "aXbYbZc.xx", false}, {"*", "anything.ks", true}, {"*", "project.nuvia", false},
+		{"project.nuvia", "project.nuvia", false}, {"", "x", false}, {"*.*", "readme", false}, {"ÑANDÚ*", "ñandú.png", true},
+	}) {
+		testing.expectf(t, (engine.left_out({c.rule}, c.path) != "") == c.out, "%q and %s", c.rule, c.path)
+	}
+	testing.expect_value(t, engine.left_out({"*.psd", "drafts"}, "drafts/x.png"), "drafts")
+	testing.expect_value(t, engine.left_out(nil, "x"), "")
 }
 
 // Saving the settings keeps the comments, the order and what this version does not know.
@@ -97,24 +153,26 @@ project_settings_text :: proc(t: ^testing.T) {
 	testing.expect_value(t, len(warnings), 2) // future, width
 	p.height = 360
 	p.inputs = nil
+	p.export_skip = {"*.psd", "art/drafts"}
 	text := engine.project_text(p, before)
 	testing.expectf(t, strings.has_prefix(text, "# my game\nheight = 360\nname = \"Say \\\"hi\\\"\"\n\nfuture = 3\nwidth = 1280\n"), "%s", text)
 	testing.expect(t, !strings.contains(text, "input.jump"))
 	again := engine.parse_project(text)
 	testing.expect(t, again.name == p.name && again.height == 360 && again.width == 1280)
+	testing.expect(t, len(again.export_skip) == 2 && again.export_skip[1] == "art/drafts")
 	testing.expect_value(t, engine.project_text(again, text), text)
 }
 
 @(test)
 what_a_check_finds :: proc(t: ^testing.T) {
 	with_game(t, proc(t: ^testing.T) {
-		look :: proc(inside := "") -> (count: int, said: string) {
+		look :: proc(inside := "", exported := false) -> (count: int, said: string) {
 			g := engine.g
 			g.edit_mode = true
 			ks.forget_reported(&g.interp)
 			text, _ := engine.vfs_read_string("project.nuvia")
 			g.project = engine.parse_project(text)
-			count = engine.check_project(inside)
+			count = engine.check_project(inside, exported)
 			engine.scenes_forget()
 			return count, what_it_said()
 		}
@@ -152,5 +210,24 @@ what_a_check_finds :: proc(t: ^testing.T) {
 		testing.expect(t, count == 4 && !strings.contains(said, "project.nuvia") && strings.contains(said, "bad/broken.ks:1"))
 		count, said = look("score.ks")
 		testing.expect(t, count == 1 && said == "")
+
+		// what is not going to be in the exported game
+		less := make([dynamic][2]string, context.temp_allocator)
+		append(&less, ..files)
+		less[0][1] = "name = \"T\"\nmain_scene = \"main.nscn\"\nautoload.Debug = tests/debug.ks\nexport_skip = *.psd, tests, level2.nscn, art/*.png, model/*.bin, notes\n"
+		less[1][1] = "[Node2D] Main\n    script = \"main.ks\"\n    [Level2.nscn] L\n    [Mesh3D] M\n        model = \"model/a.gltf\"\n"
+		append(&less, [2]string{"tests/debug.ks", "extends Node\nfunc f():\n    Game.change_scene(\"level2.nscn\")\n"}, [2]string{"tests/broken.ks", "func f(:\n"},
+			[2]string{"model/a.gltf", `{"asset": {"version": "2.0"}, "buffers": [{"uri": "a.bin", "byteLength": 4}]}`}, [2]string{"model/a.bin", "1234"})
+		if ODIN_OS != .Windows { less[1][1], _ = strings.replace(less[1][1], "Level2", "level2", 1, context.temp_allocator) }
+		project_with(..less[:])
+		count, said = look()
+		testing.expect_value(t, count, 6)
+		for want in ([]string{
+			"project.nuvia: autoload.Debug: export_skip leaves tests/debug.ks out of the exported game", "project.nuvia: export_skip: there is no file notes",
+			ODIN_OS == .Windows ? "main.nscn:3: export_skip leaves Level2.nscn out" : "main.nscn:3: export_skip leaves level2.nscn out", "main.ks:2: export_skip leaves level2.nscn out", "main.nscn:5: export_skip leaves model/a.bin out", "tests/broken.ks:1",
+		}) { testing.expectf(t, strings.contains(said, want), "it does not say %q:\n%s", want, said) }
+		testing.expect(t, !strings.contains(said, "tests/debug.ks:") && !strings.contains(said, "*.psd"), said)
+		count, said = look(exported = true)
+		testing.expectf(t, count == 3 && !strings.contains(said, "broken"), "%d: %s", count, said)
 	})
 }

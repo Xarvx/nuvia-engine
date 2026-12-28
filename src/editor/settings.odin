@@ -99,6 +99,8 @@ SETTINGS := []Setting{
 	{section = 7, kind = .Text, label = "Android package", at = offset_of(engine.Project, package_name)},
 	{section = 7, kind = .Text, label = "Version", at = offset_of(engine.Project, version), hint = "1.0"},
 	{section = 7, kind = .Whole, label = "Version code", at = offset_of(engine.Project, version_code), count = 1, step = 0.2, least = 1, most = 2_100_000_000, format = "%.0f"},
+	{section = 7, kind = .List, label = "Leave out of the game", at = offset_of(engine.Project, export_skip), hint = "*.psd, art/drafts"},
+	{section = 7, kind = .Note, label = "What is only for making the game, with commas between: *.psd is every file that ends like that, drafts a file or a folder wherever it is, and art/drafts the one that is there."},
 }
 
 @(private = "file")
@@ -355,7 +357,7 @@ setting_row :: proc(ctx: ^mu.Context, r: ^Setting) {
 		if text, given := file_cell(ctx, r.label, label, (^string)(at)^, r.words, r.choose); given { engine.set_text((^string)(at), text) }
 	case .List:
 		list := (^[]string)(at)
-		if text, given := text_cell(ctx, r.label, label, strings.join(list^, ", ", context.temp_allocator)); given {
+		if text, given := text_cell(ctx, r.label, label, strings.join(list^, ", ", context.temp_allocator), r.hint); given {
 			for x in list { delete(x) }
 			delete(list^)
 			list^ = slice.clone(parts(text))

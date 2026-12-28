@@ -97,7 +97,7 @@ node_set_written :: proc(n: ^Node, property, expression: string) -> (v: ks.Value
 	ks.native_set(&g.interp, &n.native, property, v, 0)
 	if g.interp.failed {
 		problem = strings.clone(g.interp.error, context.temp_allocator)
-		delete(g.interp.error)
+		delete(g.interp.error, g.interp.memory)
 		g.interp.failed, g.interp.error = false, ""
 	}
 	return

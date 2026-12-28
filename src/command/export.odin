@@ -3,6 +3,7 @@ package command
 import "core:fmt"
 import "core:os"
 import "core:path/filepath"
+import "core:slice"
 import "core:strings"
 import "../engine"
 
@@ -89,13 +90,13 @@ export :: proc(x: ^Export, program, skip: string) -> bool {
 	if x.debug { fmt.println("note: --debug: whoever plays has the whole Konsole. It is not a game to give to people") }
 
 	// what is broken is better found now than when somebody plays it
-	if !check(x.dir, "", true) { fmt.eprintln("nothing has been exported: the errors above have to be put right first"); return false }
+	if !check(x.dir, "", true, exported = true) { fmt.eprintln("nothing has been exported: the errors above have to be put right first"); return false }
 	x.project = engine.g.project
 
 	// players have no Konsole unless the game says so (docs/KONSOLE.md)
 	konsole := x.debug ? "debug" : (x.project.konsole == "on" ? "on" : "off")
-	ok: bool
-	x.pack, ok = engine.pack_directory(x.dir, konsole, skip)
+	files, ok := engine.project_files(x.dir, skip, x.project.export_skip)
+	if ok { say_what_goes(files, x.project.export_skip); x.pack, ok = engine.pack_files(files, konsole) }
 	if !ok { fmt.eprintln("nothing has been exported: the project cannot be read whole"); return false }
 	x.runtime, ok = engine.read_file(at)
 	if !ok { fmt.eprintfln("%s cannot be read", at); return false }
@@ -105,6 +106,31 @@ export :: proc(x: ^Export, program, skip: string) -> bool {
 	x.icon = icon_of(x)
 	if err := os.make_directory_all(x.out); err != nil && !os.is_dir(x.out) { fmt.eprintfln("the folder %s cannot be made (%v)", x.out, err); return false }
 	return x.target.make(x)
+}
+
+// What `export_skip` leaves out, and what it could.
+@(private = "file")
+say_what_goes :: proc(files: []engine.Project_File, rules: []string) {
+	count, size: int
+	for f in files { if f.out { count += 1; size += f.size } }
+	if count > 0 { fmt.printfln("export_skip leaves out %s, %s", plural(count, "file"), size_text(size)) }
+
+	unread := engine.files_unread(files)
+	size = 0
+	for f in unread { size += f.size }
+	if size < 1 << 20 { return } // a text with who made what does not weigh
+	slice.sort_by(unread, proc(a, b: engine.Project_File) -> bool { return a.size > b.size })
+	kinds := make([dynamic]string, context.temp_allocator)
+	append(&kinds, ..rules)
+	for f in unread {
+		if f.size < 64 << 10 { break }
+		name := f.rel[strings.last_index_byte(f.rel, '/') + 1:]
+		dot := strings.last_index_byte(name, '.')
+		kind := dot > 0 ? fmt.tprintf("*%s", strings.to_lower(name[dot:], context.temp_allocator)) : name
+		if len(kinds) < len(rules) + 4 && !slice.contains(kinds[:], kind) { append(&kinds, kind) }
+	}
+	fmt.eprintfln("note: the game carries %s that Nuvia does not read, %s: %s%s", plural(len(unread), "file"), size_text(size), unread[0].rel, len(unread) > 1 ? "..." : "")
+	fmt.eprintfln("  to leave that out, in project.nuvia: export_skip = %s", strings.join(kinds[:], ", ", context.temp_allocator))
 }
 
 // What a game for that system is made of. For Windows, this same program will do.

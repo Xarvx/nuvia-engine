@@ -1,5 +1,6 @@
 package kscript
 
+import "base:runtime"
 import "core:fmt"
 import "core:hash"
 import "core:math"
@@ -45,6 +46,7 @@ Interp :: struct {
 	give_up:  bool, // the error is one of those that end the whole call, not only the function where it happens
 	error:    string,         // "path:line: message", and who called it
 	reported: map[string]int, // errors already shown and how many times each one happened
+	memory:   runtime.Allocator, // for what is kept of an error: it may happen while the one of the context is only for a while
 	native_top:   uintptr, // where the thread's stack was when the host came in
 	native_stack: int,
 	builtin:  string, // the function of builtins.odin that is running, for its messages
@@ -61,6 +63,8 @@ interp_init :: proc(it: ^Interp) {
 	for &c, i in ascii { c = u8(i) }
 	it.stack = make([]Value, STACK_VALUES)
 	it.frames = make([dynamic]Frame, 0, 64)
+	it.memory = context.allocator
+	it.reported = make(map[string]int)
 	it.native_stack, it.max_steps, it.max_garbage = NATIVE_STACK, MAX_STEPS, MAX_GARBAGE
 	it.on_print = proc(msg: string) { fmt.println(msg) }
 	it.on_error = proc(msg: string) { fmt.eprintln("error:", msg) }
@@ -86,7 +90,7 @@ register_builtin :: proc(it: ^Interp, name: string, fn: Builtin_Proc, least := 0
 rt_error :: proc(it: ^Interp, line: int, format: string, args: ..any) {
 	if it.failed { return }
 	it.failed = true
-	sb := strings.builder_make()
+	sb := strings.builder_make(it.memory)
 	f := cur_frame(it)
 	at := line > 0 || f == nil ? line : f.line
 	if f != nil && f.script != nil && f.script.path != "" { fmt.sbprintf(&sb, "%s:%d: ", f.script.path, at) } // a loose expression: whoever asked for it knows where it is
@@ -104,6 +108,7 @@ report_if_failed :: proc(it: ^Interp) {
 	if !it.failed { return }
 	defer if !it.give_up || it.depth == 0 { it.failed, it.give_up = false, false }
 	if it.error == "" { return } // already said, on its way out
+	context.allocator = it.memory // for who shows it, too
 	if len(it.reported) > 512 { forget_reported(it) }
 	times := it.reported[it.error] + 1
 	show := times == 1
@@ -127,6 +132,7 @@ place_now :: proc(it: ^Interp) -> string {
 // The same for a text that already says where it is. An `error` is worse than a warning: something is missing in the game.
 warn_once :: proc(it: ^Interp, text: string, error := false) {
 	if text in it.reported { return }
+	context.allocator = it.memory
 	if len(it.reported) > 512 { forget_reported(it) }
 	it.reported[strings.clone(text)] = 1
 	if error { it.on_error(text) } else { it.on_warn(text) }
@@ -134,7 +140,7 @@ warn_once :: proc(it: ^Interp, text: string, error := false) {
 
 // After a script changed, its old errors are news again.
 forget_reported :: proc(it: ^Interp) {
-	for msg in it.reported { delete(msg) }
+	for msg in it.reported { delete(msg, it.memory) }
 	clear(&it.reported)
 }
 
@@ -331,7 +337,7 @@ expression_value :: proc(it: ^Interp, x: ^Expression) -> (v: Value, err: string)
 	leave(it, old)
 	if !it.failed { return v, "" }
 	err = strings.clone(it.error, context.temp_allocator)
-	delete(it.error)
+	delete(it.error, it.memory)
 	it.failed, it.give_up, it.error = false, false, ""
 	return nil, err
 }

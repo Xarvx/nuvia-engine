@@ -247,7 +247,7 @@ the_methods_of_each_value :: proc(t: ^testing.T) {
 				if _, told := editor.doc_lookup(name, ""); has && name != "push_back" && name != "strip_edges" { testing.expectf(t, told, "%s() has no card", name) }
 			}
 		}
-		delete(it.error)
+		delete(it.error, it.memory)
 		it.error, it.failed = "", false
 	})
 }

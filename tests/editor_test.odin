@@ -302,6 +302,15 @@ a_file_with_another_name :: proc(t: ^testing.T) {
 		testing.expect(t, strings.contains(text, "'pictures/coin.png' # art/") && strings.contains(text, "\"pictures/\" + a") && strings.contains(text, "e = \"art\""))
 		text, count = editor.path_renamed("main_scene = a.nscn\ntranslations = \"a.nlf, lang/b.nlf\"\nx = lang/b.nlf, a.nscn\n", "a.nscn", "b.nscn", false, .Other)
 		testing.expect(t, count == 2 && text == "main_scene = b.nscn\ntranslations = \"a.nlf, lang/b.nlf\"\nx = lang/b.nlf, b.nscn\n")
+		SETTINGS :: "# lang/a.nlf\nname = \"lang\"\r\ntranslations = \"lang/a.nlf, my a.nlf, lang/b.nlf\"\r\nexport_skip = \"/lang, *.psd, art/lang, lang/a.nlf\"\nfont.es=lang/a.nlf"
+		text, count = editor.path_renamed(SETTINGS, "lang/a.nlf", "x.nlf", false, .Other)
+		testing.expect_value(t, count, 3)
+		testing.expect_value(t, text, "# lang/a.nlf\nname = \"lang\"\r\ntranslations = \"x.nlf, my a.nlf, lang/b.nlf\"\r\nexport_skip = \"/lang, *.psd, art/lang, x.nlf\"\nfont.es=x.nlf")
+		text, count = editor.path_renamed(SETTINGS, "lang", "texts", true, .Other)
+		testing.expect_value(t, count, 5)
+		testing.expect_value(t, text, "# lang/a.nlf\nname = \"lang\"\r\ntranslations = \"texts/a.nlf, my a.nlf, texts/b.nlf\"\r\nexport_skip = \"/texts, *.psd, art/lang, texts/a.nlf\"\nfont.es=texts/a.nlf")
+		text, count = editor.path_renamed(SETTINGS, "a.nlf", "x.nlf", false, .Other)
+		testing.expect(t, count == 0 && text == SETTINGS)
 	}
 	with_game(t, proc(t: ^testing.T) {
 		open_project({"project.nuvia", "name = \"T\"\nmain_scene = \"main.nscn\"\n"}, {"main.nscn", MAIN}, {"slime.nscn", SLIME}, {"slime.ks", SLIME_KS}, {"notes.ks", "var s = \"slime.nscn\"\n"}, {"art/logo.png", "p"}, {"art/logo.es.png", "e"})

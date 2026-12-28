@@ -34,8 +34,31 @@ Las plantillas se publican en las *releases* de <https://github.com/Xarvx/nuvia-
 | `package` | Identificador (`com.miestudio.mijuego`): Android `applicationId`, macOS `CFBundleIdentifier`. Por defecto `dev.nuvia.<nombre>` |
 | `version`, `version_code` | La versión que se ve, y el número entero que Android compara al actualizar |
 | `orientation` | `landscape`, `portrait`, `auto`; si falta se deduce de `width/height` |
+| `export_skip` | Lo que se queda fuera del juego: `*.psd, borradores` ([cómo se escribe](#dejar-archivos-fuera-del-juego)) |
 | `max_fps` | Tope de fotogramas. **Android: 60 por defecto**, que gasta menos batería; `0` = las que dé la pantalla: a 120 Hz todo se mueve más suave |
 | `smooth_motion` | `false` = lo que mueve la física no se ve de camino entre dos de sus pasos ([por qué se hace](PHYSICS.md#en-pantallas-de-más-de-60-hz)) |
+
+## Dejar archivos fuera del juego
+
+El pack lleva todo lo que hay en la carpeta del proyecto, menos lo que empieza por un punto y la carpeta `export`. Lo que solo sirve para hacerlo (un dibujo con sus
+capas, un nivel a medias) se deja fuera con `export_skip`, una lista separada por comas:
+
+```
+export_skip = *.psd, borradores, arte/hero/*.png, /notas.txt
+```
+
+| Se escribe | Se queda fuera |
+|---|---|
+| `*.psd` | Todo archivo que acabe así, esté donde esté. `*` es cualquier trozo de un nombre: `*_viejo*` |
+| `borradores` | Todo archivo o carpeta que se llame así, esté donde esté |
+| `arte/hero/*.png`, `/notas.txt` | Con una `/`, lo que está justo ahí, contando desde la carpeta del proyecto |
+
+- Una carpeta se queda fuera con todo lo que tiene dentro. Las mayúsculas dan igual.
+- En el editor: clic derecho sobre un archivo o una carpeta, *Dejar fuera del juego*. Se ve apagado en la lista de archivos.
+- Al jugar desde el editor, o con `nuvia run`, esos archivos siguen ahí: solo faltan en el juego exportado. Por eso `nuvia check` y `nuvia export` avisan cuando una escena, un
+  script o un modelo nombra uno, y la escena principal o un global que se quede fuera es un error.
+- `nuvia export` no mira si está bien lo que se queda fuera; `nuvia check`, sí.
+- Al exportar se dice cuánto se ha dejado fuera. Si el juego lleva 1 MB o más de archivos que Nuvia no sabe leer, también se dice, y qué línea los quitaría.
 
 ## El juego de Windows
 

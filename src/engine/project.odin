@@ -38,6 +38,7 @@ Project :: struct {
 	format:       int,    // project.nuvia: format = N (files written by older/newer editors; 0 = none)
 	max_fps:      int,    // frame cap (0 = unlimited, i.e. vsync only). Default: 60 on Android, 0 elsewhere
 	no_smooth_motion: bool, // project.nuvia: smooth_motion = false shows what the physics moves only where each step leaves it (between.odin)
+	export_skip:  []string, // project.nuvia: export_skip = *.psd, drafts (files that are not in the exported game: left_out)
 }
 
 PROJECT_FORMAT :: 1 // bump when project.nuvia changes in a way older editors would misread
@@ -91,6 +92,7 @@ parse_project :: proc(source: string, warnings: ^[dynamic]string = nil) -> Proje
 		case "antialias":       p.no_antialias = val == "false" || val == "0" || val == "off"
 		case "smooth_motion":   p.no_smooth_motion = val == "false" || val == "0" || val == "off"
 		case "max_fps":         p.max_fps = setting_int(warnings, line, key, val, p.max_fps, 0, 1000)
+		case "export_skip":     p.export_skip = clone_list(val)
 		case "input.":          append(&inputs, Input_Def{strings.clone(key[len(name):]), clone_list(val)})
 		case "autoload.":       append(&autoloads, Autoload{strings.clone(key[len(name):]), strings.clone(val)})
 		case "font.":
@@ -114,6 +116,7 @@ project_destroy :: proc(p: ^Project) {
 	drop :: proc(list: []string) { for s in list { delete(s) }; delete(list) }
 	for s in ([]string{p.name, p.main_scene, p.icon, p.package_name, p.orientation, p.version, p.translations, p.locale, p.fallback_locale, p.renderer, p.konsole, p.konsole_key, p.konsole_pass}) { delete(s) }
 	drop(p.font_fallback)
+	drop(p.export_skip)
 	for code, font in p.font_lang { delete(code); delete(font) }
 	delete(p.font_lang)
 	for code, fonts in p.fallback_lang { delete(code); drop(fonts) }
@@ -239,6 +242,7 @@ project_text :: proc(p: Project, before := "") -> string {
 	if p.no_antialias { put(&lines, "antialias", "false") }
 	put(&lines, "max_fps", fmt.tprint(p.max_fps))
 	if p.no_smooth_motion { put(&lines, "smooth_motion", "false") }
+	text(&lines, "export_skip", list(p.export_skip))
 	for def in p.inputs { put(&lines, fmt.tprintf("input.%s", def.name), list(def.keys)) }
 	for nm, i in p.layer_names { text(&lines, fmt.tprintf("layer.%d", i + 1), nm) }
 	for a in p.autoloads { put(&lines, fmt.tprintf("autoload.%s", a.name), a.path) }
@@ -280,7 +284,7 @@ setting_known :: proc(key: string) -> bool {
 	switch key {
 	case "name", "main_scene", "width", "height", "icon", "package", "orientation", "version", "version_code", "gravity", "render_scale",
 	     "renderer", "translations", "locale", "fallback_locale", "font_fallback", "y_axis", "konsole", "konsole_key", "konsole_pass",
-	     "format", "antialias", "max_fps", "smooth_motion":
+	     "format", "antialias", "max_fps", "smooth_motion", "export_skip":
 		return true
 	}
 	for prefix in ([]string{"input.", "font.", "font_fallback.", "layer.", "autoload."}) { if strings.has_prefix(key, prefix) { return true } }

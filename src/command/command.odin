@@ -163,13 +163,13 @@ check_command :: proc(c: Call) -> bool {
 
 // Looks for mistakes in a project, or only in a file or a folder of it (engine/check.odin). False = something does not work.
 @(private)
-check :: proc(root, inside: string, has_project: bool) -> bool {
+check :: proc(root, inside: string, has_project: bool, exported := false) -> bool {
 	@(static) errors, warnings: int
 	engine.vfs_mount_dir(root)
 	if !engine.init(headless = true, editor = true, no_project = !has_project) { return false }
 	errors, warnings = 0, engine.g.problems // those of the settings
 	engine.g.on_report = proc(error: bool, text: string) { if error { errors += 1 } else { warnings += 1 } }
-	count := engine.check_project(inside)
+	count := engine.check_project(inside, exported)
 	engine.g.on_report = nil
 	if errors + warnings == 0 { fmt.printfln("All good: %s checked", plural(count, "file")) } else {
 		fmt.printfln("%s checked: %s, %s", plural(count, "file"), plural(errors, "error"), plural(warnings, "warning"))

@@ -308,10 +308,22 @@ file_menu :: proc(ctx: ^mu.Context) {
 	menu_sep(ctx)
 	if menu_item(ctx, IC_RENAME, T("Rename")) { open_name_dialog(.Rename_File, path = p, initial = base_name(p)) }
 	if menu_item(ctx, IC_TRASH, T("Delete")) { ask_delete(p, false) }
+	skip_item(ctx, p)
 	menu_sep(ctx)
 	if menu_item(ctx, IC_FOLDER_PLUS, T("New folder here...")) { open_name_dialog(.New_Folder, dir = dir) }
 	if menu_item(ctx, IC_SCRIPT, T("New script here...")) { open_name_dialog(.New_Script, dir = dir) }
 	if menu_item(ctx, IC_SCENE, T("New scene here...")) { open_name_dialog(.New_Scene, dir = dir) }
+}
+
+// In the exported game, or out of it. When it is a rule for more files that leaves it out, only the settings can say something else.
+@(private = "file")
+skip_item :: proc(ctx: ^mu.Context, path: string) {
+	rule := engine.left_out(engine.g.project.export_skip, path)
+	switch {
+	case rule == "":             if menu_item(ctx, IC_MINUS, T("Leave out of the game"), "", path != "project.nuvia" && path != engine.g.project.main_scene) { file_skip(path) }
+	case skips_only(rule, path): if menu_item(ctx, IC_PLUS, T("Put it in the game")) { file_skip(path) }
+	case:                        menu_item(ctx, IC_MINUS, T("Out of the exported game"), rule, false)
+	}
 }
 
 @(private = "file")
@@ -324,6 +336,7 @@ folder_menu :: proc(ctx: ^mu.Context) {
 	if p != "" {
 		if menu_item(ctx, IC_RENAME, T("Rename")) { open_name_dialog(.Rename_File, path = p, initial = base_name(p)) }
 		if menu_item(ctx, IC_TRASH, T("Delete folder")) { ask_delete(p, true) }
+		skip_item(ctx, p)
 	}
 	if menu_item(ctx, IC_FOLDER_OPEN, T("Show in the system")) { if p != "" { show_in_system(p) } else { open_external("") } }
 	if menu_item(ctx, IC_REFRESH, T("Rescan the project's files")) { later(.Refresh) }

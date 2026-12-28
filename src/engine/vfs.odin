@@ -1,5 +1,6 @@
 package engine
 
+import "base:runtime"
 import "core:encoding/endian"
 import "core:fmt"
 import "core:strings"
@@ -14,6 +15,7 @@ VFS :: struct {
 	pack:    []byte,            // whole pack when running from .npk
 	entries: map[string][2]u64, // path -> (offset, size) inside pack
 	told:    map[string]bool,   // paths already warned about
+	out:     map[string]bool,   // `nuvia check`: the files that the exported game will not have, in lower case. Who reads one is told
 }
 
 vfs: VFS
@@ -88,11 +90,12 @@ vfs_entry :: proc(p: string) -> (e: [2]u64, ok: bool) {
 @(private = "file")
 vfs_tell :: proc(p, what: string) {
 	if vfs.told[p] { return }
+	context.allocator = runtime.default_allocator() // the one there is may be only for a while: the one of a scene that is being read
 	vfs.told[strings.clone(p)] = true
 	warn("\"%s\": %s", p, what)
 }
 
-vfs_read :: proc(path: string) -> ([]byte, bool) {
+vfs_read :: proc(path: string, allocator := context.allocator) -> ([]byte, bool) {
 	p := normalize_path(path)
 	if p == "" { return nil, false }
 	if vfs.pack != nil {
@@ -103,7 +106,8 @@ vfs_read :: proc(path: string) -> ([]byte, bool) {
 		vfs_tell(p, "it is out of the project's folder, so an exported game would not have it")
 		return nil, false
 	}
-	return read_file(fmt.tprintf("%s/%s", vfs.root, p))
+	if len(vfs.out) > 0 && vfs.out[strings.to_lower(p, context.temp_allocator)] { warn("%s", stays_out(p)) }
+	return read_file(fmt.tprintf("%s/%s", vfs.root, p), allocator)
 }
 
 // Frees a buffer returned by vfs_read / vfs_read_string once the caller is done with it
@@ -113,10 +117,7 @@ vfs_release :: proc(data: []byte) {
 }
 
 // A file that is only needed until the end of the frame: nothing to release.
-vfs_read_temp :: proc(path: string) -> ([]byte, bool) {
-	context.allocator = context.temp_allocator
-	return vfs_read(path)
-}
+vfs_read_temp :: proc(path: string) -> ([]byte, bool) { return vfs_read(path, context.temp_allocator) }
 
 vfs_read_string :: proc(path: string) -> (string, bool) {
 	b, ok := vfs_read(path)
