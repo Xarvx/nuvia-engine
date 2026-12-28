@@ -72,7 +72,7 @@ parse_project :: proc(source: string, warnings: ^[dynamic]string = nil) -> Proje
 		case "height":          p.height = setting_int(warnings, line, key, val, p.height, 1, MAX_VIEW)
 		case "icon":            set_text(&p.icon, val)
 		case "package":         set_text(&p.package_name, val)
-		case "orientation":     set_text(&p.orientation, val)
+		case "orientation":     set_text(&p.orientation, setting_choice(warnings, line, key, val, {"landscape", "portrait", "auto"}))
 		case "version":         set_text(&p.version, val)
 		case "version_code":    p.version_code = setting_int(warnings, line, key, val, p.version_code, 1, 2_100_000_000)
 		case "gravity":         p.gravity = setting_float(warnings, line, key, val, p.gravity, -1e6, 1e6)
@@ -82,8 +82,8 @@ parse_project :: proc(source: string, warnings: ^[dynamic]string = nil) -> Proje
 		case "locale":          set_text(&p.locale, val)
 		case "fallback_locale": set_text(&p.fallback_locale, val)
 		case "font_fallback":   p.font_fallback = clone_list(val)
-		case "y_axis":          p.y_up = strings.equal_fold(val, "up")
-		case "konsole":         set_text(&p.konsole, strings.to_lower(val, context.temp_allocator))
+		case "y_axis":          p.y_up = setting_choice(warnings, line, key, val, {"down", "up"}) == "up"
+		case "konsole":         set_text(&p.konsole, setting_choice(warnings, line, key, val, {"off", "on", "debug"}))
 		case "konsole_key":     set_text(&p.konsole_key, val)
 		case "konsole_pass":    set_text(&p.konsole_pass, val)
 		case "format":          p.format = setting_int(warnings, line, key, val, 0, 0, 1 << 20)
@@ -159,6 +159,29 @@ setting_float :: proc(warnings: ^[dynamic]string, line: int, key, val: string, n
 	if !ok { warn_setting(warnings, line, "%s must be a number, not '%s'", key, val); return now }
 	if n < least || n > most { warn_setting(warnings, line, "%s must be from %v to %v", key, least, most) }
 	return clamp(n, least, most)
+}
+
+// One of those words, with any capitals. "" when it is none of them, which is like not saying it.
+@(private = "file")
+setting_choice :: proc(warnings: ^[dynamic]string, line: int, key, val: string, words: []string) -> string {
+	for w in words { if strings.equal_fold(val, w) { return w } }
+	if val != "" { warn_setting(warnings, line, "%s can be %s, not '%s'", key, strings.join(words, ", ", context.temp_allocator), val) }
+	return ""
+}
+
+// What is wrong with an identifier for Android and macOS. "" = nothing.
+package_problem :: proc(id: string) -> string {
+	parts, letters := 1, 0 // letters: of this part
+	for c in transmute([]byte)id {
+		letter := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+		switch {
+		case c == '.' && letters > 0:  parts += 1; letters = 0
+		case letter || (letters > 0 && (c == '_' || (c >= '0' && c <= '9'))): letters += 1
+		case: letters = -1 << 30
+		}
+	}
+	if letters > 0 && parts > 1 { return "" }
+	return fmt.tprintf("'%s' cannot be the identifier of a game: it has to be like com.studio.game, with letters, digits and _", id)
 }
 
 // "a, b , c" -> its parts.

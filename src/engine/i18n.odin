@@ -21,7 +21,7 @@ import "../uni"
 //   es.other = {n} monedas
 //   reviewed = es, de          # optional: cells a person has checked (editing a cell, or the first language, clears it)
 //
-// Plain texts are just `en = Start`, `es = Iniciar`. `\n` / `\t` / `\\` are escapes; a value that starts with """
+// Plain texts are just `en = Start`, `es = Iniciar`. `\n` / `\t` / `\\` are escapes, `\s` is a space at one end; a value that starts with """
 // runs on the following lines until a line that is exactly """.
 // ---------------------------------------------------------------------------------------------------------------------
 
@@ -30,6 +30,7 @@ Nlf_Entry :: struct {
 	note:   string,
 	values: map[string]string, // "es" or "es.one"
 	reviewed: map[string]bool, // cells marked as reviewed (same names as `values`); nil until used
+	comment:  string,          // the lines with # that go before it
 }
 
 Nlf :: struct {
@@ -38,6 +39,8 @@ Nlf :: struct {
 	names:     map[string]string,
 	entries:   [dynamic]Nlf_Entry,
 	index:     map[string]int,
+	comment:   string, // the lines with # at the beginning of the file, and at the end
+	ending:    string,
 }
 
 nlf_find :: proc(t: ^Nlf, key: string) -> ^Nlf_Entry {
@@ -74,7 +77,7 @@ nlf_review :: proc(e: ^Nlf_Entry, cell: string, on: bool) {
 
 @(private = "file")
 entry_free :: proc(e: ^Nlf_Entry) {
-	delete(e.key); delete(e.note)
+	delete(e.key); delete(e.note); delete(e.comment)
 	for k, v in e.values { delete(k); delete(v) }
 	for k in e.reviewed { delete(k) }
 	delete(e.values); delete(e.reviewed)
@@ -85,13 +88,36 @@ nlf_free :: proc(t: ^Nlf) {
 	for &e in t.entries { entry_free(&e) }
 	for l in t.languages { delete(l) }
 	for k, v in t.names { delete(k); delete(v) }
-	delete(t.entries); delete(t.languages); delete(t.names); delete(t.index); delete(t.path)
+	delete(t.entries); delete(t.languages); delete(t.names); delete(t.index); delete(t.path); delete(t.comment); delete(t.ending)
 	free(t)
 }
 
 nlf_add_language :: proc(t: ^Nlf, code: string) {
 	for l in t.languages { if l == code { return } }
 	append(&t.languages, strings.clone(code))
+}
+
+// The code of a language as they are written: "PT_br" -> "pt-BR", "zh-hant" -> "zh-Hant". In the temp allocator.
+lang_code :: proc(code: string) -> string {
+	b := transmute([]byte)strings.to_lower(strings.trim_space(code), context.temp_allocator)
+	start := 0
+	for i in 0 ..= len(b) {
+		if i < len(b) && b[i] != '-' && b[i] != '_' { continue }
+		part := b[start:i]
+		if start > 0 {
+			for &c, k in part { if c >= 'a' && c <= 'z' && (len(part) == 2 || (len(part) == 4 && k == 0)) { c -= 32 } }
+		}
+		if i < len(b) { b[i] = '-' }
+		start = i + 1
+	}
+	return string(b)
+}
+
+// The same language as the table writes it.
+nlf_language :: proc(t: ^Nlf, code: string) -> string {
+	good := lang_code(code)
+	if t != nil { for l in t.languages { if strings.equal_fold(l, good) { return l } } }
+	return good
 }
 
 nlf_remove :: proc(t: ^Nlf, key: string) {
@@ -124,7 +150,8 @@ nlf_unescape :: proc(s: string) -> string { // in the temp allocator, or part of
 			switch s[i + 1] {
 			case 'n': strings.write_byte(&sb, '\n')
 			case 't': strings.write_byte(&sb, '\t')
-			case '\\': strings.write_byte(&sb, '\\')
+			case '\\', '"': strings.write_byte(&sb, s[i + 1])
+			case 's': strings.write_byte(&sb, ' ')
 			case: strings.write_byte(&sb, c); strings.write_byte(&sb, s[i + 1])
 			}
 			i += 2
@@ -139,6 +166,8 @@ nlf_unescape :: proc(s: string) -> string { // in the temp allocator, or part of
 nlf_escape :: proc(s: string, sb: ^strings.Builder) {
 	for i in 0 ..< len(s) {
 		switch s[i] {
+		case ' ': if i == 0 || i == len(s) - 1 { strings.write_string(sb, "\\s") } else { strings.write_byte(sb, ' ') } // it would not be seen, nor read
+		case '"': if i == 0 && strings.has_prefix(s, "\"\"\"") { strings.write_byte(sb, '\\') }; strings.write_byte(sb, '"')
 		case '\n': strings.write_string(sb, "\\n")
 		case '\t': strings.write_string(sb, "\\t")
 		case '\\': strings.write_string(sb, "\\\\")
@@ -158,19 +187,29 @@ nlf_parse :: proc(src, path: string, warnings: ^[dynamic]string = nil) -> ^Nlf {
 	note :: proc(w: ^[dynamic]string, path: string, line: int, msg: string) {
 		if w != nil { append(w, fmt.aprintf("%s:%d: %s", path, line, msg)) }
 	}
+	keep :: proc(comments: ^strings.Builder, place: ^string) { // the ones before something stay with it
+		if strings.builder_len(comments^) > 0 { set_text(place, strings.concatenate({place^, strings.to_string(comments^)}, context.temp_allocator)) }
+		strings.builder_reset(comments)
+	}
 	cur: ^Nlf_Entry
+	comments := strings.builder_make(context.temp_allocator)
 	lines := strings.split_lines(src, context.temp_allocator)
 	for li := 0; li < len(lines); li += 1 {
 		raw := lines[li]
 		if li == 0 { raw = strings.trim_prefix(raw, "\xEF\xBB\xBF") }
 		l := strings.trim_space(raw)
-		if l == "" || l[0] == '#' || l[0] == ';' { continue }
+		if l == "" { continue }
+		if l[0] == '#' || l[0] == ';' {
+			if l != NLF_FIRST_LINE { strings.write_string(&comments, l); strings.write_byte(&comments, '\n') }
+			continue
+		}
 		if l[0] == '[' {
 			end := strings.last_index_byte(l, ']')
 			if end < 2 { note(warnings, path, li + 1, "bad block header (expected [key])"); cur = nil; continue }
-			key := l[1:end]
+			key := nlf_unescape(l[1:end])
 			if nlf_find(t, key) != nil { note(warnings, path, li + 1, fmt.tprintf("duplicate key '%s'", key)) }
 			cur = nlf_ensure(t, key)
+			keep(&comments, &cur.comment)
 			continue
 		}
 		eq := strings.index_byte(l, '=')
@@ -206,6 +245,7 @@ nlf_parse :: proc(src, path: string, warnings: ^[dynamic]string = nil) -> ^Nlf {
 			val = nlf_unescape(strings.trim_right_space(val))
 		}
 		if cur == nil {
+			keep(&comments, &t.comment)
 			switch {
 			case name == "nlf":
 			case name == "languages":
@@ -229,12 +269,17 @@ nlf_parse :: proc(src, path: string, warnings: ^[dynamic]string = nil) -> ^Nlf {
 			if old, had := &cur.values[name]; had { set_text(old, val) } else { cur.values[strings.clone(name)] = strings.clone(val) }
 		}
 	}
+	keep(&comments, &t.ending)
 	return t
 }
 
+NLF_FIRST_LINE :: "# Nuvia Language File - edit with any text editor (docs/I18N.md)"
+
 nlf_write :: proc(t: ^Nlf) -> string {
 	sb := strings.builder_make()
-	strings.write_string(&sb, "# Nuvia Language File - edit with any text editor (docs/I18N.md)\nnlf = 1\nlanguages = ")
+	strings.write_string(&sb, NLF_FIRST_LINE + "\n")
+	strings.write_string(&sb, t.comment)
+	strings.write_string(&sb, "nlf = 1\nlanguages = ")
 	for l, i in t.languages {
 		if i > 0 { strings.write_string(&sb, ", ") }
 		strings.write_string(&sb, l)
@@ -244,7 +289,11 @@ nlf_write :: proc(t: ^Nlf) -> string {
 		if n, ok := t.names[l]; ok && n != "" { fmt.sbprintf(&sb, "name.%s = %s\n", l, n) }
 	}
 	for &e in t.entries {
-		fmt.sbprintf(&sb, "\n[%s]\n", e.key)
+		strings.write_byte(&sb, '\n')
+		strings.write_string(&sb, e.comment)
+		strings.write_byte(&sb, '[')
+		nlf_escape(e.key, &sb)
+		strings.write_string(&sb, "]\n")
 		if e.note != "" { strings.write_string(&sb, "note = "); nlf_escape(e.note, &sb); strings.write_byte(&sb, '\n') }
 		if len(e.reviewed) > 0 {
 			strings.write_string(&sb, "reviewed = ")
@@ -273,6 +322,7 @@ nlf_write :: proc(t: ^Nlf) -> string {
 			}
 		}
 	}
+	if t.ending != "" { strings.write_byte(&sb, '\n'); strings.write_string(&sb, t.ending) }
 	return strings.to_string(sb)
 }
 

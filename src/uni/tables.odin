@@ -3,6 +3,36 @@ package uni
 // Plain-text helpers for translation tables: CSV / TSV (RFC 4180) and pseudo-localisation. No dependencies.
 
 import "core:strings"
+import "core:unicode/utf16"
+import "core:unicode/utf8"
+
+// What Windows calls ANSI in western Europe: the letters from 0x80 to 0x9F, which are not where Unicode has them.
+@(private)
+WESTERN := [32]rune{'€', 0x81, '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', 0x8D, 'Ž', 0x8F, 0x90, '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', 0x9D, 'ž', 'Ÿ'}
+
+// A text as other programs leave it, in UTF-8 and without its mark: Excel saves in UTF-16 ("Unicode text") or in the ANSI
+// of Windows ("CSV"), where an é is not UTF-8.
+text_of :: proc(data: []byte, allocator := context.temp_allocator) -> string {
+	if strings.has_prefix(string(data), "\xEF\xBB\xBF") { return string(data[3:]) }
+	sb := strings.builder_make(allocator)
+	if big := strings.has_prefix(string(data), "\xFE\xFF"); big || strings.has_prefix(string(data), "\xFF\xFE") {
+		units := make([]u16, len(data) / 2 - 1, context.temp_allocator)
+		for &u, i in units {
+			a, b := u16(data[i * 2 + 2]), u16(data[i * 2 + 3])
+			u = big ? a << 8 | b : b << 8 | a
+		}
+		for at := 0; at < len(units); {
+			r := rune(units[at])
+			at += 1
+			if r >= 0xD800 && r < 0xDC00 && at < len(units) { r = utf16.decode_surrogate_pair(r, rune(units[at])); at += 1 }
+			strings.write_rune(&sb, r)
+		}
+		return strings.to_string(sb)
+	}
+	if utf8.valid_string(string(data)) { return string(data) }
+	for b in data { strings.write_rune(&sb, b >= 0x80 && b < 0xA0 ? WESTERN[b - 0x80] : rune(b)) }
+	return strings.to_string(sb)
+}
 
 // Rows of fields. Quotes may hold separators, line breaks and doubled quotes. A UTF-8 BOM at the start is skipped.
 csv_parse :: proc(src: string, sep: u8, allocator := context.temp_allocator) -> [][]string {

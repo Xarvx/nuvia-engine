@@ -267,9 +267,8 @@ parse_gltf :: proc(m: ^Mesh, path: string, data: []u8) -> string {
 			p += 8 + size
 		}
 	}
-	val, jerr := json.parse(text, parse_integers = true, allocator = context.temp_allocator)
-	root, is_obj := val.(json.Object)
-	if jerr != nil || !is_obj { return "it is not a valid glTF file" }
+	root, problem := json_object(text, true)
+	if problem != "" || root == nil { return "it is not a valid glTF file" }
 	for e in arr(root, "extensionsRequired") {
 		name, _ := e.(json.String)
 		switch string(name) {

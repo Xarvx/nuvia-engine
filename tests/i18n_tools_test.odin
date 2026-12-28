@@ -5,6 +5,7 @@ import "core:sync"
 import "core:testing"
 import "core:strings"
 import "../src/engine"
+import "../src/uni"
 
 SAMPLE :: `nlf = 1
 languages = en, es
@@ -235,4 +236,126 @@ shaping_runs_split_by_script :: proc(t: ^testing.T) {
 	testing.expect_value(t, engine.language_font("own.ttf"), "own.ttf")
 	free(engine.g)
 	engine.g = nil
+}
+
+// ---------------- what comes from other programs ----------------
+
+@(test)
+codes_of_languages :: proc(t: ^testing.T) {
+	for c in ([][2]string{{"es", "es"}, {"ES", "es"}, {" pt_br ", "pt-BR"}, {"zh-tw", "zh-TW"}, {"ZH_HANT_tw", "zh-Hant-TW"}, {"es-419", "es-419"}, {"", ""}}) { testing.expect_value(t, engine.lang_code(c[0]), c[1]) }
+
+	// a table goes out and comes back with the codes as they were
+	tab := engine.nlf_parse("languages = en, zh, zh-TW\n[a]\nen = Hi\nzh = 你好\nzh-TW = 你好嗎\n", "t.nlf")
+	defer engine.nlf_free(tab)
+	cells, langs, err := engine.cells_from_csv(engine.nlf_to_csv(tab, ';'))
+	testing.expect(t, err == "" && len(engine.plan_import(tab, cells[:])) == 0 && langs[2] == "zh-TW")
+	cells, langs, err = engine.cells_from_csv("KEY;ZH-tw\na;好\n")
+	plan := engine.plan_import(tab, cells[:])
+	testing.expect(t, len(plan) == 1 && plan[0].kind == .Changed && plan[0].cell.lang == "zh-TW" && plan[0].old == "你好嗎")
+	engine.apply_import(tab, plan[:], langs[:])
+	testing.expect_value(t, len(tab.languages), 3)
+
+	// a .po says it with the country, which the table may not have
+	po := engine.nlf_to_po(tab, "zh-TW", "en")
+	testing.expect(t, strings.contains(po, "Language: zh_TW\\n"))
+	for c in ([][2]string{{"zh_TW", "zh-TW"}, {"zh_HK", "zh-HK"}, {"zh_CN", "zh"}, {"en_GB", "en"}, {"es_ES", "es-ES"}}) {
+		cells, langs, err = engine.cells_from_po("msgctxt \"a\"\nmsgid \"Hi\"\nmsgstr \"x\"\n", c[0], tab)
+		testing.expect(t, err == "" && langs[0] == c[1] && cells[0].lang == c[1], c[0])
+	}
+}
+
+@(test)
+nothing_is_lost_in_a_table :: proc(t: ^testing.T) {
+	src := "# Nuvia Language File - edit with any text editor (docs/I18N.md)\n# of my game\nnlf = 1\nlanguages = en, es\n\n# ---- menus ----\n; two lines\n[Press A\\nto start]\nen = \\sScore:\\s\nes = \\\"\"\"yes\"\"\"\n\n[b]\nen = C:\\\\new\\q\n\n# the end\n"
+	tab := engine.nlf_parse(src, "t.nlf")
+	defer engine.nlf_free(tab)
+	e := engine.nlf_find(tab, "Press A\nto start")
+	if !testing.expect(t, e != nil) { return }
+	testing.expect_value(t, e.values["en"], " Score: ")
+	testing.expect_value(t, e.values["es"], "\"\"\"yes\"\"\"")
+	testing.expect_value(t, engine.nlf_find(tab, "b").values["en"], "C:\\new\\q")
+	out := engine.nlf_write(tab)
+	defer delete(out)
+	again := engine.nlf_parse(out, "t.nlf")
+	defer engine.nlf_free(again)
+	twice := engine.nlf_write(again)
+	defer delete(twice)
+	testing.expect_value(t, out, twice)
+	for part in ([]string{"# of my game\nnlf = 1", "\n# ---- menus ----\n; two lines\n[Press A\\nto start]\n", "\n# the end\n"}) { testing.expect(t, strings.contains(out, part), part) }
+	testing.expect_value(t, strings.count(out, "# Nuvia Language File"), 1)
+}
+
+@(test)
+texts_in_the_letters_of_windows :: proc(t: ^testing.T) {
+	testing.expect_value(t, uni.text_of([]u8{'a', 0xF1, 'o', 0x80, 0x93}), "año€“")
+	testing.expect_value(t, uni.text_of([]u8{0xFF, 0xFE, 'a', 0, 0xF1, 0, 0x3D, 0xD8, 0x00, 0xDE}), "añ😀")
+	testing.expect_value(t, uni.text_of([]u8{0xFE, 0xFF, 0, 'a', 0, 0xF1}), "añ")
+	testing.expect_value(t, uni.text_of([]u8{0xFF, 0xFE}), "")
+	testing.expect_value(t, uni.text_of(transmute([]u8)string("\xEF\xBB\xBFaño")), "año")
+	testing.expect_value(t, uni.text_of(transmute([]u8)string("año")), "año")
+}
+
+@(private = "file")
+sheet_with :: proc(sheet: string, shared := "", name := "xl/worksheets/sheet1.xml") -> []byte {
+	z: engine.Zip
+	z.buf = make([dynamic]byte, context.temp_allocator)
+	z.index = make([dynamic]byte, context.temp_allocator)
+	engine.zip_add(&z, name, transmute([]byte)sheet)
+	if shared != "" { engine.zip_add(&z, "xl/sharedStrings.xml", transmute([]byte)shared) }
+	all, _ := engine.zip_end(&z)
+	return all
+}
+
+@(test)
+sheets_of_every_kind :: proc(t: ^testing.T) {
+	// cells that do not say where they are, a prefix in the names, texts of all kinds, and another name for the sheet
+	rows, err := engine.xlsx_to_rows(sheet_with(`<?xml version="1.0"?><!-- <c> --><x:worksheet><x:sheetData><x:row><x:c t='s'><x:v>1</x:v></x:c><x:c t="inlineStr"><x:is><x:t>a &lt;b&gt; &#241;&#x1F600; &nope; <![CDATA[<&amp;>]]></x:t></x:is></x:c></x:row>` +
+		`<x:row/><x:row><x:c r="C9"><x:f>1+1</x:f><x:v>2</x:v></x:c><x:c/><x:c t="b"><x:v>1</x:v></x:c></x:row></x:sheetData></x:worksheet>`,
+		`<sst><si><t/></si><si><r><t>rich</t></r><r><t xml:space="preserve"> text</t></r><rPh><t>no</t></rPh></si></sst>`, "xl/worksheets/hoja.xml"))
+	testing.expect_value(t, err, "")
+	if !testing.expect_value(t, len(rows), 2) { return }
+	testing.expect(t, len(rows[0]) == 2 && rows[0][0] == "rich text" && rows[0][1] == "a <b> ñ😀 &nope; <&amp;>", rows[0][1])
+	testing.expect(t, len(rows[1]) == 5 && rows[1][0] == "" && rows[1][2] == "2" && rows[1][4] == "1")
+
+	// a cell at the end of the world is not a table of that size
+	rows, err = engine.xlsx_to_rows(sheet_with(`<sheetData><row><c r="XFD1048576"><v>1</v></c></row><row><c r="ZZZZZZZZZZZZZZZZZZ9"><v>1</v></c><c r="A2" t="s"><v>99</v></c><c r="B2"><v>x</v></c></row></sheetData>`))
+	testing.expect(t, err == "" && len(rows) == 1 && len(rows[0]) == 2 && rows[0][1] == "x")
+	_, err = engine.xlsx_to_rows(sheet_with("<html>no</html>"))
+	testing.expect(t, err != "")
+}
+
+// Files cut and changed at random: they may be read or not, and nothing breaks.
+@(test)
+damaged_tables :: proc(t: ^testing.T) {
+	context.allocator = context.temp_allocator
+	tab := engine.nlf_parse(SAMPLE, "t.nlf")
+	sheet := `<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="inlineStr"><is><t>es &amp; &#x41;</t></is></c></row></sheetData></worksheet>`
+	files := [][]byte{
+		SAMPLE_XLSX, transmute([]byte)sheet, transmute([]byte)engine.nlf_to_po(tab, "es", "en"),
+		transmute([]byte)engine.nlf_to_json(tab), transmute([]byte)engine.nlf_to_csv(tab, ','), transmute([]byte)string(SAMPLE),
+	}
+	signs := "<>&\"'[]{}/\\=;#\n:-_xs"
+	seed := u32(7)
+	next :: proc(seed: ^u32) -> int { seed^ = seed^ * 1664525 + 1013904223; return int(seed^ >> 8) }
+	for file, kind in files {
+		for round in 0 ..< 3000 {
+			temp := runtime.default_temp_allocator_temp_begin()
+			defer runtime.default_temp_allocator_temp_end(temp)
+			bad := make([]byte, len(file))
+			copy(bad, file)
+			for _ in 0 ..= next(&seed) % 4 { bad[next(&seed) % len(bad)] = round % 2 == 0 ? u8(next(&seed)) : signs[next(&seed) % len(signs)] }
+			if round % 3 == 0 { bad = bad[:next(&seed) % len(bad)] }
+			switch kind {
+			case 0: _, _, _ = engine.cells_from_xlsx(bad)
+			case 1: _, _ = engine.xlsx_to_rows(sheet_with(string(bad), string(bad)))
+			case 2: _, _, _ = engine.cells_from_po(string(bad), "es", tab)
+			case 3: _, _, _ = engine.cells_from_json(string(bad))
+			case 4: _, _, _ = engine.cells_from_csv(uni.text_of(bad))
+			case 5: _ = engine.nlf_write(engine.nlf_parse(string(bad), "t.nlf"))
+			}
+		}
+	}
+	deep := strings.repeat("[", 200_000)
+	_, _, err := engine.cells_from_json(deep)
+	testing.expect(t, err != "")
 }

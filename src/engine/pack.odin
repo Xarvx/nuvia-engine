@@ -27,11 +27,11 @@ Project_File :: struct {
 }
 
 // Builds an .npk pack with every file of a project, in alphabetical order (the same project gives the same pack), except
-// what starts with a dot and the `export` folder.
+// what starts with a dot, the `export` folder and `skip`, another folder of it.
 // Layout: "NPK1" u32 count | entries{u16 pathlen, path, u64 offset, u64 size}... | data
 // `konsole`: when not empty, the packed project.nuvia gets `konsole = <konsole>` (off | on | debug): the ONLY thing the runtime reads.
-pack_directory :: proc(project_dir: string, konsole := "") -> (pack: []byte, ok: bool) {
-	files := project_files(project_dir) or_return
+pack_directory :: proc(project_dir: string, konsole := "", skip := "") -> (pack: []byte, ok: bool) {
+	files := project_files(project_dir, skip) or_return
 	if len(files) == 0 { return nil, false }
 	settings: []byte // project.nuvia, as the pack is going to have it
 	defer delete(settings)
@@ -76,15 +76,15 @@ pack_skips :: proc(name: string, depth: int) -> bool { return strings.has_prefix
 
 // Every file of a project, in alphabetical order. A folder that cannot be read is an error: a game without some of its files
 // is worse than none. (It lives in the temp allocator.)
-project_files :: proc(dir: string) -> (files: []Project_File, ok: bool) {
+project_files :: proc(dir: string, skip := "") -> (files: []Project_File, ok: bool) {
 	list := make([dynamic]Project_File, context.temp_allocator)
-	files_below(dir, "", &list, 0) or_return
+	files_below(dir, "", skip, &list, 0) or_return
 	slice.sort_by(list[:], proc(a, b: Project_File) -> bool { return a.rel < b.rel })
 	return list[:], true
 }
 
 @(private = "file")
-files_below :: proc(dir, rel: string, files: ^[dynamic]Project_File, depth: int) -> bool {
+files_below :: proc(dir, rel, skip: string, files: ^[dynamic]Project_File, depth: int) -> bool {
 	if depth > 32 { fmt.eprintfln("too many folders one inside another: %s", dir); return false }
 	infos, err := os.read_all_directory_by_path(dir, context.temp_allocator)
 	if err != nil { fmt.eprintfln("cannot read the folder %s (%v)", dir, err); return false }
@@ -92,13 +92,14 @@ files_below :: proc(dir, rel: string, files: ^[dynamic]Project_File, depth: int)
 		if pack_skips(info.name, depth) { continue }
 		full, _ := filepath.join({dir, info.name}, context.temp_allocator)
 		path := rel == "" ? strings.clone(info.name, context.temp_allocator) : strings.join({rel, info.name}, "/", context.temp_allocator)
+		if skip != "" && strings.equal_fold(path, skip) { continue }
 		what := info
 		if info.type == .Symlink {
 			target, serr := os.stat(full, context.temp_allocator)
 			if serr != nil { fmt.eprintfln("cannot read %s (%v)", full, serr); return false }
 			what = target
 		}
-		if what.type == .Directory { files_below(full, path, files, depth + 1) or_return } else { append(files, Project_File{path, full, int(what.size)}) }
+		if what.type == .Directory { files_below(full, path, skip, files, depth + 1) or_return } else { append(files, Project_File{path, full, int(what.size)}) }
 	}
 	return true
 }
@@ -112,16 +113,4 @@ read_into :: proc(path: string, buf: []byte) -> bool {
 	if len(buf) == 0 { return true }
 	n, rerr := os.read_full(f, buf)
 	return n == len(buf) && rerr == nil
-}
-
-// Writes `exe` + pack + footer (u64 pack offset + "NPKF") so the exe is self-contained.
-write_exe_with_pack :: proc(exe_bytes: []byte, pack: []byte, out_path: string) -> bool {
-	footer: [NPK_FOOTER_SIZE]byte
-	endian.put_u64(footer[:], .Little, u64(len(exe_bytes)))
-	copy(footer[8:], NPK_FOOTER_MAGIC)
-	o := file_out_open(out_path)
-	file_out_write(&o, exe_bytes)
-	file_out_write(&o, pack)
-	file_out_write(&o, footer[:])
-	return file_out_close(&o)
 }

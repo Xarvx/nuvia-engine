@@ -7,6 +7,9 @@ import SDL "vendor:sdl2"
 
 // The window, and what draws in it.
 
+_ :: fmt // Android
+_ :: os // the others
+
 @(private)
 window_open :: proc(editor: bool) -> bool {
 	SDL.SetHint(SDL.HINT_RENDER_SCALE_QUALITY, "0") // nearest: crisp pixel art
@@ -24,9 +27,9 @@ window_open :: proc(editor: bool) -> bool {
 	if !editor { flags += {.ALLOW_HIGHDPI} }
 	when ODIN_PLATFORM_SUBTARGET == .Android { flags = {.FULLSCREEN, .SHOWN, .ALLOW_HIGHDPI} } // immersive, no window chrome
 	g.window = SDL.CreateWindow(title, SDL.WINDOWPOS_CENTERED, SDL.WINDOWPOS_CENTERED, w, h, flags)
-	if g.window == nil { fmt.eprintln("CreateWindow failed:", SDL.GetError()); return false }
-	if editor { window_dark_titlebar(g.window, {21, 23, 30}) }
-	if !renderer_open(editor) { fmt.eprintln("CreateRenderer failed:", SDL.GetError()); return false }
+	if g.window == nil { cannot_start("its window cannot be opened (%s)", SDL.GetError()); return false }
+	if editor { window_dark_titlebar(g.window, {21, 23, 30}) } else { window_icon() }
+	if !renderer_open(editor) { cannot_start("nothing can be drawn on this screen (%s)", SDL.GetError()); return false }
 	when ODIN_PLATFORM_SUBTARGET == .Android {
 		ow, oh: i32
 		SDL.GetWindowSize(g.window, &w, &h)

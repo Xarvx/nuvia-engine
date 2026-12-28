@@ -31,17 +31,20 @@ build\nuvia.exe check examples\hello  # busca errores en scripts, escenas y ajus
 .\build.ps1 -TestEditor              # pruebas del editor, usado como lo haría una persona
 ```
 
-Exportar (las plantillas se descargan de [Xarvx/nuvia-export-templates](https://github.com/Xarvx/nuvia-export-templates)):
+Exportar (docs/EXPORT.md; las plantillas se descargan de [Xarvx/nuvia-export-templates](https://github.com/Xarvx/nuvia-export-templates)):
 
 ```powershell
-build\nuvia.exe templates install all
+build\nuvia.exe export windows examples\sparks               # un .exe con el icono y el nombre del juego
+build\nuvia.exe templates install all                        # para los otros sistemas
 build\nuvia.exe export android examples\gamepad --install    # APK al móvil conectado por adb
 ```
+
+`nuvia help` dice todo lo que se le puede pedir, y `nuvia help export` lo de una orden.
 
 ## Estructura
 
 ```
-src/            CLI (main), exportadores, plantillas
+src/command/    lo que se le pide a `nuvia`: jugar, crear, comprobar, exportar, plantillas
 src/engine/     núcleo: nodos, escenas, render SDL2, física, audio, input, bindings KScript
 src/kscript/    lenguaje: lexer, parser, intérprete, GC (no depende del motor)
 src/editor/     editor visual (microui)

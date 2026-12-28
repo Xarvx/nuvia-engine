@@ -125,7 +125,7 @@ welcome_run :: proc(exe_path: string) {
 	SDL.StartTextInput()
 	SDL.SetWindowTitle(engine.g.window, "Nuvia Editor")
 	recents_load()
-	set_buf(wl.new_parent[:], &wl.new_parent_len, fmt.tprintf("%s/NuviaProjects", home_dir()))
+	set_buf(wl.new_parent[:], &wl.new_parent_len, fmt.tprintf("%s/NuviaProjects", engine.home_dir()))
 
 	shot := os.get_env("NUVIA_EDITOR_SHOT", context.allocator)
 	n_frames := 0

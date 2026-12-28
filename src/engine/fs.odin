@@ -4,6 +4,7 @@ import "core:mem/virtual"
 import "core:os"
 import "core:strings"
 import "core:time"
+import "core:unicode/utf8"
 
 // Thin wrappers so the rest of the engine does not depend on core:os signature changes.
 read_file :: proc(path: string, allocator := context.allocator) -> ([]byte, bool) {
@@ -78,4 +79,30 @@ file_mtime :: proc(path: string) -> i64 {
 	fi, err := os.stat(path, context.temp_allocator)
 	if err != nil { return 0 }
 	return time.to_unix_nanoseconds(fi.modification_time)
+}
+
+// The folder of the person who uses this computer.
+home_dir :: proc() -> string {
+	h := os.get_env("USERPROFILE", context.temp_allocator)
+	if h == "" { h = os.get_env("HOME", context.temp_allocator) }
+	return normalize_path(h)
+}
+
+// A name as a file can be called in every system: "AC/DC: live?" -> "AC DC live". (In the temp allocator.)
+file_name_of :: proc(name: string, without := "game") -> string {
+	sb := strings.builder_make(context.temp_allocator)
+	space := false
+	for r in name {
+		if r <= ' ' || r == 127 || r == utf8.RUNE_ERROR || strings.contains_rune(`<>:"/\|?*`, r) { space = true; continue }
+		if len(sb.buf) + 5 > 80 { break } // a folder and an extension go with it
+		if space && len(sb.buf) > 0 { strings.write_byte(&sb, ' ') }
+		space = false
+		strings.write_rune(&sb, r)
+	}
+	s := strings.trim_left(strings.trim_right(strings.to_string(sb), ". "), ".- ") // hidden in Linux, or like an option
+	if s == "" { return without }
+	first := strings.to_upper(s[:strings.index_byte(s, '.') if strings.index_byte(s, '.') >= 0 else len(s)], context.temp_allocator)
+	for r in ([]string{"CON", "PRN", "AUX", "NUL"}) { if first == r { return strings.concatenate({"_", s}, context.temp_allocator) } } // things of Windows
+	if len(first) == 4 && (first[:3] == "COM" || first[:3] == "LPT") && first[3] >= '0' && first[3] <= '9' { return strings.concatenate({"_", s}, context.temp_allocator) }
+	return s
 }

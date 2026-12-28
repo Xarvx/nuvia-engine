@@ -150,6 +150,7 @@ ed: Editor
 
 // ---------------- entry ----------------
 
+// The two paths are kept: they have to last.
 run :: proc(exe_path, project_dir: string) {
 	engine.vfs_mount_dir(project_dir)
 	if !engine.init(editor = true) { return }

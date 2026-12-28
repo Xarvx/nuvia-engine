@@ -64,7 +64,7 @@ pick_folder :: proc(token, title: string, start := "") {
 	pick_begin(.Folder, token, title, start)
 	pk.none_ok = false
 	d := start
-	if d == "" || !os.exists(d) { d = home_dir() }
+	if d == "" || !os.exists(d) { d = engine.home_dir() }
 	pk.dir = strings.clone(d)
 }
 

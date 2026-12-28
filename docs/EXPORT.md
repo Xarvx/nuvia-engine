@@ -1,41 +1,66 @@
 # Exportación
 
-Modelo (como Godot): **binario runtime del destino ("plantilla") + pack `.npk`** con los assets y scripts.
+Un juego = **el programa de Nuvia para ese sistema (la "plantilla") + un pack** con los scripts, las escenas y los archivos del proyecto.
 
 ```powershell
-nuvia templates install all        # descarga las plantillas (windows, linux, macos, android) a <carpeta de nuvia>/templates/
-nuvia export windows MiJuego       # -> MiJuego.exe (autocontenido, + SDL2.dll)
-nuvia export linux   MiJuego       # -> <Nombre>.linux.tar   (tar -xf; ./run.sh)
-nuvia export macos   MiJuego       # -> <Nombre>.macos.tar   (<Nombre>.app dentro; arm64, sin firmar)
-nuvia export android MiJuego       # -> <Nombre>.apk firmado con la clave de debug
-nuvia export android MiJuego --install   # además lo instala por adb y lo lanza
+nuvia templates                    # qué plantillas hay en este equipo
+nuvia templates install all        # las descarga (windows, linux, macos, android) a <carpeta de nuvia>/templates/
+nuvia export windows MiJuego       # -> MiJuego.exe, que lleva el juego dentro, y SDL2.dll
+nuvia export linux   MiJuego       # -> MiJuego.linux.tar   (tar -xf; ./run.sh)
+nuvia export macos   MiJuego       # -> MiJuego.macos.tar   (MiJuego.app dentro; arm64, sin firmar)
+nuvia export android MiJuego       # -> MiJuego.apk
+nuvia export android MiJuego --install   # además lo pone en el móvil conectado por adb, y lo abre
 ```
 
-`nuvia export` hace antes lo mismo que `nuvia check`: mira los ajustes, los scripts, las escenas y los archivos que nombran, y con un error no exporta. También avisa de lo que solo falla
-fuera de Windows, como un archivo nombrado con otras mayúsculas. Linux y macOS salen como `.tar` para conservar el bit de ejecución aunque se exporte desde Windows.
+- El juego queda en `export/<plataforma>/` dentro del proyecto, o donde diga `-o <carpeta>`. Esa carpeta nunca entra en el pack.
+- Antes se hace lo mismo que con `nuvia check`: se miran los ajustes, los scripts, las escenas y los archivos que nombran, y con un error no se exporta. También
+  avisa de lo que solo falla fuera de Windows, como un archivo nombrado con otras mayúsculas.
+- Para Windows no hace falta plantilla: sin ella se usa el propio `nuvia.exe`. Si está compilado sin `-Release` lo dice, porque el juego iría varias veces más lento.
+- Una plantilla de una versión anterior de Nuvia sirve para seguir adelante, y se avisa: lo que el juego use de esta versión no estará.
+- El nombre puede llevar cualquier letra. Lo que un sistema no deja poner en un archivo (`: / ? *`...) se quita solo del nombre del archivo.
+- Linux y macOS salen como `.tar` para que el programa siga siendo ejecutable aunque se exporte desde Windows.
 
-Las plantillas se publican como assets de las *releases* de <https://github.com/Xarvx/nuvia-export-templates> (una por versión del motor, `v<ENGINE_VERSION>`).
-`NUVIA_TEMPLATES_URL` cambia la URL base (espejo o servidor local). También se pueden compilar a mano (ver abajo).
+`--debug` hace un juego para probar, no para publicar: lleva la Konsole completa y, en Windows, abre una terminal con lo que imprime.
 
-## Claves de `project.nuvia` relevantes para exportar
+Las plantillas se publican en las *releases* de <https://github.com/Xarvx/nuvia-export-templates> (una por versión del motor, `v<ENGINE_VERSION>`).
+`NUVIA_TEMPLATES_URL` cambia de dónde se bajan (otro servidor, o una carpeta con `file:///`). También se pueden compilar a mano (ver abajo).
+
+## Lo que dice `project.nuvia`
 
 | Clave | Uso |
 |---|---|
-| `name` | Nombre visible (etiqueta del APK, nombre del `.app`/carpeta) |
-| `icon` | PNG del icono del juego (Android). Por defecto el icono de Nuvia |
-| `package` | Identificador (Android `applicationId`, macOS `CFBundleIdentifier`). Por defecto `dev.nuvia.<nombre>` |
-| `version`, `version_code` | Versión visible y entera (Android `versionName/versionCode`) |
+| `name` | El nombre que se ve: en las propiedades del `.exe`, bajo el icono del móvil, en el `.app` |
+| `icon` | Un PNG, mejor cuadrado y de 512 px o más. Es el icono del `.exe`, de la ventana, del `.apk` y del `.app`. Sin él, el de Nuvia |
+| `package` | Identificador (`com.miestudio.mijuego`): Android `applicationId`, macOS `CFBundleIdentifier`. Por defecto `dev.nuvia.<nombre>` |
+| `version`, `version_code` | La versión que se ve, y el número entero que Android compara al actualizar |
 | `orientation` | `landscape`, `portrait`, `auto`; si falta se deduce de `width/height` |
 | `max_fps` | Tope de fotogramas. **Android: 60 por defecto** (pantallas de 120 Hz gastarían batería sin ganancia); `0` = las que dé la pantalla |
+
+## El juego de Windows
+
+- Un `.exe` con el nombre, la versión y el icono del juego, que no abre ninguna terminal. Lo que imprime se puede guardar: `MiJuego.exe > registro.txt 2>&1`.
+- Si le falta un trozo (una descarga cortada), lo dice en una ventana en vez de cerrarse sin más. Lo mismo si no puede abrir su primera escena.
+- Se puede firmar después de exportarlo (`signtool sign ...`): el programa sabe dónde empieza y cuánto mide su pack, y lo que se añada detrás no estorba.
+
+## Publicar en Android
+
+El `.apk` sale firmado con una clave de pruebas que se crea sola (`~/.nuvia/debug.keystore`). Sirve para instalarlo y repartirlo, pero no para una tienda. Con tu propia clave:
+
+```powershell
+keytool -genkeypair -keystore mi.keystore -alias mijuego -keyalg RSA -keysize 2048 -validity 10000   # una vez; guárdala bien
+apksigner sign --ks mi.keystore --alignment-preserved --out MiJuego-firmado.apk MiJuego.apk
+```
+
+Google Play pide un `.aab` a las aplicaciones nuevas, y Nuvia todavía no lo hace. Otras tiendas (itch.io, Amazon...) admiten el `.apk`.
 
 ## Estado verificado
 
 | Destino | Estado |
 |---|---|
-| Windows x64 | **Verificado**: exe autocontenido, icono de Nuvia incrustado |
+| Windows x64 | **Verificado**: el juego se abre desde el escritorio con su icono y sin terminal, también con datos añadidos detrás (como los de una firma) y cortado |
 | Android arm64 | **Verificado en un Galaxy S25 Ultra (Android 16)**: instala, arranca, render GLES2, táctil multitouch y mando virtual responden. Mínimo API 29, solo arm64 (Odin no genera armv7). **No probado en gama baja/media**: ver abajo |
-| Linux x64 | **Verificado en Ubuntu 26.04 dentro de WSL2** (2026-12-26): los 25 ejemplos y una partida entera de `examples/sparks` exportado, por software, con OpenGL (Mesa) y con la GPU (Mesa D3D12). Sonido por PulseAudio: lo que sale es igual al archivo original (WAV y OGG). No ejecutado en un PC con Linux instalado. El sistema debe tener `libasound2`, `libpulse0`, `libxss1` y `libdecor-0-0` (los traen los escritorios habituales, no un Ubuntu mínimo) |
-| macOS arm64 | Plantilla compilada por CI (incluye Jolt, Box2D es de Odin; el CI la arranca sin pantalla y corre `physics_smoke`); **no ejecutado** en un Mac real todavía. Sin firmar ni notarizar (clic derecho > Abrir) |
+| Linux x64 | **Verificado en Ubuntu 26.04 dentro de WSL2** (2026-12-26): los 25 ejemplos y una partida entera de `examples/sparks` exportado, por software, con OpenGL (Mesa) y con la GPU (Mesa D3D12). Sonido por PulseAudio: lo que sale es igual al archivo original (WAV y OGG). No ejecutado en un PC con Linux instalado. El `.tar` exportado se abre y arranca en WSL (2026-12-27). El sistema debe tener `libasound2`, `libpulse0`, `libxss1` y `libdecor-0-0` (los traen los escritorios habituales, no un Ubuntu mínimo) |
+| macOS arm64 | Plantilla compilada por CI (incluye Jolt, Box2D es de Odin; el CI la arranca sin pantalla y corre `physics_smoke`); **no ejecutado** en un Mac real todavía. Sin firmar ni notarizar (clic derecho > Abrir). El `Info.plist` y el icono (`.icns`) se han leído de vuelta, no vistos en un Mac |
 
 ### Android en dispositivos modestos
 Solo se probó en un móvil de gama muy alta. Lo que se hizo para no depender de él:
@@ -50,8 +75,18 @@ Solo se probó en un móvil de gama muy alta. Lo que se hizo para no depender de
 - **Android:** `.\build.ps1 -Template android` (usa `tools/android/build_template.ps1`). Necesita Android SDK (build-tools, una plataforma estable), NDK, JDK 17+ y `gh` (descarga el código fuente de SDL2) en Windows. `NUVIA_ANDROID_WORK` fija una carpeta de trabajo (conviene en un disco grande). Produce `libmain.so`, `libSDL2.so`, `classes.dex`, manifest y icono en `build\templates\android_arm64\`. El APK final se arma sin Gradle (aapt2 + ZIP propio alineado a 16 KB + apksigner).
 - **Linux / macOS:** compilar en ese sistema (Odin no enlaza cruzado desde Windows sin sysroot): `sh <odin>/vendor/stb/src/build_stb.sh && odin build src -o:speed -out:nuvia` y copiar a `build/templates/linux_x86_64/` o `macos_arm64/` junto a `libSDL2` si no es del sistema (en macOS el `sdl2` de Homebrew es ahora `sdl2-compat` y exige SDL3: el CI compila SDL2 2.32.8 real). Para Physics3D, `sh tools/jolt/build_posix.sh` y `-define:NUVIA_JOLT=true`; para Box2D en Linux, `bash <odin>/vendor/box2d/build_box2d.sh`. El repositorio de plantillas lo automatiza con un workflow.
 
-Detalles del APK: el `.so` va sin comprimir y alineado a 16 KB (requisito de Android 15+); `extractNativeLibs=false`; la firma es v2/v3 (`apksigner --alignment-preserved`). La clave de debug se crea sola en `~/.nuvia/debug.keystore`; para publicar en Play Store firma el `.apk` tú con tu propia clave.
+Detalles del APK: el `.so` va sin comprimir y alineado a 16 KB (requisito de Android 15+); `extractNativeLibs=false`; la firma es v2/v3 (`apksigner --alignment-preserved`).
 
 ## Konsole en las exportaciones
 
 `nuvia export <plataforma>` (release) empaqueta `konsole = off`; `--debug` empaqueta `konsole = debug` (consola completa, no publicar). Detalles y seguridad en `docs/KONSOLE.md`.
+
+## Cómo está hecho
+
+`src/command/` (una orden de `nuvia` por fila en `COMMANDS`, una plataforma por fila en `TARGETS` de `export.odin`):
+
+- `exe.odin` añade al `.exe` una sección con sus propios recursos (icono, versión) y el pack detrás. `tar.odin` escribe el `.tar` y el `.app`. `apk.odin` arma el `.apk`.
+- El programa lleva dentro una marca (`Runtime_Mark` en `engine/program.odin`) donde el exportador escribe dónde está el pack y cuánto mide. En Linux, macOS y
+  Android el pack va aparte (`game.npk`). Una plantilla sin marca es de antes de esto.
+- `RUNTIME_LEVEL` sube cuando lo que hace esta versión de Nuvia puede no funcionar en las plantillas de la anterior.
+- Pruebas: `tests/command_test.odin` exporta de verdad con plantillas inventadas y lee lo que sale.

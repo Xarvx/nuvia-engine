@@ -70,7 +70,7 @@ init :: proc(headless := false, editor := false, no_project := false) -> bool {
 	ptext, ok := vfs_read_string("project.nuvia")
 	if no_project { ptext, ok = "name = \"Nuvia\"\nwidth = 1280\nheight = 720\n", true } // welcome screen: no project yet
 	if !ok {
-		fmt.eprintln("error: project.nuvia not found (run from a project folder or pass its path)")
+		cannot_start("project.nuvia is not there")
 		return false
 	}
 	warnings := make([dynamic]string, context.temp_allocator)
@@ -83,7 +83,7 @@ init :: proc(headless := false, editor := false, no_project := false) -> bool {
 
 	if !headless {
 		if SDL.Init({.VIDEO, .EVENTS}) != 0 {
-			fmt.eprintln("SDL_Init failed:", SDL.GetError())
+			cannot_start("there is no screen to play on (%s)", SDL.GetError())
 			return false
 		}
 		pads_init()

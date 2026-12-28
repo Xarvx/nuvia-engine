@@ -10,15 +10,9 @@ import "../engine"
 // What the editor remembers of the person who uses it, whatever the project: ~/.nuvia/editor.txt, a `key = value` in each line.
 // The list of their projects is beside it (welcome.odin).
 
-home_dir :: proc() -> string {
-	h := os.get_env("USERPROFILE", context.temp_allocator)
-	if h == "" { h = os.get_env("HOME", context.temp_allocator) }
-	return engine.normalize_path(h)
-}
-
 // "" in a test: it starts from nothing and leaves everything as it was.
 @(private = "file")
-user_file :: proc(name: string) -> string { return selftest_wanted() ? "" : fmt.tprintf("%s/.nuvia/%s", home_dir(), name) }
+user_file :: proc(name: string) -> string { return selftest_wanted() ? "" : fmt.tprintf("%s/.nuvia/%s", engine.home_dir(), name) }
 
 user_file_read :: proc(name: string) -> string {
 	path := user_file(name)

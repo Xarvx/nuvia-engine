@@ -60,6 +60,7 @@ check_settings :: proc(names: ^Names) {
 		need(names, true, fmt.tprintf("autoload.%s", a.name), a.path)
 	}
 	need(names, false, "icon", p.icon)
+	if p.package_name != "" { if problem := package_problem(p.package_name); problem != "" { warn("project.nuvia: package: %s", problem) } }
 	for f in p.font_fallback { need(names, false, "font_fallback", f) }
 	for code, f in p.font_lang { need(names, false, fmt.tprintf("font.%s", code), f) }
 	for code, list in p.fallback_lang { for f in list { need(names, false, fmt.tprintf("font_fallback.%s", code), f) } }

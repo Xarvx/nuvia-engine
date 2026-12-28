@@ -113,7 +113,7 @@ cells_from_rows :: proc(rows: [][]string) -> (cells: [dynamic]Cell, langs: [dyna
 		case "": 
 		case:
 			append(&lang_c, i)
-			append(&langs, name)
+			append(&langs, lang_code(h))
 		}
 	}
 	if key_c < 0 { return cells, langs, "the first row needs a 'key' column" }
@@ -133,13 +133,31 @@ cells_from_csv :: proc(text: string) -> ([dynamic]Cell, [dynamic]string, string)
 	return cells_from_rows(uni.csv_parse(text, uni.csv_detect_sep(text)))
 }
 
+// The object that a JSON text is, in the temp allocator; nil = it is something else.
+json_object :: proc(text: []byte, whole_numbers := false) -> (obj: json.Object, problem: string) {
+	// the reader calls itself for what is inside: a file made on purpose would leave it without room
+	deep, most, quoted := 0, 0, false
+	for i := 0; i < len(text); i += 1 {
+		switch text[i] {
+		case '"': quoted = !quoted
+		case '\\': if quoted { i += 1 }
+		case '{', '[': if !quoted { deep += 1; most = max(most, deep) }
+		case '}', ']': if !quoted { deep -= 1 }
+		}
+	}
+	if most > 200 { return nil, "not valid JSON (one thing inside another too many times)" }
+	val, err := json.parse(text, parse_integers = whole_numbers, allocator = context.temp_allocator)
+	if err != .None { return nil, fmt.tprintf("not valid JSON (%v)", err) }
+	obj, _ = val.(json.Object)
+	return obj, ""
+}
+
 cells_from_json :: proc(text: string) -> (cells: [dynamic]Cell, langs: [dynamic]string, err: string) {
 	cells = make([dynamic]Cell, context.temp_allocator)
 	langs = make([dynamic]string, context.temp_allocator)
-	val, jerr := json.parse(transmute([]byte)text, allocator = context.temp_allocator)
-	if jerr != .None { return cells, langs, fmt.tprintf("not valid JSON (%v)", jerr) }
-	obj, ok := val.(json.Object)
-	if !ok { return cells, langs, "the JSON must be an object: { \"key\": { \"en\": \"...\" } }" }
+	obj, problem := json_object(transmute([]byte)text)
+	if problem != "" { return cells, langs, problem }
+	if obj == nil { return cells, langs, "the JSON must be an object: { \"key\": { \"en\": \"...\" } }" }
 	keys := make([dynamic]string, context.temp_allocator)
 	for k in obj { append(&keys, k) }
 	slice.sort(keys[:])
@@ -152,6 +170,7 @@ cells_from_json :: proc(text: string) -> (cells: [dynamic]Cell, langs: [dynamic]
 			if k == "_note" { append(&cells, Cell{key = key, note = string(s)}); continue }
 			lang, form := k, ""
 			if d := strings.index_byte(k, '.'); d >= 0 { lang, form = k[:d], k[d + 1:] }
+			lang = lang_code(lang)
 			seen := false
 			for l in langs { if l == lang { seen = true } }
 			if !seen { append(&langs, lang) }
@@ -169,6 +188,8 @@ cell_slot :: proc(c: Cell) -> string { return c.form == "" ? c.lang : fmt.tprint
 plan_import :: proc(t: ^Nlf, cells: []Cell) -> [dynamic]Change {
 	out := make([dynamic]Change, context.temp_allocator)
 	for c in cells {
+		c := c
+		if c.lang != "" { c.lang = nlf_language(t, c.lang) }
 		e := nlf_find(t, c.key)
 		if c.lang == "" { // note
 			if e == nil || e.note != c.note { append(&out, Change{cell = c, kind = e == nil ? .New_Text : .Changed, old = e != nil ? e.note : ""}) }
@@ -186,7 +207,7 @@ apply_import :: proc(t: ^Nlf, changes: []Change, langs: []string) {
 	for l in langs { nlf_add_language(t, l) }
 	for ch in changes {
 		c := ch.cell
-		if c.lang == "" { e := nlf_ensure(t, c.key); e.note = strings.clone(c.note); continue }
+		if c.lang == "" { set_text(&nlf_ensure(t, c.key).note, c.note); continue }
 		nlf_set(t, c.key, cell_slot(c), c.text)
 	}
 }

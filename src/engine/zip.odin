@@ -1,91 +1,136 @@
 package engine
 
-// Minimal ZIP reader/writer for .xlsx files (no dependency): writing stores entries uncompressed, reading handles stored and deflate.
-
 import "core:compress/deflate"
 import "core:encoding/endian"
 import "core:hash"
-import "core:strings"
 
-Zip_Writer :: struct {
+// ZIP files: spreadsheets (.xlsx) and the games of Android (.apk). What is written goes without compressing; what is read may
+// come compressed (deflate).
+
+Zip :: struct {
+	file:    ^File_Out,     // where it goes; nil = `buf`
 	buf:     [dynamic]byte,
-	central: [dynamic]byte,
+	at:      int,           // how much there is
+	index:   [dynamic]byte, // it goes at the end
 	count:   int,
+	too_big: bool,          // it does not fit in a ZIP: 4 GB, 65535 files
 }
 
-zip_put16 :: proc(b: ^[dynamic]byte, v: u16) { t: [2]byte; endian.put_u16(t[:], .Little, v); append(b, ..t[:]) }
-zip_put32 :: proc(b: ^[dynamic]byte, v: u32) { t: [4]byte; endian.put_u32(t[:], .Little, v); append(b, ..t[:]) }
+@(private = "file")
+zip_put :: proc(z: ^Zip, data: []byte) {
+	if z.file != nil { file_out_write(z.file, data) } else { append(&z.buf, ..data) }
+	z.at += len(data)
+}
 
-zip_write_add :: proc(z: ^Zip_Writer, name: string, data: []byte) {
-	crc := hash.crc32(data)
-	off := u32(len(z.buf))
-	// local header
-	zip_put32(&z.buf, 0x04034b50); zip_put16(&z.buf, 20); zip_put16(&z.buf, 0x0800) // UTF-8 names
-	zip_put16(&z.buf, 0); zip_put16(&z.buf, 0); zip_put16(&z.buf, 0x21) // stored, fixed time/date
-	zip_put32(&z.buf, crc); zip_put32(&z.buf, u32(len(data))); zip_put32(&z.buf, u32(len(data)))
-	zip_put16(&z.buf, u16(len(name))); zip_put16(&z.buf, 0)
-	append(&z.buf, ..transmute([]byte)name)
-	append(&z.buf, ..data)
-	// central directory entry
-	c := &z.central
-	zip_put32(c, 0x02014b50); zip_put16(c, 20); zip_put16(c, 20); zip_put16(c, 0x0800)
-	zip_put16(c, 0); zip_put16(c, 0); zip_put16(c, 0x21)
-	zip_put32(c, crc); zip_put32(c, u32(len(data))); zip_put32(c, u32(len(data)))
-	zip_put16(c, u16(len(name))); zip_put16(c, 0); zip_put16(c, 0); zip_put16(c, 0); zip_put16(c, 0)
-	zip_put32(c, 0); zip_put32(c, off)
-	append(c, ..transmute([]byte)name)
+@(private = "file")
+Numbers :: struct { bytes: [64]byte, n: int }
+@(private = "file")
+two :: proc(b: ^Numbers, values: ..int) { for v in values { endian.put_u16(b.bytes[b.n:], .Little, u16(v)); b.n += 2 } }
+@(private = "file")
+four :: proc(b: ^Numbers, values: ..int) { for v in values { endian.put_u32(b.bytes[b.n:], .Little, u32(v)); b.n += 4 } }
+
+// Adds a file as it is. Its first byte is left at a multiple of `align`: what the system maps in memory needs it.
+zip_add :: proc(z: ^Zip, name: string, data: []byte, align := 1) { zip_add_packed(z, name, 0, hash.crc32(data), len(data), data, align) }
+
+// The same, when it is already compressed: `method` says how, and `size` what it is without compressing.
+zip_add_packed :: proc(z: ^Zip, name: string, method: int, crc: u32, size: int, data: []byte, align := 1) {
+	FULL :: int(max(u32))
+	if z.count >= 0xFFFF || len(name) > 0xFFFF || size > FULL || z.at + len(data) + len(name) > FULL - 1 << 20 { z.too_big = true; return }
+	pad := (align - (z.at + 30 + len(name)) % align) % align
+	if pad > 0 && pad < 4 { pad += align } // it goes in an extra field, which has a head of 4 bytes
+	from := z.at
+	head: Numbers
+	four(&head, 0x04034b50)
+	two(&head, 20, 0x0800, method, 0, 0x21) // for version 2.0, names in UTF-8, 1 January 1980
+	four(&head, int(crc), len(data), size)
+	two(&head, len(name), pad)
+	zip_put(z, head.bytes[:head.n])
+	zip_put(z, transmute([]byte)name)
+	if pad > 0 {
+		empty: [4096]byte
+		extra: Numbers
+		two(&extra, 0xD935, pad - 4) // the one of Android's own tools for this
+		zip_put(z, extra.bytes[:extra.n])
+		for left := pad - 4; left > 0; left -= len(empty) { zip_put(z, empty[:min(left, len(empty))]) }
+	}
+	zip_put(z, data)
+
+	line: Numbers
+	four(&line, 0x02014b50)
+	two(&line, 20, 20, 0x0800, method, 0, 0x21)
+	four(&line, int(crc), len(data), size)
+	two(&line, len(name), 0, 0, 0, 0) // no extra, no comment, first disk, nothing special
+	four(&line, 0, from)
+	append(&z.index, ..line.bytes[:line.n])
+	append(&z.index, name)
 	z.count += 1
 }
 
-zip_write_finish :: proc(z: ^Zip_Writer) -> []byte {
-	start := u32(len(z.buf))
-	append(&z.buf, ..z.central[:])
-	zip_put32(&z.buf, 0x06054b50); zip_put16(&z.buf, 0); zip_put16(&z.buf, 0)
-	zip_put16(&z.buf, u16(z.count)); zip_put16(&z.buf, u16(z.count))
-	zip_put32(&z.buf, u32(len(z.central))); zip_put32(&z.buf, start); zip_put16(&z.buf, 0)
-	return z.buf[:]
+// Gives what there is in `buf`. False = it was too big.
+zip_end :: proc(z: ^Zip) -> (all: []byte, ok: bool) {
+	from := z.at
+	zip_put(z, z.index[:])
+	end: Numbers
+	four(&end, 0x06054b50)
+	two(&end, 0, 0, z.count, z.count)
+	four(&end, len(z.index), from)
+	two(&end, 0)
+	zip_put(z, end.bytes[:end.n])
+	return z.buf[:], !z.too_big
 }
 
-// The bytes of one entry (stored or deflate), or ok = false.
-zip_read_entry :: proc(zip: []byte, name: string, allocator := context.temp_allocator) -> (data: []byte, ok: bool) {
-	n := len(zip)
-	if n < 22 { return }
-	eocd := -1
-	for i := n - 22; i >= max(0, n - 22 - 65535); i -= 1 { if zip[i] == 0x50 && zip[i + 1] == 0x4b && zip[i + 2] == 5 && zip[i + 3] == 6 { eocd = i; break } }
-	if eocd < 0 { return }
-	count, _ := endian.get_u16(zip[eocd + 10:], .Little)
-	off32, _ := endian.get_u32(zip[eocd + 16:], .Little)
-	p := int(off32)
-	for _ in 0 ..< int(count) {
-		if p + 46 > n { return }
-		method, _ := endian.get_u16(zip[p + 10:], .Little)
-		csize, _ := endian.get_u32(zip[p + 20:], .Little)
-		usize, _ := endian.get_u32(zip[p + 24:], .Little)
-		nlen, _ := endian.get_u16(zip[p + 28:], .Little)
-		xlen, _ := endian.get_u16(zip[p + 30:], .Little)
-		clen, _ := endian.get_u16(zip[p + 32:], .Little)
-		lho, _ := endian.get_u32(zip[p + 42:], .Little)
-		ename := string(zip[p + 46:p + 46 + int(nlen)])
-		if ename == name {
-			l := int(lho)
-			if l + 30 > n { return }
-			lnl, _ := endian.get_u16(zip[l + 26:], .Little)
-			lxl, _ := endian.get_u16(zip[l + 28:], .Little)
-			start := l + 30 + int(lnl) + int(lxl)
-			if start + int(csize) > n { return }
-			raw := zip[start:start + int(csize)]
-			switch method {
-			case 0: return raw, true
-			case 8:
-				out := make([dynamic]byte, 0, int(usize), allocator)
-				if err := deflate.decompress_raw(&out, raw, int(usize), allocator = allocator); err != nil { return }
-				return out[:], true
-			}
-			return
-		}
-		p += 46 + int(nlen) + int(xlen) + int(clen)
+Zip_File :: struct {
+	name:   string,
+	method: int,
+	crc:    u32,
+	size:   int,    // without compressing
+	data:   []byte, // as it is in the ZIP
+}
+
+// Goes over the files of a ZIP: `at` starts being 0. Nothing in it is trusted: what is damaged ends the list.
+zip_next :: proc(zip: []byte, at: ^int) -> (f: Zip_File, ok: bool) {
+	number :: proc(b: []byte, at, size: int) -> int {
+		if at < 0 || at + size > len(b) { return -1 }
+		if size == 2 { v, _ := endian.get_u16(b[at:], .Little); return int(v) }
+		v, _ := endian.get_u32(b[at:], .Little)
+		return int(v)
 	}
+	piece :: proc(b: []byte, at, size: int) -> ([]byte, bool) {
+		if at < 0 || size < 0 || at > len(b) || size > len(b) - at { return nil, false }
+		return b[at:][:size], true
+	}
+	if at^ == 0 {
+		end := len(zip) - 22 // there may be a comment after the end
+		for end >= max(0, len(zip) - 22 - 0xFFFF) && number(zip, end, 4) != 0x06054b50 { end -= 1 }
+		if number(zip, end, 4) != 0x06054b50 { return }
+		at^ = number(zip, end + 16, 4)
+		if at^ <= 0 { return }
+	}
+	p := at^
+	if number(zip, p, 4) != 0x02014b50 || p + 46 > len(zip) { return }
+	name := piece(zip, p + 46, number(zip, p + 28, 2)) or_return
+	at^ = p + 46 + len(name) + number(zip, p + 30, 2) + number(zip, p + 32, 2)
+	own := number(zip, p + 42, 4)
+	f = {string(name), number(zip, p + 10, 2), u32(number(zip, p + 16, 4)), number(zip, p + 24, 4), nil}
+	if number(zip, own, 4) != 0x04034b50 || own + 30 > len(zip) { return }
+	f.data, ok = piece(zip, own + 30 + number(zip, own + 26, 2) + number(zip, own + 28, 2), number(zip, p + 20, 4))
 	return
 }
 
-_ :: strings
+// What a file of a ZIP says.
+zip_read :: proc(zip: []byte, name: string, allocator := context.temp_allocator) -> (data: []byte, ok: bool) {
+	at := 0
+	for f in zip_next(zip, &at) {
+		if f.name != name { continue }
+		switch f.method {
+		case 0: return f.data, true
+		case 8:
+			if f.size > len(f.data) * 1100 { return } // deflate does not compress more than that: the size is a lie
+			out := make([dynamic]byte, 0, f.size, allocator)
+			if err := deflate.decompress_raw(&out, f.data, f.size, allocator = allocator); err != nil { return }
+			return out[:], true
+		}
+		return
+	}
+	return
+}

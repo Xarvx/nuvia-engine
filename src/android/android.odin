@@ -70,12 +70,6 @@ sdl_main :: proc "c" (argc: c.int, argv: [^]cstring) -> c.int {
 	fmt.println("Nuvia", engine.ENGINE_VERSION, "starting (Android)")
 
 	pack := load_pack()
-	if pack == nil || !engine.vfs_mount_pack(pack) {
-		fmt.eprintln("error: assets/game.npk missing or invalid")
-		return 1
-	}
-	if !engine.init() { return 1 }
-	ok := engine.run()
-	engine.shutdown()
-	return ok ? 0 : 1
+	if pack == nil || !engine.vfs_mount_pack(pack) { engine.cannot_start(engine.INCOMPLETE); return 1 }
+	return engine.play() ? 0 : 1
 }

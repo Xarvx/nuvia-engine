@@ -218,7 +218,7 @@ tr_export :: proc(json_fmt: bool, sep: u8) {
 	rel := fmt.tprintf("export/%s.%s", base, ext)
 	os.make_directory_all(project_path("export"))
 	text := json_fmt ? engine.nlf_to_json(tr.table) : engine.nlf_to_csv(tr.table, sep)
-	if engine.write_file(project_path(rel), transmute([]byte)text) {
+	if engine.write_file_whole(project_path(rel), transmute([]byte)text) {
 		set_status("Exported %s", rel)
 		log_event(.Add, "Exported texts to %s", rel)
 	} else { set_status("ERROR: could not write %s", rel) }
@@ -229,7 +229,7 @@ tr_export_xlsx :: proc() {
 	base := strings.trim_suffix(tr.files[tr.cur][strings.last_index_byte(tr.files[tr.cur], '/') + 1:], ".nlf")
 	rel := fmt.tprintf("export/%s.xlsx", base)
 	os.make_directory_all(project_path("export"))
-	if engine.write_file(project_path(rel), engine.rows_to_xlsx(engine.nlf_rows(tr.table)[:])) {
+	if engine.write_file_whole(project_path(rel), engine.rows_to_xlsx(engine.nlf_rows(tr.table)[:])) {
 		set_status("Exported %s", rel)
 		log_event(.Add, "Exported texts to %s", rel)
 	} else { set_status("ERROR: could not write %s", rel) }
@@ -244,9 +244,9 @@ tr_export_po :: proc() {
 	os.make_directory_all(project_path("export"))
 	n := 0
 	for l in t.languages {
-		if engine.write_file(project_path(fmt.tprintf("export/%s.%s.po", base, l)), transmute([]byte)engine.nlf_to_po(t, l, fallback)) { n += 1 }
+		if engine.write_file_whole(project_path(fmt.tprintf("export/%s.%s.po", base, l)), transmute([]byte)engine.nlf_to_po(t, l, fallback)) { n += 1 }
 	}
-	engine.write_file(project_path(fmt.tprintf("export/%s.pot", base)), transmute([]byte)engine.nlf_to_po(t, fallback, fallback, true))
+	engine.write_file_whole(project_path(fmt.tprintf("export/%s.pot", base)), transmute([]byte)engine.nlf_to_po(t, fallback, fallback, true))
 	set_status("Exported %d .po files + .pot to export/", n)
 	log_event(.Add, "Exported %d .po files to export/", n)
 }
@@ -267,9 +267,9 @@ tr_import_open :: proc(path: string) {
 		hint := ""
 		parts := strings.split(path[strings.last_index_byte(path, '/') + 1:], ".", context.temp_allocator) // game.es.po
 		if len(parts) >= 3 { hint = parts[len(parts) - 2] }
-		cells, langs, err = engine.cells_from_po(string(data), hint)
-	case strings.has_suffix(path, ".json"): cells, langs, err = engine.cells_from_json(string(data))
-	case: cells, langs, err = engine.cells_from_csv(string(data))
+		cells, langs, err = engine.cells_from_po(uni.text_of(data), hint, tr.table)
+	case strings.has_suffix(path, ".json"): cells, langs, err = engine.cells_from_json(uni.text_of(data))
+	case: cells, langs, err = engine.cells_from_csv(uni.text_of(data))
 	}
 	imp.err = strings.clone(err)
 	if err == "" && tr.table != nil {

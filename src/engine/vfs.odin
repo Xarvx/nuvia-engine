@@ -2,15 +2,12 @@ package engine
 
 import "core:encoding/endian"
 import "core:fmt"
-import "core:path/filepath"
 import "core:strings"
 
 // Virtual file system: reads game files either from a project folder on disk
 // (development) or from an .npk pack (exported games). Paths always use '/'.
 
-NPK_MAGIC        :: "NPK1"
-NPK_FOOTER_MAGIC :: "NPKF"
-NPK_FOOTER_SIZE  :: 12 // u64 offset + 4 magic
+NPK_MAGIC :: "NPK1"
 
 VFS :: struct {
 	root:    string,            // project dir when running from disk
@@ -47,30 +44,7 @@ normalize_path :: proc(p: string) -> string {
 	return strings.concatenate({start, strings.join(parts[:], "/", context.temp_allocator)}, context.temp_allocator)
 }
 
-vfs_mount_dir :: proc(dir: string) { vfs.root = dir }
-
-// Try to mount a pack appended to `exe_path`, or `<exe dir>/game.npk`.
-vfs_mount_embedded :: proc(exe_path: string) -> bool {
-	if data, ok := map_file(exe_path); ok {
-		if len(data) > NPK_FOOTER_SIZE && string(data[len(data) - 4:]) == NPK_FOOTER_MAGIC {
-			end := len(data) - NPK_FOOTER_SIZE
-			off, _ := endian.get_u64(data[end:], .Little)
-			if off < u64(end) && vfs_mount_pack(data[off:end]) { return true }
-			fmt.eprintln("error: the game's files inside the executable are damaged")
-		}
-		unmap_file(data)
-	}
-	dir := filepath.dir(exe_path)
-	// next to the executable, or (macOS .app bundle) in ../Resources
-	for pack_path in ([]string{fmt.tprintf("%s/game.npk", dir), fmt.tprintf("%s/../Resources/game.npk", dir)}) {
-		if data, ok := map_file(pack_path); ok {
-			if vfs_mount_pack(data) { return true }
-			fmt.eprintfln("error: %s is damaged", pack_path)
-			unmap_file(data)
-		}
-	}
-	return false
-}
+vfs_mount_dir :: proc(dir: string) { vfs.root = dir } // `dir` is kept: it has to last
 
 // `data` is kept while the game runs. Nothing changes unless the whole pack makes sense.
 vfs_mount_pack :: proc(data: []byte) -> bool {
