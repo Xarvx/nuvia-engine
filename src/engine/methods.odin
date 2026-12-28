@@ -45,20 +45,20 @@ NODE_METHODS := [?]Node_Method{
 	{kinds = KINDS_ALL, use = "is_inside_tree() -> bool", run = proc(n: ^Node, a: []ks.Value) -> ks.Value { return n.in_tree }},
 
 	// ---- moving
-	{kinds = KINDS_2D, use = "translate(by: Vec2)", run = proc(n: ^Node, a: []ks.Value) -> ks.Value { n.position += a[0].(ks.Vec2); return nil }},
-	{kinds = KINDS_2D, use = "rotate(degrees: float)", run = proc(n: ^Node, a: []ks.Value) -> ks.Value { n.rotation += f32(a[0].(f64)); return nil }},
+	{kinds = KINDS_2D, use = "translate(by: Vec2)", run = proc(n: ^Node, a: []ks.Value) -> ks.Value { give(n, &n.position, n.position + a[0].(ks.Vec2)); return nil }},
+	{kinds = KINDS_2D, use = "rotate(degrees: float)", run = proc(n: ^Node, a: []ks.Value) -> ks.Value { give(n, &n.rotation, n.rotation + f32(a[0].(f64))); return nil }},
 	{kinds = KINDS_2D, use = "look_at(target: Vec2)", run = proc(n: ^Node, a: []ks.Value) -> ks.Value {
 		d := a[0].(ks.Vec2) - world_flip(node_global_transform(n).o) // both in the user's space
 		if d != {} { n.rotation = math.atan2(d.y, d.x) / DEG }
 		return nil
 	}},
-	{kinds = KINDS_3D, use = "translate(by: Vec3)", run = proc(n: ^Node, a: []ks.Value) -> ks.Value { n.pos3 += a[0].(ks.Vec3); return nil }}, // in the axes of its parent
+	{kinds = KINDS_3D, use = "translate(by: Vec3)", run = proc(n: ^Node, a: []ks.Value) -> ks.Value { give(n, &n.pos3, n.pos3 + a[0].(ks.Vec3)); return nil }}, // in the axes of its parent
 	{kinds = KINDS_3D, use = "translate_local(by: Vec3)", run = proc(n: ^Node, a: []ks.Value) -> ks.Value { // in its own axes
 		by, m := a[0].(ks.Vec3), rot_matrix(n.rot3)
-		n.pos3 += mat_col(m, 0) * by.x + mat_col(m, 1) * by.y + mat_col(m, 2) * by.z
+		give(n, &n.pos3, n.pos3 + mat_col(m, 0) * by.x + mat_col(m, 1) * by.y + mat_col(m, 2) * by.z)
 		return nil
 	}},
-	{kinds = KINDS_3D, use = "rotate(degrees: Vec3)", run = proc(n: ^Node, a: []ks.Value) -> ks.Value { n.rot3 += a[0].(ks.Vec3); return nil }},
+	{kinds = KINDS_3D, use = "rotate(degrees: Vec3)", run = proc(n: ^Node, a: []ks.Value) -> ks.Value { give(n, &n.rot3, n.rot3 + a[0].(ks.Vec3)); return nil }},
 	{kinds = KINDS_3D, use = "look_at(target: Vec3, up: Vec3 = null)", run = proc(n: ^Node, a: []ks.Value) -> ks.Value {
 		n.rot3 = look_rotation(mat_col(node_global_matrix3(n), 3), a[0].(ks.Vec3), a[1].(ks.Vec3) or_else {0, 1, 0})
 		return nil
@@ -66,7 +66,7 @@ NODE_METHODS := [?]Node_Method{
 	{kinds = KINDS_3D, use = "orbit(target: Vec3, yaw: float, pitch: float, distance: float)", run = proc(n: ^Node, a: []ks.Value) -> ks.Value { // around it and looking at it: for cameras
 		t := a[0].(ks.Vec3)
 		yaw, pitch := f32(a[1].(f64)) * DEG, clamp(f32(a[2].(f64)), -89, 89) * DEG
-		n.pos3 = t + Vec3{math.sin(yaw) * math.cos(pitch), math.sin(pitch), math.cos(yaw) * math.cos(pitch)} * f32(max(a[3].(f64), 0.01))
+		if !give(n, &n.pos3, t + Vec3{math.sin(yaw) * math.cos(pitch), math.sin(pitch), math.cos(yaw) * math.cos(pitch)} * f32(max(a[3].(f64), 0.01))) { return nil }
 		n.rot3 = look_rotation(n.pos3, t, {0, 1, 0})
 		return nil
 	}},
@@ -75,8 +75,8 @@ NODE_METHODS := [?]Node_Method{
 	{kinds = KINDS_BODY2D, use = "push(impulse: Vec2)", run = proc(n: ^Node, a: []ks.Value) -> ks.Value { physics2d_push(n, dir_flip(a[0].(ks.Vec2))); return nil }},
 	{kinds = {.Mesh3D}, use = "push(impulse: Vec3)", run = proc(n: ^Node, a: []ks.Value) -> ks.Value { physics3d_push(n, a[0].(ks.Vec3)); return nil }},
 	{kinds = KINDS_WALKER, use = "jump(speed: float) -> bool", run = proc(n: ^Node, a: []ks.Value) -> ks.Value { // only from the floor. It tells whether it jumped
-		if !n.on_floor { return false }
-		if n.kind == .Walker2D { n.velocity.y = -f32(a[0].(f64)) } else { n.vel3.y = f32(a[0].(f64)) } // up, whatever the axis
+		up := f32(a[0].(f64))
+		if !n.on_floor || !(n.kind == .Walker2D ? give(n, &n.velocity.y, -up) : give(n, &n.vel3.y, up)) { return false } // up, whatever the axis
 		n.on_floor = false
 		return true
 	}},
@@ -133,6 +133,14 @@ NODE_METHODS := [?]Node_Method{
 		return cell_value(tm_local_to_map(n, transform_xform(transform_inverse(node_global_transform(n)), world_flip(a[0].(ks.Vec2)))))
 	}},
 	{kinds = {.TileMap}, use = "map_to_local(cell: Vec2) -> Vec2", run = proc(n: ^Node, a: []ks.Value) -> ks.Value { return dir_flip((a[0].(ks.Vec2) + {0.5, 0.5}) * n.tile_size) }}, // its centre
+}
+
+// What a method works out for a node. False = the numbers are so large that it would be nowhere: the script hears about it.
+@(private)
+give :: proc(n: ^Node, to: ^$T, v: T) -> bool {
+	if v - v != (T{}) { ks.rt_error(&g.interp, 0, "the numbers are too large for %s", n.name); return false }
+	to^ = v
+	return true
 }
 
 @(private = "file")

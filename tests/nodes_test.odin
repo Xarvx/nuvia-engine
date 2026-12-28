@@ -30,6 +30,53 @@ project_with :: proc(files: ..[2]string) -> string {
 
 // ---------------- properties and methods ----------------
 
+// A script can ask for anything. Nothing may be left with numbers that are not numbers: the physics and the drawing would break.
+@(test)
+methods_with_huge_numbers :: proc(t: ^testing.T) {
+	with_game(t, proc(t: ^testing.T) {
+		for kind in engine.Node_Kind {
+			for &m in engine.node_methods() {
+				if kind not_in m.kinds || m.host.name == "queue_free" { continue }
+				for big in ([]f64{1e300, -3e38, 1e30}) {
+					n := new_in(engine.g.root, kind, "N")
+					n.on_floor = true
+					args := make([dynamic]ks.Value, context.temp_allocator)
+					for p in m.host.params {
+						#partial switch p.type {
+						case .Float: append(&args, big)
+						case .Int:   append(&args, i64(clamp(big, -9e18, 9e18)))
+						case .Vec2:  append(&args, ks.Vec2{f32(clamp(big, -3e38, 3e38)), 1})
+						case .Vec3:  append(&args, ks.Vec3{f32(clamp(big, -3e38, 3e38)), 1, -1e38})
+						case .String: append(&args, "x")
+						case: append(&args, nil)
+						}
+					}
+					for _ in 0 ..< 4 {
+						n.native.vt.call(&engine.g.interp, &n.native, m.host.name, args[:])
+						engine.g.interp.failed = false // each one is as if from a script of its own
+					}
+					rest: f64
+					engine.step(1.0 / 60, &rest)
+					for &p in engine.PROPS {
+						if kind not_in p.kinds { continue }
+						good := true
+						#partial switch v in engine.prop_get(n, &p) {
+						case f64: good = v - v == 0
+						case ks.Vec2: good = v - v == {}
+						case ks.Vec3: good = v - v == {}
+						}
+						testing.expectf(t, good, "%v.%s with %v leaves %s = %v", kind, m.host.name, big, p.name, engine.prop_get(n, &p))
+					}
+					engine.node_destroy(n)
+				}
+			}
+		}
+		what_it_said()
+		_, got := run_main("var n = Node2D.new()\nn.rotate(1e300)\nprint(\"next\")\nprint(n.rotation)")
+		testing.expectf(t, strings.contains(got, "main.ks:3: the numbers are too large for Node2D"), "%s", got)
+	})
+}
+
 @(test)
 every_property_takes_what_it_gives :: proc(t: ^testing.T) {
 	with_game(t, proc(t: ^testing.T) {

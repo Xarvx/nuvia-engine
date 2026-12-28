@@ -2,6 +2,7 @@ package tests
 
 import "base:runtime"
 import "core:encoding/base64"
+import "core:fmt"
 import "core:os"
 import "core:strings"
 import "core:sync"
@@ -38,8 +39,14 @@ model_obj :: proc(t: ^testing.T) {
 		for n in m.nrm { testing.expect(t, n == {0, 0, 1}) } // made for the quad, read (and made 1 long) for the triangle
 		testing.expect(t, m.uv[0] == {0, 1} && m.uv[2] == {1, 0}) // v counts from the top here
 
-		_, err = engine.parse_model("x.obj", transmute([]u8)string("v 0 0 0\nf 1 2 3\n"))
-		testing.expect_value(t, err, "line 2: a face uses a point that does not exist")
+		free_all(context.temp_allocator) // it is not of one frame
+		for i in 0 ..< 64 { _ = make([]u8, 256, context.temp_allocator) }
+		testing.expect(t, m.hi == {1, 1, 0} && m.pos[2] == {1, 1, 0} && m.nrm[2] == {0, 0, 1} && m.parts[0].count == 9)
+
+		for bad in ([]string{"f 1 2 3", "f 1 0 1", "f 1 -2 1", "f 1/1 1 1", "f 1 x 1", "f 1//1 1 1"}) {
+			_, err = engine.parse_model("x.obj", transmute([]u8)strings.concatenate({"v 0 0 0\n", bad, "\n"}))
+			testing.expectf(t, err == "line 2: a face uses a point that does not exist", "%s: %s", bad, err)
+		}
 		_, err = engine.parse_model("x.obj", transmute([]u8)string("v 0 0 0\n"))
 		testing.expect_value(t, err, "it has no triangles")
 
@@ -64,6 +71,167 @@ model_glb :: proc(t: ^testing.T) {
 		testing.expect(t, m.parts[0].image == m.parts[3].image)
 		testing.expectf(t, near3(m.parts[2].color.r, 0.66, 0.01), "colours come back as they were chosen: %v", m.parts[2].color)
 		testing.expect_value(t, m.images[0].levels[len(m.images[0].levels) - 1].w, 1)
+	})
+}
+
+// A face can go inwards: an arrow, an L. All of it is drawn, once, and nothing that is out of it.
+@(test)
+model_faces_inwards :: proc(t: ^testing.T) {
+	with_models(t, proc(t: ^testing.T, root: ^engine.Node) {
+		Shape :: struct { text: string, area: f32, triangles: int }
+		for s in ([]Shape{
+			{"v 0 0 0\nv 0 0 1\nv 0 1 1\nv 0 1 0\nf 1 2 3 4\n", 1, 2},
+			{"v 0.2 0 0.2\nv 0 0 1\nv -1 0 -1\nv 1 0 0\nf 1 2 3 4\n", 0, 2}, // an arrow, whose first corner is the one inside
+			{"v 0 0 0\nv 2 0 0\nv 2 1 0\nv 1 1 0\nv 1 2 0\nv 0 2 0\nf 5 6 1 2 3 4\n", 3, 4}, // an L
+			{"v 0 0 0\nv 0.0002 0 0\nv 0.0002 0.0001 0\nv 0.0001 0.0001 0\nv 0.0001 0.0002 0\nv 0 0.0002 0\nf 6 5 4 3 2 1\n", 3e-8, 4}, // a tiny one, seen from behind
+		}) {
+			m, err := engine.parse_model("x.obj", transmute([]u8)s.text)
+			testing.expectf(t, err == "", "%s", err)
+			if err != "" { continue }
+			testing.expect_value(t, len(m.idx), s.triangles * 3)
+			area, all: f32
+			whole: engine.Vec3
+			for i := 0; i < len(m.idx); i += 3 {
+				a, b, c := m.pos[m.idx[i]], m.pos[m.idx[i + 1]], m.pos[m.idx[i + 2]]
+				k := engine.vcross(b - a, c - a) / 2
+				whole += k
+				all += engine.vlen(k)
+			}
+			area = engine.vlen(whole)
+			testing.expectf(t, near3(all / area, 1, 1e-3), "%s: its triangles cover each other: %v, and it has %v", s.text, all, area)
+			if s.area > 0 { testing.expectf(t, near3(area / s.area, 1, 1e-3), "%s: %v and not %v", s.text, area, s.area) }
+		}
+	})
+}
+
+// A .gltf with some numbers inside: `accessors` says how they are taken, all of them from the view 0.
+@(private = "file")
+gltf_of :: proc(numbers: []f32, body, accessors: string) -> []u8 {
+	bytes := (cast([^]u8)raw_data(numbers))[:len(numbers) * 4]
+	return transmute([]u8)fmt.tprintf(`{{"asset":{{"version":"2.0"}},%s,"accessors":[%s],"bufferViews":[{{"buffer":0,"byteLength":%d}}],"buffers":[{{"byteLength":%d,"uri":"data:application/octet-stream;base64,%s"}}]}}`,
+		body, accessors, len(bytes), len(bytes), base64.encode(bytes, allocator = context.temp_allocator))
+}
+
+@(test)
+model_triangle_kinds :: proc(t: ^testing.T) {
+	with_models(t, proc(t: ^testing.T, root: ^engine.Node) {
+		square := []f32{0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0, 0, 2, 0} // a strip of three
+		read :: proc(t: ^testing.T, numbers: []f32, mode, count: int, node := "") -> ^engine.Mesh {
+			m, err := engine.parse_model("x.gltf", gltf_of(numbers, fmt.tprintf(`"nodes":[{{"mesh":0%s}}],"meshes":[{{"primitives":[{{"attributes":{{"POSITION":0}},"mode":%d}}]}}]`, node, mode),
+				fmt.tprintf(`{{"bufferView":0,"componentType":5126,"count":%d,"type":"VEC3"}}`, count)))
+			testing.expectf(t, err == "", "%s", err)
+			return m
+		}
+		if m := read(t, square, 5, 5); m != nil {
+			testing.expect_value(t, len(m.idx), 9)
+			for n in m.nrm { testing.expectf(t, n == {0, 0, 1}, "the strip has a side that looks away: %v", m.nrm) }
+		}
+		if m := read(t, square, 5, 4, `,"scale":[-1,1,1]`); m != nil { for n in m.nrm { testing.expect(t, n == {0, 0, 1}, "a mirrored strip looks away") } }
+		fan := []f32{0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, -1, 1, 0}
+		if m := read(t, fan, 6, 5); m != nil {
+			testing.expect_value(t, len(m.idx), 9)
+			for n in m.nrm { testing.expectf(t, n == {0, 0, 1}, "the fan has a side that looks away: %v", m.nrm) }
+			testing.expect(t, m.lo == {-1, 0, 0} && m.hi == {1, 1, 0})
+		}
+	})
+}
+
+// Which of its pictures' places is used, and where they are moved to.
+@(test)
+model_picture_places :: proc(t: ^testing.T) {
+	with_models(t, proc(t: ^testing.T, root: ^engine.Node) {
+		numbers := []f32{0, 0, 0, 1, 0, 0, 0, 1, 0, /* uv 0 */ 9, 9, 9, 9, 9, 9, /* uv 1 */ 0, 0, 1, 0, 0, 1}
+		numbers[13] = transmute(f32)u32(0x7FC00000) // not a number, in the places that are not used
+		m, err := engine.parse_model("x.gltf", gltf_of(numbers, `"nodes":[{"mesh":0}],"meshes":[{"primitives":[{"attributes":{"POSITION":0,"TEXCOORD_0":1,"TEXCOORD_1":2},"material":0}]}],
+			"materials":[{"pbrMetallicRoughness":{"baseColorTexture":{"index":0,"texCoord":1,"extensions":{"KHR_texture_transform":{"offset":[0.5,0],"scale":[2,1],"rotation":1.5707963}}}}}]`,
+			`{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"},{"bufferView":0,"byteOffset":36,"componentType":5126,"count":3,"type":"VEC2"},{"bufferView":0,"byteOffset":60,"componentType":5126,"count":3,"type":"VEC2"}`))
+		testing.expectf(t, err == "", "%s", err)
+		if err != "" { return }
+		want := [3]engine.Vec2{{0.5, 0}, {0.5, 2}, {-0.5, 0}}
+		for uv, i in m.uv { testing.expectf(t, near3(uv.x, want[i].x, 1e-4) && near3(uv.y, want[i].y, 1e-4), "%v is not in %v", m.uv, want) }
+	})
+}
+
+// Things that a file can say and nobody can draw.
+@(test)
+model_odd_numbers :: proc(t: ^testing.T) {
+	with_models(t, proc(t: ^testing.T, root: ^engine.Node) {
+		MESH :: `"nodes":[{"mesh":0}],"meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}]`
+		PLACES :: `{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"}`
+		for bad in ([]u32{0x7FC00000, 0x7F800000, 0xFF800000, 0x7F000000}) { // not a number, endless, and only far too large
+			_, err := engine.parse_model("x.gltf", gltf_of({0, 0, 0, 1, 0, transmute(f32)bad, 0, 1, 0}, MESH, PLACES))
+			testing.expect_value(t, err, "it has points that are nowhere (damaged file?)")
+			_, err = engine.parse_model("x.gltf", gltf_of({0, 0, 0, 1, 0, 0, 0, 1, 0, 0, transmute(f32)bad, 0, 0, 0, 1, 1, 1},
+				MESH + `,"animations":[{"channels":[{"sampler":0,"target":{"node":0,"path":"translation"}}],"samplers":[{"input":1,"output":2}]}]`,
+				PLACES + `,{"bufferView":0,"byteOffset":36,"componentType":5126,"count":2,"type":"SCALAR"},{"bufferView":0,"byteOffset":44,"componentType":5126,"count":2,"type":"VEC3"}`))
+			testing.expect_value(t, err, "its animations do not add up (damaged file?)")
+		}
+		_, err := engine.parse_model("x.obj", transmute([]u8)string("v 0 0 0\nv nan 0 0\n"))
+		testing.expect_value(t, err, "line 2: bad vertex")
+	})
+}
+
+// A rope of 5000 bones, each one in the one before.
+@(test)
+model_long_chain :: proc(t: ^testing.T) {
+	with_models(t, proc(t: ^testing.T, root: ^engine.Node) {
+		LINKS :: 5000
+		sb := strings.builder_make(context.temp_allocator)
+		strings.write_string(&sb, `"scene":0,"scenes":[{"nodes":[0]}],"skins":[],"animations":[{}],"meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}],"nodes":[`)
+		for i in 0 ..< LINKS { fmt.sbprintf(&sb, `{{"name":"b%d","translation":[0,1,0],"children":[%d]}},`, i, i + 1) }
+		strings.write_string(&sb, `{"name":"end","mesh":0}]`)
+		m, err := engine.parse_model("x.gltf", gltf_of({0, 0, 0, 1, 0, 0, 0, 1, 0}, strings.to_string(sb), `{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"}`))
+		testing.expectf(t, err == "", "%s", err)
+		if err != "" { return }
+		testing.expectf(t, m.lo.y == LINKS && m.hi.y == LINKS + 1, "the end of the rope is at %v", m.lo)
+		testing.expect_value(t, len(engine.bone_names(m)), LINKS + 1)
+		testing.expect_value(t, engine.bone_names(m)[LINKS], "end")
+	})
+}
+
+// Names with spaces, letters written as %C3%B1, and the paths of another computer.
+@(test)
+model_files_beside :: proc(t: ^testing.T) {
+	with_models(t, proc(t: ^testing.T, root: ^engine.Node) {
+		red, blue := [4]u8{255, 0, 0, 255}, [4]u8{0, 0, 255, 255}
+		numbers := []f32{0, 0, 0, 1, 0, 0, 0, 1, 0}
+		project_with(
+			{"wall.obj", "mtllib my colours.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nusemtl Red wall\nf 1 2 3\nusemtl Red roof\nf 1 2 3\nusemtl Painted\nf 1 2 3\nusemtl Far\nf 1 2 3\n"},
+			{"my colours.mtl", "newmtl Red wall\nKd 1 0 0\nnewmtl Red roof\nKd 0.5 0 0\nnewmtl Painted\nmap_Kd -s 1 1 1 red.png\nnewmtl Far\nmap_Kd C:\\Users\\somebody\\my pictures\\blue sky.png\n"},
+			{"red.png", string(engine.png_of(red[:], 1, 1))}, {"blue sky.png", string(engine.png_of(blue[:], 1, 1))},
+			{"m/niño 1.bin", string((cast([^]u8)raw_data(numbers))[:36])},
+			{"m/x.gltf", `{"asset":{"version":"2.0"},"nodes":[{"mesh":0}],"meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}],"accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"}],
+				"bufferViews":[{"buffer":0,"byteLength":36}],"buffers":[{"byteLength":36,"uri":"ni%C3%B1o%201.bin"}]}`},
+		)
+		m := engine.load_model("wall.obj")
+		testing.expect(t, m != nil && len(m.parts) == 4)
+		if m == nil || len(m.parts) != 4 { return }
+		testing.expect(t, m.parts[0].color == {1, 0, 0} && m.parts[1].color == {0.5, 0, 0}, "materials whose names begin the same are mixed up")
+		testing.expect(t, m.parts[2].image != nil && m.parts[2].image.levels[0].px[0] == 0xFF0000FF)
+		testing.expect(t, m.parts[3].image != nil && m.parts[3].image.levels[0].px[0] == 0xFFFF0000, "the picture with the path of another computer is not found")
+		testing.expect(t, engine.load_model("m/x.gltf") != nil, "a name with %C3%B1 is not found")
+	})
+}
+
+// Smaller copies of a picture with holes: what is not seen does not darken the rest.
+@(test)
+picture_with_holes :: proc(t: ^testing.T) {
+	with_models(t, proc(t: ^testing.T, root: ^engine.Node) {
+		px: [16][4]u8 // black that is not seen, but for a green corner
+		px[0], px[1], px[4] = {0, 200, 0, 255}, {0, 100, 0, 255}, {0, 200, 0, 255}
+		img := engine.image3_from_bytes(engine.png_of((cast([^]u8)&px)[:64], 4, 4))
+		testing.expect(t, img != nil && img.cutout && len(img.levels) == 3)
+		if img == nil { return }
+		testing.expect_value(t, img.levels[0].px[0], 0xFF00C800)
+		testing.expect_value(t, img.levels[0].px[5], 0x0000A700) // a hole beside it: (200 + 100 + 200) / 3
+		testing.expect_value(t, img.levels[0].px[15], 0x0000A700) // and far from it
+		testing.expect_value(t, img.levels[1].px[0], 0xBF00A700) // three of four
+		testing.expect_value(t, img.levels[1].px[3] >> 24, 0)
+		for &p in px { p = {10, 20, 30, 255} }
+		px[0] = {250, 255, 30, 255}
+		img = engine.image3_from_bytes(engine.png_of((cast([^]u8)&px)[:64], 4, 4))
+		testing.expect_value(t, img.levels[1].px[0], 0xFF1E4F46) // (250 + 30) / 4, (255 + 60) / 4, 30
+		testing.expect_value(t, img.levels[2].px[0], 0xFF1E2319)
 	})
 }
 

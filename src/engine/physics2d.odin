@@ -663,7 +663,7 @@ physics2d_push :: proc(n: ^Node, v: Vec2) {
 	if r := dynamic2d(n); r != nil {
 		b2.Body_SetLinearVelocity(r.body, sane(b2.Body_GetLinearVelocity(r.body) + v / mass2_of(n), BIG_2D))
 		b2.Body_SetAwake(r.body, true)
-	} else if n.rec2 == nil || n.body == .Dynamic { n.velocity += v / mass2_of(n) } // it will have a body in the next step
+	} else if n.rec2 == nil || n.body == .Dynamic { give(n, &n.velocity, n.velocity + v / mass2_of(n)) } // it will have a body in the next step
 }
 
 physics2d_get_velocity :: proc(n: ^Node) -> Vec2 { return n.rec2 != nil && n.rec2.mode == n.body ? b2.Body_GetLinearVelocity(n.rec2.body) : n.velocity }

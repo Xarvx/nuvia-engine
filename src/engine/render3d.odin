@@ -57,8 +57,7 @@ mat_col :: proc(m: Mat4, i: int) -> Vec3 { return {m[0, i], m[1, i], m[2, i]} }
 
 vnorm :: proc(v: Vec3) -> Vec3 {
 	l := math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z)
-	if l < 1e-9 { return {} }
-	return v / l
+	return l > 1e-9 && l < 1e18 ? v / l : {} // {} also when it is not a number
 }
 vdot :: proc(a, b: Vec3) -> f32 { return a.x * b.x + a.y * b.y + a.z * b.z }
 vcross :: proc(a, b: Vec3) -> Vec3 { return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x} }

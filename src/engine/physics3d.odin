@@ -712,7 +712,7 @@ physics3d_push :: proc(n: ^Node, v: Vec3) {
 		Body_GetLinearVelocity(r.body, &speed)
 		BodyInterface_SetLinearVelocity(p3.bi, r.id, sane(speed + v / mass3_of(r), BIG_3D))
 		wake(r)
-	} else if n.rec3 == nil || n.body == .Dynamic { n.vel3 += v / clamp(n.mass, 0.001, 1e9) } // it will have a body in the next step
+	} else if n.rec3 == nil || n.body == .Dynamic { give(n, &n.vel3, n.vel3 + v / clamp(n.mass, 0.001, 1e9)) } // it will have a body in the next step
 }
 
 physics3d_get_velocity :: proc(n: ^Node) -> (v: Vec3) {

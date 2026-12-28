@@ -319,7 +319,7 @@ mesh_animation_step :: proc(n: ^Node, dt: f32) -> bool {
 	n.anim_time += dt * n.play_speed
 	if n.anim_time >= 0 && n.anim_time < length { return false }
 	if n.loop_anim && !p.once {
-		n.anim_time = length > 0 ? n.anim_time - math.floor(n.anim_time / length) * length : 0
+		n.anim_time = length > 1e-4 ? n.anim_time - math.floor(n.anim_time / length) * length : 0
 		return false
 	}
 	n.anim_time = clamp(n.anim_time, 0, length)

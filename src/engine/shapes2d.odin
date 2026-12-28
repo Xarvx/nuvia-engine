@@ -74,7 +74,16 @@ polygon_is_convex :: proc(p: []Vec2) -> bool {
 
 // Ear clipping. `ok` is false when the outline crosses itself or has no area; the triangles found so far are returned.
 triangulate :: proc(p: []Vec2) -> (tris: [][3]Vec2, ok: bool) {
-	out := make([dynamic][3]Vec2, context.temp_allocator)
+	places: [][3]int
+	places, ok = triangulate_places(p)
+	tris = make([][3]Vec2, len(places), context.temp_allocator)
+	for t, i in places { tris[i] = {p[t[0]], p[t[1]], p[t[2]]} }
+	return
+}
+
+// The same, with the corners as places in `p`.
+triangulate_places :: proc(p: []Vec2) -> (tris: [][3]int, ok: bool) {
+	out := make([dynamic][3]int, context.temp_allocator)
 	idx := make([dynamic]int, context.temp_allocator)
 	area: f32
 	for i in 0 ..< len(p) { area += cross2(p[i], p[(i + 1) % len(p)]) }
@@ -88,19 +97,20 @@ triangulate :: proc(p: []Vec2) -> (tris: [][3]Vec2, ok: bool) {
 	for len(idx) > 3 {
 		cut := -1
 		for i in 0 ..< len(idx) {
-			a, b, c := p[idx[(i + len(idx) - 1) % len(idx)]], p[idx[i]], p[idx[(i + 1) % len(idx)]]
+			t := [3]int{idx[(i + len(idx) - 1) % len(idx)], idx[i], idx[(i + 1) % len(idx)]}
+			a, b, c := p[t[0]], p[t[1]], p[t[2]]
 			k := cross2(b - a, c - b)
 			if abs(k) < 1e-6 { cut = i; break } // straight or repeated corner: drop it, no triangle
 			if k < 0 { continue }
 			clean := true
 			for j in idx { if inside(p[j], a, b, c) { clean = false; break } }
-			if clean { append(&out, [3]Vec2{a, b, c}); cut = i; break }
+			if clean { append(&out, t); cut = i; break }
 		}
 		if cut < 0 { return out[:], false }
 		ordered_remove(&idx, cut)
 	}
 	a, b, c := p[idx[0]], p[idx[1]], p[idx[2]]
-	if cross2(b - a, c - b) > 1e-6 { append(&out, [3]Vec2{a, b, c}) }
+	if cross2(b - a, c - b) > 1e-6 { append(&out, [3]int{idx[0], idx[1], idx[2]}) }
 	return out[:], len(out) > 0
 }
 
