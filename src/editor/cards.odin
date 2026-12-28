@@ -1,7 +1,6 @@
 package editor
 
 import "core:strings"
-import "core:unicode/utf8"
 
 // Floating information cards (hover documentation, diagnostics). Drawn in the overlay pass, above the UI.
 
@@ -95,23 +94,8 @@ draw_card :: proc(ui: ^UI, ax, ay: i32, c: Card, win_w, win_h: i32) {
 		fill_rect(r, x + pad, cy + 3, 2, i32(len(ex_lines)) * line_h + 2, C_ACCENT)
 		ty := cy + 4
 		for l in ex_lines {
-			s := l
-			if utf8.rune_count(s) > max_cols { s, _ = strings.substring_to(s, max_cols) }
-			highlight_line_at(ui, x + pad + 10, ty, s)
+			draw_code_text(ui, l[:byte_at_col(transmute([]u8)l, max_cols)], x + pad + 10, ty)
 			ty += line_h
 		}
-	}
-}
-
-// Syntax-highlighted single line (used by the example blocks).
-highlight_line_at :: proc(ui: ^UI, x, y: i32, s: string) {
-	if len(s) == 0 { return }
-	toks := make([]Tok, len(s), context.temp_allocator)
-	highlight(transmute([]u8)s, toks)
-	px := x
-	for r, i in s {
-		col := tok_colors[toks[i]]
-		if r != ' ' { draw_letter(ui, r, px, y, {col[0], col[1], col[2], 255}) }
-		px += i32(cell_w)
 	}
 }

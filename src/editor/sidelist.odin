@@ -19,6 +19,7 @@ list_row :: proc(ctx: ^mu.Context, id_s: string, icon: mu.Icon, tint: [4]u8, lab
 	mu.layout_row(ctx, {-1}, 26)
 	r := mu.layout_next(ctx)
 	id := mu.get_id(ctx, id_s)
+	if mu.check_clip(ctx, r) == .ALL { return false } // nobody sees it
 	mu.update_control(ctx, id, r, {})
 	hov := ctx.hover_id == id
 	if selected { mu_fill_round(ctx, r, 4, mu_col(C_ACCENT_BG)) } else if hov { mu_fill_round(ctx, r, 4, mu_col({40, 45, 58, 255})) }
@@ -56,7 +57,7 @@ side_list_window :: proc(ctx: ^mu.Context, h: i32) {
 		if !uni.has(f, q) { continue }
 		d := find_doc(f)
 		cur := ed.doc != nil && ed.doc.path == f
-		if list_row(ctx, f, IC_SCRIPT, {240, 200, 110, 255}, filepath.base(f), cur, false, d != nil && d.dirty ? "*" : "") { open_script(f) }
+		if list_row(ctx, f, IC_SCRIPT, {240, 200, 110, 255}, filepath.base(f), cur, false, d != nil && doc_dirty(d) ? "*" : "") { open_script(f) }
 	}
 	mu.end_panel(ctx)
 	mu.layout_row(ctx, {-1}, 28)
@@ -65,20 +66,11 @@ side_list_window :: proc(ctx: ^mu.Context, h: i32) {
 	mu.layout_row(ctx, {-1}, -1)
 	mu.begin_panel(ctx, "side_outline")
 	if d := ed.doc; d != nil {
-		for l, y in d.lines {
-			t := strings.trim_space(string(l[:]))
-			ic := mu.Icon.NONE
-			tint := C_TEXT
-			label := ""
-			switch {
-			case strings.has_prefix(t, "func "):   ic, tint, label = IC_CODE, {97, 175, 239, 255}, strings.trim_suffix(t[5:], ":")
-			case strings.has_prefix(t, "signal "): ic, tint, label = IC_SIGNAL, {229, 192, 123, 255}, t[7:]
-			case strings.has_prefix(t, "const "):  ic, tint, label = IC_LOCK, {209, 154, 102, 255}, t[6:]
-			case strings.has_prefix(t, "var ") && len(l) > 3 && l[0] != ' ' && l[0] != '\t': ic, tint, label = IC_SLIDERS, {152, 195, 121, 255}, t[4:]
-			case: continue
-			}
-			if i := strings.index_byte(label, '='); i >= 0 { label = strings.trim_space(label[:i]) }
-			if list_row(ctx, fmt.tprintf("o%d", y), ic, tint, label, d.cy == y) { goto_line(d, y) }
+		f, _ := func_at(d, d.cy)
+		for x in doc_decls(d) {
+			if x.inside { continue }
+			icon, tint := decl_icon(x.kind)
+			if list_row(ctx, fmt.tprintf("o%d", x.line), icon, tint, decl_label(x), x.line == f.line && f.name != "") { goto_line(d, x.line) }
 		}
 	} else {
 		mu.layout_row(ctx, {-1}, 40)

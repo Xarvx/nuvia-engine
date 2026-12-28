@@ -33,15 +33,36 @@ has :: proc(text, query: string) -> bool {
 	return false
 }
 
-starts :: proc(text, query: string) -> bool {
+starts :: proc(text, query: string) -> bool { return match(text, query) >= 0 }
+
+// The bytes of `text` that are `query`, which has to be at its beginning; -1 = it is not there.
+match :: proc(text, query: string) -> int {
 	is_accent :: proc(r: rune) -> bool { return r >= 0x300 && r < 0x370 } // some systems write it apart, after its letter
-	rest := text
+	at := 0
+	accents :: proc(text: string, at: ^int) {
+		for at^ < len(text) {
+			r, size := utf8.decode_rune_in_string(text[at^:])
+			if !is_accent(r) { return }
+			at^ += size
+		}
+	}
 	for q in query {
 		if is_accent(q) { continue }
-		r, size := utf8.decode_rune_in_string(rest)
-		for size > 0 && is_accent(r) { rest = rest[size:]; r, size = utf8.decode_rune_in_string(rest) }
-		if size == 0 || fold(r) != fold(q) { return false }
-		rest = rest[size:]
+		accents(text, &at)
+		r, size := utf8.decode_rune_in_string(text[at:])
+		if size == 0 || fold(r) != fold(q) { return -1 }
+		at += size
 	}
-	return true
+	accents(text, &at)
+	return at
+}
+
+// The places a letter takes where all of them are as wide, as in code: none those that go over the one before, two the wide ones
+// of Asia and the little pictures.
+cells :: proc(r: rune) -> int {
+	switch r {
+	case 0 ..< 0x300: return 1
+	case 0x200B ..= 0x200F, 0x202A ..= 0x202E, 0x2060 ..= 0x2069, 0xFE00 ..= 0xFE0F, 0xFEFF: return 0 // they only say how to join the others
+	}
+	return unicode.is_nonspacing_mark(r) ? 0 : unicode.normalized_east_asian_width(r)
 }

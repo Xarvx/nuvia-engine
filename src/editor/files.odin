@@ -5,8 +5,10 @@ import "core:mem/virtual"
 import "core:os"
 import "core:slice"
 import "core:strings"
+import "core:unicode/utf8"
 import mu "vendor:microui"
 import "../engine"
+import "../uni"
 
 // The files of the project: the list of what there is, the panel with their tree, and what can be done to one: make it, give it
 // another name or folder (and tell everybody that names it), throw it away.
@@ -127,8 +129,10 @@ name_order :: proc(a, b: string) -> int {
 			i, j = a1, b1
 			continue
 		}
-		if x, y := lower(a[i]), lower(b[j]); x != y { return int(x) - int(y) }
-		i += 1; j += 1
+		x, x_size := utf8.decode_rune_in_string(a[i:])
+		y, y_size := utf8.decode_rune_in_string(b[j:])
+		if c := int(uni.fold(x) - uni.fold(y)); c != 0 { return c }
+		i += x_size; j += y_size
 	}
 	if c := (len(a) - i) - (len(b) - j); c != 0 { return c }
 	return strings.compare(a, b)
@@ -481,7 +485,7 @@ ask_delete :: proc(rel: string, folder: bool) {
 bin :: proc(path: string) -> bool { return selftest_wanted() ? selftest_bin(path) : throw_away(path) }
 
 delete_path :: proc(rel: string) {
-	#reverse for d, i in ed.docs { if d.path == rel || under(d.path, rel) { d.dirty = false; close_doc(i) } }
+	#reverse for d in ed.docs { if d.path == rel || under(d.path, rel) { drop_doc(d) } }
 	if tr.table != nil && (tr.path == rel || under(tr.path, rel)) { texts_close() }
 	if !bin(project_path(rel)) { set_status("ERROR: cannot delete %s", rel); scan_files(); return }
 	log_event(.Info, "Deleted %s", rel)

@@ -107,13 +107,19 @@ known_action :: proc(name: string) -> string {
 	if name in g.input.asked { return name }
 	g.input.asked[strings.clone(name)] = true
 	if name == "click" { return name }
+	names := action_names()
+	for n in names { if n == name { return name } }
+	warn("there is no action '%s'%s. Actions are in project.nuvia (input.%s = Space, Pad A), or in a TouchButton or a Joystick", name, ks.did_you_mean(name, names), name)
+	return name
+}
+
+// Those of the keys, and those of the buttons and sticks of the screen.
+action_names :: proc() -> []string {
 	names := make([dynamic]string, context.temp_allocator)
 	append(&names, "click")
 	for a in actions { append(&names, a.name) }
 	control_actions(&names)
-	for n in names { if n == name { return name } }
-	warn("there is no action '%s'%s. Actions are in project.nuvia (input.%s = Space, Pad A), or in a TouchButton or a Joystick", name, ks.did_you_mean(name, names[:]), name)
-	return name
+	return names[:]
 }
 
 // Is the action down now / was it down before? "Before" is the last frame, or the last step inside _physics_process.

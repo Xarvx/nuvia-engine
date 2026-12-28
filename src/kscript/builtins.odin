@@ -325,6 +325,22 @@ method_named :: proc(name: string) -> Method {
 	return .none
 }
 
+// Those that each type of value has.
+@(rodata)
+METHODS_OF := #partial [Type]bit_set[Method; u64] {
+	.Array = {.size, .is_empty, .clear, .append, .push_back, .pop_back, .pop_front, .insert, .remove_at, .erase, .has, .find, .count, .front, .back, .slice, .duplicate, .reverse, .shuffle, .pick_random, .sort, .sort_by, .sum, .join},
+	.Dict = {.size, .is_empty, .clear, .has, .get, .erase, .keys, .values, .duplicate},
+	.String = {.length, .size, .is_empty, .to_upper, .to_lower, .strip, .strip_edges, .begins_with, .ends_with, .contains, .find, .replace, .to_int, .to_float, .split, .substr},
+	.Vec2 = {.length, .length_squared, .normalized, .limit, .dot, .cross, .distance_to, .lerp, .abs, .angle, .rotated},
+	.Vec3 = {.length, .length_squared, .normalized, .limit, .dot, .cross, .distance_to, .lerp, .abs},
+}
+
+method_names :: proc(t: Type, out: ^[dynamic]string) {
+	names := reflect.enum_field_names(Method)
+	for m in METHODS_OF[t] { append(out, names[m]) }
+	if t == .Signal { append(out, "emit", "connect", "disconnect", "is_connected") }
+}
+
 // "2", "1 to 3", "1 or more"
 @(private)
 how_many :: proc(least, most: int) -> string {

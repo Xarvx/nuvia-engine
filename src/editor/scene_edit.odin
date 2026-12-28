@@ -88,7 +88,7 @@ quit_now :: proc() {
 // Scripts, texts and the open scene. False = something could not be saved: the status says what.
 save_all :: proc() -> bool {
 	saved := make([dynamic]string, context.temp_allocator)
-	for d in ed.docs { if d.dirty { append(&saved, d.path) } }
+	for d in ed.docs { if doc_dirty(d) { append(&saved, d.path) } }
 	if texts_dirty() { append(&saved, tr.path) }
 	ok := save_all_docs()
 	ok &= texts_save()

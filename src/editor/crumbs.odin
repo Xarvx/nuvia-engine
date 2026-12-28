@@ -16,21 +16,6 @@ crumbs: [dynamic]Crumb
 
 crumbs_visible :: proc() -> bool { return ed.tab == .Scene || (ed.tab == .Script && ed.doc != nil) }
 
-// Name of the top-level function that contains line `y` of the document ("" when outside any).
-func_at :: proc(d: ^Doc, y: int) -> (name: string, line: int) {
-	for i := min(y, len(d.lines) - 1); i >= 0; i -= 1 {
-		t := string(d.lines[i][:])
-		if strings.has_prefix(t, "func ") || strings.has_prefix(t, "static func ") {
-			s := t[strings.index_byte(t, ' ') + 1:]
-			if strings.has_prefix(t, "static ") { s = s[5:] }
-			e := strings.index_byte(s, '(')
-			if e < 0 { e = len(s) }
-			return strings.trim_space(s[:e]), i
-		}
-	}
-	return "", -1
-}
-
 // Draws the strip and handles clicks; called every frame after the viewport is drawn.
 draw_crumbs :: proc() {
 	clear(&crumbs)
@@ -74,8 +59,8 @@ draw_crumbs :: proc() {
 		for c, i in chain { seg(ui, &x, bar, c.name, c, -1, i == len(chain) - 1, mx, my, click) }
 	} else {
 		d := ed.doc
-		fname, fl := func_at(d, d.cy)
-		seg(ui, &x, bar, d.path, nil, -1, fname == "", mx, my, click)
-		if fname != "" { seg(ui, &x, bar, strings.concatenate({"func ", fname}, context.temp_allocator), nil, fl, true, mx, my, click) }
+		f, inside := func_at(d, d.cy)
+		seg(ui, &x, bar, d.path, nil, -1, !inside, mx, my, click)
+		if inside { seg(ui, &x, bar, strings.concatenate({"func ", f.name}, context.temp_allocator), nil, f.line, true, mx, my, click) }
 	}
 }

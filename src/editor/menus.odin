@@ -334,21 +334,20 @@ code_menu :: proc(ctx: ^mu.Context) {
 	d := ed.doc
 	if d == nil { return }
 	sel := has_sel(d)
-	if menu_item(ctx, IC_COPY, T("Cut"), "Ctrl+X", sel) { script_clip(d, true) }
-	if menu_item(ctx, IC_COPY, T("Copy"), "Ctrl+C", sel) { script_clip(d, false) }
-	if menu_item(ctx, IC_DOWNLOAD, T("Paste"), "Ctrl+V") {
-		if t := clipboard(); t != "" { before_edit(d, true); doc_insert(d, t) }
-	}
-	if menu_item(ctx, IC_RECT, T("Select all"), "Ctrl+A") { d.ax, d.ay = 0, 0; d.cy = len(d.lines) - 1; d.cx = len(d.lines[d.cy]) }
+	if menu_item(ctx, IC_COPY, T("Cut"), "Ctrl+X", sel) { doc_copy(d, true) }
+	if menu_item(ctx, IC_COPY, T("Copy"), "Ctrl+C", sel) { doc_copy(d, false) }
+	if menu_item(ctx, IC_DOWNLOAD, T("Paste"), "Ctrl+V") { doc_paste(d) }
+	if menu_item(ctx, IC_RECT, T("Select all"), "Ctrl+A") { choose(d, {}, doc_end(d)) }
 	menu_sep(ctx)
-	if menu_item(ctx, IC_SEARCH, T("Find..."), "Ctrl+F") { find_open_bar(d, false) }
-	if menu_item(ctx, IC_REFRESH, T("Find and replace..."), "Ctrl+H") { find_open_bar(d, true) }
+	if menu_item(ctx, IC_EXTERNAL_LINK, T("Go to where it is declared"), "F12") { if !go_to(d, d.cy, d.cx) { set_status("There is nothing to go to here") } }
+	if menu_item(ctx, IC_SEARCH, T("Find..."), "Ctrl+F") { find_open(d, false) }
+	if menu_item(ctx, IC_REFRESH, T("Find and replace..."), "Ctrl+H") { find_open(d, true) }
 	if menu_item(ctx, IC_CURSOR, T("Go to line..."), "Ctrl+P :") { search_open(":") }
 	menu_sep(ctx)
 	if menu_item(ctx, IC_CODE, T("Comment / uncomment"), "Ctrl+/") { toggle_comment(d) }
-	if menu_item(ctx, IC_COPY_PATH, T("Duplicate line"), "Ctrl+Shift+D") { duplicate_lines(d) }
+	if menu_item(ctx, IC_COPY_PATH, T("Duplicate line"), "Ctrl+D") { duplicate_lines(d) }
 	if menu_item(ctx, IC_INDENT, T("Indent"), "Ctrl+]") { indent_lines(d, false) }
 	if menu_item(ctx, IC_OUTDENT, T("Unindent"), "Ctrl+[") { indent_lines(d, true) }
 	menu_sep(ctx)
-	if menu_item(ctx, IC_SAVE, T("Save"), "Ctrl+S", d.dirty) { doc_save(d) }
+	if menu_item(ctx, IC_SAVE, T("Save"), "Ctrl+S", doc_dirty(d)) { doc_save(d) }
 }

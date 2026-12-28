@@ -210,25 +210,31 @@ node_vtable := ks.Native_VTable{
 	names = proc(self: ^ks.Native, out: ^[dynamic]string) {
 		kind := (cast(^Node)self.data).kind
 		for &p in PROPS { if kind in p.kinds { append(out, p.name) } }
-		find_node_method(kind, "") // from the first time on they have their names
-		for &m in NODE_METHODS { if kind in m.kinds { append(out, m.host.name) } }
+		for &m in node_methods() { if kind in m.kinds { append(out, m.host.name) } }
 	},
 	trace = node_trace,
 }
 
-find_node_method :: proc(kind: Node_Kind, name: string) -> ^Node_Method {
-	@(static) names: [Node_Kind]Name_Table
-	@(static) ready: bool
-	if !ready {
-		ready = true
+@(private = "file") method_places: [Node_Kind]Name_Table
+@(private = "file") methods_ready: bool
+
+// All of them, with their names and what they take.
+node_methods :: proc() -> []Node_Method {
+	if !methods_ready {
+		methods_ready = true
 		#assert(len(NODE_METHODS) < 200)
 		for &m, i in NODE_METHODS {
 			m.host.use = m.use
 			ks.host_method(&m.host)
-			for k in m.kinds { name_table_add(&names[k], m.host.name, i) }
+			for k in m.kinds { name_table_add(&method_places[k], m.host.name, i) }
 		}
 	}
-	t := &names[kind]
+	return NODE_METHODS[:]
+}
+
+find_node_method :: proc(kind: Node_Kind, name: string) -> ^Node_Method {
+	if !methods_ready { node_methods() }
+	t := &method_places[kind]
 	for at := name_place(name); t[at] != 0; at += 1 { if m := &NODE_METHODS[t[at] - 1]; m.host.name == name { return m } }
 	return nil
 }

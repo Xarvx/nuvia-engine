@@ -58,8 +58,6 @@ selftest_bin :: proc(path: string) -> bool {
 selftest_before_frame :: proc() {
 	if st.frame > 5 { hand_before_frame() }
 	switch st.frame {
-	case 3:
-		if env("MULTITEST") != "" { multi_selftest(); ed.quit = true }
 	case 4:
 		if env("LOGTEST") != "" { ed.log_text = strings.clone("Nuvia ready. Use arrows/WASD.\nwarning: texture missing: coin.png\nmain.ks:9: error: cannot add Vec2 and String\nplayer.ks:3: runtime error: division by zero\nframe 300 ok\n") }
 	case 5:
@@ -67,7 +65,7 @@ selftest_before_frame :: proc() {
 		if v := env("VAROPEN"); v != "" { var_open[strings.clone(v)] = true } // show the language versions of this file
 		if env("UNDOTEST") != "" { undo_selftest() }
 		if v := strings.split(env("PLAYDBG"), ":", context.temp_allocator); len(v) == 2 { // "script.ks:line": breakpoint there, open it and Play
-			open_script(v[0]); dbg_set(strings.clone(v[0]), (strconv.parse_int(v[1]) or_else 1) - 1, true); dbg_save_breaks(); play(main = true)
+			open_script(v[0]); dbg_set(v[0], (strconv.parse_int(v[1]) or_else 1) - 1, true); dbg_save_breaks(); play(main = true)
 		}
 		if v := env("SEARCH"); v != "" { search_open(v) }
 		if env("NODEMENU") != "" { ed.open_node_menu = true }

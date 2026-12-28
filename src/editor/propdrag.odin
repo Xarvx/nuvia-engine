@@ -57,58 +57,6 @@ prop_dnd :: proc() {
 	}
 }
 
-// The code that reads `name` of `n` from the open script.
-prop_code :: proc(n: ^Node, name: string, declare: bool) -> string {
-	d := ed.doc
-	if d == nil { return name }
-	owner := script_owner_node(d.path)
-	if owner == n { return name }
-	if declare { return fmt.tprintf("%s.%s", node_var_name(n, d), name) }
-	return fmt.tprintf("%s.%s", node_ref_text(owner, n), name)
-}
-
-script_drop_prop :: proc(n: ^Node, name: string, mx, my: i32, ctrl: bool) {
-	d := ed.doc
-	if d == nil || n == nil { return }
-	owner := script_owner_node(d.path)
-	before_edit(d, true)
-	x, y := doc_pos_from_mouse(d, code_rect(), mx, my)
-	clear(&d.carets)
-	place_cursor(d, x, y, false)
-	insert := name
-	if owner != n {
-		if ctrl {
-			var_name := node_var_name(n, d)
-			insert_decl_line(d, fmt.tprintf("@ready var %s = %s", var_name, node_ref_text(owner, n)))
-			insert = fmt.tprintf("%s.%s", var_name, name)
-			set_status("Added @ready var %s", var_name)
-		} else {
-			insert = fmt.tprintf("%s.%s", node_ref_text(owner, n), name)
-		}
-	}
-	d.cy = clamp(d.cy, 0, len(d.lines) - 1)
-	d.cx = clamp(d.cx, 0, len(d.lines[d.cy]))
-	d.ax, d.ay = d.cx, d.cy
-	doc_insert(d, insert)
-	ed.code_focus = true
-	d.reveal = true
-}
-
-// Puts a text in the code, where the pointer is.
-script_drop_text :: proc(text: string) {
-	d := ed.doc
-	if d == nil { return }
-	mx, my: i32
-	mouse_state(&mx, &my)
-	before_edit(d, true)
-	x, y := doc_pos_from_mouse(d, code_rect(), mx, my)
-	clear(&d.carets)
-	place_cursor(d, x, y, false)
-	doc_insert(d, text)
-	ed.code_focus = true
-	d.reveal = true
-}
-
 // The label that follows the pointer while something is dragged: a property, a node, a file. It lasts one frame.
 drag_chip :: proc(text: string, mx, my: i32) { ed.chip, ed.chip_pos = text, {mx + 14, my + 10} }
 

@@ -60,14 +60,28 @@ dbg_load_breaks :: proc() {
 		if len(f) < 2 { continue }
 		n := strconv.parse_int(f[1]) or_else 0
 		if n <= 0 { continue }
-		dbg_set(strings.clone(f[0]), n - 1, true)
+		dbg_set(f[0], n - 1, true)
 	}
 }
 
 dbg_set :: proc(path: string, line: int, on: bool) {
-	if path not_in dbg.breaks { dbg.breaks[path] = make(map[int]bool) }
-	m := &dbg.breaks[path]
-	if on { m[line] = true } else { delete_key(m, line) }
+	lines, any := &dbg.breaks[path]
+	if !any {
+		if !on { return }
+		lines = map_insert(&dbg.breaks, strings.clone(path), make(map[int]bool)) // `path` is of the script, which may be closed
+	}
+	if on { lines[line] = true } else { delete_key(lines, line) }
+}
+
+// The lines of a script are in another place: the points where the game stops go with what they were on.
+dbg_lines_moved :: proc(path: string, m: Moved) {
+	if dbg.paused && dbg.path == path { if y := line_moved(m, dbg.line); y >= 0 { dbg.line = y } }
+	lines, any := &dbg.breaks[path]
+	if !any || len(lines) == 0 { return }
+	now := make(map[int]bool)
+	for y in lines { if to := line_moved(m, y); to >= 0 { now[to] = true } }
+	delete(lines^)
+	lines^ = now
 }
 
 dbg_toggle :: proc(path: string, line: int) {

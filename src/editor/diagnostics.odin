@@ -2,6 +2,7 @@ package editor
 
 import "core:fmt"
 import "core:mem/virtual"
+import "core:strconv"
 import "core:strings"
 import "../engine"
 import ks "../kscript"
@@ -29,6 +30,19 @@ diag_free :: proc(list: ^[dynamic]Diag) {
 	clear(list)
 }
 
+diag_drop :: proc(list: ^[dynamic]Diag, i: int) {
+	delete(list[i].msg); delete(list[i].hint)
+	ordered_remove(list, i)
+}
+
+// What is underlined, in bytes of its line: a name, or all that it says.
+diag_room :: proc(d: ^Doc, g: Diag) -> (from, to: int) {
+	line := d.lines[g.line][:]
+	if g.col1 > g.col0 && g.col1 <= len(line) { return g.col0, g.col1 }
+	from = indent_of(line)
+	return from, max(len(line), from + 1)
+}
+
 // ---------------- mistakes the parser finds ----------------
 
 // What to do about each one, by how its message starts. The first that fits.
@@ -54,14 +68,16 @@ PARSE_HINTS := [][2]string {
 	{"missing argument", "Give it that argument, or a value of its own where the function is written: func f(a = 0):"},
 }
 
-// "path:line: what is wrong" -> what the card says, and what to do about it.
-friendly_parse_error :: proc(raw: string) -> (msg, hint: string) {
-	text := raw
-	if i := strings.index(text, ".ks:"); i >= 0 { if j := strings.index(text[i:], ": "); j >= 0 { text = text[i + j + 2:] } }
+// "path:line: what is wrong" -> its line, what the card says, and what to do about it.
+friendly_parse_error :: proc(raw, path: string) -> (line: int, msg, hint: string) {
+	text := strings.trim_prefix(strings.trim_prefix(raw, path), ":")
+	size: int
+	n, _ := strconv.parse_int(text, 10, &size)
+	line, text = max(n - 1, 0), strings.trim_prefix(text[size:], ": ")
 	hint = strings.contains(text, "cannot be here") ? "Move it inside a function such as _ready()." : "See the KScript guide (docs/KSCRIPT.md)."
 	for h in PARSE_HINTS { if strings.has_prefix(text, h[0]) { hint = h[1]; break } }
 	first := strings.to_upper(text[:min(1, len(text))], context.temp_allocator)
-	return strings.concatenate({first, text[min(1, len(text)):]}), strings.clone(hint)
+	return line, strings.concatenate({first, text[min(1, len(text)):]}), strings.clone(hint)
 }
 
 levenshtein :: proc(a, b: string) -> int {
@@ -97,18 +113,10 @@ add_diag :: proc(c: ^Checker, line: int, name: string, sev: Severity, msg, hint:
 	d := Diag{line = line - 1, sev = sev, msg = msg, hint = hint}
 	if line >= 1 && line <= len(c.lines) {
 		src := c.lines[line - 1]
-		if name != "" {
-			// first whole-word occurrence of the name on that line
-			from := 0
-			for from < len(src) {
-				i := strings.index(src[from:], name)
-				if i < 0 { break }
-				i += from
-				before_ok := i == 0 || !is_ident_char(src[i - 1])
-				after_ok := i + len(name) >= len(src) || !is_ident_char(src[i + len(name)])
-				if before_ok && after_ok { d.col0, d.col1 = i, i + len(name); break }
-				from = i + 1
-			}
+		at, last := 0, Piece{}
+		for p in next_piece(src, &at) {
+			if p.kind == .Name && src[p.from:p.to] == name && !(last.to > 0 && is_sign(src, last, '.')) { d.col0, d.col1 = p.from, p.to; break }
+			last = p
 		}
 	}
 	append(c.out, d)
@@ -247,7 +255,7 @@ doc_diagnose :: proc(d: ^Doc) {
 	keep := context.allocator
 	if d.diags.allocator.procedure == nil { d.diags = make([dynamic]Diag, keep) }
 	diag_free(&d.diags)
-	d.err_line, d.err_msg = -1, ""
+	d.checked = true
 	text := doc_text(d)
 
 	arena: virtual.Arena
@@ -258,12 +266,8 @@ doc_diagnose :: proc(d: ^Doc) {
 	context.allocator = keep
 
 	if err != "" {
-		msg, hint := friendly_parse_error(err)
-		line := parse_err_line(err)
-		diag := Diag{line = max(line, 0), sev = .Error, msg = msg, hint = hint}
-		append(&d.diags, diag)
-		d.err_line = diag.line
-		d.err_msg = fmt.aprintf("line %d: %s", diag.line + 1, msg)
+		line, msg, hint := friendly_parse_error(err, d.path)
+		append(&d.diags, Diag{line = min(line, len(d.lines) - 1), sev = .Error, msg = msg, hint = hint})
 		return
 	}
 
@@ -278,5 +282,4 @@ doc_diagnose :: proc(d: ^Doc) {
 		dg.msg = strings.clone(dg.msg, keep)
 		dg.hint = strings.clone(dg.hint, keep)
 	}
-	for dg in d.diags { if dg.sev == .Error && d.err_line < 0 { d.err_line = dg.line; d.err_msg = fmt.aprintf("line %d: %s", dg.line + 1, dg.msg) } }
 }

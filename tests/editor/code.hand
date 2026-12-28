@@ -5,11 +5,83 @@ expect screen garden.ks
 click 700,400
 key ctrl+end
 key Return
-text func more():
+text func more(tim
+expect doc func more(tim)
+text : int, now = [1]):
 key Return
 text pass
-expect doc func more():\n    pass
+expect doc func more(tim: int, now = [1]):\n    pass
 key ctrl+z
+expect not doc pass
+key ctrl+s
+expect status Saved garden.ks
+expect file:garden.ks func more(tim: int, now = [1]):
+# what is offered: Enter takes the first one, and its parentheses come with it
+key Return
+text add_ch
+expect screen add_child
+key Return
+expect doc \n    add_child()
+expect screen add_child(
+text $
+expect screen Bed1
+key Escape
+expect not screen "Bed1/Flower1
+key BackSpace
+key End
+key Return
+key ctrl+s
+# the same change with three cursors, and back at once
+key ctrl+Home
+key ctrl+alt+Down
+key ctrl+alt+Down
+expect screen 3 cursors
+text #
+expect doc #extends Node2D\n#\n#const COLORS
+key ctrl+z
+expect doc extends Node2D\n\nconst COLORS
+key Escape
+expect not screen 3 cursors
+key ctrl+Home
+# another line is a copy, with a comment, one line up, and gone
+key ctrl+d
+expect doc extends Node2D\nextends Node2D\n
+key ctrl+/
+expect doc extends Node2D\n# extends Node2D\n
+key alt+Up
+expect doc # extends Node2D\nextends Node2D\n
+key ctrl+shift+k
+expect doc extends Node2D\n\nconst
+# finding and replacing
+key ctrl+f
+text planted
+expect screen 1 of 5
+key Return
+expect screen 2 of 5
+key shift+F3
+expect screen 1 of 5
+click [ab]
+wait 2
+expect screen of 5
+click [ab]
+key ctrl+h
+key Tab
+text grown
+click "Replace all"
+expect status Replaced 5 occurrences
+expect doc var grown = 0
+expect screen no results
+key Escape
+key ctrl+z
+expect doc var planted = 0
+# to where it is declared
+click 640,146
+key ctrl+f
+text plant(I
+key Escape
+key Left
+key F12
+expect screen func plant
 key ctrl+s
 # looking for something in every file
 key ctrl+shift+f
@@ -24,3 +96,11 @@ expect doc # from outside
 expect status garden.ks has changed outside
 key ctrl+z
 expect doc func plant
+# letters that are made with several keys: until they are done, the keys are for them
+key ctrl+Home
+compose ni
+key Return
+expect doc extends Node2D
+text 你
+expect doc 你extends Node2D
+key ctrl+z

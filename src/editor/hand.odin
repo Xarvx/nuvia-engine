@@ -1,9 +1,11 @@
 package editor
 
 import "core:fmt"
+import "core:mem/virtual"
 import "core:os"
 import "core:strconv"
 import "core:strings"
+import "core:unicode/utf8"
 import mu "vendor:microui"
 import SDL "vendor:sdl2"
 import "../engine"
@@ -14,6 +16,7 @@ import "../engine"
 //   click <where>     dclick <where>     rclick <where>     move <where>     wheel <where> <notches>
 //   drag <where> <where> ...             through all of them, with the button held
 //   key ctrl+shift+s      text hello      wait 10 (frames)      wait 1.5s      write notes.ks <text>      remove notes.ks
+//   compose ni        letters that are being made with several keys, as in Chinese; the next `text` is what they end up as
 //   expect [not] status|screen|scene|selected|doc|copied|file:<path> <text>      what is there has that text
 //   back              the window is in front again, after having been in another program
 //   copy <text>       it has been copied in another program
@@ -35,13 +38,15 @@ Hand :: struct {
 	buttons: u32,
 	held:    SDL.Keymod,      // Ctrl, Shift and Alt
 	copied:  string,          // it has a clipboard of its own too
+	seen:    [dynamic]Seen,   // what is written on the screen, in the order it was drawn
+	texts:   virtual.Arena,   // of `seen`
 	failed:  int,
 	until:   u64,
 }
 
 @(private = "file")
 Motion :: struct {
-	kind:   enum { Wait, Move, Down, Up, Key, Text, Wheel },
+	kind:   enum { Wait, Move, Down, Up, Key, Text, Compose, Wheel },
 	at:     [2]i32,
 	button: u8,
 	clicks: u8,
@@ -50,6 +55,9 @@ Motion :: struct {
 	text:   string,
 	wheel:  i32,
 }
+
+@(private = "file")
+Seen :: struct { text: string, r: mu.Rect }
 
 @(private = "file")
 hand: Hand
@@ -79,13 +87,17 @@ hand_ignores :: proc(e: ^SDL.Event) -> bool {
 	case .MOUSEWHEEL:                        return e.wheel.which != HAND_ID
 	case .KEYDOWN, .KEYUP:                   return e.key.windowID != HAND_ID
 	case .TEXTINPUT:                         return e.text.windowID != HAND_ID
+	case .TEXTEDITING:                       return e.edit.windowID != HAND_ID
 	case .WINDOWEVENT:                       return e.window.windowID != HAND_ID && (e.window.event == .FOCUS_GAINED || e.window.event == .FOCUS_LOST)
 	}
 	return false
 }
 
 hand_before_frame :: proc() {
-	if !hand.on || SDL.GetTicks64() < hand.until { return }
+	if !hand.on { return }
+	defer { clear(&hand.seen); virtual.arena_free_all(&hand.texts) } // what comes now is another picture
+	ed.ui.told = proc(text: string, r: mu.Rect) { append(&hand.seen, Seen{strings.clone(text, virtual.arena_allocator(&hand.texts)), r}) }
+	if SDL.GetTicks64() < hand.until { return }
 	for len(hand.todo) == 0 {
 		if hand.at >= len(hand.steps) { hand_ends(); return }
 		line := strings.trim_space(hand.steps[hand.at])
@@ -132,18 +144,16 @@ hand_does :: proc(m: Motion) {
 		}
 		return
 	case .Text:
-		rest := m.text
-		for len(rest) > 0 { // SDL gives a few letters at a time
-			n := 0
-			for _, i in rest { if i > len(e.text.text) - 5 { break }; n = i }
-			if len(rest) < len(e.text.text) { n = len(rest) }
+		for r, i in m.text { // one letter each time, as a keyboard does
 			e = {}
 			e.text.type, e.text.windowID = .TEXTINPUT, HAND_ID
-			copy(e.text.text[:], transmute([]u8)rest[:n])
+			copy(e.text.text[:], m.text[i:i + utf8.rune_size(r)])
 			SDL.PushEvent(&e)
-			rest = rest[n:]
 		}
 		return
+	case .Compose:
+		e.edit.type, e.edit.windowID = .TEXTEDITING, HAND_ID
+		copy(e.edit.text[:len(e.edit.text) - 1], m.text)
 	}
 	SDL.PushEvent(&e)
 }
@@ -229,6 +239,9 @@ hand_step :: proc(line: string) -> (problem: string) {
 		settle()
 	case "text":
 		append(&hand.todo, Motion{kind = .Text, text = strings.clone(hand_text(rest))})
+		settle()
+	case "compose":
+		append(&hand.todo, Motion{kind = .Compose, text = strings.clone(hand_text(rest))})
 		settle()
 	case "wait":
 		if strings.has_suffix(rest, "s") { hand.until = SDL.GetTicks64() + u64(1000 * (strconv.parse_f64(rest[:len(rest) - 1]) or_else 1)); append(&hand.todo, Motion{}) } else {
@@ -339,12 +352,10 @@ hand_where :: proc(word: string) -> (at: [2]i32, problem: string) {
 @(private = "file")
 hand_written :: proc(text: string) -> (r: mu.Rect, found: bool) {
 	exact: bool
-	cmd: ^mu.Command
-	for variant in mu.next_command_iterator(&ed.ui.ctx, &cmd) {
-		v := variant.(^mu.Command_Text) or_continue
-		if v.str == text || (!exact && strings.contains(v.str, text)) {
-			exact ||= v.str == text
-			r, found = {v.pos.x, v.pos.y, ed.ui.ctx.text_width(v.font, v.str), ed.ui.ctx.text_height(v.font)}, true
+	for it in hand.seen {
+		if it.text == text || (!exact && strings.contains(it.text, text)) {
+			exact ||= it.text == text
+			r, found = it.r, true
 		}
 	}
 	return
@@ -353,8 +364,7 @@ hand_written :: proc(text: string) -> (r: mu.Rect, found: bool) {
 @(private = "file")
 hand_screen :: proc() -> string {
 	sb := strings.builder_make(context.temp_allocator)
-	cmd: ^mu.Command
-	for variant in mu.next_command_iterator(&ed.ui.ctx, &cmd) { if v, ok := variant.(^mu.Command_Text); ok { strings.write_string(&sb, v.str); strings.write_byte(&sb, '\n') } }
+	for it in hand.seen { strings.write_string(&sb, it.text); strings.write_byte(&sb, '\n') }
 	return strings.to_string(sb)
 }
 

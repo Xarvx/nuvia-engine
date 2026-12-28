@@ -131,6 +131,7 @@ Editor :: struct {
 	collapsed:  map[string]bool, // folders collapsed in the Files tree
 	settings:   Settings,
 	docs:       [dynamic]^Doc, // open scripts (ed.doc is the visible one)
+	docs_closed: [dynamic]^Doc, // those that go when this frame is over
 	find:       Find_State,
 	ac:         Complete,
 	to_list: bool, // when this window closes, the list of projects opens
@@ -216,6 +217,7 @@ set_status :: proc(format: string, args: ..any) {
 
 frame :: proc() {
 	ctx := &ed.ui.ctx
+	docs_free_closed()
 	w, h: i32
 	window_size(&w, &h)
 
@@ -230,12 +232,14 @@ frame :: proc() {
 		#partial switch e.type {
 		case .MOUSEBUTTONDOWN:
 			ed.click_alt, ed.click_ctrl, ed.click_shift = ed.alt_down, ed.ctrl_down, ed.shift_down
+			compose("")
 			if e.button.button == SDL.BUTTON_RIGHT { ed.rclick, ed.rclick_pos = true, {i32(f32(e.button.x) / ed.ui.scale), i32(f32(e.button.y) / ed.ui.scale)} } // fast clicks never show in the polled state
 		case .QUIT: request_quit()
-		case .WINDOWEVENT: if e.window.event == .FOCUS_GAINED { disk_back() }
+		case .WINDOWEVENT: if e.window.event == .FOCUS_GAINED { disk_back() } else if e.window.event == .FOCUS_LOST { compose("") }
 		case .CONTROLLERDEVICEADDED: engine.pad_added(e.cdevice.which)
 		case .CONTROLLERDEVICEREMOVED: engine.pad_removed(e.cdevice.which)
-		case .MOUSEWHEEL: if over_vp { wheel_event(e.wheel.y, script_tab, {f32(mx), f32(my)}) }
+		case .TEXTEDITING: compose(string(cstring(&e.edit.text[0])))
+		case .MOUSEWHEEL: if over_vp { wheel_event(e.wheel.y, script_tab, mx, my) }
 		case .KEYDOWN, .KEYUP, .TEXTINPUT:
 			if key_event(&e, script_tab) {
 				if ed.tab == .Text && tr.moving { break events } // what comes next is for the other cell
@@ -283,6 +287,7 @@ frame :: proc() {
 	layout_draw(w, h)
 	ui_tip_end(&ed.ui, w, h)
 	draw_drag_chip(&ed.ui, w)
+	draw_composing(&ed.ui)
 	if ed.card_on { draw_card(&ed.ui, ed.card_pos.x, ed.card_pos.y, ed.card, w, h) }
 	ed.lmb_latch = false
 	apply_cursor()
@@ -309,15 +314,15 @@ point_in :: proc(r: mu.Rect, x, y: i32) -> bool { return x >= r.x && y >= r.y &&
 
 // Over the view: it goes nearer or farther, or the code goes up and down.
 @(private = "file")
-wheel_event :: proc(notches: i32, script_tab: bool, at: Vec2) {
+wheel_event :: proc(notches: i32, script_tab: bool, mx, my: i32) {
 	if notches == 0 { return }
 	switch {
-	case script_tab: if ed.ctrl_down { code_zoom(notches > 0 ? 1 : -1) } else { code_scroll(ed.doc, notches) }
+	case script_tab: code_wheel(ed.doc, notches, mx, my)
 	case ed.tab != .Scene:
 	case ed.is3d:
 		ed.cam3_dist = clamp(ed.cam3_dist * (notches > 0 ? 0.88 : 1.14), 0.5, 200)
 		ed.cam3_moving_until = SDL.GetTicks64() + 250
-	case: zoom_at(at, notches > 0 ? 1.15 : 1 / 1.15)
+	case: zoom_at({f32(mx), f32(my)}, notches > 0 ? 1.15 : 1 / 1.15)
 	}
 }
 
@@ -332,11 +337,13 @@ key_event :: proc(e: ^SDL.Event, script_tab: bool) -> bool {
 	in_front := dialog_is_open() || pk.mode != .None
 	in_code := script_tab && ed.code_focus && !in_front
 	if e.type == .TEXTINPUT {
+		compose("")
 		if in_code { doc_text_input(ed.doc, string(cstring(&e.text.text[0]))) } else if !in_front { texts_typed() }
 		return in_code
 	}
 	ed.ctrl_down, ed.shift_down, ed.alt_down = keys_held(e.key.keysym.mod)
 	if e.type == .KEYUP { return in_code }
+	if composing() { if e.key.keysym.sym == .ESCAPE { compose("") }; return true } // they are for the letter that is being made
 	sym := e.key.keysym.sym
 	if ed.ctrl_down { // the size of everything, wherever one is
 		#partial switch sym {
@@ -366,7 +373,7 @@ key_event :: proc(e: ^SDL.Event, script_tab: bool) -> bool {
 shortcut :: proc(sym: SDL.Keycode) -> bool {
 	ctx := &ed.ui.ctx
 	ctrl, shift := ed.ctrl_down, ed.shift_down
-	if search_key(sym) || picker_key(sym) || texts_key(sym) { return true }
+	if search_key(sym) || picker_key(sym) || texts_key(sym) || find_key(sym) { return true }
 	typing := ctx.focus_id != 0 || texts_have_keys() // while they are for the texts, they are not for the nodes
 	undoes := ctx.focus_id == 0 || writing != 0 // what is being written is given first, and it is what is undone
 	#partial switch sym {

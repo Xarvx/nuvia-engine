@@ -17,7 +17,6 @@ SLIME_KS :: "extends Node2D\n@export var speed: float = 1.5\n@export var steps =
 @(private = "file")
 MAIN :: "[Node2D] Main\n    [slime.nscn] Slime1\n        position = Vec2(100, 50)\n        [Label] Extra\n    [ColorRect] Box\n        position = Vec2(10, 20)\n        [Label] Name\n    [Label] Last\n"
 
-@(private = "file")
 open_project :: proc(files: ..[2]string) {
 	dir := project_with(..files)
 	engine.g.edit_mode = true
@@ -29,12 +28,11 @@ open_project :: proc(files: ..[2]string) {
 	editor.scan_files()
 }
 
-@(private = "file")
 close_project :: proc() {
 	engine.g.on_report = nil
 	for len(engine.g.root.children) > 0 { engine.node_destroy(engine.g.root.children[0]) }
 	engine.scenes_forget()
-	editor.ed, editor.tr, editor.places = {}, {}, {}
+	editor.ed, editor.tr, editor.places, editor.dbg = {}, {}, {}, {}
 }
 
 @(private = "file") get  :: proc(path: string) -> ^engine.Node { return engine.node_get(editor.scene_root(), path) }
@@ -310,7 +308,7 @@ a_file_with_another_name :: proc(t: ^testing.T) {
 		editor.open_script("notes.ks")
 		testing.expect(t, editor.move_path("slime.nscn", "enemies/slime.nscn"))
 		testing.expect(t, strings.contains(disk("main.nscn"), "[enemies/slime.nscn] Slime1") && disk("notes.ks") == "var s = \"enemies/slime.nscn\"\n")
-		testing.expect(t, editor.doc_text(editor.ed.doc) == "var s = \"enemies/slime.nscn\"\n" && !editor.ed.doc.dirty)
+		testing.expect(t, editor.doc_text(editor.ed.doc) == "var s = \"enemies/slime.nscn\"\n" && !editor.doc_dirty(editor.ed.doc))
 		testing.expect(t, get("Slime1").scene_path == "enemies/slime.nscn" && get("Slime1/Body") != nil && !editor.ed.dirty)
 		testing.expect(t, editor.rename_path("enemies", "monsters"))
 		testing.expect_value(t, get("Slime1").scene_path, "monsters/slime.nscn")
@@ -367,7 +365,6 @@ what_changes_outside_the_editor :: proc(t: ^testing.T) {
 		_, exported = ks.export_type(engine.g.interp.scripts["slime.ks"], "jump")
 		testing.expect(t, exported)
 		editor.doc_insert(d, "# mine\n")
-		d.dirty = true
 		write("slime.ks", "extends Node\n")
 		look()
 		testing.expect(t, strings.has_prefix(editor.doc_text(d), "# mine") && strings.contains(editor.ed.status, "also changed outside"))

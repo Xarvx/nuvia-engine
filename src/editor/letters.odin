@@ -8,6 +8,7 @@ import "core:strings"
 import SDL "vendor:sdl2"
 import tt "vendor:stb/truetype"
 import "../engine"
+import "../uni"
 
 // The letters of the editor. Each one is drawn the first time that it is needed, in a sheet of its font, from the first file that
 // has it: the one of the font, those that `nuvia fonts install` leaves beside the program, and those of the system. So the editor
@@ -95,7 +96,7 @@ letter_draw :: proc(f: ^UI_Font, r: rune) -> Letter {
 	}
 	advance, side: i32
 	tt.GetGlyphHMetrics(&file.info, glyph, &advance, &side)
-	if f.cell > 0 && f32(advance) * scale > f.cell { scale = f.cell / f32(advance) }
+	if room := f.cell * f32(max(uni.cells(r), 1)); f.cell > 0 && f32(advance) * scale > room { scale = room / f32(advance) }
 	l.width = f32(advance) * scale
 	gray, from, size, fits := engine.glyph_picture(file, glyph, scale)
 	if !fits && r != '?' { return letter_of(f, '?') }

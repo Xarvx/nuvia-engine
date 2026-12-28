@@ -63,6 +63,14 @@ flux_new :: proc(autostart: bool) -> ^Flux {
 	f := new(Flux)
 	f.speed, f.loops, f.autostart = 1, 1, autostart
 	f.finished = ks.new_signal("finished")
+	f.native = {class_name = "Flux", data = f, vt = flux_vtable()}
+	ks.gc_track_native(&f.native, flux_finalize)
+	flux_list(f)
+	return f
+}
+
+// What a script can do with one.
+flux_vtable :: proc() -> ^ks.Native_VTable {
 	@(static) class: ks.Host_Class
 	@(static) vt: ks.Native_VTable
 	if vt.get == nil {
@@ -70,10 +78,7 @@ flux_new :: proc(autostart: bool) -> ^Flux {
 		vt = ks.class_vtable(&class)
 		vt.trace = flux_trace
 	}
-	f.native = {class_name = "Flux", data = f, vt = &vt}
-	ks.gc_track_native(&f.native, flux_finalize)
-	flux_list(f)
-	return f
+	return &vt
 }
 
 @(private = "file")

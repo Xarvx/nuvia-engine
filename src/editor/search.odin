@@ -5,9 +5,11 @@ package editor
 
 import "core:fmt"
 import "core:strings"
+import "core:unicode/utf8"
 import SDL "vendor:sdl2"
 import mu "vendor:microui"
 import "../engine"
+import "../uni"
 
 Cmd :: enum {
 	Save, Undo, Redo, Duplicate, Delete_Node, New_Node, Rename_Node, Play_Main, Play, Pause, Stop, Settings, Refresh, Quit,
@@ -85,22 +87,22 @@ search_note_file :: proc(path: string) {
 // word starts and matches in the file name over the folder.
 fuzzy :: proc(q, s: string) -> int {
 	if q == "" { return 0 }
-	score, qi, run := 0, 0, 0
 	base := strings.last_index_byte(s, '/') + 1
-	for i in 0 ..< len(s) {
-		if qi >= len(q) { break }
-		c := lower(s[i])
-		if c == lower(q[qi]) {
-			bonus := 1 + run * 3
-			if i == 0 || s[i - 1] == '/' || s[i - 1] == '_' || s[i - 1] == '.' || s[i - 1] == ' ' { bonus += 8 }
-			if i >= base { bonus += 3 }
-			score += bonus
+	score, run := 0, 0
+	left, before := q, rune('/')
+	for r, i in s {
+		want, size := utf8.decode_rune_in_string(left)
+		if size == 0 { break }
+		if uni.fold(r) == uni.fold(want) {
+			score += 1 + run * 3
+			if strings.contains_rune("/_. ", before) { score += 8 }
+			if i >= base { score += 3 }
 			run += 1
-			qi += 1
+			left = left[size:]
 		} else { run = 0 }
+		before = r
 	}
-	if qi < len(q) { return -1 }
-	return score * 4 - len(s) // shorter paths first on ties
+	return left == "" ? score * 4 - len(s) : -1 // shorter paths first on ties
 }
 
 collect_nodes :: proc(n: ^engine.Node, out: ^[dynamic]^engine.Node) {
@@ -196,11 +198,7 @@ search_run :: proc(h: Hit) {
 			if d := ed.doc; d != nil && d.path == h.path { goto_line(d, h.line) }
 			return
 		}
-		if d := ed.doc; d != nil {
-			ed.tab = .Script
-			ed.code_focus = true
-			place_cursor(d, 0, h.line, false)
-		}
+		if ed.doc != nil { goto_line(ed.doc, h.line) }
 	case .Command: later(h.cmd)
 	}
 }
@@ -226,7 +224,7 @@ run_command :: proc(c: Cmd) {
 	case .Zoom_Out: ui_zoom_step(-1)
 	case .Zoom_Reset: ui_set_want(1)
 	case .Find_In_Script:
-		if ed.doc != nil { ed.tab = .Script; ed.code_focus = true; ed.find.open = true; ed.find.focus = 1 }
+		if ed.doc != nil { ed.tab = .Script; find_open(ed.doc, false) }
 	case .Show_2D: ed.tab, ed.view3d = .Scene, false
 	case .Show_3D: ed.tab, ed.view3d = .Scene, true
 	case .Tab_Script: ed.tab = .Script; ed.code_focus = ed.doc != nil

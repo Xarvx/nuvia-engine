@@ -7591,3 +7591,113 @@ ja = 新しい言語: %s
 zh = 新语言：%s
 zh-TW = 新語言：%s
 ko = 새 언어: %s
+
+[Ln %d, Col %d]
+es = Lín. %d, Col. %d
+pt = Lin. %d, Col. %d
+fr = Li. %d, Col. %d
+de = Z. %d, Sp. %d
+ru = Стр. %d, стлб. %d
+ja = %d 行 %d 列
+zh = 第 %d 行，第 %d 列
+zh-TW = 第 %d 列，第 %d 欄
+ko = %d행 %d열
+
+[%d cursors]
+es = %d cursores
+pt = %d cursores
+fr = %d curseurs
+de = %d Cursor
+ru = Курсоров: %d
+ja = カーソル: %d
+zh = %d 个光标
+zh-TW = %d 個游標
+ko = 커서 %d개
+
+[The same letters: capitals and accents too]
+es = Las mismas letras: también mayúsculas y acentos
+pt = As mesmas letras: também maiúsculas e acentos
+fr = Les mêmes lettres : majuscules et accents aussi
+de = Genau dieselben Buchstaben: auch Groß- und Kleinschreibung und Akzente
+ru = Точно те же буквы: с учётом регистра и ударений
+ja = 同じ文字だけ: 大文字と小文字、アクセントも区別
+zh = 字母完全相同：区分大小写和重音
+zh-TW = 字母完全相同：區分大小寫和重音
+ko = 똑같은 글자만: 대소문자와 악센트도 구분
+
+[Only whole words]
+es = Solo palabras enteras
+pt = Só palavras inteiras
+fr = Seulement des mots entiers
+de = Nur ganze Wörter
+ru = Только слова целиком
+ja = 単語全体だけ
+zh = 仅整个单词
+zh-TW = 僅整個單字
+ko = 단어 전체만
+
+[The one before (Shift+F3)]
+es = El anterior (Mayús+F3)
+pt = O anterior (Shift+F3)
+fr = Le précédent (Maj+F3)
+de = Der vorige (Umschalt+F3)
+ru = Предыдущее (Shift+F3)
+ja = 前へ (Shift+F3)
+zh = 上一个 (Shift+F3)
+zh-TW = 上一個 (Shift+F3)
+ko = 이전 (Shift+F3)
+
+[The next one (F3)]
+es = El siguiente (F3)
+pt = O próximo (F3)
+fr = Le suivant (F3)
+de = Der nächste (F3)
+ru = Следующее (F3)
+ja = 次へ (F3)
+zh = 下一个 (F3)
+zh-TW = 下一個 (F3)
+ko = 다음 (F3)
+
+[Close (Esc)]
+es = Cerrar (Esc)
+pt = Fechar (Esc)
+fr = Fermer (Échap)
+de = Schließen (Esc)
+ru = Закрыть (Esc)
+ja = 閉じる (Esc)
+zh = 关闭 (Esc)
+zh-TW = 關閉 (Esc)
+ko = 닫기 (Esc)
+
+[Put this in its place]
+es = Poner esto en su lugar
+pt = Colocar isto no lugar
+fr = Mettre ceci à la place
+de = Stattdessen dies einsetzen
+ru = Поставить вместо него
+ja = 代わりに入れるもの
+zh = 替换为
+zh-TW = 取代為
+ko = 대신 넣을 것
+
+[Go to where it is declared]
+es = Ir a donde se declara
+pt = Ir para onde é declarado
+fr = Aller là où c'est déclaré
+de = Zur Deklaration gehen
+ru = Перейти к объявлению
+ja = 宣言した場所へ移動
+zh = 转到声明的位置
+zh-TW = 前往宣告的位置
+ko = 선언한 곳으로 가기
+
+[There is nothing to go to here]
+es = Aquí no hay ningún sitio al que ir
+pt = Aqui não há para onde ir
+fr = Il n'y a nulle part où aller ici
+de = Hier gibt es kein Ziel
+ru = Отсюда некуда перейти
+ja = ここから移動できる場所はありません
+zh = 这里没有可以转到的位置
+zh-TW = 這裡沒有可以前往的位置
+ko = 여기에는 갈 곳이 없습니다

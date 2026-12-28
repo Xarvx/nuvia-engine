@@ -579,6 +579,11 @@ tbox :: proc(ctx: ^mu.Context, buf: []u8, len_: ^int, hint := "", whole := true)
 	id := mu.get_id(ctx, uintptr(raw_data(buf)))
 	res := mu.textbox(ctx, buf, len_)
 	if ctx.focus_id == id { if entered != id { box_enter(ctx, id, len_^, whole) } } else if entered == id { entered = 0 }
+	if ctx.focus_id == id {
+		r, st := ctx.last_rect, ctx.style
+		written := ctx.text_width(st.font, string(buf[:min(ctx.textbox_state.selection[0], len_^)]))
+		writing_at({r.x + st.padding + clamp(written, 0, max(r.w - 2 * st.padding, 0)), r.y, 1, r.h})
+	}
 	if r := ctx.last_rect; hint != "" && len_^ == 0 {
 		font := mu.Font(&ed.ui.fonts[.Small])
 		mu.push_clip_rect(ctx, r)

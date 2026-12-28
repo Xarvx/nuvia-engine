@@ -42,30 +42,12 @@ scripts_look :: proc() {
 		if t == 0 || t == d.stamp { continue }
 		d.stamp = t
 		data, ok := engine.read_file(project_path(d.path), context.temp_allocator)
-		if !ok || same_text(string(data), doc_text(d)) { continue }
-		if d.dirty { set_status("%s has also changed outside: saving it here would undo that", d.path); continue }
+		if !ok { continue }
+		same := doc_says(d, string(data))
+		if !same && doc_dirty(d) { set_status("%s has also changed outside: saving it here would undo that", d.path); continue }
 		doc_set_again(d, string(data))
-		set_status("%s has changed outside: this is how it is now", d.path)
+		if !same { set_status("%s has changed outside: this is how it is now", d.path) }
 	}
-}
-
-@(private = "file")
-same_text :: proc(a, b: string) -> bool {
-	x, _ := strings.remove_all(a, "\r", context.temp_allocator)
-	return strings.trim_right(x, "\n") == strings.trim_right(b, "\n")
-}
-
-// The text of an open script is another one, and that is how it is on disk. It can be undone, and the cursor stays where it was.
-doc_set_again :: proc(d: ^Doc, text: string) {
-	if same_text(text, doc_text(d)) { d.dirty = false; return }
-	x, y, top := d.cx, d.cy, d.top
-	before_edit(d, true)
-	doc_set_text(d, text)
-	d.cy = clamp(y, 0, len(d.lines) - 1)
-	d.cx = clamp(x, 0, len(d.lines[d.cy]))
-	d.ax, d.ay, d.top = d.cx, d.cy, top
-	d.dirty, d.checked = false, false
-	d.stamp = engine.file_mtime(project_path(d.path))
 }
 
 scenes_look :: proc() {

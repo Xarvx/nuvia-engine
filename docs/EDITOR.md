@@ -78,6 +78,9 @@ Botón derecho = girar alrededor, botón central o `Shift` = desplazar, rueda = 
 ## El código
 
 - Completa mientras se escribe (`Ctrl+Espacio` lo pide): lo del motor, lo del propio script, las rutas de nodos, las acciones y los archivos.
+  Detrás de un punto sale lo que tiene lo de antes: el editor sabe qué es `$Player/Body`, `velocity.normalized()` o un global del proyecto.
+- Al escribir una llamada se ve encima qué recibe, y qué toca ahora.
+- `F12` o `Ctrl+clic` llevan a donde se declara un nombre, en este script o en otro; a un nodo, en su escena; o a un archivo.
 - Con el puntero sobre un nombre sale su ficha. Las funciones propias también tienen: basta escribir comentarios `##` encima.
 
   ```
@@ -87,7 +90,9 @@ Botón derecho = girar alrededor, botón central o `Shift` = desplazar, rueda = 
       position += dir * cantidad
   ```
 
-- Dos segundos después de escribir se revisa: rojo = error, amarillo = aviso, azul = nota. La lista está en *Problemas*.
+- Dos segundos después de escribir se revisa: rojo = error, amarillo = aviso, azul = nota. La lista está en *Problemas*, y un clic en la barra
+  de debajo del código lleva al siguiente.
+- Al buscar, `Aa` distingue mayúsculas y acentos, y `[ab]` busca solo palabras enteras.
 - La lista de la izquierda tiene los scripts del proyecto y lo que hay dentro del abierto.
 
 | Teclas | |
@@ -99,6 +104,10 @@ Botón derecho = girar alrededor, botón central o `Shift` = desplazar, rueda = 
 | `Ctrl+Enter`, `Ctrl+Shift+Enter` | Línea nueva debajo, encima |
 | `Ctrl+]`, `Ctrl+[` | Más o menos sangría |
 | `Alt+clic`, `Ctrl+Alt+↑/↓` | Un cursor más |
+| `Ctrl+Shift+D` | Elegir la palabra, y luego un cursor más en la siguiente que sea igual |
+| `F12`, `Ctrl+clic` | Ir a donde se declara |
+| `Ctrl+C`, `Ctrl+X` sin nada elegido | Copiar, cortar la línea |
+| `Ctrl+↑/↓` | Mover la vista sin mover el cursor |
 | `Ctrl+Tab`, `Ctrl+W` | Otro script, cerrar |
 | `Ctrl+rueda` | Tamaño de la letra |
 | `F9` | Punto de parada ([DEBUGGER.md](DEBUGGER.md)) |
@@ -147,6 +156,9 @@ OFL): `nuvia fonts install ja|zh|tc|ko|all`.
   un campo más. Los menús están en `popups.odin` y `menus.odin`.
 - Deshacer (`history.odin`) guarda, por cada paso, solo las líneas que cambiaron (`engine/textdiff.odin`): 500 pasos casi no ocupan. La escena
   y la tabla de textos tienen cada una su historia, y en la pestaña Idiomas se deshace lo último de cualquiera de las dos.
+- El código: `code_text.odin` es el texto y sus cursores (todo cambio pasa por `change()`, que apunta cómo deshacerlo y se lleva consigo los
+  otros cursores, los avisos y los puntos de parada), `code_names.odin` sabe qué es cada nombre (sin listas propias: pregunta al motor y a los
+  scripts), y de ahí salen los colores, lo que se ofrece (`code_complete.odin`), las fichas y `F12`.
 - Cada letra se dibuja la primera vez que hace falta (`letters.odin`). Las listas largas solo dibujan lo que se ve (`Long_List` en `ui.odin`).
 - En reposo no dibuja: duerme hasta que pasa algo, y gasta cerca del 0 % del procesador.
 - Todo texto que se ve pasa por `T("...")` y está en `editor.nlf`. `tests/editor_texts_test.odin` falla si falta en algún idioma.

@@ -82,6 +82,7 @@ init :: proc(headless := false, editor := false, no_project := false) -> bool {
 	konsole_init()
 
 	if !headless {
+		if editor { SDL.SetHint(SDL.HINT_IME_SHOW_UI, "1") } // the letters to choose from, in Chinese or Japanese
 		if SDL.Init({.VIDEO, .EVENTS}) != 0 {
 			cannot_start("there is no screen to play on (%s)", SDL.GetError())
 			return false

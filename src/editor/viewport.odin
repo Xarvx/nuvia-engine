@@ -3,6 +3,7 @@ package editor
 import "core:fmt"
 import "core:math"
 import SDL "vendor:sdl2"
+import mu "vendor:microui"
 import "../engine"
 import ks "../kscript"
 
@@ -113,12 +114,12 @@ viewport_input :: proc(over_vp: bool, mx, my: i32) {
 	if ed.tool == .Hand && left { pan = true }
 	if left && over_vp && SDL.GetKeyboardState(nil)[SDL.Scancode.SPACE] != 0 { pan = true } // Space + drag pans, like most editors
 	chip := snap_chip_rect()
-	if left && !prev_left && ed.drag == .None && point_in_sdl(chip, mx, my) { // the snap chip cycles the grid step
+	if left && !prev_left && ed.drag == .None && point_in(chip, mx, my) { // the snap chip cycles the grid step
 		ed.snap_idx = (ed.snap_idx + 1) % len(SNAP_VALUES)
 		prev_left = true
 		return
 	}
-	if ed.drag == .None && point_in_sdl(chip, mx, my) { ed.cursor = .Hand; return }
+	if ed.drag == .None && point_in(chip, mx, my) { ed.cursor = .Hand; return }
 	mouse := Vec2{f32(mx), f32(my)}
 	world := screen_to_world(mouse)
 
@@ -294,7 +295,7 @@ snap_step :: proc() -> f32 {
 	return ed.ctrl_down ? 8 : 0
 }
 
-snap_chip_rect :: proc() -> SDL.Rect {
+snap_chip_rect :: proc() -> mu.Rect {
 	return {ed.viewport.x + 8, ed.viewport.y + ed.viewport.h - 30, 150, 22}
 }
 
@@ -305,7 +306,7 @@ draw_hud :: proc() {
 	mx, my: i32
 	mouse_state(&mx, &my)
 	chip := snap_chip_rect()
-	hot := point_in_sdl(chip, mx, my)
+	hot := point_in(chip, mx, my)
 	SDL.SetRenderDrawBlendMode(r, .BLEND)
 	fill_rect(r, chip.x, chip.y, chip.w, chip.h, hot ? {44, 52, 74, 235} : {24, 27, 36, 215})
 	base := SNAP_VALUES[ed.snap_idx]

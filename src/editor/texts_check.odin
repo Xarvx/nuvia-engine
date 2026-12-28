@@ -81,7 +81,7 @@ places_look :: proc() {
 		if f == nil { f = new(Use_File); f.stamp = -1; places.files[strings.clone(path)] = f }
 		f.there = true
 		d := sort == .Script ? find_doc(path) : nil
-		live := path == ed.scene_path || (d != nil && d.dirty)
+		live := path == ed.scene_path || (d != nil && doc_dirty(d))
 		stamp := sort == .Scene ? engine.scene_file(path).stamp : engine.file_mtime(project_path(path))
 		if stamp == f.stamp && !live && !f.live { continue }
 		f.stamp, f.live, f.stops = stamp, live, 0

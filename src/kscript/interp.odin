@@ -642,8 +642,16 @@ call_member :: #force_no_inline proc(it: ^Interp, obj: Value, m: ^Member, args: 
 	case ^Dict:     if f, ok := o.items[m.name].(^Callable); ok { return invoke(it, f, args) }
 	}
 	v, ok := value_method(it, obj, m.method, args, line)
-	if !ok { cannot_call(it, line, "%s has no method '%s'", type_name_of(obj), m.name) }
+	if !ok { no_such_method(it, obj, m.name, line) }
 	return v
+}
+
+@(private = "file")
+no_such_method :: #force_no_inline proc(it: ^Interp, obj: Value, name: string, line: int) {
+	what := type_name_of(obj)
+	names := make([dynamic]string, context.temp_allocator)
+	method_names(type_from_name(what), &names)
+	rt_error(it, line, "%s has no method '%s'%s", what, name, did_you_mean(name, names[:]))
 }
 
 // A method of its script, one of the engine, or a variable that holds a function.

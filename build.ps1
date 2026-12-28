@@ -61,7 +61,7 @@ if ($TestEditor) {
     Copy-Item (Join-Path $odinDir "vendor\sdl2\SDL2.dll") $dir -Force
     $env:NUVIA_HIDDEN = "1"; $env:NUVIA_EDITOR_LANG = "en"; $env:NUVIA_SAVE_DIR = "$dir\saves"
     $waiting = [System.Collections.Queue]@(Get-ChildItem (Join-Path $root "tests\editor\*.hand"))
-    $running = @(); $bad = 0
+    $running = @(); $bad = 0; $told = 0
     while ($waiting.Count -or $running.Count) {
         while ($waiting.Count -and $running.Count -lt 3) {
             $file = $waiting.Dequeue()
@@ -79,14 +79,17 @@ if ($TestEditor) {
         }
         Start-Sleep -Milliseconds 100
         foreach ($t in $running) { if (-not $t.Process.HasExited -and (Get-Date) -gt $t.Until) { $t.Process.Kill(); $t.Process.WaitForExit() } }
-        foreach ($t in @($running | Where-Object { $_.Process.HasExited })) {
+        $done = @($running | Where-Object { $_.Process.HasExited })   # asked once: one that ends meanwhile is told in the next turn
+        foreach ($t in $done) {
             $ok = $t.Process.ExitCode -eq 0
             Write-Host "$(if ($ok) { 'ok  ' } else { 'BAD ' }) $($t.Name)"
             if (-not $ok) { $bad++; Get-Content $t.Log | Where-Object { $_ -match '^HAND' } | ForEach-Object { Write-Host "     $_" } }
         }
-        $running = @($running | Where-Object { -not $_.Process.HasExited })
+        $running = @($running | Where-Object { $_ -notin $done })
+        $told += $done.Count
     }
-    if ($bad) { Write-Host "$bad of them did not go as expected: see $dir"; exit 1 }
+    if ($bad) { Write-Host "$bad of $told did not go as expected: see $dir"; exit 1 }
+    Write-Host "all $told as expected"
     exit 0
 }
 

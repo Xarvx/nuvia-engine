@@ -31,6 +31,7 @@ UI :: struct {
 	tip_text:  string,
 	tip_rect:  mu.Rect,
 	tip_seen:  bool,
+	told:      proc(text: string, r: mu.Rect), // what is written, and where: for the tests (hand.odin)
 }
 
 ui_font :: proc(ui: ^UI, id: Font_Id) -> ^UI_Font { return &ui.fonts[id] }
@@ -223,7 +224,9 @@ draw_text :: proc(ui: ^UI, id: Font_Id, x, y: i32, s: string, c: [4]u8) -> i32 {
 		}
 		pen += l.width
 	}
-	return i32(math.ceil(pen / ui.scale)) - x
+	w := i32(math.ceil(pen / ui.scale)) - x
+	if ui.told != nil { ui.told(s, {x, y, w, f.height}) }
+	return w
 }
 
 // A letter of the code: each one has a cell.
@@ -236,8 +239,9 @@ draw_letter :: proc(ui: ^UI, r: rune, x, y: i32, c: [4]u8) {
 }
 
 draw_mono :: proc(ui: ^UI, x, y: i32, s: string, c: [4]u8) {
-	px := x
-	for r in s { draw_letter(ui, r, px, y, c); px += i32(cell_w) }
+	col := 0
+	for r in s { draw_letter(ui, r, x + i32(col * cell_w), y, c); col += cells_at(r, col) }
+	if ui.told != nil { ui.told(s, {x, y, i32(col * cell_w), i32(line_h)}) }
 }
 
 @(private = "file")

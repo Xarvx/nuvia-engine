@@ -141,11 +141,3 @@ console_tab :: proc(ctx: ^mu.Context, label: string, active: bool) -> bool {
 	mu.draw_control_text(ctx, label, r, .TEXT, {})
 	return ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id
 }
-
-goto_line :: proc(d: ^Doc, line: int) {
-	ed.tab = .Script
-	ed.code_focus = true
-	d.cy = clamp(line, 0, len(d.lines) - 1)
-	d.cx, d.ax, d.ay = 0, 0, d.cy
-	d.reveal = true
-}

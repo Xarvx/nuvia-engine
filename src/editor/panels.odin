@@ -51,6 +51,7 @@ build_ui :: proc(w, h: i32) {
 	if crumbs_visible() { ed.viewport.y += BREAD_H; ed.viewport.h -= BREAD_H }
 	if ed.tab == .Text { texts_panel(ctx, ed.viewport) }
 	viewport_tools(ctx)
+	find_window(ctx)
 	check_window(ctx, w, h)
 	share_window(ctx, w, h)
 	settings_window(ctx, w, h)
@@ -196,8 +197,8 @@ toolbar :: proc(ctx: ^mu.Context, w: i32) {
 		if menu_item(ctx, IC_SEARCH, T("Command palette..."), "Ctrl+Shift+P") { search_open(">") }
 		if menu_item(ctx, IC_SEARCH, T("Search in files..."), "Ctrl+Shift+F") { search_open("#") }
 		d := ed.tab == .Script ? ed.doc : nil
-		if menu_item(ctx, IC_UNDO, T("Undo"), "Ctrl+Z", d != nil ? len(d.undo) > 0 : can_undo()) { if d != nil { doc_undo(d) } else { later(.Undo) } }
-		if menu_item(ctx, IC_REDO, T("Redo"), "Ctrl+Y", d != nil ? len(d.redo) > 0 : can_redo()) { if d != nil { doc_redo(d) } else { later(.Redo) } }
+		if menu_item(ctx, IC_UNDO, T("Undo"), "Ctrl+Z", d != nil ? d.done > 0 : can_undo()) { if d != nil { doc_undo(d) } else { later(.Undo) } }
+		if menu_item(ctx, IC_REDO, T("Redo"), "Ctrl+Y", d != nil ? d.done < len(d.edits) : can_redo()) { if d != nil { doc_redo(d) } else { later(.Redo) } }
 		menu_sep(ctx)
 		if menu_item(ctx, IC_COPY, T("Duplicate"), "Ctrl+D") { duplicate_selected() }
 		if menu_item(ctx, IC_TRASH, T("Delete node"), T("Del")) { delete_selected() }
@@ -292,7 +293,7 @@ tab_w :: proc(label: string) -> i32 { return text_width(&ed.ui, &ed.ui.fonts[.Sa
 
 tabs_bar :: proc(ctx: ^mu.Context, vw: i32) {
 	any_dirty := false
-	for d in ed.docs { if d.dirty { any_dirty = true } }
+	for d in ed.docs { any_dirty ||= doc_dirty(d) }
 	script_label := any_dirty ? fmt.tprintf("%s *", T("Script")) : T("Script")
 	lang_label := texts_dirty() ? fmt.tprintf("%s *", T("Languages")) : T("Languages")
 	w2d, w3d, ws, wl := tab_w("2D"), tab_w("3D"), tab_w(script_label), tab_w(lang_label)
@@ -306,7 +307,7 @@ tabs_bar :: proc(ctx: ^mu.Context, vw: i32) {
 	scene_chips(ctx, mu.layout_next(ctx))
 	switch ed.tab {
 	case .Text:   if icon_button(ctx, IC_SAVE, T("Save the translations (Ctrl+S)"), false, C_TEXT, texts_dirty() || writing != 0) { later(.Save) }
-	case .Script: if icon_button(ctx, IC_SAVE, T("Save the script (Ctrl+S)"), false, C_TEXT, ed.doc != nil && ed.doc.dirty) { doc_save(ed.doc) }
+	case .Script: if icon_button(ctx, IC_SAVE, T("Save the script (Ctrl+S)"), false, C_TEXT, ed.doc != nil && doc_dirty(ed.doc)) { doc_save(ed.doc) }
 	case .Scene:  if icon_button(ctx, IC_SAVE, T("Save the scene (Ctrl+S)"), false, C_TEXT, ed.dirty) { later(.Save) }
 	}
 }
