@@ -620,6 +620,14 @@ tbox :: proc(ctx: ^mu.Context, buf: []u8, len_: ^int, hint := "", whole := true)
 	return res
 }
 
+// One for a password: dots are seen, and it cannot be copied from there.
+secret_box :: proc(ctx: ^mu.Context, buf: []u8, len_: ^int, hint: string) -> mu.Result_Set {
+	font := ctx.style.font
+	ctx.style.font, box_secret = mu.Font(&ed.ui.fonts[.Secret]), true
+	defer ctx.style.font, box_secret = font, false
+	return tbox(ctx, buf, len_, hint)
+}
+
 set_buf :: proc(buf: []u8, len_: ^int, s: string) {
 	n := min(len(buf), len(s))
 	copy(buf, s[:n])
@@ -665,9 +673,11 @@ text_field :: proc(ctx: ^mu.Context, key, value: string, live := false, hint := 
 
 @(private = "file")
 box_lines: bool // the box that is being made may have several lines
+@(private = "file")
+box_secret: bool // ... or a password
 
 // What is copied and pasted in a box, that has a single line: its \n are those of the text, or there are none.
-box_copy :: proc(text: string) { clipboard_put(box_lines ? many_lines(text) : text) }
+box_copy :: proc(text: string) { if !box_secret { clipboard_put(box_lines ? many_lines(text) : text) } }
 box_paste :: proc() -> string {
 	text := strings.trim_right(clipboard(), "\n")
 	if box_lines { return one_line(text) }

@@ -338,8 +338,9 @@ key_event :: proc(e: ^SDL.Event, script_tab: bool) -> bool {
 		}
 	}
 	if sym == .ESCAPE && menu_close() { return true }
+	if pk.mode != .None { return pick_key(sym) } // it may have been opened from a dialog
+	if shop_is_open() && sym == .TAB { shop_tab(); return true }
 	if dialog_is_open() { return sym == .ESCAPE && dialog_close() }
-	if pk.mode != .None { return pick_key(sym) }
 	if ed.ctrl_down && (sym == .P || (sym == .F && ed.shift_down)) {
 		search_open(sym == .F ? "#" : ed.shift_down ? ">" : "")
 		return true

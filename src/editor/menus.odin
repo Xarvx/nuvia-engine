@@ -5,8 +5,8 @@ import "core:strings"
 import mu "vendor:microui"
 import "../engine"
 
-// The menus of the right button (a node, a file, the code), and the two dialogs: the one that asks for a name and the one that
-// asks whether to go on.
+// The menus of the right button (a node, a file, the code), and the dialogs: the one that asks for a name, the one that asks whether
+// to go on and the one to export for Google Play (shop.odin).
 
 Ctx_Kind :: enum { None, Node, File, Folder, Files_Blank, Script, Text, Language }
 
@@ -112,8 +112,8 @@ answered :: proc(q: Question, answer: int) {
 	}
 }
 
-// One of these two is open: the keyboard is only for it.
-dialog_is_open :: proc() -> bool { return mn.dlg_op != .None || mn.ask != .None }
+// One of these is open: the keyboard is only for it.
+dialog_is_open :: proc() -> bool { return mn.dlg_op != .None || mn.ask != .None || shop_is_open() }
 
 dialogs :: proc(ctx: ^mu.Context, w, h: i32) {
 	@(static) was: bool
@@ -130,7 +130,11 @@ dialogs :: proc(ctx: ^mu.Context, w, h: i32) {
 		mu.end_window(ctx)
 	}
 	front: ^mu.Container
-	if mn.dlg_op != .None { front = name_dialog(ctx, w, opened) } else if mn.ask != .None { front = question_dialog(ctx, w, opened) }
+	switch {
+	case mn.dlg_op != .None: front = name_dialog(ctx, w, opened)
+	case mn.ask != .None:    front = question_dialog(ctx, w, opened)
+	case shop_is_open():     front = shop_dialog(ctx, w, opened)
+	}
 	if front != nil && ctx.next_hover_root == dim { ctx.next_hover_root = front } // a click on the dark layer does not put it in front
 	node_picker(ctx, w, h)
 }
@@ -202,6 +206,7 @@ dialog_close :: proc() -> bool {
 	switch {
 	case mn.dlg_op != .None: mu.get_container(ctx, T(DIALOGS[mn.dlg_op].title)).open = false; mn.dlg_op = .None
 	case mn.ask != .None: mu.get_container(ctx, T(QUESTIONS[mn.ask].title)).open = false; mn.ask = .None; ed.to_list = false
+	case shop_is_open(): mu.get_container(ctx, T("Export for Google Play")).open = false; shop_shut()
 	case pk.mode != .None: pick_close()
 	case cp.open: cp.open = false
 	case ed.settings.open: settings_close()

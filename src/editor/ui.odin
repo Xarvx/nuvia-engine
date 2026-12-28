@@ -4,6 +4,7 @@ import "core:math"
 import "core:strings"
 import "../engine"
 import "core:text/edit"
+import "core:unicode/utf8"
 import mu "vendor:microui"
 import SDL "vendor:sdl2"
 
@@ -17,7 +18,7 @@ FONT_MONO_DATA :: #load("fonts/JetBrainsMono-Regular.ttf")
 FONT_MONO_MEDIUM_DATA :: #load("fonts/JetBrainsMono-Medium.ttf")
 code_medium: bool // code font weight: false = Regular, true = Medium (heavier, easier to read)
 
-Font_Id :: enum { Sans, Bold, Mono, Small, Large }
+Font_Id :: enum { Sans, Bold, Mono, Small, Large, Secret } // Secret: every letter is a dot
 
 UI :: struct {
 	ctx:      mu.Context,
@@ -77,6 +78,8 @@ fonts_set :: proc(ui: ^UI) {
 	set(ui, .Mono, code_medium ? FONT_MONO_MEDIUM_DATA : FONT_MONO_DATA, f32(cell_w) / 0.6 * CODE_GLYPH_SCALE, CODE_GAMMA, cell_w)
 	set(ui, .Small, FONT_SANS_DATA, 13)
 	set(ui, .Large, FONT_BOLD_DATA, 26)
+	set(ui, .Secret, FONT_SANS_DATA, 15)
+	ui.fonts[.Secret].secret = true
 	SDL.RenderSetScale(ui.renderer, ui.scale, ui.scale)
 }
 
@@ -236,7 +239,7 @@ draw_text :: proc(ui: ^UI, id: Font_Id, x, y: i32, s: string, c: [4]u8) -> i32 {
 		pen += l.width
 	}
 	w := i32(math.ceil(pen / ui.scale)) - x
-	if ui.told != nil { ui.told(s, {x, y, w, f.height}) }
+	if ui.told != nil { ui.told(f.secret ? strings.repeat("•", utf8.rune_count(s), context.temp_allocator) : s, {x, y, w, f.height}) }
 	return w
 }
 
@@ -466,7 +469,7 @@ ui_render :: proc(ui: ^UI) {
 		case ^mu.Command_Text:
 			f := (^UI_Font)(v.font)
 			id := Font_Id.Sans
-			if f == &ui.fonts[.Bold] { id = .Bold } else if f == &ui.fonts[.Small] { id = .Small } else if f == &ui.fonts[.Mono] { id = .Mono } else if f == &ui.fonts[.Large] { id = .Large }
+			for &font, i in ui.fonts { if f == &font { id = i } }
 			draw_text(ui, id, v.pos.x, v.pos.y, v.str, {v.color.r, v.color.g, v.color.b, v.color.a})
 		case ^mu.Command_Icon:
 			if i := int(v.id) - PICTURES; i >= 0 {

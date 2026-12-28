@@ -8053,3 +8053,157 @@ ja = ゲームを作るためだけのものをコンマで区切って書きま
 zh = 只在制作游戏时用到的内容，用逗号分隔：*.psd 是所有以此结尾的文件，drafts 是任意位置的同名文件或文件夹，art/drafts 则只是该位置的那一个。
 zh-TW = 只在製作遊戲時用到的內容，以逗號分隔：*.psd 是所有以此結尾的檔案，drafts 是任何位置的同名檔案或資料夾，art/drafts 則只是該位置的那一個。
 ko = 게임을 만들 때만 쓰는 것을 쉼표로 나누어 적습니다. *.psd는 그렇게 끝나는 모든 파일, drafts는 어디에 있든 그 이름의 파일이나 폴더, art/drafts는 바로 그 위치의 것입니다.
+
+[Export for Google Play...]
+es = Exportar para Google Play...
+pt = Exportar para o Google Play...
+fr = Exporter pour Google Play...
+de = Für Google Play exportieren...
+ru = Экспорт для Google Play...
+ja = Google Play 用に書き出し...
+zh = 导出到 Google Play...
+zh-TW = 匯出至 Google Play...
+ko = Google Play용으로 내보내기...
+
+[Export for Google Play]
+es = Exportar para Google Play
+pt = Exportar para o Google Play
+fr = Exporter pour Google Play
+de = Für Google Play exportieren
+ru = Экспорт для Google Play
+ja = Google Play 用に書き出し
+zh = 导出到 Google Play
+zh-TW = 匯出至 Google Play
+ko = Google Play용으로 내보내기
+
+[Export macOS]
+es = Exportar macOS
+pt = Exportar macOS
+fr = Exporter macOS
+de = macOS exportieren
+ru = Экспорт macOS
+ja = macOS 用に書き出し
+zh = 导出 macOS
+zh-TW = 匯出 macOS
+ko = macOS 내보내기
+
+[The file of your key]
+es = El archivo de tu clave
+pt = O arquivo da sua chave
+fr = Le fichier de votre clé
+de = Die Datei deines Schlüssels
+ru = Файл вашего ключа
+ja = 鍵のファイル
+zh = 你的密钥文件
+zh-TW = 你的金鑰檔案
+ko = 키 파일
+
+[Its password]
+es = Su contraseña
+pt = A senha dela
+fr = Son mot de passe
+de = Sein Passwort
+ru = Его пароль
+ja = そのパスワード
+zh = 它的密码
+zh-TW = 它的密碼
+ko = 키의 비밀번호
+
+[The same password again]
+es = La misma contraseña otra vez
+pt = A mesma senha de novo
+fr = Le même mot de passe encore une fois
+de = Dasselbe Passwort noch einmal
+ru = Тот же пароль ещё раз
+ja = 同じパスワードをもう一度
+zh = 再次输入相同的密码
+zh-TW = 再次輸入相同的密碼
+ko = 같은 비밀번호를 한 번 더
+
+[This key signs the game: whoever has it can publish new versions.]
+es = Esta clave firma el juego: quien la tenga puede publicar versiones nuevas.
+pt = Esta chave assina o jogo: quem a tiver pode publicar novas versões.
+fr = Cette clé signe le jeu : qui la possède peut publier de nouvelles versions.
+de = Dieser Schlüssel signiert das Spiel: Wer ihn hat, kann neue Versionen veröffentlichen.
+ru = Этот ключ подписывает игру: у кого он есть, тот может публиковать новые версии.
+ja = この鍵でゲームに署名します。持っている人は誰でも新しいバージョンを公開できます。
+zh = 此密钥用于为游戏签名：拥有它的人就能发布新版本。
+zh-TW = 此金鑰用於為遊戲簽章：擁有它的人就能發布新版本。
+ko = 이 키로 게임에 서명합니다. 이 키를 가진 사람은 새 버전을 낼 수 있습니다.
+
+[There is no key there yet, and one will be made with this password. Keep a copy of both: without them there are no new versions of your game.]
+es = Ahí no hay ninguna clave todavía: se creará una con esta contraseña. Guarda una copia de las dos: sin ellas no hay versiones nuevas de tu juego.
+pt = Ainda não há nenhuma chave aí: uma será criada com esta senha. Guarde uma cópia das duas: sem elas não há novas versões do seu jogo.
+fr = Il n'y a pas encore de clé à cet endroit : une clé sera créée avec ce mot de passe. Gardez une copie des deux : sans eux, pas de nouvelles versions de votre jeu.
+de = Dort ist noch kein Schlüssel: Mit diesem Passwort wird einer erstellt. Bewahre von beidem eine Kopie auf: Ohne sie gibt es keine neuen Versionen deines Spiels.
+ru = Там пока нет ключа: он будет создан с этим паролем. Сохраните копию того и другого: без них не будет новых версий вашей игры.
+ja = そこにはまだ鍵がありません。このパスワードで作成されます。両方の控えを保管してください。なくすとゲームの新しいバージョンを出せません。
+zh = 那里还没有密钥，将用此密码创建一个。请保留两者的副本：没有它们就无法发布游戏的新版本。
+zh-TW = 那裡還沒有金鑰，將以此密碼建立一個。請保留兩者的副本：沒有它們就無法發布遊戲的新版本。
+ko = 거기에는 아직 키가 없어서 이 비밀번호로 새로 만듭니다. 둘 다 사본을 보관하세요. 없으면 게임의 새 버전을 낼 수 없습니다.
+
+[The game has no name of its own for Android: write one, like com.studio.game, in the settings of the project (Export). Once it is published it cannot be changed.]
+es = El juego no tiene un nombre propio para Android: ponle uno, como com.studio.game, en los ajustes del proyecto (Exportar). Una vez publicado no se puede cambiar.
+pt = O jogo não tem um nome próprio para o Android: dê um, como com.studio.game, nas configurações do projeto (Exportar). Depois de publicado não pode ser mudado.
+fr = Le jeu n'a pas de nom à lui pour Android : donnez-lui-en un, comme com.studio.game, dans les réglages du projet (Exporter). Une fois publié, il ne peut plus changer.
+de = Das Spiel hat keinen eigenen Namen für Android: Gib ihm einen, wie com.studio.game, in den Projekteinstellungen (Exportieren). Nach der Veröffentlichung lässt er sich nicht mehr ändern.
+ru = У игры нет собственного имени для Android: задайте его, например com.studio.game, в настройках проекта (Экспорт). После публикации изменить его нельзя.
+ja = このゲームには Android 用の固有の名前がありません。プロジェクト設定の「書き出し」で com.studio.game のような名前を付けてください。公開した後は変更できません。
+zh = 游戏还没有自己的 Android 名称：请在项目设置（导出）中填写一个，例如 com.studio.game。发布后无法更改。
+zh-TW = 遊戲還沒有自己的 Android 名稱：請在專案設定（匯出）中填寫一個，例如 com.studio.game。發布後無法變更。
+ko = 게임에 고유한 Android 이름이 없습니다. 프로젝트 설정(내보내기)에서 com.studio.game 같은 이름을 적으세요. 출시한 뒤에는 바꿀 수 없습니다.
+
+[Say in which file your key is, or where to make it]
+es = Di en qué archivo está tu clave, o dónde crearla
+pt = Diga em que arquivo está a sua chave, ou onde criá-la
+fr = Indiquez dans quel fichier est votre clé, ou où la créer
+de = Gib an, in welcher Datei dein Schlüssel ist oder wo er erstellt werden soll
+ru = Укажите, в каком файле ваш ключ или где его создать
+ja = 鍵のファイル、または作成する場所を書いてください
+zh = 请填写密钥所在的文件，或要在哪里创建
+zh-TW = 請填寫金鑰所在的檔案，或要在哪裡建立
+ko = 키가 있는 파일이나 키를 만들 위치를 적으세요
+
+[Write its password]
+es = Escribe su contraseña
+pt = Escreva a senha dela
+fr = Écrivez son mot de passe
+de = Gib sein Passwort ein
+ru = Введите его пароль
+ja = そのパスワードを書いてください
+zh = 请输入它的密码
+zh-TW = 請輸入它的密碼
+ko = 비밀번호를 적으세요
+
+[The password needs 6 letters or more]
+es = La contraseña necesita 6 letras o más
+pt = A senha precisa de 6 letras ou mais
+fr = Le mot de passe doit avoir 6 lettres ou plus
+de = Das Passwort braucht 6 Zeichen oder mehr
+ru = В пароле должно быть не меньше 6 знаков
+ja = パスワードは 6 文字以上必要です
+zh = 密码至少需要 6 个字符
+zh-TW = 密碼至少需要 6 個字元
+ko = 비밀번호는 6글자 이상이어야 합니다
+
+[Write the same password again]
+es = Escribe otra vez la misma contraseña
+pt = Escreva de novo a mesma senha
+fr = Écrivez encore une fois le même mot de passe
+de = Gib dasselbe Passwort noch einmal ein
+ru = Введите тот же пароль ещё раз
+ja = 同じパスワードをもう一度書いてください
+zh = 请再次输入相同的密码
+zh-TW = 請再次輸入相同的密碼
+ko = 같은 비밀번호를 한 번 더 적으세요
+
+[The two passwords are not the same]
+es = Las dos contraseñas no son iguales
+pt = As duas senhas não são iguais
+fr = Les deux mots de passe ne sont pas les mêmes
+de = Die beiden Passwörter sind nicht gleich
+ru = Пароли не совпадают
+ja = 2 つのパスワードが同じではありません
+zh = 两次输入的密码不一致
+zh-TW = 兩次輸入的密碼不一致
+ko = 두 비밀번호가 같지 않습니다

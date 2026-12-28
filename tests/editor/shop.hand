@@ -1,0 +1,68 @@
+# examples/hello: exporting for Google Play, from the window that asks for the key
+wait 5
+click File
+click "Export for Google Play..."
+expect screen There is no key there yet
+expect screen com.studio.game
+# what is missing is said, and the password is never seen
+key Return
+expect screen The password needs 6 letters or more
+text abc
+key Return
+expect screen The password needs 6 letters or more
+expect screen •••
+expect not screen abc
+text abcdefg
+key Return
+expect screen Write the same password again
+text abcdefx
+expect not screen abcdef
+key Return
+expect screen The two passwords are not the same
+shot shop.png
+# it is not copied either
+copy nothing
+key ctrl+a
+key ctrl+c
+expect copied nothing
+# from one box to the next one with Tab, and back
+key shift+Tab
+key ctrl+a
+text one-word
+key Tab
+key ctrl+a
+text one-word
+key Tab
+key ctrl+a
+text .nuvia/not here/made.keystore
+expect screen .nuvia/not here/made.keystore
+expect not screen one-word
+shot shop2.png
+key Escape
+expect not screen The same password again
+# it does not remember what was written when it opens again
+click File
+click "Export for Google Play..."
+expect not screen •
+key Return
+expect screen The password needs 6 letters or more
+# a key that is there only needs its password, once
+write my.keystore not really one
+wait 3
+expect not screen The same password again
+expect screen whoever has it can publish
+text one-word
+key Return
+expect not screen Its password
+until status Export for Google Play FAILED
+# it is not in what the exporter was told, nor in what it said, nor in what the editor remembers
+expect not file:.nuvia/export.log one-word
+expect file:.nuvia/export.log android
+# and a key that is in the project does not go in the game
+key ctrl+shift+p
+text rescan
+key Return
+until screen my.keystore
+rclick file:my.keystore
+expect screen Out of the exported game
+key Escape

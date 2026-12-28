@@ -188,6 +188,7 @@ toolbar :: proc(ctx: ^mu.Context, w: i32) {
 			label := fmt.tprintf(T("Export for %s"), plat)
 			if menu_item(ctx, IC_EXPORT, label) { export_platform(plat) }
 		}
+		if menu_item(ctx, IC_EXPORT, T("Export for Google Play...")) { shop_open() }
 		menu_sep(ctx)
 		if menu_item(ctx, IC_CLOSE_X, T("Quit")) { request_quit() }
 		menu_end(ctx)

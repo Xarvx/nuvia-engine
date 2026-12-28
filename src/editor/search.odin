@@ -17,7 +17,7 @@ import "../uni"
 Cmd :: enum {
 	Save, Undo, Redo, Duplicate, Delete_Node, New_Node, Rename_Node, Play_Main, Play, Pause, Stop, Settings, Refresh, Quit,
 	Set_Main, Zoom_In, Zoom_Out, Zoom_Reset, Find_In_Script, Show_2D, Show_3D, Tab_Script, Tab_Text,
-	Export_Windows, Export_Linux, Export_Android,
+	Export_Windows, Export_Linux, Export_Macos, Export_Android, Export_Shop,
 }
 
 Cmd_Info :: struct { cmd: Cmd, label: string, keys: string, icon: mu.Icon }
@@ -32,7 +32,8 @@ COMMANDS := [?]Cmd_Info{
 	{.Zoom_In, "Bigger", "Ctrl +", IC_UP}, {.Zoom_Out, "Smaller", "Ctrl -", IC_DOWN}, {.Zoom_Reset, "Reset to 100%", "Ctrl 0", IC_REFRESH},
 	{.Find_In_Script, "Find in script", "Ctrl+F", IC_SEARCH}, {.Show_2D, "Show 2D view", "", IC_SCENE}, {.Show_3D, "Show 3D view", "", IC_CUBE},
 	{.Tab_Script, "Script editor", "", IC_SCRIPT}, {.Tab_Text, "Languages", "", IC_GLOBE},
-	{.Export_Windows, "Export Windows", "", IC_EXPORT}, {.Export_Linux, "Export Linux", "", IC_EXPORT}, {.Export_Android, "Export Android", "", IC_EXPORT},
+	{.Export_Windows, "Export Windows", "", IC_EXPORT}, {.Export_Linux, "Export Linux", "", IC_EXPORT}, {.Export_Macos, "Export macOS", "", IC_EXPORT},
+	{.Export_Android, "Export Android", "", IC_EXPORT}, {.Export_Shop, "Export for Google Play...", "", IC_EXPORT},
 }
 
 Hit_Kind :: enum { File, Node, Command, Line }
@@ -371,7 +372,9 @@ run_command :: proc(c: Cmd) {
 	case .Tab_Text: ed.tab = .Text
 	case .Export_Windows: export_platform("windows")
 	case .Export_Linux: export_platform("linux")
+	case .Export_Macos: export_platform("macos")
 	case .Export_Android: export_platform("android")
+	case .Export_Shop: shop_open()
 	}
 }
 

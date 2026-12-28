@@ -41,6 +41,7 @@ load_prefs :: proc() {
 		switch strings.trim_space(line[:eq]) {
 		case "ui_scale":     if v, ok := strconv.parse_f32(value); ok && v >= 1 && v <= 2 { ed.ui.want = v }
 		case "language":     engine.set_text(&lang.want, value)
+		case "android_key":  engine.set_text(&shop_key, value)
 		case "favorites":    kinds_from_csv(value, &np.favorites)
 		case "recent":       kinds_from_csv(value, &np.recents)
 		case "code_cell":    if size > 0 { code_zoom_to(int(size)) }
@@ -62,5 +63,6 @@ save_prefs :: proc() {
 	fmt.sbprintf(&sb, "code_cell = %d\ncode_font = %s\n", cell_w, code_medium ? "medium" : "regular")
 	fmt.sbprintf(&sb, "field_edit = %s\nfield_select = %s\n", ed.edit_double_click ? "double" : "single", ed.select_off ? "off" : "on")
 	fmt.sbprintf(&sb, "lay_left = %d\nlay_right = %d\nlay_console = %d\nlay_split = %d\n", lay.left_w, lay.right_w, lay.console_h, lay.left_split)
+	if shop_key != "" { fmt.sbprintf(&sb, "android_key = %s\n", shop_key) }
 	user_file_write("editor.txt", strings.to_string(sb))
 }

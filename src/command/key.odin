@@ -4,6 +4,7 @@ import "core:fmt"
 import "core:os"
 import "core:path/filepath"
 import "core:strings"
+import "../editor"
 import "../engine"
 
 // The key that signs a game of Android. A phone only takes a new version of a game from who has the key of the old one, and so does
@@ -20,17 +21,22 @@ Key :: struct {
 }
 
 @(private = "file")
-KEY_PASS :: "NUVIA_KEY_PASS"
+KEY_PASS :: editor.KEY_PASS
 
 @(private = "file")
 TRY_PASS :: "android" // the usual one for a key that protects nothing
 
-// nuvia key <file>: makes one.
+// nuvia key <file>
 @(private)
 key_command :: proc(c: Call) -> bool {
-	path := c.words[0]
+	key_make(c.words[0]) or_return
+	fmt.printfln("  To use it: nuvia export android <project> --aab --key %s", c.words[0])
+	return true
+}
+
+@(private = "file")
+key_make :: proc(path: string) -> bool {
 	if os.exists(path) { fmt.eprintfln("there is already something at %s, and a key is never written over another one", path); return false }
-	if dir := filepath.dir(path); dir != "" && !os.exists(dir) { fmt.eprintfln("there is no folder %s", dir); return false }
 	if !password_known() {
 		word, given := terminal_secret("a password for it, of 6 letters or more: ")
 		if !given { fmt.eprintfln("it needs a password: write it when it is asked, in a terminal, or leave it in %s", KEY_PASS); return false }
@@ -38,12 +44,12 @@ key_command :: proc(c: Call) -> bool {
 		os.set_env(KEY_PASS, word) // only for the programs that are started from here
 	}
 	if len(os.get_env(KEY_PASS, context.temp_allocator)) < 6 { fmt.eprintln("the password needs 6 letters or more"); return false }
+	if dir := filepath.dir(path); dir != "" && !os.exists(dir) { os.make_directory_all(dir) }
 	name := key_name_for(path)
 	run_program("keytool", {java_tool("keytool"), "-genkeypair", "-keystore", path, "-storetype", "PKCS12", "-storepass:env", KEY_PASS,
 		"-alias", name, "-keyalg", "RSA", "-keysize", "2048", "-validity", "10000", "-dname", fmt.tprintf("CN=%s", name)}) or_return
 	fmt.printfln("the key '%s' is in %s", name, path)
 	fmt.println("  Keep a copy of it and of its password, out of the project: without them there are no new versions of your games.")
-	fmt.printfln("  To use it: nuvia export android <project> --aab --key %s", path)
 	return true
 }
 
@@ -58,9 +64,11 @@ key_name_for :: proc(path: string) -> string {
 @(private = "file")
 password_known :: proc() -> bool { return os.get_env(KEY_PASS, context.temp_allocator) != "" }
 
+// new: if there is none, it is made.
 @(private)
-key_find :: proc(path, name: string) -> (key: Key, ok: bool) {
+key_find :: proc(path, name: string, new: bool) -> (key: Key, ok: bool) {
 	if path == "" { return key_for_trying() }
+	if new && !os.exists(path) { key_make(path) or_return }
 	key = {path, name, true}
 	if !os.exists(path) || os.is_dir(path) { fmt.eprintfln("there is no key at %s: nuvia key <file> makes one", path); return }
 	if !password_known() {

@@ -38,6 +38,7 @@ UI_Font :: struct {
 	ascent: f32,
 	height: i32,            // of a line, in UI units
 	cell:   f32,            // no letter is wider; 0 = each one is as wide as it is
+	secret: bool,           // they are all dots
 	weight: [256]u8,        // how each gray is drawn
 	common: [256]Letter,    // nearly everything that is written
 	rest:   map[rune]Letter,
@@ -84,6 +85,7 @@ letter_of :: proc(f: ^UI_Font, r: rune) -> Letter {
 @(private = "file")
 letter_draw :: proc(f: ^UI_Font, r: rune) -> Letter {
 	l := Letter{drawn = true}
+	r := f.secret ? '•' : r
 	switch r { // they only say how to join or to order the others
 	case 0xAD, 0x200B ..= 0x200F, 0x202A ..= 0x202E, 0x2060 ..= 0x2069, 0xFE00 ..= 0xFE0F, 0xFEFF: return l
 	}

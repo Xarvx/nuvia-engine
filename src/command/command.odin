@@ -40,6 +40,7 @@ COMMANDS := []Command{
 		{"--aab", "", "android: what Google Play asks for, instead of an .apk"},
 		{"--key", "file", "android: sign it with your key. Its password is asked, or it is in NUVIA_KEY_PASS"},
 		{"--key-name", "name", "which one of the keys of that file, if it has more than one"},
+		{"--key-new", "", ""}, // the editor: if there is no key there, one is made
 	}, export_command},
 	{"key", "<file>", "Make the key that signs your games of Android, like my.keystore", 1, 1, nil, key_command},
 	{"templates", "[install <platform>]", "What the games are made of: which there are, or download those of a platform (or all)", 0, 2, nil, templates_command},

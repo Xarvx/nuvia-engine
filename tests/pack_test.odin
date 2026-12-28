@@ -139,6 +139,7 @@ what_stays_out_of_a_game :: proc(t: ^testing.T) {
 	}
 	testing.expect_value(t, engine.left_out({"*.psd", "drafts"}, "drafts/x.png"), "drafts")
 	testing.expect_value(t, engine.left_out(nil, "x"), "")
+	for key in ([]string{"my.keystore", "keys/Studio.JKS"}) { testing.expectf(t, engine.left_out(nil, key) != "", "%s would go in the game", key) }
 }
 
 // Saving the settings keeps the comments, the order and what this version does not know.

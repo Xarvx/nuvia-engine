@@ -95,6 +95,9 @@ nuvia export android MiJuego --aab --key C:\claves\mi.keystore
 - Vale también una clave que ya tuvieras, de Android Studio o de `keytool`. Si su archivo tiene más de una, `--key-name mijuego` dice cuál. La clave y su archivo tienen que
   tener la misma contraseña, que es lo habitual.
 - Lo único que se puede leer de ella en el juego es su nombre, que es el del archivo.
+- Una clave (`*.keystore`, `*.jks`) nunca va dentro del juego exportado, aunque esté en la carpeta del proyecto.
+
+En el editor, *Archivo > Exportar para Google Play...* pide las dos cosas, y si todavía no hay ninguna clave la crea. Recuerda dónde está el archivo, pero no la contraseña.
 
 ### Antes de subirlo a Google Play
 

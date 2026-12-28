@@ -35,7 +35,7 @@ make_apk :: proc(x: ^Export) -> bool {
 	tools := tools_find() or_return
 	id := package_of(x)
 	if problem := engine.package_problem(id); problem != "" { fmt.eprintfln("project.nuvia: package: %s", problem); return false }
-	key := key_find(x.key, x.key_name) or_return
+	key := key_find(x.key, x.key_name, x.key_new) or_return
 
 	parts: [3][]byte
 	names := [3]string{"libmain.so", "libSDL2.so", "classes.dex"}

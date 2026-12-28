@@ -81,7 +81,7 @@ pack_skips :: proc(name: string, depth: int) -> bool { return strings.has_prefix
 project_files :: proc(dir: string, skip := "", rules: []string = nil) -> (files: []Project_File, ok: bool) {
 	list := make([dynamic]Project_File, context.temp_allocator)
 	files_below(dir, "", skip, &list, 0) or_return
-	if len(rules) > 0 { for &f in list { f.out = left_out(rules, f.rel) != "" } }
+	for &f in list { f.out = left_out(rules, f.rel) != "" }
 	slice.sort_by(list[:], proc(a, b: Project_File) -> bool { return a.rel < b.rel })
 	return list[:], true
 }
@@ -91,16 +91,24 @@ project_files :: proc(dir: string, skip := "", rules: []string = nil) -> (files:
 // for from the folder of the project. A folder goes with all it has inside. `*` is any piece of a name; capitals do not matter.
 left_out :: proc(rules: []string, path: string) -> string {
 	if path == "project.nuvia" { return "" } // without it there is no game
-	low: string
-	for rule in rules {
-		want := strings.to_lower(normalize_path(rule), context.temp_allocator)
-		if want == "" { continue }
-		if low == "" { low = strings.to_lower(path, context.temp_allocator) }
-		for end in 1 ..= len(low) { // each of the folders it is in, and itself
-			if (end == len(low) || low[end] == '/') && path_like(want, low[:end]) { return rule }
-		}
-	}
+	low := strings.to_lower(path, context.temp_allocator)
+	for rule in rules { if rule_takes(rule, low) { return rule } }
+	for rule in KEYS { if rule_takes(rule, low) { return rule } }
 	return ""
+}
+
+// The keys that sign the games never go in one, whatever is said: who has them can publish in the name of who made it.
+@(private = "file")
+KEYS :: [?]string{"*.keystore", "*.jks"}
+
+@(private = "file")
+rule_takes :: proc(rule, low: string) -> bool {
+	want := strings.to_lower(normalize_path(rule), context.temp_allocator)
+	if want == "" { return false }
+	for end in 1 ..= len(low) { // each of the folders it is in, and itself
+		if (end == len(low) || low[end] == '/') && path_like(want, low[:end]) { return true }
+	}
+	return false
 }
 
 @(private = "file")

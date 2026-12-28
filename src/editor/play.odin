@@ -111,17 +111,30 @@ outside_every :: proc() -> u32 {
 	return ed.playing || xp.on ? 50 : 1000
 }
 
-// Exports the open project, while the editor goes on.
-export_platform :: proc(platform: string) {
+// Exports the open project, while the editor goes on. key: for Google Play, signed with it (shop.odin); its password goes where only
+// the exporter sees it. new: that key has to be made.
+export_platform :: proc(platform: string, key := "", pass := "", new := false) {
 	if xp.on { set_status("It is still exporting for %s", xp.platform); return }
 	if !save_all() { return }
+	command := make([dynamic]string, context.temp_allocator)
+	append(&command, ed.exe_path, "export", platform, ed.project_dir)
+	surroundings: []string // none = those of the editor
+	if key != "" {
+		append(&command, "--aab", "--key", key)
+		if new { append(&command, "--key-new") }
+		all, _ := os.environ(context.temp_allocator)
+		list := make([dynamic]string, context.temp_allocator)
+		append(&list, ..all)
+		append(&list, fmt.tprintf("%s=%s", KEY_PASS, pass))
+		surroundings = list[:]
+	}
 	f, opened := log_open(own_file("export.log"))
 	if !opened { set_status("cannot create export log"); return }
-	p, err := os.process_start({command = []string{ed.exe_path, "export", platform, ed.project_dir}, stdout = f, stderr = f})
+	p, err := os.process_start({command = command[:], env = surroundings, stdout = f, stderr = f})
 	if err != nil { os.close(f); set_status("cannot start the exporter"); return }
 	xp.on, xp.process, xp.file = true, p, f
-	engine.set_text(&xp.platform, platform)
+	engine.set_text(&xp.platform, key != "" ? "Google Play" : platform)
 	if !ed.playing { output_from(own_file("export.log")) }
 	ed.console_tab = .Output
-	set_status("Exporting for %s...", platform)
+	set_status("Exporting for %s...", xp.platform)
 }

@@ -8,7 +8,7 @@ import SDL "vendor:sdl2"
 import "../engine"
 import "../uni"
 
-// The window to choose from a list: a file of the project, a node of the scene, a name, or a folder of the computer. Who wants
+// The window to choose from a list: a file of the project, a node of the scene, a name, or a folder or a file of the computer. Who wants
 // one calls pick_file(token, ...) and, in the next frames, asks for the answer with pick_take(token). What is written looks
 // for it, the arrows move, and Enter takes it.
 
@@ -30,6 +30,7 @@ Picker :: struct {
 	shown:  [dynamic]int, // those that have what is written
 	sel:    int,    // of `shown`; -1 = none
 	dir:    string, // .Folder: the one that is open; "" = the computer
+	ends:   []string, // ... and not the folder is wanted, but one of its files that end like that
 	filter: [64]u8, filter_len: int,
 	result: string,
 	ready:  bool,   // the answer waits for who asked
@@ -94,6 +95,13 @@ pick_folder :: proc(token, title: string, start := "") {
 	folder_open(start != "" && os.is_dir(start) ? start : engine.home_dir())
 }
 
+// One of the files of the computer that end like that. (`ends` has to last as long as the window.)
+pick_disk :: proc(token, title: string, ends: []string, start := "") {
+	pick_begin(.Folder, token, title, "", false)
+	pk.ends = ends
+	folder_open(start != "" && os.is_dir(start) ? start : engine.home_dir())
+}
+
 // The answer for `token`, once, when there is one.
 pick_take :: proc(token: string) -> (value: string, ok: bool) {
 	if !pk.ready || pk.token != token { return }
@@ -105,7 +113,7 @@ pick_close :: proc() { pk.mode = .None }
 
 @(private = "file")
 pick_begin :: proc(mode: Pick_Mode, token, title, nothing: string, none: bool) {
-	pk.mode, pk.ready, pk.focus, pk.filter_len = mode, false, true, 0
+	pk.mode, pk.ready, pk.focus, pk.filter_len, pk.ends = mode, false, true, 0, nil
 	engine.set_text(&pk.token, token)
 	engine.set_text(&pk.title, title)
 	engine.set_text(&pk.nothing, nothing)
@@ -200,6 +208,10 @@ folder_open :: proc(dir: string) {
 		a_project := os.exists(strings.concatenate({full, "/project.nuvia"}, context.temp_allocator))
 		pick_add(full, i.name, a_project ? T("Nuvia project") : "", a_project ? IC_NODE : IC_FOLDER, a_project ? C_OK : C_ACCENT)
 	}
+	for i in infos {
+		if i.type != .Regular || !has_end(i.name, pk.ends) { continue }
+		pick_add(strings.concatenate({strings.trim_right(pk.dir, "/"), "/", i.name}, context.temp_allocator), i.name, "", IC_FILE, C_TEXT)
+	}
 }
 
 // ---------------- the window ----------------
@@ -209,7 +221,7 @@ folder_open :: proc(dir: string) {
 pick_accept :: proc() {
 	if pk.sel < 0 { return }
 	value := pk.rows[pk.shown[pk.sel]].value
-	if pk.mode == .Folder { folder_open(strings.clone(value, context.temp_allocator)) } else { pick_answer(value) }
+	if pk.mode == .Folder && !(has_end(value, pk.ends) && os.is_file(value)) { folder_open(strings.clone(value, context.temp_allocator)) } else { pick_answer(value) }
 }
 
 @(private = "file")
@@ -227,7 +239,7 @@ pick_key :: proc(sym: SDL.Keycode) -> bool {
 	case .PAGEUP:   move(-12)
 	case .PAGEDOWN: move(12)
 	case .ESCAPE:   pick_close()
-	case .RETURN, .KP_ENTER: if pk.mode == .Folder && pk.sel < 0 && pk.dir != "" { pick_answer(pk.dir) } else { pk.take = true }
+	case .RETURN, .KP_ENTER: if pk.mode == .Folder && pk.sel < 0 && pk.dir != "" && pk.ends == nil { pick_answer(pk.dir) } else { pk.take = true }
 	case: return false
 	}
 	return true
@@ -273,9 +285,9 @@ picker_window :: proc(ctx: ^mu.Context, w, h: i32) {
 	mu.layout_row(ctx, {-190, 90, 90}, 32)
 	c = mu.layout_next(ctx)
 	chosen := pk.sel >= 0 ? pk.rows[pk.shown[pk.sel]].value : ""
-	hint := pk.mode == .Folder ? T("Open a folder, then press Choose to use it.") : chosen != "" ? chosen : T("Double-click one, or select it and press Choose.")
+	hint := pk.mode == .Folder && pk.ends == nil ? T("Open a folder, then press Choose to use it.") : chosen != "" ? chosen : T("Double-click one, or select it and press Choose.")
 	small := mu.Font(&ed.ui.fonts[.Small])
 	mu.draw_text(ctx, small, fit_text(small, hint, c.w - 8), {c.x + 4, c.y + 9}, mu_col(C_TEXT_DIM))
-	if .SUBMIT in mu.button(ctx, T("Choose")) { if pk.mode != .Folder { pick_accept() } else if pk.dir != "" { pick_answer(pk.dir) } }
+	if .SUBMIT in mu.button(ctx, T("Choose")) { if pk.mode != .Folder || pk.ends != nil { pick_accept() } else if pk.dir != "" { pick_answer(pk.dir) } }
 	if .SUBMIT in mu.button(ctx, T("Cancel")) { pick_close() }
 }

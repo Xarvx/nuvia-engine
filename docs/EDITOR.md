@@ -177,6 +177,8 @@ OFL): `nuvia fonts install ja|zh|tc|ko|all`.
   scripts), y de ahí salen los colores, lo que se ofrece (`code_complete.odin`), las fichas y `F12`.
 - Cada letra se dibuja la primera vez que hace falta (`letters.odin`). Las listas largas solo dibujan lo que se ve (`Long_List` en `ui.odin`).
 - En reposo no dibuja: duerme hasta que pasa algo, y gasta cerca del 0 % del procesador.
+- Exportar es otro proceso (`play.odin`). Para Google Play, `shop.odin` pide la clave y su contraseña, que solo pasa por el entorno de ese proceso: nunca se guarda ni va
+  en una orden.
 - Todo texto que se ve pasa por `T("...")` y está en `editor.nlf`. `tests/editor_texts_test.odin` falla si falta en algún idioma.
 
 ### Las pruebas
