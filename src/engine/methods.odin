@@ -80,8 +80,8 @@ NODE_METHODS := [?]Node_Method{
 		n.on_floor = false
 		return true
 	}},
-	{kinds = {.Zone2D}, use = "overlapping() -> Array", run = proc(n: ^Node, a: []ks.Value) -> ks.Value { inside := zone2d_inside(n); return nodes_value(inside[:]) }},
-	{kinds = {.Zone3D}, use = "overlapping() -> Array", run = proc(n: ^Node, a: []ks.Value) -> ks.Value { return nodes_value(n.prev_overlaps[:]) }},
+	{kinds = {.Zone2D}, use = "overlapping() -> Array", run = proc(n: ^Node, a: []ks.Value) -> ks.Value { return nodes_value(zone2d_inside(n)) }},
+	{kinds = {.Zone3D}, use = "overlapping() -> Array", run = proc(n: ^Node, a: []ks.Value) -> ks.Value { return nodes_value(zone3d_inside(n)) }},
 
 	// ---- pictures and animations
 	{kinds = KINDS_SPRITE + {.TileMap, .Mesh3D}, use = "set_texture(path: String) -> bool", run = node_load_picture},
@@ -239,8 +239,8 @@ node_trace :: proc(self: ^ks.Native) {
 	for c in n.children { ks.gc_mark_value(&c.native) }
 	if n.parent != nil { ks.gc_mark_value(&n.parent.native) } // holding a child keeps its ancestors valid
 	if n.from != nil { ks.gc_mark_value(&n.from.native) }
-	for o in n.prev_overlaps { ks.gc_mark_value(&o.native) }
-	for o in n.touching { ks.gc_mark_value(&o.native) }
+	for o in n.near { ks.gc_mark_value(&o.native) }
+	for o in n.within { ks.gc_mark_value(&o.native) }
 	ks.gc_mark_value(n.sig_entered)
 	ks.gc_mark_value(n.sig_exited)
 	ks.gc_mark_value(n.sig_finished)

@@ -68,16 +68,14 @@ scene_lighting :: proc() -> Lighting {
 		sun_dir = vnorm(mat_col(rot_matrix({-50, -30, 0}), 2)), sun_col = {1, 0.96, 0.88},
 		sky_top = {0.36, 0.52, 0.86}, sky_bottom = {0.86, 0.92, 1.0}, ambient = 0.45, fog = 0.012,
 	}
-	if sun := find_node_kind(g.root, .Sun3D); sun != nil {
+	if sun := first_shown(.Sun); sun != nil {
 		gm := node_global_matrix3(sun)
 		l.sun_dir = vnorm(mat_col(gm, 2)) // local +Z points TOWARDS the sun (the light travels along -Z)
 		l.sun_col = Vec3{sun.color.r, sun.color.g, sun.color.b} * sun.energy
 		l.bands = sun.bands
 		l.shadow, l.shadow_range = sun.shadow, sun.shadow_range
-	} else {
-		l.sun_col = {1, 0.96, 0.88}
-	}
-	if sky := find_node_kind(g.root, .Sky3D); sky != nil {
+	} else if len(nodes_of(.Sun)) > 0 { l.sun_col = {} } // it is there, and off
+	if sky := first_shown(.Sky); sky != nil {
 		l.sky_top = {sky.color.r, sky.color.g, sky.color.b}
 		l.sky_bottom = {sky.color2.r, sky.color2.g, sky.color2.b}
 		l.ambient = sky.energy

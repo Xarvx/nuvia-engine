@@ -426,9 +426,8 @@ draw_tile_grid :: proc(n: ^Node) {
 
 // Middle of what the game shows when it starts (a scene without a Camera2D is seen from (0, 0)).
 game_center :: proc() -> Vec2 {
-	root := scene_root()
-	if root == nil { return {} }
-	cam := engine.find_camera(root)
+	if scene_root() == nil { return {} }
+	cam := engine.find_camera()
 	return cam == nil ? engine.g.view_size * 0.5 : engine.node_global_transform(cam).o
 }
 

@@ -49,25 +49,20 @@ virt_rotate :: proc() {
 
 Pointer :: struct { key: int, pos: Vec2, pressed: bool } // key: touch slot, or -1 for the mouse
 
-is_control :: proc(n: ^Node) -> bool { return n.kind == .TouchButton || n.kind == .Joystick }
-
-// The ones that are seen. `hidden` gets the others, if somebody wants them.
-collect_controls :: proc(n: ^Node, out: ^[dynamic]^Node, hidden: ^[dynamic]^Node = nil, inside_seen := true) {
-	if n.freed { return }
-	seen := inside_seen && n.visible
-	if !seen && hidden == nil { return }
-	if is_control(n) { append(seen ? out : hidden, n) }
-	for c in n.children { collect_controls(c, out, hidden, seen) }
+// The ones that are seen, and the ones that are not.
+@(private = "file")
+controls_now :: proc() -> (seen, hidden: []^Node) {
+	yes, no := make([dynamic]^Node, context.temp_allocator), make([dynamic]^Node, context.temp_allocator)
+	for n in nodes_of(.Control) { append(node_shown(n) ? &yes : &no, n) }
+	return yes[:], no[:]
 }
 
-// The names of all the actions that the controls under `n` give.
-control_actions :: proc(n: ^Node, out: ^[dynamic]string) {
-	if n.freed { return }
-	if is_control(n) {
+// The names of all the actions that the controls of the game give.
+control_actions :: proc(out: ^[dynamic]string) {
+	for n in nodes_of(.Control) {
 		list := n.action
 		for name in strings.split_iterator(&list, ",") { if s := strings.trim_space(name); s != "" { append(out, s) } }
 	}
-	for c in n.children { control_actions(c, out) }
 }
 
 // `action = "left,right,up,down"` of a Joystick
@@ -104,8 +99,7 @@ control_hold :: proc(c: ^Node, p: Pointer) {
 
 // Runs once per frame before scripts: captures/releases controls and publishes their virtual actions.
 controls_update :: proc() {
-	ctls, hidden := make([dynamic]^Node, context.temp_allocator), make([dynamic]^Node, context.temp_allocator)
-	collect_controls(g.root, &ctls, &hidden)
+	ctls, hidden := controls_now()
 	for c in hidden { if c.ctl_held { control_release(c) } } // hidden while a finger was on it
 
 	ps := make([dynamic]Pointer, context.temp_allocator)
@@ -157,8 +151,7 @@ with_alpha :: proc(c: Color, a: f32) -> Color { return {c.r, c.g, c.b, c.a * a} 
 // Draws every visible control. `view` maps node positions to screen pixels (identity in the game: controls are
 // screen-space; the editor passes its own view so they can be placed in the viewport).
 draw_controls :: proc(view: Transform2D) {
-	ctls := make([dynamic]^Node, context.temp_allocator)
-	collect_controls(g.root, &ctls)
+	ctls, _ := controls_now()
 	s := view.x.x
 	for c in ctls {
 		center := transform_xform(view, node_global_transform(c).o)

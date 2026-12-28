@@ -53,7 +53,7 @@ when ODIN_PLATFORM_SUBTARGET == .Android { DEFAULT_MAX_FPS :: 60 } else { DEFAUL
 parse_project :: proc(source: string, warnings: ^[dynamic]string = nil) -> Project {
 	inputs := make([dynamic]Input_Def)
 	autoloads := make([dynamic]Autoload)
-	p := Project{name = strings.clone("Nuvia Game"), main_scene = strings.clone("main.nscn"), width = 1280, height = 720, version = strings.clone("1.0"), version_code = 1, max_fps = DEFAULT_MAX_FPS, render_scale = 0.5, gravity = 980}
+	p := Project{name = strings.clone("Nuvia Game"), main_scene = strings.clone("main.nscn"), width = 1280, height = 720, version = strings.clone("1.0"), version_code = 1, max_fps = DEFAULT_MAX_FPS, render_scale = 0.5, gravity = GRAVITY_2D}
 	text := skip_bom(source)
 	line := 0
 	for raw in strings.split_lines_iterator(&text) {
@@ -202,7 +202,7 @@ project_text :: proc(p: Project, before := "") -> string {
 	text(&lines, "orientation", p.orientation)
 	text(&lines, "version", p.version == "" ? "1.0" : p.version)
 	put(&lines, "version_code", fmt.tprint(max(p.version_code, 1)))
-	if p.gravity != 980 { put(&lines, "gravity", fmt.tprintf("%v", p.gravity)) }
+	if p.gravity != GRAVITY_2D { put(&lines, "gravity", fmt.tprintf("%v", p.gravity)) }
 	put(&lines, "render_scale", fmt.tprintf("%v", p.render_scale))
 	text(&lines, "renderer", p.renderer)
 	text(&lines, "translations", p.translations)

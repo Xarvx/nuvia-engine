@@ -8,7 +8,7 @@ Sin ellas el motor compila igual y `Physics3D.available` es `false`.
 | Plataforma | Archivos en `third_party/jolt/...` | Estado |
 |---|---|---|
 | `windows/` | `joltc.lib`, `Jolt.lib` | compilado y verificado |
-| `android/` | `libjoltc.a`, `libJolt.a` (arm64, NDK 30, API 29) | compila y enlaza; **sin ejecutar en dispositivo** |
+| `android/` | `libjoltc.a`, `libJolt.a` (arm64, NDK 30, API 29) | verificado en un Galaxy S25 Ultra (`examples/joints3d`) |
 | `linux/` (x86-64), `macos/` (arm64) | `libjoltc.a`, `libJolt.a` | `build_posix.sh`; los compila el CI de plantillas y pasan el smoke test (`tests/ci/physics_smoke`) |
 
 ## Windows

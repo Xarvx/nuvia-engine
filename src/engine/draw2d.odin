@@ -23,17 +23,12 @@ collect_draw :: proc(n: ^Node, items: ^[dynamic]Draw_Item) {
 	for c in n.children { collect_draw(c, items) }
 }
 
-// The first one of the tree that is in use.
-find_camera :: proc(n: ^Node) -> ^Node {
-	if n.freed || !n.visible { return nil }
-	if n.kind == .Camera2D { return n }
-	for c in n.children { if cam := find_camera(c); cam != nil { return cam } }
-	return nil
-}
+// The one that is used: the first of the tree that is visible.
+find_camera :: proc() -> ^Node { return first_shown(.Camera_2D) }
 
 // What is in the middle of the screen, and how big it is seen.
 view_middle :: proc() -> (middle: Vec2, zoom: f32) {
-	if cam := find_camera(g.root); cam != nil { return node_global_transform(cam).o, max(cam.zoom, 0.01) }
+	if cam := find_camera(); cam != nil { return node_global_transform(cam).o, max(cam.zoom, 0.01) }
 	return g.view_size * 0.5, 1
 }
 
@@ -82,6 +77,14 @@ render_world :: proc(view: Transform2D, ui_view: Maybe(Transform2D) = nil) {
 		}
 	}
 	draw_controls(ui_view.? or_else view)
+}
+
+// How big what we draw on is, in the units we draw with.
+draw_area :: proc() -> Vec2 {
+	w, h: i32
+	SDL.RenderGetLogicalSize(g.renderer, &w, &h)
+	if w == 0 || h == 0 { SDL.GetRendererOutputSize(g.renderer, &w, &h) }
+	return {f32(w), f32(h)}
 }
 
 draw_quad :: proc(t: Transform2D, off, size: Vec2, c: Color, tex: ^Texture, uv := [2]Vec2{{0, 0}, {1, 1}}) {

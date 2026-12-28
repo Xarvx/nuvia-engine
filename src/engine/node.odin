@@ -119,11 +119,15 @@ Node :: struct {
 	on_wall:    bool,
 	on_ceiling: bool,
 
-	// Zone2D / Zone3D (runtime only)
-	sig_entered:   ^ks.Signal,
-	sig_exited:    ^ks.Signal,
-	prev_overlaps: [dynamic]^Node,
-	touching:      [dynamic]^Node, // Walker2D / Walker3D: what it touches after the last step
+	// Zones, bodies and walkers (runtime only, touch.odin)
+	sig_entered: ^ks.Signal,
+	sig_exited:  ^ks.Signal,
+	near:        [dynamic]^Node, // whom it touches. A zone: who is inside
+	within:      [dynamic]^Node, // the zones that have it inside
+	rec2:        ^Rec2,          // its body in Physics2D (physics2d.odin)
+	jrec2:       ^Joint_Rec,     // ... and its joint (joint2d.odin)
+	rec3:        ^Rec3,          // the same in Physics3D (physics3d.odin)
+	jrec3:       ^Joint3_Rec,    // ... (joint3d.odin)
 
 	// AnimatedSprite2D: sprite sheet of hframes x vframes cells; `animations` = "idle:0-3,run:4-9"
 	hframes, vframes: int,
@@ -139,7 +143,7 @@ Node :: struct {
 
 	// TileMap: sparse cells (x, y) -> tile id in the tileset texture (row-major, tile_size cells)
 	tile_size:   Vec2,
-	tiles:       map[[2]int]int,
+	tiles:       Tiles,        // tilemap.odin
 	solid_tiles: string,       // "1,2,5" ids that block Walker2D and bodies
 	solid_ids:   [dynamic]int,
 	map_offset:  Vec2,         // cell of the first row/column of the `map` string (load-time only)
@@ -187,7 +191,7 @@ Node :: struct {
 
 	// Joint2D (joint2d.odin)
 	joint:     Joint_Cfg,
-	joint_err: bool,           // runtime: already warned that a / b is not a body
+	joint_told: bool,          // runtime: it was already told what is wrong with a / b, or nothing was
 	joint_broken: bool,        // runtime: snapped by more than joint.break_force
 
 	// 2D shape (shapes2d.odin): Shape2D, Zone2D and the body of a ColorRect / Sprite2D; `size` and `color` are shared
@@ -271,9 +275,9 @@ node_finalize :: proc(self: ^ks.Native) {
 	delete(n.morph_values)
 	delete(n.script_vars)
 	delete(n.children)
-	delete(n.prev_overlaps)
-	delete(n.touching)
-	delete(n.tiles)
+	delete(n.near)
+	delete(n.within)
+	tiles_clear(&n.tiles)
 	delete(n.solid_ids)
 	delete(n.points)
 	free(n)
@@ -287,8 +291,11 @@ node_finalize :: proc(self: ^ks.Native) {
 
 MAX_LEVELS :: 512 // nodes inside nodes
 
-// Something entered, left or moved: the lists made from the tree are old.
-tree_changed :: proc() { if g != nil { g.tree_rev += 1 } }
+// Something entered, left, moved, or is not what it was: the lists made from the tree are old. No two trees have the same number.
+tree_changed :: proc() {
+	@(static) last: int
+	if g != nil { last += 1; g.tree_rev = last }
+}
 
 @(private = "file")
 children_now :: proc(n: ^Node) -> []^Node { return slice.clone(n.children[:], context.temp_allocator) }
@@ -367,7 +374,16 @@ node_exit_tree :: proc(n: ^Node) {
 	if !n.in_tree { return }
 	n.in_tree = false
 	for c in children_now(n) { if c.parent == n { node_exit_tree(c) } }
+	node_let_go(n)
 	if n.native.instance != nil { ks.call_method(&g.interp, n.native.instance, "_exit_tree") }
+}
+
+// It is not anywhere any more: nothing touches it, and it has no body.
+@(private = "file")
+node_let_go :: proc(n: ^Node) {
+	touch_leave(n)
+	physics2d_leave(n)
+	physics3d_leave(n)
 }
 
 // From now on nobody sees it; at the end of the frame it goes away, with everything inside.
@@ -389,6 +405,7 @@ node_destroy :: proc(n: ^Node) {
 	if n.native.dead { return }
 	n.freed = true
 	if n.parent != nil { node_remove_child(n.parent, n) } else { node_exit_tree(n) }
+	node_let_go(n)
 	n.native.dead = true
 	n.native.instance = nil // the GC takes it: whoever still has the node must not have a pointer to nothing
 	inside := n.children
@@ -411,6 +428,7 @@ node_rename :: proc(n: ^Node, name: string) -> string {
 		if c < 32 { return "must be a single line of text" }
 	}
 	set_text(&n.name, s)
+	tree_changed() // the paths that somebody follows may lead somewhere else
 	return ""
 }
 

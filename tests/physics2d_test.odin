@@ -28,6 +28,7 @@ walkers_zones_and_polygons :: proc(t: ^testing.T) {
 	defer { engine.g.root = engine.node_new(.Node2D); steps(1) } // empties the world
 	root := engine.node_new(.Node2D)
 	engine.g.root = root
+	root.in_tree = true
 
 	_ = add(root, .Shape2D, {0, 100}, {2000, 40}, .Static) // its top is at y = 80
 	_ = add(root, .Shape2D, {300, 40}, {40, 100}, .Static) // a wall, its left side at x = 280
@@ -92,6 +93,7 @@ angles_2d_are_degrees :: proc(t: ^testing.T) {
 	defer { engine.g.root = engine.node_new(.Node2D); steps(1) }
 	root := engine.node_new(.Node2D)
 	engine.g.root = root
+	root.in_tree = true
 
 	tm := engine.node_global_transform(add(root, .Node2D, {}))
 	testing.expect_value(t, tm.x, engine.Vec2{1, 0})
@@ -124,6 +126,7 @@ platforms_carry_walkers_2d :: proc(t: ^testing.T) {
 	defer { engine.g.root = engine.node_new(.Node2D); steps(1) }
 	root := engine.node_new(.Node2D)
 	engine.g.root = root
+	root.in_tree = true
 	raft := add(root, .Shape2D, {0, 100}, {200, 20}, .Kinematic)
 	hero := add(root, .Walker2D, {40, 60})
 	steps(60)

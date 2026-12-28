@@ -106,6 +106,7 @@ Mesh :: struct {
 	rig:      ^Rig,   // bones and animations (rig3d.odin); nil = it never moves
 	base:     ^Mesh,  // a Pose: the model it shares everything with but pos and nrm
 	moved:    bool,   // a Pose: pos and nrm changed since they were sent to the GPU
+	solid:    [2]Solid_Mesh, // models: what Physics3D makes from it, its triangles and the tightest shape around it (shapes3d.odin)
 }
 // Triangles that share a material.
 Mesh_Part :: struct {
@@ -207,15 +208,8 @@ R3D :: struct {
 }
 @(private) r3d: R3D
 
-find_node_kind :: proc(n: ^Node, kind: Node_Kind) -> ^Node {
-	if n.freed { return nil }
-	if n.kind == kind { return n }
-	for c in n.children { if r := find_node_kind(c, kind); r != nil { return r } }
-	return nil
-}
-
-find_camera3d :: proc() -> ^Node { return find_node_kind(g.root, .Camera3D) }
-scene_has_3d :: proc() -> bool { return find_camera3d() != nil }
+// The one that is used, like in 2D: the first of the tree that is visible.
+find_camera3d :: proc() -> ^Node { return first_shown(.Camera_3D) }
 
 // Draws the 3D layer of the scene seen by `cam` into `dst` (nil = the whole render target).
 // `scale` = internal resolution relative to dst (0.5 = half size, softer and cheaper).

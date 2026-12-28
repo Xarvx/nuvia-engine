@@ -26,7 +26,7 @@ Sin `texture` se dibujan cuadrados de color plano por id (útil para prototipar)
 
 ## Colisiones
 
-Los tiles de `solid_tiles` bloquean a los `Walker2D` y a los cuerpos igual que una `Shape2D` con `body = "static"` (ver PHYSICS.md). Sólo se tienen en cuenta posición y escala del TileMap (la rotación se ignora, y no se admiten escalas negativas). Una `Zone2D` no detecta tiles.
+Los tiles de `solid_tiles` bloquean a los `Walker2D` y a los cuerpos igual que una `Shape2D` con `body = "static"` (ver PHYSICS.md). Son sólidos donde se ven, también con el mapa girado, escalado o reflejado. Cambiar una celda con `set_cell` solo toca las piezas que la rodean. Una `Zone2D` no detecta tiles.
 
 ## Editor
 

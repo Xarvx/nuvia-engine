@@ -11,6 +11,8 @@ import ks "../kscript"
 ENGINE_NAME    :: "Nuvia Engine"
 ENGINE_VERSION :: "0.1.0"
 PHYSICS_FPS    :: 60
+GRAVITY_2D     :: 980  // units per second per second, unless the project or a script says something else
+GRAVITY_3D     :: 9.81
 
 Engine :: struct {
 	interp:   ks.Interp,
@@ -19,7 +21,9 @@ Engine :: struct {
 	renderer: ^SDL.Renderer,
 	root:     ^Node,
 	doomed:   [dynamic]^Node, // freed, but still here until the frame ends
-	tree_rev: int,            // goes up when a node enters, leaves or moves
+	tree_rev: int,            // another each time that a node enters, leaves or moves (tree_changed)
+	lists:    Lists,          // the nodes by what is done with them (lists.odin)
+	silent:   bool,           // the scene goes away: nobody is told who stops touching whom (touch.odin)
 	scenes:   map[string]^Scene_File, // the ones already read (scene.odin)
 	scenes_rev: int,          // goes up each time one is read
 	textures: map[string]^Texture,
@@ -121,7 +125,7 @@ project_use :: proc(p: Project) {
 	g.project = p
 	g.view_size = {f32(p.width), f32(p.height)}
 	g.render_scale = p.render_scale
-	p2.gravity = {0, p.gravity}
+	physics2d_set_gravity({0, p.gravity})
 	g.antialias = !p.no_antialias
 	actions_setup(p)
 }
@@ -158,12 +162,6 @@ perf_frame :: proc(ms: f64, frame: int) {
 	}
 }
 
-// Visits the tree in draw/process order (depth first).
-walk_tree :: proc(n: ^Node, visit: proc(n: ^Node, data: rawptr), data: rawptr) {
-	visit(n, data)
-	for i := 0; i < len(n.children); i += 1 { walk_tree(n.children[i], visit, data) }
-}
-
 // While Game.paused, a node goes on only if it or something above it has while_paused.
 goes_on :: proc(n: ^Node) -> bool {
 	if !g.game_paused { return true }
@@ -171,18 +169,15 @@ goes_on :: proc(n: ^Node) -> bool {
 	return false
 }
 
-Delta_Ctx :: struct { delta: f64 }
-
-call_process :: proc(n: ^Node, data: rawptr) {
-	if n.freed || n.native.instance == nil { return }
-	if !goes_on(n) { return }
-	ctx := cast(^Delta_Ctx)data
-	ks.call_method(&g.interp, n.native.instance, "_process", ctx.delta)
-}
-call_physics :: proc(n: ^Node, data: rawptr) {
-	if n.freed || n.native.instance == nil { return }
-	ctx := cast(^Delta_Ctx)data
-	ks.call_method(&g.interp, n.native.instance, "_physics_process", ctx.delta)
+// Calls `_process` or `_physics_process` in every script that has it, in the order of the tree.
+@(private = "file")
+scripts_run :: proc(role: Role, delta: f64) {
+	r := round_of(role)
+	for n in round_next(&r) {
+		inst := n.native.instance
+		if inst == nil { continue }
+		if role == .Physics { ks.call_method(&g.interp, inst, "_physics_process", delta) } else if goes_on(n) { ks.call_method(&g.interp, inst, "_process", delta) }
+	}
 }
 
 // Advance the simulation by `dt` seconds (also used by headless tests).
@@ -201,24 +196,23 @@ step :: proc(dt: f64, accum: ^f64) {
 	} else { accum^ += dt }
 	phys_dt := 1.0 / f64(PHYSICS_FPS)
 	steps := 0
-	for accum^ >= phys_dt && steps < 5 { // cap avoids spiral of death
-		ctx := Delta_Ctx{phys_dt}
+	for accum^ >= phys_dt && steps < 5 && !g.game_paused { // cap avoids spiral of death
 		physics2d_prepare()
+		physics3d_prepare()
 		g.input.in_physics = true
-		walk_tree(g.root, call_physics, &ctx)
+		scripts_run(.Physics, phys_dt)
 		g.input.in_physics = false
 		phys_input_seen()
 		physics2d_step(f32(phys_dt))
 		physics3d_step(f32(phys_dt))
-		update_zones()
 		update_zones2d()
+		update_zones3d()
 		accum^ -= phys_dt
 		steps += 1
 	}
 	if steps == 5 { accum^ = 0 }
 	if steps == 0 && !g.game_paused { phys_input_keep() }
-	ctx := Delta_Ctx{dt}
-	walk_tree(g.root, call_process, &ctx)
+	scripts_run(.Process, dt)
 	update_fluxes(dt)
 	update_animations(dt)
 	audio_update(dt)

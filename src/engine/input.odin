@@ -110,7 +110,7 @@ known_action :: proc(name: string) -> string {
 	names := make([dynamic]string, context.temp_allocator)
 	append(&names, "click")
 	for a in actions { append(&names, a.name) }
-	if g.root != nil { control_actions(g.root, &names) }
+	control_actions(&names)
 	for n in names { if n == name { return name } }
 	warn("there is no action '%s'%s. Actions are in project.nuvia (input.%s = Space, Pad A), or in a TouchButton or a Joystick", name, ks.did_you_mean(name, names[:]), name)
 	return name

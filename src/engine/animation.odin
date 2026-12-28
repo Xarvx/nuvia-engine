@@ -106,14 +106,12 @@ anim_refresh :: proc(n: ^Node) {
 }
 
 update_animations :: proc(dt: f64) {
-	d := f32(dt)
-	if g.root != nil { walk_tree(g.root, anim_step, &d) }
+	r := round_of(.Animated)
+	for n in round_next(&r) { if goes_on(n) { anim_step(n, f32(dt)) } }
 }
 
 @(private = "file")
-anim_step :: proc(n: ^Node, data: rawptr) {
-	if n.freed || !goes_on(n) { return }
-	dt := (^f32)(data)^
+anim_step :: proc(n: ^Node, dt: f32) {
 	if n.pose != nil {
 		if mesh_animation_step(n, dt) { ks.emit_signal(&g.interp, n.sig_finished) }
 		return

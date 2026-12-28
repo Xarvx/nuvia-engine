@@ -90,7 +90,7 @@ PROPS := [?]Prop{
 	{name = "mask", kinds = KINDS_LAYERS, type = .Layers, at = offset_of(Node, mask)},
 	{name = "shape", kinds = {.Shape2D, .Zone2D}, type = .Choice, at = offset_of(Node, outline), names = outline_names, after = outline_changed},
 	{name = "shape", kinds = {.ColorRect, .Sprite2D, .AnimatedSprite2D}, type = .Choice, at = offset_of(Node, outline), names = proc() -> []string { return outline_names()[:2] }, after = outline_changed}, // they have no `points`
-	{name = "body", kinds = KINDS_BODY2D, type = .Choice, at = offset_of(Node, body), names = body_names},
+	{name = "body", kinds = KINDS_BODY2D, type = .Choice, at = offset_of(Node, body), names = body_names, after = body_changed},
 	{name = "mass", kinds = KINDS_BODY2D, type = .Float, at = offset_of(Node, mass), hi = ENDLESS, flags = {.Above}},
 	{name = "friction", kinds = KINDS_BODY2D, type = .Float, at = offset_of(Node, friction), hi = ENDLESS},
 	{name = "bounce", kinds = KINDS_BODY2D, type = .Float, at = offset_of(Node, bounce), hi = 1},
@@ -173,7 +173,7 @@ PROPS := [?]Prop{
 	{name = "near", kinds = {.Camera3D}, type = .Float, at = offset_of(Node, near_clip), hi = ENDLESS, flags = {.Above}},
 	{name = "far", kinds = {.Camera3D}, type = .Float, at = offset_of(Node, far_clip), hi = ENDLESS, flags = {.Above}},
 
-	{name = "body", kinds = {.Mesh3D}, type = .Choice, at = offset_of(Node, body), names = body_names},
+	{name = "body", kinds = {.Mesh3D}, type = .Choice, at = offset_of(Node, body), names = body_names, after = body_changed},
 	{name = "mass", kinds = {.Mesh3D}, type = .Float, at = offset_of(Node, mass), hi = ENDLESS, flags = {.Above}},
 	{name = "friction", kinds = {.Mesh3D}, type = .Float, at = offset_of(Node, friction), hi = ENDLESS},
 	{name = "bounce", kinds = {.Mesh3D}, type = .Float, at = offset_of(Node, bounce), hi = 1},
@@ -207,8 +207,8 @@ PROPS := [?]Prop{
 	// ---- joints
 	{name = "type", kinds = {.Joint2D}, type = .Choice, at = JOINT + offset_of(Joint_Cfg, type), names = proc() -> []string { return joint_names()[:int(Joint_Kind.Ball)] }},
 	{name = "type", kinds = {.Joint3D}, type = .Choice, at = JOINT + offset_of(Joint_Cfg, type), names = joint3d_names},
-	{name = "a", kinds = KINDS_JOINT, type = .Text, at = JOINT + offset_of(Joint_Cfg, a)},
-	{name = "b", kinds = KINDS_JOINT, type = .Text, at = JOINT + offset_of(Joint_Cfg, b)},
+	{name = "a", kinds = KINDS_JOINT, type = .Text, at = JOINT + offset_of(Joint_Cfg, a), after = joint_ends_changed},
+	{name = "b", kinds = KINDS_JOINT, type = .Text, at = JOINT + offset_of(Joint_Cfg, b), after = joint_ends_changed},
 	{name = "collide", kinds = KINDS_JOINT, type = .Bool, at = JOINT + offset_of(Joint_Cfg, collide)},
 	{name = "limit", kinds = KINDS_JOINT, type = .Vec2, at = JOINT + offset_of(Joint_Cfg, limit)},
 	{name = "motor_speed", kinds = KINDS_JOINT, type = .Float, at = JOINT + offset_of(Joint_Cfg, motor_speed)},
@@ -487,6 +487,10 @@ ALIGN_NAMES := [Text_Align]string{.Left = "left", .Center = "center", .Right = "
 
 // ---------------- the ones that do more than keeping a value ----------------
 
+// It is among the solid ones now, or it is not (lists.odin).
+@(private = "file")
+body_changed :: proc(n: ^Node) { tree_changed() }
+
 // Puts it at a place of the world, wherever its parent is.
 node_put_at :: proc(n: ^Node, place: Vec2) {
 	p := world_flip(place) // the engine works y-down
@@ -497,8 +501,7 @@ node_put_at :: proc(n: ^Node, place: Vec2) {
 node3d_put_at :: proc(n: ^Node, p: Vec3) {
 	held, ok := node_parent_matrix3(n)
 	if !ok { n.pos3 = p; return }
-	inv := linalg_inverse(held)
-	n.pos3 = mat_col(inv, 0) * p.x + mat_col(inv, 1) * p.y + mat_col(inv, 2) * p.z + mat_col(inv, 3)
+	n.pos3 = mat_point(linalg_inverse(held), p)
 }
 
 // Where a node is in the world, to leave it there when another one holds it (the editor, when a row of the tree is dragged).

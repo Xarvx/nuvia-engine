@@ -18,30 +18,125 @@ import ks "../kscript"
 //       map_offset = Vec2(0, 0)          <- cell of the first row/column
 //       map = "-1,-1,1|1,1,1"            <- rows separated by '|', cells by ','
 // A map that is large and mostly empty says how many times a cell or an empty row is repeated: "-1*250,3|*40|1*3,2".
-// Collision: solid tiles block Walker2D and bodies (axis-aligned; the TileMap's rotation is ignored).
+// Solid tiles block walkers and bodies right where they are seen (physics2d.odin).
 
 TM_FAR        :: 1_000_000 // the furthest cell in each axis
 TM_MOST_TILES :: 1_000_000
 
+// The cells are kept in blocks of 16 x 16: looking at a part of a map costs what there is in that part.
+TILE_BLOCK :: 16
+
+Tile_Block :: struct {
+	at:    [2]int, // the cell (x, y) is in the block (x >> 4, y >> 4)
+	count: int,    // of cells with a tile
+	ids:   [TILE_BLOCK][TILE_BLOCK]i32, // by rows; -1 = empty
+}
+
+Tiles :: struct {
+	blocks: map[[2]int]^Tile_Block,
+	last:   ^Tile_Block,   // the one used last: cells are asked for one after another
+	order:  [dynamic]^Tile_Block, // by rows, and each row from the left; see tile_blocks
+	sorted: bool,
+	count:  int,           // of cells with a tile
+}
+
+@(private = "file")
+tile_block :: proc(t: ^Tiles, x, y: int) -> ^Tile_Block {
+	at := [2]int{x >> 4, y >> 4}
+	if t.last == nil || t.last.at != at {
+		b, found := t.blocks[at]
+		if !found { return nil }
+		t.last = b
+	}
+	return t.last
+}
+
+@(private = "file")
+tile_put :: proc(t: ^Tiles, x, y, id: int) {
+	b := tile_block(t, x, y)
+	if b == nil {
+		if id < 0 { return }
+		b = new(Tile_Block)
+		b.at = {x >> 4, y >> 4}
+		for &row in b.ids { for &cell in row { cell = -1 } }
+		t.blocks[b.at] = b
+		t.last, t.sorted = b, false
+	}
+	cell := &b.ids[y & 15][x & 15]
+	more := int(id >= 0) - int(cell^ >= 0)
+	cell^ = i32(id)
+	b.count += more
+	t.count += more
+	if b.count == 0 {
+		delete_key(&t.blocks, b.at)
+		free(b)
+		t.last, t.sorted = nil, false
+	}
+}
+
+tiles_clear :: proc(t: ^Tiles) {
+	for _, b in t.blocks { free(b) }
+	delete(t.blocks)
+	delete(t.order)
+	t^ = {}
+}
+
+// All of them, by rows.
+tile_blocks :: proc(t: ^Tiles) -> []^Tile_Block {
+	if !t.sorted {
+		t.sorted = true
+		clear(&t.order)
+		for _, b in t.blocks { append(&t.order, b) }
+		slice.sort_by(t.order[:], proc(a, b: ^Tile_Block) -> bool { return a.at.y != b.at.y ? a.at.y < b.at.y : a.at.x < b.at.x })
+	}
+	return t.order[:]
+}
+
+// Goes over the cells that have a tile, row by row and each one from the left.
+//     w := Tile_Walk{blocks = tile_blocks(&n.tiles)}; for cell, id in tile_next(&w) { ... }
+Tile_Walk :: struct {
+	blocks: []^Tile_Block,
+	from, to, i, row, col: int, // the blocks from..<to are side by side; now in the one `i`
+}
+
+tile_next :: proc(w: ^Tile_Walk) -> (cell: [2]int, id: int, ok: bool) {
+	for {
+		if w.i >= w.to {
+			w.row += 1
+			w.i, w.col = w.from, 0
+			if w.row >= TILE_BLOCK || w.from == w.to { // the next blocks
+				if w.to >= len(w.blocks) { return }
+				w.from, w.i, w.row = w.to, w.to, 0
+				for w.to < len(w.blocks) && w.blocks[w.to].at.y == w.blocks[w.from].at.y { w.to += 1 }
+			}
+		}
+		b := w.blocks[w.i]
+		for w.col < TILE_BLOCK {
+			x := w.col
+			w.col += 1
+			if t := b.ids[w.row][x]; t >= 0 { return b.at * TILE_BLOCK + {x, w.row}, int(t), true }
+		}
+		w.i += 1
+		w.col = 0
+	}
+}
+
 // False = too far, or too many. An id below 0 empties the cell.
 tm_set :: proc(n: ^Node, x, y, id: int) -> bool {
-	if id < 0 {
-		if ([2]int{x, y}) in n.tiles { delete_key(&n.tiles, [2]int{x, y}); n.tm_rev += 1 }
-		return true
-	}
-	if x < -TM_FAR || x > TM_FAR || y < -TM_FAR || y > TM_FAR || id > TM_FAR || (len(n.tiles) >= TM_MOST_TILES && ([2]int{x, y}) not_in n.tiles) { return false }
-	if old, had := n.tiles[{x, y}]; had && old == id { return true }
-	n.tiles[{x, y}] = id
+	had := tm_get(n, x, y)
+	if had == id || (id < 0 && had < 0) { return true }
+	if id >= 0 && (x < -TM_FAR || x > TM_FAR || y < -TM_FAR || y > TM_FAR || id > TM_FAR || (had < 0 && n.tiles.count >= TM_MOST_TILES)) { return false }
+	tile_put(&n.tiles, x, y, max(id, -1))
 	n.tm_rev += 1
 	return true
 }
 
 tm_get :: proc(n: ^Node, x, y: int) -> int {
-	if id, ok := n.tiles[{x, y}]; ok { return id }
-	return -1
+	b := tile_block(&n.tiles, x, y)
+	return b == nil ? -1 : int(b.ids[y & 15][x & 15])
 }
 
-tm_clear :: proc(n: ^Node) { n.tm_rev += 1; clear(&n.tiles) }
+tm_clear :: proc(n: ^Node) { n.tm_rev += 1; tiles_clear(&n.tiles) }
 
 // Something else that its collisions depend on is different.
 tm_changed :: proc(n: ^Node) { n.tm_rev += 1 }
@@ -53,18 +148,19 @@ tm_columns :: proc(n: ^Node) -> int {
 
 // bounds of used cells (inclusive)
 tm_bounds :: proc(n: ^Node) -> (lo, hi: [2]int, ok: bool) {
-	first := true
-	for c in n.tiles {
-		if first { lo, hi, first = c, c, false; continue }
+	w := Tile_Walk{blocks = tile_blocks(&n.tiles)}
+	for c in tile_next(&w) {
+		if !ok { lo, hi, ok = c, c, true; continue }
 		lo = {min(lo.x, c.x), min(lo.y, c.y)}
 		hi = {max(hi.x, c.x), max(hi.y, c.y)}
 	}
-	return lo, hi, !first
+	return
 }
 
 tm_same :: proc(a, b: ^Node) -> bool {
-	if len(a.tiles) != len(b.tiles) { return false }
-	for c, id in a.tiles { if tm_get(b, c.x, c.y) != id { return false } }
+	if a.tiles.count != b.tiles.count { return false }
+	w := Tile_Walk{blocks = tile_blocks(&a.tiles)}
+	for c, id in tile_next(&w) { if tm_get(b, c.x, c.y) != id { return false } }
 	return true
 }
 
@@ -79,7 +175,7 @@ tm_text :: proc(n: ^Node) -> string {
 	lo, hi, any := tm_bounds(n)
 	if !any { return "" }
 	sb := strings.builder_make(context.temp_allocator)
-	if (hi.x - lo.x + 1) * (hi.y - lo.y + 1) <= max(len(n.tiles) * 8, 4096) {
+	if (hi.x - lo.x + 1) * (hi.y - lo.y + 1) <= max(n.tiles.count * 8, 4096) {
 		for y in lo.y ..= hi.y {
 			if y > lo.y { strings.write_byte(&sb, '|') }
 			for x in lo.x ..= hi.x {
@@ -89,11 +185,9 @@ tm_text :: proc(n: ^Node) -> string {
 		}
 		return strings.to_string(sb)
 	}
-	cells := make([dynamic][2]int, 0, len(n.tiles), context.temp_allocator)
-	for c in n.tiles { append(&cells, c) }
-	slice.sort_by(cells[:], proc(a, b: [2]int) -> bool { return a.y != b.y ? a.y < b.y : a.x < b.x })
 	x, y := lo.x, lo.y
-	for c in cells {
+	w := Tile_Walk{blocks = tile_blocks(&n.tiles)}
+	for c, id in tile_next(&w) {
 		if c.y > y {
 			strings.write_byte(&sb, '|')
 			if c.y > y + 1 { fmt.sbprintf(&sb, "*%d|", c.y - y - 1) }
@@ -101,7 +195,7 @@ tm_text :: proc(n: ^Node) -> string {
 		}
 		if x > lo.x { strings.write_byte(&sb, ',') }
 		if c.x > x { fmt.sbprintf(&sb, "-1*%d,", c.x - x) }
-		strings.write_int(&sb, n.tiles[c])
+		strings.write_int(&sb, id)
 		x = c.x + 1
 	}
 	return strings.to_string(sb)
@@ -137,8 +231,8 @@ tm_set_text :: proc(n: ^Node, v: ks.Value) -> (problem: string) {
 		}
 		y += 1
 	}
-	if problem != "" { delete(n.tiles); n.tiles = old; return }
-	delete(old)
+	if problem != "" { tiles_clear(&n.tiles); n.tiles = old; return }
+	tiles_clear(&old)
 	n.tm_rev += 1
 	return ""
 }
@@ -153,6 +247,7 @@ tm_set_solid :: proc(n: ^Node, v: ks.Value) -> string {
 		if id, ok := strconv.parse_int(s, 10); ok { append(&n.solid_ids, id) } else if s != "" && !g.edit_mode { warn("%s: \"%s\" is not the number of a tile; solid_tiles is like 1,2,5", n.name, s) }
 	}
 	n.tm_rev += 1
+	tree_changed() // with solid tiles it has a body
 	return ""
 }
 
@@ -161,42 +256,107 @@ tm_is_solid :: proc(n: ^Node, id: int) -> bool {
 	return false
 }
 
+Tile_Rect :: struct { lo, hi: [2]int } // cells, both included
+
+tile_rect_before :: proc(a, b: Tile_Rect) -> bool { return a.lo.y != b.lo.y ? a.lo.y < b.lo.y : a.lo.x < b.lo.x }
+
+// The solid tiles in few rectangles, from top to bottom and from left to right: the ones of a row that are together, and with
+// them the ones of the rows below that are just as wide. So there are no joins in a floor or a wall for things to trip on.
+tm_solid_rects :: proc(n: ^Node) -> []Tile_Rect {
+	most := -1
+	for id in n.solid_ids { if id <= TM_FAR { most = max(most, id) } }
+	solid := make([]bool, most + 1, context.temp_allocator)
+	for id in n.solid_ids { if id >= 0 && id <= most { solid[id] = true } }
+
+	out := make([dynamic]Tile_Rect, context.temp_allocator)
+	above, row := make([dynamic]int, context.temp_allocator), make([dynamic]int, context.temp_allocator) // rectangles that end in the row before, and in this one
+	next, y := 0, min(int)
+	run: Tile_Rect
+	going := false
+
+	close :: proc(out: ^[dynamic]Tile_Rect, above, row: ^[dynamic]int, next: ^int, run: Tile_Rect) {
+		for next^ < len(above) && out[above[next^]].lo.x < run.lo.x { next^ += 1 }
+		if next^ < len(above) {
+			if r := &out[above[next^]]; r.lo.x == run.lo.x && r.hi.x == run.hi.x { r.hi.y = run.hi.y; append(row, above[next^]); return }
+		}
+		append(row, len(out))
+		append(out, run)
+	}
+	w := Tile_Walk{blocks = tile_blocks(&n.tiles)}
+	for c, id in tile_next(&w) {
+		if id > most || !solid[id] { continue }
+		if going && c.y == run.lo.y && c.x == run.hi.x + 1 { run.hi.x = c.x; continue }
+		if going { close(&out, &above, &row, &next, run) }
+		if c.y != y {
+			above, row = row, above
+			clear(&row)
+			if c.y != y + 1 { clear(&above) }
+			next, y = 0, c.y
+		}
+		run, going = {c, c}, true
+	}
+	if going { close(&out, &above, &row, &next, run) }
+	return out[:]
+}
+
 // local position -> cell
 tm_local_to_map :: proc(n: ^Node, p: Vec2) -> [2]int {
 	ts := Vec2{max(n.tile_size.x, 1), max(n.tile_size.y, 1)}
 	return {int(math.floor(p.x / ts.x)), int(math.floor(p.y / ts.y))}
 }
 
-// One batched draw call for the whole map.
+// Only what is seen, with few calls.
 tm_draw :: proc(t: Transform2D, n: ^Node) {
-	if len(n.tiles) == 0 || g.renderer == nil { return }
-	verts := make([dynamic]SDL.Vertex, 0, len(n.tiles) * 4, context.temp_allocator)
-	idx := make([dynamic]i32, 0, len(n.tiles) * 6, context.temp_allocator)
-	cols := tm_columns(n)
+	if n.tiles.count == 0 || g.renderer == nil || t.x.x * t.y.y == t.y.x * t.x.y { return }
+	// the part of the map that is on the screen, in cells
 	ts := n.tile_size
-	tex := n.texture
-	uv_w, uv_h: f32 = 1, 1
-	if tex != nil && tex.size.x > 0 && tex.size.y > 0 { uv_w, uv_h = ts.x / tex.size.x, ts.y / tex.size.y }
-	tint := draw_color(n.color)
-	for cell, id in n.tiles {
-		col := tint
-		u0, v0: f32
-		if tex != nil {
-			u0, v0 = f32(id % cols) * uv_w, f32(id / cols) * uv_h
-		} else { // no tileset yet: flat placeholder colour per id
-			col = SDL.Color{u8(60 + (id * 53) % 180), u8(60 + (id * 97) % 180), u8(60 + (id * 31) % 180), 255}
-		}
-		lo := Vec2{f32(cell.x) * ts.x, f32(cell.y) * ts.y}
-		corners := [4]Vec2{lo, lo + {ts.x, 0}, lo + ts, lo + {0, ts.y}}
-		uvs := [4]SDL.FPoint{{u0, v0}, {u0 + uv_w, v0}, {u0 + uv_w, v0 + uv_h}, {u0, v0 + uv_h}}
-		base := i32(len(verts))
-		for i in 0 ..< 4 {
-			p := transform_xform(t, corners[i])
-			append(&verts, SDL.Vertex{position = {p.x, p.y}, color = col, tex_coord = uvs[i]})
-		}
-		append(&idx, base, base + 1, base + 2, base, base + 2, base + 3)
+	inv := transform_inverse(t)
+	area := draw_area()
+	lo, hi: Vec2 = max(f32), min(f32)
+	for c in ([4]Vec2{{0, 0}, {area.x, 0}, area, {0, area.y}}) {
+		p := transform_xform(inv, c) / ts
+		lo, hi = {min(lo.x, p.x), min(lo.y, p.y)}, {max(hi.x, p.x), max(hi.y, p.y)}
 	}
-	handle: ^SDL.Texture = nil
-	if tex != nil { handle = tex.handle }
-	SDL.RenderGeometry(g.renderer, handle, raw_data(verts), i32(len(verts)), raw_data(idx), i32(len(idx)))
+	FAR :: f32(TM_FAR + 1)
+	x0, y0 := int(math.floor(clamp(lo.x, -FAR, FAR))), int(math.floor(clamp(lo.y, -FAR, FAR)))
+	x1, y1 := int(math.floor(clamp(hi.x, -FAR, FAR))), int(math.floor(clamp(hi.y, -FAR, FAR)))
+
+	tex := n.texture
+	handle := tex != nil ? tex.handle : nil
+	cols := tm_columns(n)
+	uv: Vec2 = {1, 1}
+	if tex != nil && tex.size.x > 0 && tex.size.y > 0 { uv = ts / tex.size }
+	tint := draw_color(n.color)
+	right, down := transform_xform_basis(t, {ts.x, 0}), transform_xform_basis(t, {0, ts.y})
+
+	corner :: proc(p, uv: Vec2, col: SDL.Color) -> SDL.Vertex { return {position = {p.x, p.y}, color = col, tex_coord = {uv.x, uv.y}} }
+	QUADS :: 2048 // in each call
+	verts := make([dynamic]SDL.Vertex, 0, min(n.tiles.count, QUADS) * 4, context.temp_allocator)
+	flush :: proc(verts: ^[dynamic]SDL.Vertex, handle: ^SDL.Texture) {
+		if len(verts) == 0 { return }
+		quads := len(verts) / 4
+		SDL.RenderGeometry(g.renderer, handle, raw_data(verts^), i32(len(verts)), raw_data(quad_indices(quads)), i32(quads * 6))
+		clear(verts)
+	}
+	for b in tile_blocks(&n.tiles) {
+		at := b.at * TILE_BLOCK
+		if at.x > x1 || at.y > y1 || at.x + TILE_BLOCK <= x0 || at.y + TILE_BLOCK <= y0 { continue }
+		for y in max(y0 - at.y, 0) ..= min(y1 - at.y, TILE_BLOCK - 1) {
+			for x in max(x0 - at.x, 0) ..= min(x1 - at.x, TILE_BLOCK - 1) {
+				id := int(b.ids[y][x])
+				if id < 0 { continue }
+				col := tint
+				a: Vec2
+				if tex != nil {
+					a = Vec2{f32(id % cols), f32(id / cols)} * uv
+				} else { // no tileset yet: flat placeholder colour per id
+					col = SDL.Color{u8(60 + (id * 53) % 180), u8(60 + (id * 97) % 180), u8(60 + (id * 31) % 180), 255}
+				}
+				p := transform_xform(t, Vec2{f32(at.x + x), f32(at.y + y)} * ts)
+				append(&verts, corner(p, a, col), corner(p + right, a + {uv.x, 0}, col), corner(p + right + down, a + uv, col), corner(p + down, a + {0, uv.y}, col))
+				if len(verts) == QUADS * 4 { flush(&verts, handle) }
+			}
+		}
+	}
+	flush(&verts, handle)
 }

@@ -151,6 +151,7 @@ model_bodies_3d :: proc(t: ^testing.T) {
 			pos, _, _, ok = engine.physics3d_raycast({4, 0.5, 9}, {4, 0.5, -6})
 			testing.expectf(t, ok && near3(pos.z, 5, 0.02), "size grows the body too: %v", pos)
 			house.body = .Kinematic // must not crash: a mesh of triangles has no mass of its own
+			engine.tree_changed()
 			steps3(2)
 			_, _, n, ok = engine.physics3d_raycast({4, 0.5, 9}, {4, 0.5, -6})
 			testing.expect(t, ok && n == house)

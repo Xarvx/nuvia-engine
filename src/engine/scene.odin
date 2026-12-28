@@ -504,7 +504,11 @@ script_fits :: proc(extends: string, kind: Node_Kind) -> bool {
 change_scene :: proc(path: string) -> bool {
 	scene, err := load_scene(path)
 	if err != "" { tell(true, "%s", err); return false }
+	g.silent = true
 	for c in slice.clone(g.root.children[:], context.temp_allocator) { if !c.autoload { node_destroy(c) } }
+	g.silent = false
+	physics2d_reset()
+	physics3d_reset()
 	g.game_paused = false
 	node_add_child(g.root, scene)
 	return true

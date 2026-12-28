@@ -27,6 +27,7 @@ with_world :: proc(t: ^testing.T, body: proc(t: ^testing.T, root: ^engine.Node))
 		engine.g = new(engine.Engine)
 		defer { free(engine.g); engine.g = old }
 		engine.g.root = engine.node_new(.Node3D)
+		engine.g.root.in_tree = true
 		body(t, engine.g.root)
 		engine.g.root = engine.node_new(.Node3D)
 		steps3(1)
@@ -93,11 +94,11 @@ walker_touches_3d :: proc(t: ^testing.T) {
 		steps3(30)
 		testing.expect(t, hero.on_floor && !hero.on_wall && !hero.on_ceiling)
 		flicker := 0
-		for _ in 0 ..< 60 { steps3(1); if len(hero.touching) != 1 || hero.touching[0] != floor { flicker += 1 } }
+		for _ in 0 ..< 60 { steps3(1); if len(hero.near) != 1 || hero.near[0] != floor { flicker += 1 } }
 		testing.expect_value(t, flicker, 0) // standing still touches the floor, always
 		for _ in 0 ..< 60 { hero.vel3.x = 5; steps3(1) }
 		testing.expectf(t, hero.on_wall && near3(hero.pos3.x, 2.13, 0.05), "ignores the ghost, stops at the wall: x %v on_wall %v", hero.pos3.x, hero.on_wall)
-		testing.expect(t, engine.zone_has(hero.touching, wall) && !engine.zone_has(hero.touching, ghost))
+		testing.expect(t, engine.node_in(hero.near[:], wall) && !engine.node_in(hero.near[:], ghost))
 		add3(root, .Mesh3D, "Roof", {2, 2.3, 0}, {6, 0.4, 6}, .Static)
 		hero.vel3 = {0, 8, 0}
 		bumped := false
@@ -153,7 +154,7 @@ joints_3d :: proc(t: ^testing.T) {
 		_, problem := engine.node_set(pin, "type", "wheel")
 		testing.expect(t, problem != "" && pin.joint.type == .Pin) // only in 2D
 
-		door.freed = true // a body that goes away takes its joint with it
+		engine.node_queue_free(door) // a body that goes away takes its joint with it
 		steps3(2)
 		testing.expect(t, !engine.joint3d_active(pin))
 	})

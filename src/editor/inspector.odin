@@ -799,7 +799,7 @@ paint_rows :: proc(ctx: ^mu.Context, n: ^Node) {
 	if tile, changed, _ := number_cell(ctx, 0, f64(ed.paint_tile), 0.1, "%.0f", true); changed { ed.paint_tile = max(int(tile + 0.5), 0) }
 	mu.pop_id(ctx)
 	note(ctx, T("Paint tool (B): click = place, Shift+click = erase"))
-	note(ctx, fmt.tprintf(T("Tiles: %d   Tileset columns: %d"), len(n.tiles), engine.tm_columns(n)))
+	note(ctx, fmt.tprintf(T("Tiles: %d   Tileset columns: %d"), n.tiles.count, engine.tm_columns(n)))
 }
 
 @(private = "file")

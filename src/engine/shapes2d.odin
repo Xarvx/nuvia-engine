@@ -147,11 +147,10 @@ polygon_area :: proc(p: []Vec2) -> f32 {
 	return abs(a) * 0.5
 }
 
-// Capsule of a Walker2D around its feet (the node's origin). It stays upright: rotation and scale do not touch it.
-walker2d_capsule :: proc(n: ^Node) -> b2.Capsule {
-	r := max(n.radius, 0.5)
-	h := max(n.height, r * 2)
-	return {center1 = {0, -r}, center2 = {0, -(h - r)}, radius = r}
+piece_box :: proc(p: ^Piece2D) -> (lo, hi: Vec2) {
+	lo, hi = p.pts[0], p.pts[0]
+	for q in p.pts[1:p.count] { lo, hi = {min(lo.x, q.x), min(lo.y, q.y)}, {max(hi.x, q.x), max(hi.y, q.y)} }
+	return lo - p.radius, hi + p.radius
 }
 
 // Convex pieces of a body or a zone, in the world.

@@ -21,7 +21,7 @@ Inside, the engine stays y-down (renderer, Box2D): the conversion happens at the
 Notes
 - Existing projects keep `down`; changing the setting does NOT rewrite scenes, so nodes appear mirrored: choose it when starting.
 - `Camera2D` position is in the user's axis; the screen height used for the flip is `height` from `project.nuvia`.
-- Verified: `examples/yup` (gravity, floor, jump, rendering) and the whole regression set in `down`. Not verified: joints, touch
-  controls and TileMap painting with `up`; the editor shows positions with the chosen axis but gizmo drag was only
-  type-checked.
+- Verified: `examples/yup` (gravity, floor, jump, rendering), joints with limits and motors (`tests/solids3d_test.odin`) and the whole
+  regression set in `down`. Not verified: touch controls and TileMap painting with `up`; the editor shows positions with the chosen axis
+  but gizmo drag was only type-checked.
 - TileMap rows still count downwards from the map origin.

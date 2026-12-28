@@ -50,6 +50,15 @@ lamps_and_shadows_3d :: proc(t: ^testing.T) {
 	px = engine.render_to_pixels(cam, W, H)
 	testing.expect_value(t, light_of(px, at(-2), H / 2), lit)
 
+	sun.visible = false
+	px = engine.render_to_pixels(cam, W, H)
+	testing.expect(t, light_of(px, at(2), H / 2) < lit / 2) // a hidden sun gives no light
+	sun.visible = true
+	testing.expect(t, engine.find_camera3d() == cam)
+	cam.visible = false
+	testing.expect(t, engine.find_camera3d() == nil)
+	cam.visible = true
+
 	// a lamp lights what is near it, in its colour, and nothing past its range
 	sun.energy, box.visible = 0, false
 	px = engine.render_to_pixels(cam, W, H)
