@@ -42,7 +42,7 @@ Las barras finas entre los paneles se arrastran. En el menú *Ver* están el tam
 | `W` | Mover | |
 | `E` | Girar | de 15° en 15° (también con el imán) |
 | `R` | Escalar | |
-| `B` | Pintar en un `TileMap` ([TILEMAP.md](TILEMAP.md)) | borra |
+| `B` | Pintar en un `TileMap`; `Ctrl` toma el tile que hay ([TILEMAP.md](TILEMAP.md)) | borra |
 
 - La rueda acerca; el botón central, el derecho o `Espacio` y arrastrar mueven la vista. `F` encuadra lo elegido con todo lo que tiene
   dentro, y sin nada elegido, lo que enseña el juego.

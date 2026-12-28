@@ -948,3 +948,30 @@ tiles_without_holes :: proc(t: ^testing.T) {
 		testing.expect_value(t, engine.tm_get(level, 9, 9), 3)
 	})
 }
+
+@(test)
+solid_tiles_from_the_sheet :: proc(t: ^testing.T) {
+	with_game(t, proc(t: ^testing.T) {
+		open_project({"main.nscn", "[Node2D] Main\n    [TileMap] Level\n        solid_tiles = \"7, 2,2\"\n        map = \"1,1,1\"\n    [Node2D] Other\n"})
+		defer close_project()
+		editor.open_scene("main.nscn")
+		level := get("Level")
+		choose("Level")
+		editor.tile_solid(level, 3) // in order, and each one once
+		testing.expect_value(t, level.solid_tiles, "2,3,7")
+		editor.tile_solid(level, 2)
+		testing.expect_value(t, level.solid_tiles, "3,7")
+		editor.tile_solid(level, 3)
+		editor.tile_solid(level, 7)
+		testing.expect_value(t, level.solid_tiles, "")
+		testing.expect_value(t, len(level.solid_ids), 0)
+
+		testing.expect(t, editor.brush_map() == nil, "there is a brush without its tool")
+		editor.ed.tool = .Paint
+		testing.expect(t, editor.brush_map() == level)
+		level.locked = true
+		testing.expect(t, editor.brush_map() == nil, "a locked map can be painted")
+		choose("Other")
+		testing.expect(t, editor.brush_map() == nil, "something that is not a map can be painted")
+	})
+}

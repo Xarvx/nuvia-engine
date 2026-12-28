@@ -32,6 +32,16 @@ UI :: struct {
 	tip_rect:  mu.Rect,
 	tip_seen:  bool,
 	told:      proc(text: string, r: mu.Rect), // what is written, and where: for the tests (hand.odin)
+	pictures:  [dynamic]Picture, // of this frame
+}
+
+// microui only knows icons: from this number on, they are the pictures of this frame.
+@(private = "file") PICTURES :: 1 << 16
+Picture :: struct { handle: ^SDL.Texture, part: SDL.Rect }
+
+ui_picture :: proc(ctx: ^mu.Context, handle: ^SDL.Texture, part: SDL.Rect, r: mu.Rect) {
+	append(&ed.ui.pictures, Picture{handle, part})
+	mu.draw_icon(ctx, mu.Icon(PICTURES + len(ed.ui.pictures) - 1), r, {255, 255, 255, 255})
 }
 
 ui_font :: proc(ui: ^UI, id: Font_Id) -> ^UI_Font { return &ui.fonts[id] }
@@ -456,10 +466,16 @@ ui_render :: proc(ui: ^UI) {
 			if f == &ui.fonts[.Bold] { id = .Bold } else if f == &ui.fonts[.Small] { id = .Small } else if f == &ui.fonts[.Mono] { id = .Mono } else if f == &ui.fonts[.Large] { id = .Large }
 			draw_text(ui, id, v.pos.x, v.pos.y, v.str, {v.color.r, v.color.g, v.color.b, v.color.a})
 		case ^mu.Command_Icon:
+			if i := int(v.id) - PICTURES; i >= 0 {
+				p, to := &ui.pictures[i], SDL.Rect{v.rect.x, v.rect.y, v.rect.w, v.rect.h}
+				SDL.RenderCopy(r, p.handle, &p.part, &to)
+				continue
+			}
 			draw_icon(r, v.id, v.rect, {v.color.r, v.color.g, v.color.b, v.color.a})
 		case ^mu.Command_Jump:
 		}
 	}
+	clear(&ui.pictures)
 	SDL.RenderSetClipRect(r, nil)
 }
 

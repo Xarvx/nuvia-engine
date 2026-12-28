@@ -30,8 +30,23 @@ Los tiles de `solid_tiles` bloquean a los `Walker2D` y a los cuerpos igual que u
 
 ## Editor
 
-Selecciona el TileMap y usa la herramienta **Paint** (botón o tecla `B`): clic/arrastrar coloca el "Paint tile" del inspector; **Shift+clic** borra. Se dibuja la cuadrícula mientras pintas. Inspector: Tileset (o clic en una imagen de Files), Tile size, Solid ids (Enter), Paint tile. Al guardar, `map` se escribe recortado a los límites usados y `map_offset` guarda la esquina.
+Al seleccionar un TileMap, el inspector enseña su hoja de tiles:
+
+| En la hoja | |
+|---|---|
+| Clic en un tile | Lo toma para pintar y pasa a la herramienta **Paint** |
+| Clic derecho | Lo hace sólido, o deja de serlo (los sólidos llevan una marca en la esquina) |
+
+Y en la vista, con la herramienta **Paint** (`B`):
+
+| En la vista | |
+|---|---|
+| Clic, o arrastrar | Coloca el tile elegido (se ve en la casilla antes de ponerlo) |
+| **Shift** + clic, o arrastrar | Borra |
+| **Ctrl** + clic | Toma el tile que hay en esa casilla |
+
+También se puede escribir su número en *Paint tile*. Sin `texture`, la hoja son los colores de los primeros tiles. Si pones el candado al mapa (en el árbol), no se pinta. Al guardar, `map` se escribe recortado a lo que se usa y `map_offset` guarda la esquina.
 
 ## Estado
 
-Verificado en Windows (`examples/tilemap`): dibujo con los ids correctos (captura), suelo y muro de tiles sólidos, `set_cell/get_cell/world_to_map`, pintado y guardado desde el editor con recarga correcta. Límites: sin selector visual de tiles (se elige el id numérico), sin capas, sin autotiling.
+Verificado en Windows (`examples/tilemap`): dibujo con los ids correctos (captura), suelo y muro de tiles sólidos, `set_cell/get_cell/world_to_map`, pintado y guardado desde el editor con recarga correcta (`tests/editor/tiles.hand`). Límites: sin capas (usa un TileMap por capa), sin autotiling.

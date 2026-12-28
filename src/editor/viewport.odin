@@ -137,10 +137,7 @@ viewport_input :: proc(over_vp: bool, mx, my: i32) {
 		case ed.gizmo_hover != .None || ed.drag != .None: ed.cursor = .SizeAll
 		}
 	}
-	if tm := ed.selected; ed.tool == .Paint && over_vp && left && !pan && ed.drag == .None && tm != nil && tm.kind == .TileMap && !tm.locked {
-		cell :: proc(tm: ^Node, screen: Vec2) -> [2]int { return engine.tm_local_to_map(tm, engine.transform_xform(transform_inverse(engine.node_global_transform(tm)), screen_to_world(screen))) }
-		paint_line(tm, cell(tm, pressed ? mouse : prev_mouse), cell(tm, mouse), ed.shift_down ? -1 : ed.paint_tile)
-	}
+	if n := brush_map(); n != nil && over_vp && left && !pan && ed.drag == .None { brush_use(n, prev_mouse, mouse, pressed) }
 	if ed.drag == .None && over_vp {
 		sel := ed.selected
 		switch {
@@ -176,18 +173,6 @@ viewport_input :: proc(over_vp: bool, mx, my: i32) {
 	case .Corner: if left && editable_outline(ed.selected) { corner_move(ed.selected, ed.corner, mouse) } else { ed.drag = .None }
 	case .Marquee: if left { ed.marq_b = {mx, my} } else { marquee_finish_2d(); ed.drag = .None }
 	case .None:
-	}
-}
-
-// All the tiles from one to another: a mouse that goes fast is not seen in most of them.
-paint_line :: proc(tm: ^Node, from, to: [2]int, id: int) {
-	way := to - from
-	steps := max(abs(way.x), abs(way.y), 1)
-	for i in 0 ..= steps {
-		at := from + {int(math.round(f32(way.x) * f32(i) / f32(steps))), int(math.round(f32(way.y) * f32(i) / f32(steps)))}
-		if engine.tm_get(tm, at.x, at.y) == id { continue }
-		engine.tm_set(tm, at.x, at.y, id)
-		mark_changed()
 	}
 }
 
@@ -380,7 +365,7 @@ draw_overlays :: proc(n: ^Node, inside_hidden := false) {
 			for i in 0 ..< 4 { line(seen[i], seen[(i + 1) % 4]) }
 		}
 		if n.kind == .Joint2D { draw_joint_links(n, t, selected) }
-		if selected && n.kind == .TileMap && ed.tool == .Paint { draw_tile_grid(n) }
+		if n == brush_map() { draw_brush(n) }
 		if n == ed.selected { draw_gizmo(t.o) }
 		if !area || selected {
 			p := world_to_screen(t.o)
@@ -404,24 +389,6 @@ draw_joint_links :: proc(n: ^Node, t: engine.Transform2D, selected: bool) {
 	if n.joint.type == .Slider || n.joint.type == .Wheel {
 		SDL.SetRenderDrawColor(r, 120, 230, 255, selected ? 255 : 150)
 		line(world_to_screen(engine.transform_xform(t, {-30, 0})), world_to_screen(engine.transform_xform(t, {30, 0})))
-	}
-}
-
-// Cell grid of the selected TileMap while painting (skipped when cells would be too small to see).
-draw_tile_grid :: proc(n: ^Node) {
-	ts := n.tile_size
-	if ts.x < 1 || ts.y < 1 || ts.x * ed.cam_zoom < 6 { return }
-	t := engine.node_global_transform(n)
-	inv := transform_inverse(t)
-	a := engine.transform_xform(inv, screen_to_world({f32(ed.viewport.x), f32(ed.viewport.y)}))
-	b := engine.transform_xform(inv, screen_to_world({f32(ed.viewport.x + ed.viewport.w), f32(ed.viewport.y + ed.viewport.h)}))
-	lo, hi := Vec2{min(a.x, b.x), min(a.y, b.y)}, Vec2{max(a.x, b.x), max(a.y, b.y)}
-	SDL.SetRenderDrawColor(engine.g.renderer, 255, 255, 255, 36)
-	for x := math.floor(lo.x / ts.x) * ts.x; x <= hi.x; x += ts.x {
-		line(world_to_screen(engine.transform_xform(t, {x, lo.y})), world_to_screen(engine.transform_xform(t, {x, hi.y})))
-	}
-	for y := math.floor(lo.y / ts.y) * ts.y; y <= hi.y; y += ts.y {
-		line(world_to_screen(engine.transform_xform(t, {lo.x, y})), world_to_screen(engine.transform_xform(t, {hi.x, y})))
 	}
 }
 

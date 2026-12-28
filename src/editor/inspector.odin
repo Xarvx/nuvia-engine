@@ -106,7 +106,7 @@ INSPECTOR := []Section{
 		{label = "Tile size", prop = "tile_size", step = 1, format = "%.0f"},
 		{label = "Solid ids", prop = "solid_tiles"},
 		{label = "Modulate", prop = "modulate"},
-		{draw = paint_rows},
+		{draw = tile_rows},
 	}},
 	{kinds = {.Camera2D}, rows = {{label = "Zoom", prop = "zoom", step = 0.01, format = "%.2f"}}},
 	{kinds = {.Shape2D, .Zone2D}, rows = {
@@ -868,17 +868,6 @@ link :: proc(ctx: ^mu.Context, text, tip: string) -> bool {
 	mu.pop_clip_rect(ctx)
 	ui_tip(&ed.ui, id, r, on, tip)
 	return ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id
-}
-
-@(private = "file")
-paint_rows :: proc(ctx: ^mu.Context, n: ^Node) {
-	mu.layout_row(ctx, {LABEL_W, -1}, 0)
-	mu.label(ctx, T("Paint tile"))
-	mu.push_id(ctx, "paint tile")
-	if tile, changed, _ := number_cell(ctx, 0, f64(ed.paint_tile), 0.1, "%.0f", true); changed { ed.paint_tile = max(int(tile + 0.5), 0) }
-	mu.pop_id(ctx)
-	note(ctx, T("Paint tool (B): click = place, Shift+click = erase"))
-	note(ctx, fmt.tprintf(T("Tiles: %d   Tileset columns: %d"), n.tiles.count, engine.tm_columns(n)))
 }
 
 @(private = "file")

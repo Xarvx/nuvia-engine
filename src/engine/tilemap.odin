@@ -305,6 +305,9 @@ tm_local_to_map :: proc(n: ^Node, p: Vec2) -> [2]int {
 	return {int(math.floor(p.x / ts.x)), int(math.floor(p.y / ts.y))}
 }
 
+// While there is no picture, each tile has a colour of its own.
+tile_color :: proc(id: int) -> SDL.Color { return {u8(60 + (id * 53) % 180), u8(60 + (id * 97) % 180), u8(60 + (id * 31) % 180), 255} }
+
 // Only what is seen, with few calls.
 tm_draw :: proc(t: Transform2D, n: ^Node) {
 	if n.tiles.count == 0 || g.renderer == nil || t.x.x * t.y.y == t.y.x * t.x.y { return }
@@ -346,9 +349,7 @@ tm_draw :: proc(t: Transform2D, n: ^Node) {
 				a: Vec2
 				if tex != nil {
 					a = Vec2{f32(id % cols), f32(id / cols)} * uv
-				} else { // no tileset yet: flat placeholder colour per id
-					col = SDL.Color{u8(60 + (id * 53) % 180), u8(60 + (id * 97) % 180), u8(60 + (id * 31) % 180), 255}
-				}
+				} else { col = tile_color(id) }
 				p := transform_xform(t, Vec2{f32(at.x + x), f32(at.y + y)} * ts)
 				v[0], v[1], v[2], v[3] = corner(p, a, col), corner(p + right, a + {uv.x, 0}, col), corner(p + right + down, a + uv, col), corner(p + down, a + {0, uv.y}, col)
 				v = v[4:]

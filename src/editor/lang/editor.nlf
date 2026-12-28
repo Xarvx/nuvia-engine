@@ -1608,17 +1608,6 @@ zh = 绘制图块
 zh-TW = 繪制圖塊
 ko = 타일 그리기
 
-[Paint tool (B): click = place, Shift+click = erase]
-es = Herramienta pintar (B): clic = colocar, Mayús+clic = borrar
-pt = Ferramenta pintar (B): clique = colocar, Shift+clique = apagar
-fr = Outil peinture (B) : clic = placer, Maj+clic = effacer
-de = Malwerkzeug (B): Klick = setzen, Umschalt+Klick = löschen
-ru = Кисть (B): клик — поставить, Shift+клик — стереть
-ja = ペイントツール (B): クリックで配置、Shift+クリックで消去
-zh = 绘制工具 (B)：点击 = 放置，Shift+点击 = 擦除
-zh-TW = 繪制工具 (B)：點擊 = 放置，Shift+點擊 = 擦除
-ko = 그리기 도구 (B): 클릭 = 배치, Shift+클릭 = 지우기
-
 [Tiles: %d   Tileset columns: %d]
 es = Tiles: %d   Columnas del tileset: %d
 pt = Tiles: %d   Colunas do tileset: %d
@@ -7767,3 +7756,36 @@ ja = 選択またはシーン全体を表示 (F)
 zh = 查看所选内容或整个场景 (F)
 zh-TW = 檢視所選內容或整個場景 (F)
 ko = 선택 항목 또는 씬 전체 보기 (F)
+
+[Paint (B): click places it, Shift+click erases, Ctrl+click takes the one that is there.]
+es = Pintar (B): clic lo coloca, Mayús+clic borra, Ctrl+clic toma el que hay ahí.
+pt = Pintar (B): clique coloca, Shift+clique apaga, Ctrl+clique pega o que está ali.
+fr = Peindre (B) : clic la place, Maj+clic efface, Ctrl+clic prend celle qui s'y trouve.
+de = Malen (B): Klick setzt es, Umschalt+Klick löscht, Strg+Klick nimmt das vorhandene.
+ru = Кисть (B): клик — поставить, Shift+клик — стереть, Ctrl+клик — взять тот, что там есть.
+ja = ペイント (B): クリックで配置、Shift+クリックで消去、Ctrl+クリックでそこのタイルを選択
+zh = 绘制 (B)：点击 = 放置，Shift+点击 = 擦除，Ctrl+点击 = 选取该处的图块。
+zh-TW = 繪製 (B)：點擊 = 放置，Shift+點擊 = 擦除，Ctrl+點擊 = 選取該處的圖塊。
+ko = 그리기 (B): 클릭 = 배치, Shift+클릭 = 지우기, Ctrl+클릭 = 그 자리의 타일 선택.
+
+[Tile %d. Click: paint with it. Right click: solid or not.]
+es = Tile %d. Clic: pintar con él. Clic derecho: sólido o no.
+pt = Tile %d. Clique: pintar com ele. Clique direito: sólido ou não.
+fr = Tuile %d. Clic : peindre avec elle. Clic droit : solide ou non.
+de = Tile %d. Klick: damit malen. Rechtsklick: fest oder nicht.
+ru = Тайл %d. Клик: рисовать им. Правый клик: твёрдый или нет.
+ja = タイル %d。クリック: これで描く。右クリック: ソリッドの切り替え。
+zh = 图块 %d。点击：用它绘制。右键点击：切换是否实心。
+zh-TW = 圖塊 %d。點擊：用它繪製。右鍵點擊：切換是否實心。
+ko = 타일 %d. 클릭: 이 타일로 그리기. 오른쪽 클릭: 솔리드 전환.
+
+[Tile %d, solid. Click: paint with it. Right click: solid or not.]
+es = Tile %d, sólido. Clic: pintar con él. Clic derecho: sólido o no.
+pt = Tile %d, sólido. Clique: pintar com ele. Clique direito: sólido ou não.
+fr = Tuile %d, solide. Clic : peindre avec elle. Clic droit : solide ou non.
+de = Tile %d, fest. Klick: damit malen. Rechtsklick: fest oder nicht.
+ru = Тайл %d, твёрдый. Клик: рисовать им. Правый клик: твёрдый или нет.
+ja = タイル %d (ソリッド)。クリック: これで描く。右クリック: ソリッドの切り替え。
+zh = 图块 %d，实心。点击：用它绘制。右键点击：切换是否实心。
+zh-TW = 圖塊 %d，實心。點擊：用它繪製。右鍵點擊：切換是否實心。
+ko = 타일 %d, 솔리드. 클릭: 이 타일로 그리기. 오른쪽 클릭: 솔리드 전환.

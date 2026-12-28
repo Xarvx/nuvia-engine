@@ -1,0 +1,31 @@
+# examples/tilemap: a tile is taken from its sheet, or from the map, and painted
+wait 5
+click tree:Level
+until screen Tileset columns: 4
+# from the sheet: it is what the brush has from then on
+click "Paint tile+198,60"
+expect screen Paint tile\n3\n
+drag 620,300 760,300
+expect scene map = "-1,-1,-1,-1,-1,3,3,3,3,3,3,3,3,3,-1
+click 638,300 shift
+expect scene map = "-1,-1,-1,-1,-1,3,-1,3,3,3,3,3,3,3,-1
+# from the map
+click 535,488 ctrl
+expect screen Paint tile\n0\n
+click 638,300
+expect scene map = "-1,-1,-1,-1,-1,3,0,3,3,3,3,3,3,3,-1
+# the right button makes one solid, or not any more
+rclick "Paint tile+198,60"
+expect scene solid_tiles = "0,1,2,3"
+rclick "Paint tile+70,60"
+expect scene solid_tiles = "0,2,3"
+expect screen Paint tile\n0\n
+key ctrl+z
+expect scene solid_tiles = "0,1,2,3"
+# a map that is locked is not painted
+move tree:Level+109,0
+click tree:Level+109,0
+expect scene locked = true
+click 638,320
+expect not scene |-1,-1,-1,-1,-1,-1,0
+shot tiles.png
