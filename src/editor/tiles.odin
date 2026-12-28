@@ -24,7 +24,7 @@ sheet_size :: proc(n: ^Node) -> [2]int {
 
 // A click takes a tile to paint with it, and a right click makes it solid, or not any more.
 tile_rows :: proc(ctx: ^mu.Context, n: ^Node) {
-	mu.layout_row(ctx, {LABEL_W, -1}, 0)
+	mu.layout_row(ctx, {label_w, -1}, 0)
 	name_cell(ctx, T("Paint tile"), "", false, false)
 	mu.push_id(ctx, "paint tile")
 	if tile, changed, _ := number_cell(ctx, 0, f64(ed.paint_tile), 0.1, "%.0f", true); changed { ed.paint_tile = max(int(tile + 0.5), 0) }
@@ -51,13 +51,13 @@ tile_rows :: proc(ctx: ^mu.Context, n: ^Node) {
 	for s in n.solid_ids {
 		if s < 0 || s >= count { continue }
 		at := place(r, side, size.x, s)
-		mu.draw_rect(ctx, {at.x + at.w - 11, at.y + 2, 9, 9}, mu_col({20, 22, 28, 255}))
-		mu.draw_rect(ctx, {at.x + at.w - 9, at.y + 4, 5, 5}, mu_col({255, 170, 60, 255}))
+		mu.draw_rect(ctx, {at.x + at.w - 11, at.y + 2, 9, 9}, mu.Color{20, 22, 28, 255})
+		mu.draw_rect(ctx, {at.x + at.w - 9, at.y + 4, 5, 5}, mu.Color{255, 170, 60, 255})
 	}
 	if ed.paint_tile < count { // a dark edge and a light one: it is seen on any picture
 		at := place(r, side, size.x, ed.paint_tile)
-		mu.draw_box(ctx, at, mu_col({20, 22, 28, 255}))
-		mu.draw_box(ctx, mu.expand_rect(at, -1), mu_col({255, 255, 255, 255}))
+		mu.draw_box(ctx, at, mu.Color{20, 22, 28, 255})
+		mu.draw_box(ctx, mu.expand_rect(at, -1), mu.Color{255, 255, 255, 255})
 		mu.draw_box(ctx, mu.expand_rect(at, -2), mu_col(C_ACCENT))
 	}
 	if ctx.hover_id == id && mu.mouse_over(ctx, r) {

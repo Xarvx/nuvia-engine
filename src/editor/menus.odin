@@ -32,7 +32,7 @@ DIALOGS := [Dlg_Op]Dlg_Info{
 	.Language_Name = {"Name of the language", "As those who speak it write it", ""},
 }
 
-Question :: enum { None, Delete, Delete_Used, Unsaved, Delete_Project, Replace, Rename }
+Question :: enum { None, Delete, Delete_Used, Unsaved, Not_Saved, Delete_Project, Replace, Rename }
 
 // Enter gives the first answer, and Esc the last one.
 @(private = "file", rodata)
@@ -41,6 +41,7 @@ QUESTIONS := [Question]struct { title: string, answers: []string }{
 	.Delete  = {"Delete", {"Delete", "Cancel"}},
 	.Delete_Used = {"Delete", {"Delete", "Who uses it", "Cancel"}},
 	.Unsaved = {"Unsaved changes", {"Save", "Discard", "Cancel"}},
+	.Not_Saved = {"Not saved", {"Bring it back", "Throw it away", "Later"}},
 	.Delete_Project = {"Delete", {"Delete", "Cancel"}},
 	.Replace = {"Replace", {"Replace", "Keep both", "Cancel"}},
 	.Rename = {"Rename it everywhere", {"Only those", "All of them", "See them", "Cancel"}},
@@ -64,7 +65,7 @@ Menus :: struct {
 	// the question
 	ask:      Question,
 	ask_text: string,
-	ask_path: string, // the file it is about; in .Unsaved, the scene that is going to be opened ("" = the editor is closing)
+	ask_path: string, // the file it is about; in .Unsaved, the scene that is going to be opened ("" = the editor is closing); in .Not_Saved, the one of keep.odin
 }
 
 mn: Menus
@@ -110,6 +111,9 @@ answered :: proc(q: Question, answer: int) {
 	case .Delete_Project: project_throw_away(strings.clone(mn.ask_path, context.temp_allocator))
 	case .Replace: bring_now(both = answer == 1)
 	case .Rename: rename_answered(answer)
+	case .Not_Saved:
+		name := strings.clone(mn.ask_path, context.temp_allocator)
+		if answer == 0 { unsaved_bring(name) } else { engine.remove_file(own_file(name)) }
 	case .Unsaved:
 		if answer == 0 && !save_all() { return } // it is not lost because it could not be saved
 		if mn.ask_path == "" { ed.quit = true; return }
@@ -151,18 +155,18 @@ name_dialog :: proc(ctx: ^mu.Context, w: i32, opened: bool) -> (cnt: ^mu.Contain
 	info := DIALOGS[mn.dlg_op]
 	title := T(info.title)
 	cnt = mu.get_container(ctx, title)
-	if cnt.rect.w == 0 || mn.dlg_focus || opened { cnt.rect = {(w - 380) / 2, 150, 380, 136}; cnt.open = true; mu.bring_to_front(ctx, cnt) }
+	if cnt.rect.w == 0 || mn.dlg_focus || opened { cnt.rect = {(w - wide(380)) / 2, 150, wide(380), tall(136, 4)}; cnt.open = true; mu.bring_to_front(ctx, cnt) }
 	if mu.begin_window(ctx, title, cnt.rect, {.NO_RESIZE, .NO_SCROLL}) {
-		mu.layout_row(ctx, {-1}, 22)
+		mu_row(ctx, {-1}, 22)
 		r := mu.layout_next(ctx)
 		mu.push_clip_rect(ctx, r)
 		mu.draw_text(ctx, ctx.style.font, mn.dlg_bad ? ed.status : T(info.hint), {r.x + 4, r.y + 2}, mu_col(mn.dlg_bad ? C_WARN : C_TEXT))
 		mu.pop_clip_rect(ctx)
-		mu.layout_row(ctx, {-1}, 28)
+		mu_row(ctx, {-1}, 28)
 		if mn.dlg_focus && ctx.mouse_pressed_bits == {} { mu.set_focus(ctx, mu.get_id(ctx, uintptr(raw_data(mn.dlg_buf[:])))); mn.dlg_focus = false } // not in the frame of the click: it would lose it at once
 		res := tbox(ctx, mn.dlg_buf[:], &mn.dlg_len)
 		if .CHANGE in res { mn.dlg_bad = false }
-		mu.layout_row(ctx, {110, 110, -1}, 28)
+		mu_row(ctx, {110, 110, -1}, 28)
 		done := .SUBMIT in mu.button(ctx, T("OK")) || .SUBMIT in res
 		if .SUBMIT in mu.button(ctx, T("Cancel")) { cnt.open = false }
 		mu.draw_box(ctx, cnt.rect, mu_col(C_ACCENT))
@@ -177,22 +181,22 @@ name_dialog :: proc(ctx: ^mu.Context, w: i32, opened: bool) -> (cnt: ^mu.Contain
 question_dialog :: proc(ctx: ^mu.Context, w: i32, opened: bool) -> (cnt: ^mu.Container) {
 	q := mn.ask
 	title := T(QUESTIONS[q].title)
-	wide := max(440, buttons_wide(ctx, QUESTIONS[q].answers) + 2 * ctx.style.padding)
-	lines := wrap_text(&ed.ui, .Sans, mn.ask_text, wide - 30)
+	width := max(wide(440), buttons_wide(ctx, QUESTIONS[q].answers) + 2 * ctx.style.padding)
+	lines := wrap_text(&ed.ui, .Sans, mn.ask_text, width - 30)
 	cnt = mu.get_container(ctx, title)
 	if cnt.rect.w == 0 || !cnt.open || opened {
-		cnt.rect = {(w - wide) / 2, 150, wide, 92 + i32(len(lines)) * 22}
+		cnt.rect = {(w - width) / 2, 150, width, tall(92, 2) + i32(len(lines)) * tall(22)}
 		cnt.open = true
 		mu.bring_to_front(ctx, cnt)
 	}
 	answer := -1
 	if mu.begin_window(ctx, title, cnt.rect, {.NO_RESIZE, .NO_SCROLL}) {
 		for line in lines {
-			mu.layout_row(ctx, {-1}, 18)
+			mu_row(ctx, {-1}, 18)
 			r := mu.layout_next(ctx)
 			mu.draw_text(ctx, ctx.style.font, line, {r.x + 4, r.y}, mu_col(C_TEXT))
 		}
-		mu.layout_row(ctx, {-1}, 4)
+		mu_row(ctx, {-1}, 4)
 		mu.layout_next(ctx)
 		answer = buttons(ctx, QUESTIONS[q].answers)
 		if .RETURN in ctx.key_pressed_bits { answer = 0 }
@@ -217,6 +221,7 @@ dialog_close :: proc() -> bool {
 	case pk.mode != .None: pick_close()
 	case cp.open: cp.open = false
 	case ed.settings.open: settings_close()
+	case prefs_shown: prefs_close()
 	case share_is_open(): share_close()
 	case check_is_open(): check_close()
 	case: return false

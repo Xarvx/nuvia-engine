@@ -123,7 +123,8 @@ doc_is_saved :: proc(d: ^Doc) {
 doc_dirty :: proc(d: ^Doc) -> bool { return d.done != d.saved }
 
 // Is it the same text? The lines may end in another way, and there may be empty ones after the last.
-doc_says :: proc(d: ^Doc, text: string) -> bool { return strings.trim_right(plain(text), "\n") == strings.trim_right(doc_text(d), "\n") }
+doc_says :: proc(d: ^Doc, text: string) -> bool { return same_text(text, doc_text(d)) }
+same_text :: proc(a, b: string) -> bool { return strings.trim_right(plain(a), "\n") == strings.trim_right(plain(b), "\n") }
 
 // Its file says that now. What is the same stays as it was, cursors included, and it can be undone.
 doc_set_again :: proc(d: ^Doc, text: string) {

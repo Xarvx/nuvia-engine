@@ -205,7 +205,7 @@ file_rows :: proc(files, empty: []string) -> []File_Row {
 var_open: map[string]bool // files whose versions for other languages are shown
 
 files_panel :: proc(ctx: ^mu.Context) {
-	mu.layout_row(ctx, {28, 28, 28, -1}, 26)
+	mu_row(ctx, {28, 28, 28, -1}, 26)
 	if icon_button(ctx, IC_PLUS, T("New scene...")) { open_name_dialog(.New_Scene) }
 	if icon_button(ctx, IC_REFRESH, T("Refresh file list")) { later(.Refresh) }
 	if icon_button(ctx, IC_UP, T("Collapse all folders")) { for row in ed.file_rows { if row.folder { fold_folder(row.path, true) } } }
@@ -270,8 +270,8 @@ file_row :: proc(ctx: ^mu.Context, row: ^File_Row, r: mu.Rect) {
 	if out || sort == .Picture { ui_tip(&ed.ui, id, r, hovered && !fd.active, T("Out of the exported game"), sort == .Picture ? row.path : "") }
 	if row.folder {
 		shut := ed.collapsed[row.path]
-		mu.draw_icon(ctx, shut ? IC_CHEVRON_R : IC_CHEVRON_D, {x, r.y + 4, 16, 16}, mu_col(C_TEXT_DIM))
-		mu.draw_icon(ctx, IC_FOLDER, {x + 18, r.y + 4, 16, 16}, mu_col({230, 190, 110, out ? 127 : 255}))
+		mu.draw_icon(ctx, shut ? IC_CHEVRON_R : IC_CHEVRON_D, icon_at(r, x), mu_col(C_TEXT_DIM))
+		mu.draw_icon(ctx, IC_FOLDER, icon_at(r, x + 18), mu_col({230, 190, 110, out ? 127 : 255}))
 		mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Bold]), row.name, {x + 40, text_y}, mu_col(name_col))
 		if pressed { fold_folder(row.path, !shut) }
 		return
@@ -279,12 +279,12 @@ file_row :: proc(ctx: ^mu.Context, row: ^File_Row, r: mu.Rect) {
 	ic, col := file_icon(row.path)
 	if sort == .Sound && sound_is_on(row.path) { ic = IC_STOP } else if sort == .Sound && hovered { ic = IC_PLAY }
 	if out { col.a /= 2 }
-	if sort != .Picture || !picture_small(ctx, row.path, {x + 16, r.y + 2, SMALL, SMALL}, col.a) { mu.draw_icon(ctx, ic, {x + 18, r.y + 4, 16, 16}, mu_col(col)) }
+	if sort != .Picture || !picture_small(ctx, row.path, icon_at(r, x + 16, SMALL), col.a) { mu.draw_icon(ctx, ic, icon_at(r, x + 18), mu_col(col)) }
 	mu.draw_text(ctx, ctx.style.font, row.name, {x + 40, text_y}, mu_col(name_col))
 	if row.codes != "" { // the languages it has a version for; the arrow shows them
 		w := ctx.text_width(ctx.style.font, row.name)
 		mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Small]), row.codes, {x + 40 + w + 10, text_y + 1}, mu_col(C_TEXT_DIM))
-		mu.draw_icon(ctx, var_open[row.path] ? IC_CHEVRON_D : IC_CHEVRON_R, {x, r.y + 4, 16, 16}, mu_col(C_TEXT_DIM))
+		mu.draw_icon(ctx, var_open[row.path] ? IC_CHEVRON_D : IC_CHEVRON_R, icon_at(r, x), mu_col(C_TEXT_DIM))
 	}
 	if !pressed { return }
 	if row.codes != "" && ctx.mouse_pos.x < x + 18 {

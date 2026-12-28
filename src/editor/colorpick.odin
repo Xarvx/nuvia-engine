@@ -103,7 +103,7 @@ color_said :: proc(c: engine.Color) -> ks.Value {
 // Row of the inspector: the name, a swatch that opens the picker, and the colour as text: #RRGGBB, or #RRGGBBAA.
 color_row :: proc(ctx: ^mu.Context, label: string, n: ^Node, p: ^engine.Prop) {
 	c := color_now(n, p)
-	mu.layout_row(ctx, {LABEL_W, 44, -1}, 0)
+	mu.layout_row(ctx, {label_w, 44, -1}, 0)
 	prop_label(ctx, label, n, p)
 	if color_swatch(ctx, c, cp.open && cp.node == n && cp.prop == p) || cp_selftest {
 		cp_selftest = false
@@ -141,7 +141,8 @@ color_picker_window :: proc(ctx: ^mu.Context, w, h: i32) {
 	title := T("Color")
 	cnt := mu.get_container(ctx, title)
 	if cp.fresh {
-		cnt.rect = {max(ctx.mouse_pos.x - 230, 8), clamp(ctx.mouse_pos.y - 40, 8, max(h - 430, 8)), 220, 420}
+		high := tall(420, 5)
+		cnt.rect = {max(ctx.mouse_pos.x - 230, 8), clamp(ctx.mouse_pos.y - 40, 8, max(h - high - 10, 8)), 220, high}
 		cnt.open = true
 		cp.fresh = false
 		mu.bring_to_front(ctx, cnt)
@@ -198,7 +199,7 @@ color_picker_window :: proc(ctx: ^mu.Context, w, h: i32) {
 		for i in 0 ..< 4 {
 			@(static) v: f32
 			v = c[i] * 255
-			mu.layout_row(ctx, {18, -1}, 0)
+			mu_row(ctx, {18, -1}, 0)
 			mu.label(ctx, names[i])
 			mu.push_id(ctx, names[i])
 			if .CHANGE in mu.slider(ctx, &v, 0, max(v, 255), 1, "%.0f") { c[i] = v / 255; give(c) }

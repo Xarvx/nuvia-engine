@@ -15,7 +15,7 @@ import "../engine"
 import "../uni"
 
 Cmd :: enum {
-	Save, Undo, Redo, Duplicate, Delete_Node, New_Node, Rename_Node, Play_Main, Play, Pause, Stop, Settings, Refresh, Quit,
+	Save, Undo, Redo, Duplicate, Delete_Node, New_Node, Rename_Node, Play_Main, Play, Pause, Stop, Settings, Editor_Settings, Refresh, Quit,
 	Set_Main, Zoom_In, Zoom_Out, Zoom_Reset, Find_In_Script, Show_2D, Show_3D, Tab_Script, Tab_Text,
 	Export_Windows, Export_Linux, Export_Macos, Export_Android, Export_Shop, Try_Phone,
 }
@@ -27,7 +27,7 @@ COMMANDS := [?]Cmd_Info{
 	{.Duplicate, "Duplicate", "Ctrl+D", IC_COPY}, {.Delete_Node, "Delete node", "Del", IC_TRASH},
 	{.New_Node, "New node...", "Ctrl+A", IC_PLUS}, {.Rename_Node, "Rename node", "F2", IC_RENAME},
 	{.Play_Main, "Play the game from its main scene", "F5", IC_PLAY}, {.Play, "Play only the open scene", "F6", IC_INSTANCE}, {.Pause, "Pause", "", IC_PAUSE}, {.Stop, "Stop", "F8", IC_STOP},
-	{.Settings, "Project settings...", "", IC_GEAR}, {.Refresh, "Rescan the project's files", "", IC_REFRESH},
+	{.Settings, "Project settings...", "", IC_GEAR}, {.Editor_Settings, "Editor settings...", "Ctrl+,", IC_GEAR}, {.Refresh, "Rescan the project's files", "", IC_REFRESH},
 	{.Set_Main, "Make this the game's first scene", "", IC_SCENE},
 	{.Zoom_In, "Bigger", "Ctrl +", IC_UP}, {.Zoom_Out, "Smaller", "Ctrl -", IC_DOWN}, {.Zoom_Reset, "Reset to 100%", "Ctrl 0", IC_REFRESH},
 	{.Find_In_Script, "Find in script", "Ctrl+F", IC_SEARCH}, {.Show_2D, "Show 2D view", "", IC_SCENE}, {.Show_3D, "Show 3D view", "", IC_CUBE},
@@ -360,11 +360,12 @@ run_command :: proc(c: Cmd) {
 	case .Pause: toggle_pause()
 	case .Stop: stop_play()
 	case .Settings: settings_open()
+	case .Editor_Settings: prefs_open()
 	case .Refresh: scan_files()
 	case .Set_Main: set_main_scene()
-	case .Zoom_In: ui_zoom_step(1)
-	case .Zoom_Out: ui_zoom_step(-1)
-	case .Zoom_Reset: ui_set_want(1)
+	case .Zoom_In: ui_size_set(prefs.size + 1)
+	case .Zoom_Out: ui_size_set(prefs.size - 1)
+	case .Zoom_Reset: ui_size_set(0)
 	case .Find_In_Script:
 		if ed.doc != nil { ed.tab = .Script; find_open(ed.doc, false) }
 	case .Show_2D: ed.tab, ed.view3d = .Scene, false
@@ -386,14 +387,14 @@ search_window :: proc(ctx: ^mu.Context, w, h: i32) {
 	if !sr.open { return }
 	cnt := mu.get_container(ctx, "Search")
 	if sr.focus {
-		size := [2]i32{min(620, w - 40), min(420, h - 60)}
+		size := [2]i32{min(wide(620), w - 40), min(420, h - 60)}
 		cnt.rect = {(w - size.x) / 2, clamp((h - size.y) / 3, 20, 120), size.x, size.y}
 		cnt.open = true
 		mu.bring_to_front(ctx, cnt)
 	} else if ctx.mouse_pressed_bits != {} && !point_in(cnt.rect, ctx.mouse_pos.x, ctx.mouse_pos.y) { search_close(back = false); return }
 	if !mu.begin_window(ctx, "Search", cnt.rect, {.NO_RESIZE, .NO_SCROLL, .NO_TITLE}) { return }
 	defer mu.end_window(ctx)
-	mu.layout_row(ctx, {-1}, 30)
+	mu_row(ctx, {-1}, 30)
 	box := mu.get_id(ctx, uintptr(raw_data(sr.buf[:])))
 	if sr.focus && ctx.mouse_pressed_bits == {} { mu.set_focus(ctx, box); sr.focus = false }
 	if .CHANGE in tbox(ctx, sr.buf[:], &sr.len, T("File, node, > command, @ node, : line, # text"), whole = false) { sr.sel, sr.look = 0, true }
@@ -406,12 +407,12 @@ search_window :: proc(ctx: ^mu.Context, w, h: i32) {
 		if len(hits) > 0 { search_go(hits[sr.sel]); return }
 	}
 	if len(hits) == 0 {
-		mu.layout_row(ctx, {-1}, 26)
+		mu_row(ctx, {-1}, 26)
 		mu.label(ctx, sr.len > 1 ? T("No results.") : "")
 		return
 	}
 	more := inside.more && raw_data(hits) == raw_data(inside.hits)
-	mu.layout_row(ctx, {-1}, more ? -26 : -1)
+	mu.layout_row(ctx, {-1}, more ? -tall(26) : -1)
 	l := long_begin(ctx, "hits", len(hits), 26)
 	for i in l.first ..< l.last { hit_draw(ctx, long_row(l, i), hits[i], i == sr.sel, i == l.over) }
 	if sr.look { long_show(ctx, l, sr.sel); sr.look = false }

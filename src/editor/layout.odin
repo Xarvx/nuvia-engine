@@ -27,25 +27,25 @@ lay_hover: Splitter
 
 // Fills the global panel sizes for a window of w x h (user sizes first, automatic otherwise, always within limits).
 layout_compute :: proc(w, h: i32) -> (tree_h: i32) {
-	left_w = lay.left_w > 0 ? lay.left_w : clamp(w * 22 / 100, 230, 360)
-	right_w = lay.right_w > 0 ? lay.right_w : clamp(w * 25 / 100, 290, 420)
+	left_w = lay.left_w > 0 ? lay.left_w : clamp(w * 22 / 100, wide(230), wide(360))
+	right_w = lay.right_w > 0 ? lay.right_w : clamp(w * 25 / 100, wide(290), wide(420))
 	console_h = lay.console_h > 0 ? lay.console_h : clamp(h * 24 / 100, 150, 240)
 	left_w = clamp(left_w, 160, max(w / 2 - 40, 160))
 	right_w = clamp(right_w, 200, max(w / 2 - 40, 200))
-	console_h = clamp(console_h, 70, max(h - MENU_H - TAB_H - 120, 70))
-	tree_h = lay.left_split > 0 ? lay.left_split : (h - MENU_H) * 55 / 100
-	tree_h = clamp(tree_h, 90, max(h - MENU_H - 90, 90))
+	console_h = clamp(console_h, 70, max(h - menu_h - tab_h - 120, 70))
+	tree_h = lay.left_split > 0 ? lay.left_split : (h - menu_h) * 55 / 100
+	tree_h = clamp(tree_h, 90, max(h - menu_h - 90, 90))
 	return
 }
 
 splitter_at :: proc(mx, my, w, h: i32) -> Splitter {
 	tree_h := layout_compute(w, h)
-	if my < MENU_H { return .None }
+	if my < menu_h { return .None }
 	switch {
 	case abs(mx - left_w) <= SPLIT_HIT / 2 && my < h: return .Left
 	case abs(mx - (w - right_w)) <= SPLIT_HIT / 2: return .Right
 	case mx > left_w && mx < w - right_w && abs(my - (h - console_h)) <= SPLIT_HIT / 2: return .Console
-	case mx < left_w && abs(my - (MENU_H + tree_h)) <= SPLIT_HIT / 2: return .Left_Split
+	case mx < left_w && abs(my - (menu_h + tree_h)) <= SPLIT_HIT / 2: return .Left_Split
 	}
 	return .None
 }
@@ -67,8 +67,8 @@ layout_event :: proc(e: ^SDL.Event, w, h: i32) -> bool {
 			switch lay_drag {
 			case .Left:       lay.left_w = clamp(mx, 160, max(w / 2 - 40, 160))
 			case .Right:      lay.right_w = clamp(w - mx, 200, max(w / 2 - 40, 200))
-			case .Console:    lay.console_h = clamp(h - my, 70, max(h - MENU_H - TAB_H - 120, 70))
-			case .Left_Split: lay.left_split = clamp(my - MENU_H, 90, max(h - MENU_H - 90, 90))
+			case .Console:    lay.console_h = clamp(h - my, 70, max(h - menu_h - tab_h - 120, 70))
+			case .Left_Split: lay.left_split = clamp(my - menu_h, 90, max(h - menu_h - 90, 90))
 			case .None:
 			}
 			return true
@@ -95,12 +95,13 @@ layout_draw :: proc(w, h: i32) {
 	if lay_hover == .None { return }
 	tree_h := layout_compute(w, h)
 	r := engine.g.renderer
-	SDL.SetRenderDrawColor(r, C_ACCENT[0], C_ACCENT[1], C_ACCENT[2], 255)
+	c := paint(C_ACCENT)
+	SDL.SetRenderDrawColor(r, c.r, c.g, c.b, 255)
 	switch lay_hover {
-	case .Left:       SDL.RenderFillRect(r, &SDL.Rect{left_w - 1, MENU_H, 2, h - MENU_H})
-	case .Right:      SDL.RenderFillRect(r, &SDL.Rect{w - right_w - 1, MENU_H, 2, h - MENU_H})
+	case .Left:       SDL.RenderFillRect(r, &SDL.Rect{left_w - 1, menu_h, 2, h - menu_h})
+	case .Right:      SDL.RenderFillRect(r, &SDL.Rect{w - right_w - 1, menu_h, 2, h - menu_h})
 	case .Console:    SDL.RenderFillRect(r, &SDL.Rect{left_w, h - console_h - 1, w - left_w - right_w, 2})
-	case .Left_Split: SDL.RenderFillRect(r, &SDL.Rect{0, MENU_H + tree_h - 1, left_w, 2})
+	case .Left_Split: SDL.RenderFillRect(r, &SDL.Rect{0, menu_h + tree_h - 1, left_w, 2})
 	case .None:
 	}
 }

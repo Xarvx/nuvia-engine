@@ -405,8 +405,10 @@ complete_accept :: proc(d: ^Doc) {
 
 // ---------------- how it looks ----------------
 
-@(private = "file") ROW_H :: 24
-@(private = "file") ROWS  :: 10
+@(private = "file") ROWS :: 10
+
+@(private = "file")
+row_high :: proc() -> i32 { return max(tall(24), i32(line_h)) }
 
 @(private = "file")
 complete_rect :: proc(d: ^Doc, ta: mu.Rect) -> mu.Rect {
@@ -414,7 +416,7 @@ complete_rect :: proc(d: ^Doc, ta: mu.Rect) -> mu.Rect {
 	w: i32 = 220
 	for it in ed.ac.items[ed.ac.top:min(ed.ac.top + ROWS, len(ed.ac.items))] { w = max(w, i32(columns(it.name) * cell_w) + 50 + (it.about != "" ? min(text_width(&ed.ui, sans, it.about), 260) + 16 : 0)) }
 	w = min(w, max(ta.w - 20, 160))
-	h := i32(min(len(ed.ac.items), ROWS)) * ROW_H + 8
+	h := i32(min(len(ed.ac.items), ROWS)) * row_high() + 8
 	x := ta.x + i32((visual_col(d.lines[d.cy][:], ed.ac.start) - d.left) * cell_w) - 30
 	y := ta.y + i32((d.cy - d.top + 1) * line_h)
 	if y + h > ta.y + ta.h && y - i32(line_h) - h >= ta.y { y -= i32(line_h) + h }
@@ -429,16 +431,17 @@ draw_complete :: proc(d: ^Doc, ta: mu.Rect) {
 	fill_round(rend, r.x - 1, r.y - 1, r.w + 2, r.h + 2, 6, C_BORDER)
 	fill_round(rend, r.x, r.y, r.w, r.h, 5, C_BG_RAISED)
 	SDL.RenderSetClipRect(rend, &SDL.Rect{r.x, r.y, r.w, r.h})
+	high := row_high()
 	for i in 0 ..< min(ROWS, len(ac.items) - ac.top) {
 		it := ac.items[ac.top + i]
-		y := r.y + 4 + i32(i) * ROW_H
-		if ac.top + i == ac.sel { fill_round(rend, r.x + 3, y, r.w - 6, ROW_H, 4, C_ACCENT_BG) }
-		draw_icon(rend, it.icon, {r.x + 8, y + 4, 16, 16}, it.tint)
-		draw_mono(ui, r.x + 30, y + (ROW_H - i32(line_h)) / 2, it.name, C_TEXT)
+		y := r.y + 4 + i32(i) * high
+		if ac.top + i == ac.sel { fill_round(rend, r.x + 3, y, r.w - 6, high, 4, C_ACCENT_BG) }
+		draw_icon(rend, it.icon, {r.x + 8, y + (high - 16) / 2, 16, 16}, it.tint)
+		draw_mono(ui, r.x + 30, y + (high - i32(line_h)) / 2, it.name, C_TEXT)
 		if it.about != "" {
 			from := r.x + 30 + i32(columns(it.name) * cell_w) + 14
 			about := fit_text(mu.Font(&ui.fonts[.Small]), it.about, r.x + r.w - 14 - from)
-			draw_text(ui, .Small, r.x + r.w - 12 - text_width(ui, &ui.fonts[.Small], about), y + 5, about, C_TEXT_DIM)
+			draw_text(ui, .Small, r.x + r.w - 12 - text_width(ui, &ui.fonts[.Small], about), y + (high - ui.fonts[.Small].height) / 2, about, C_TEXT_DIM)
 		}
 	}
 	if len(ac.items) > ROWS { // where it is
@@ -455,7 +458,7 @@ complete_mouse :: proc(d: ^Doc, ta: mu.Rect, mx, my: i32, click: bool) -> bool {
 	r := complete_rect(d, ta)
 	if !point_in(r, mx, my) { return false }
 	if click {
-		i := ed.ac.top + int(my - r.y - 4) / ROW_H
+		i := ed.ac.top + int(my - r.y - 4) / int(row_high())
 		if my >= r.y + 4 && i < len(ed.ac.items) { ed.ac.sel = i; complete_accept(d) }
 	}
 	return true

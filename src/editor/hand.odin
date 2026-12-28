@@ -19,6 +19,7 @@ import "../engine"
 //   compose ni        letters that are being made with several keys, as in Chinese; the next `text` is what they end up as
 //   expect [not] status|screen|scene|selected|doc|copied|file:<path> <text>      what is there has that text
 //   until ...                                          the same, but it may take a while: up to 20 s
+//   away              another window is in front
 //   back              the window is in front again, after having been in another program
 //   close             the button that closes the window
 //   copy <text>       it has been copied in another program
@@ -272,9 +273,9 @@ hand_step :: proc(line: string) -> (problem: string) {
 		if strings.has_suffix(rest, "s") { hand.until = SDL.GetTicks64() + u64(1000 * (strconv.parse_f64(rest[:len(rest) - 1]) or_else 1)); append(&hand.todo, Motion{}) } else {
 			for _ in 0 ..< (strconv.parse_int(rest) or_else 1) { append(&hand.todo, Motion{}) }
 		}
-	case "back", "close":
+	case "away", "back", "close":
 		e: SDL.Event
-		e.window = {type = .WINDOWEVENT, windowID = HAND_ID, event = words[0] == "back" ? .FOCUS_GAINED : .CLOSE}
+		e.window = {type = .WINDOWEVENT, windowID = HAND_ID, event = words[0] == "away" ? .FOCUS_LOST : words[0] == "back" ? .FOCUS_GAINED : .CLOSE}
 		SDL.PushEvent(&e)
 		settle()
 	case "copy": hand_copies(hand_text(rest))

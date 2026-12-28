@@ -15,16 +15,23 @@ xp: Exporting
 // A file of `.nuvia`, where the editor keeps what is only of this computer.
 own_file :: proc(name: string) -> string { return fmt.tprintf("%s/.nuvia/%s", ed.project_dir, name) }
 
-// Writes one of them. That folder can be thrown away at any time: it is made again.
-own_write :: proc(name, text: string) -> bool {
+// That folder can be thrown away at any time: it is made again. No repository takes it, whatever the project's own .gitignore says.
+own_dir :: proc() {
+	if os.exists(own_file(".gitignore")) { return }
 	os.make_directory_all(own_file(""))
+	engine.write_file(own_file(".gitignore"), transmute([]byte)string("*\n"))
+}
+
+// Writes one of them.
+own_write :: proc(name, text: string) -> bool {
+	own_dir()
 	return engine.write_file_whole(own_file(name), transmute([]byte)text)
 }
 
 // The handle must be inheritable: the child process writes in it.
 @(private = "file")
 log_open :: proc(path: string) -> (f: ^os.File, ok: bool) {
-	os.make_directory_all(own_file(""))
+	own_dir()
 	err: os.Error
 	f, err = os.open(path, {.Write, .Create, .Trunc, .Inheritable}, os.Permissions_Default)
 	return f, err == nil

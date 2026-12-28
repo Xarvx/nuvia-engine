@@ -14,20 +14,21 @@ cell_w:   int = 11
 line_h:   int = 24
 gutter_w: int = 76
 
-DOC_TAB_H :: 30
-BAR_W     :: 12 // the scroll bar
+BAR_W :: 12 // the scroll bar
 
-code_zoom_to :: proc(cell: int) {
-	cell_w = clamp(cell, 8, 20)
+code_size_changed :: proc() {
+	cell_w = prefs.code
 	line_h = int(f32(cell_w) * 2.18 + 0.5)
 	gutter_w = cell_w * 7 - 1
 	if ed.ui.renderer != nil { fonts_set(&ed.ui) }
 }
 
 code_zoom :: proc(dir: int) {
-	old := cell_w
-	code_zoom_to(cell_w + dir)
-	if cell_w != old { save_prefs(); set_status("Code size %d%%", cell_w * 100 / 11) }
+	prefs.code = clamp(prefs.code + dir, 8, 20)
+	if prefs.code == cell_w { return }
+	code_size_changed()
+	save_prefs()
+	set_status("Code size %d%%", percent(cell_w, PREFS_FIRST.code))
 }
 
 // ---------------- the open scripts ----------------
@@ -92,29 +93,29 @@ doc_tab_cells :: proc() -> []Tab_Cell {
 		label := base_name(d.path)
 		for o in ed.docs { if o != d && base_name(o.path) == label { label = d.path } }
 		w := text_width(&ed.ui, &ed.ui.fonts[.Sans], label) + 62
-		append(&cells, Tab_Cell{{x, v.y + 3, w, DOC_TAB_H - 3}, {}, d, label})
+		append(&cells, Tab_Cell{{x, v.y + 3, w, doc_tab_h - 3}, {}, d, label})
 		if d == ed.doc && tabs_seen != d { tabs_seen = d; tabs_from = max(min(tabs_from, x), x + w - room) }
 		x += w + 2
 	}
 	tabs_from = clamp(tabs_from, 0, max(x - 2 - room, 0))
-	for &c in cells { c.r.x += v.x + 4 - tabs_from; c.close = {c.r.x + c.r.w - 24, c.r.y + 5, 18, 18} }
+	for &c in cells { c.r.x += v.x + 4 - tabs_from; c.close = icon_at(c.r, c.r.x + c.r.w - 24, 18) }
 	return cells[:]
 }
 
 @(private = "file")
 draw_doc_tabs :: proc(mx, my: i32) {
 	rend, ui, v := ed.ui.renderer, &ed.ui, ed.viewport
-	fill_rect(rend, v.x, v.y, v.w, DOC_TAB_H, C_BG)
-	fill_rect(rend, v.x, v.y + DOC_TAB_H - 1, v.w, 1, C_BORDER)
-	SDL.RenderSetClipRect(rend, &SDL.Rect{v.x, v.y, v.w, DOC_TAB_H})
+	fill_rect(rend, v.x, v.y, v.w, doc_tab_h, C_BG)
+	fill_rect(rend, v.x, v.y + doc_tab_h - 1, v.w, 1, C_BORDER)
+	SDL.RenderSetClipRect(rend, &SDL.Rect{v.x, v.y, v.w, doc_tab_h})
 	defer SDL.RenderSetClipRect(rend, nil)
 	for c in doc_tab_cells() {
 		active, over, on_close := c.doc == ed.doc, point_in(c.r, mx, my), point_in(c.close, mx, my)
 		if active { fill_rect(rend, c.r.x, c.r.y, c.r.w, c.r.h, C_BG_DEEP); fill_rect(rend, c.r.x, c.r.y, c.r.w, 2, C_ACCENT) } else if over { fill_rect(rend, c.r.x, c.r.y, c.r.w, c.r.h, {30, 33, 42, 255}) }
-		draw_icon(rend, IC_SCRIPT, {c.r.x + 8, c.r.y + 6, 16, 16}, {240, 200, 110, 255})
+		draw_icon(rend, IC_SCRIPT, icon_at(c.r, c.r.x + 8), {240, 200, 110, 255})
 		draw_text(ui, .Sans, c.r.x + 30, c.r.y + 4, c.label, active ? C_TEXT : C_TEXT_DIM)
 		switch {
-		case doc_dirty(c.doc) && !on_close: fill_round(rend, c.close.x + 5, c.close.y + 6, 8, 8, 4, C_WARN)
+		case doc_dirty(c.doc) && !on_close: fill_round(rend, c.close.x + 5, c.close.y + 5, 8, 8, 4, C_WARN)
 		case active || over:
 			if on_close { fill_round(rend, c.close.x, c.close.y, c.close.w, c.close.h, 4, {64, 40, 44, 255}) }
 			draw_icon(rend, IC_CLOSE, {c.close.x + 3, c.close.y + 3, 12, 12}, on_close ? C_ERR : C_TEXT_DIM)
@@ -127,11 +128,11 @@ draw_doc_tabs :: proc(mx, my: i32) {
 // Under the tabs.
 code_rect :: proc() -> mu.Rect {
 	v := ed.viewport
-	return len(ed.docs) == 0 ? v : {v.x, v.y + DOC_TAB_H, v.w, v.h - DOC_TAB_H}
+	return len(ed.docs) == 0 ? v : {v.x, v.y + doc_tab_h, v.w, v.h - doc_tab_h}
 }
 
 // The letters: without the numbers of the lines, nor what is said under them.
-text_area :: proc() -> mu.Rect { r := code_rect(); return {r.x + i32(gutter_w), r.y, max(r.w - i32(gutter_w), 0), max(r.h - i32(line_h) - 4, 0)} }
+text_area :: proc() -> mu.Rect { r := code_rect(); return {r.x + i32(gutter_w), r.y, max(r.w - i32(gutter_w), 0), max(r.h - tall(28), 0)} }
 
 @(private = "file")
 rows_seen :: proc() -> int { return max(int(text_area().h) / line_h, 1) }
@@ -281,7 +282,7 @@ doc_text_input :: proc(d: ^Doc, text: string) {
 	edit_start(d, !has_sel(d))
 	each_cursor(d, proc(d: ^Doc, data: rawptr) { insert_typed(d, (^string)(data)^) }, &written)
 	if c := text[len(text) - 1]; c == '(' || c == ',' { d.hint_on = true }
-	complete_update(d)
+	if prefs.offers != 0 || ed.ac.open { complete_update(d) }
 }
 
 // ---------------- the mouse ----------------
@@ -461,8 +462,8 @@ draw_marks :: proc(d: ^Doc, last: int) {
 		for ; i < len(list) && list[i].at.y <= last; i += 1 { from_to(d, list[i].at, match_end(list[i]), last, {110, 90, 20, 255}) }
 	}
 	a, b := chosen(d)
-	if a != b { from_to(d, a, b, last, {50, 76, 128, 255}) }
-	for c in d.carets { if c.at != c.from { if spot_less(c.at, c.from) { from_to(d, c.at, c.from, last, {50, 76, 128, 255}) } else { from_to(d, c.from, c.at, last, {50, 76, 128, 255}) } } }
+	if a != b { from_to(d, a, b, last, C_SELECTED) }
+	for c in d.carets { if c.at != c.from { if spot_less(c.at, c.from) { from_to(d, c.at, c.from, last, C_SELECTED) } else { from_to(d, c.from, c.at, last, C_SELECTED) } } }
 }
 
 @(private = "file")
@@ -500,7 +501,8 @@ draw_wave :: proc(d: ^Doc, g: Diag) {
 @(private = "file")
 draw_box :: proc(d: ^Doc, at: Spot) {
 	x, y, w, h := x_of(d, at), row_y(d, at.y), i32(cell_w), i32(line_h)
-	SDL.SetRenderDrawColor(ed.ui.renderer, 230, 200, 90, 255)
+	c := paint({230, 200, 90, 255})
+	SDL.SetRenderDrawColor(ed.ui.renderer, c.r, c.g, c.b, 255)
 	SDL.RenderDrawRect(ed.ui.renderer, &SDL.Rect{x, y + 1, w, h - 2})
 }
 
@@ -561,6 +563,8 @@ draw_gutter :: proc(d: ^Doc, last: int) {
 draw_code_status :: proc(d: ^Doc) {
 	rend, ui, r := ed.ui.renderer, &ed.ui, code_rect()
 	y := text_area().y + text_area().h
+	sign := i32(14)
+	sign_y := y + (tall(28) - sign) / 2
 	fill_rect(rend, r.x, y, r.w, r.y + r.h - y, C_BG_RAISED)
 	fill_rect(rend, r.x, y, r.w, 1, C_BORDER)
 	SDL.RenderSetClipRect(rend, &SDL.Rect{r.x, y, r.w, r.y + r.h - y})
@@ -575,17 +579,18 @@ draw_code_status :: proc(d: ^Doc) {
 	place := fmt.tprintf(T("Ln %d, Col %d"), d.cy + 1, visual_col(d.lines[d.cy][:], d.cx) + 1)
 	if n := len(d.carets); n > 0 { place = fmt.tprintf("%s   %s", fmt.tprintf(T("%d cursors"), n + 1), place) }
 	right := r.x + r.w - 12 - text_width(ui, &ui.fonts[.Small], place)
-	draw_text(ui, .Small, right, y + 5, place, C_TEXT_DIM)
+	y += (tall(28) - ui.fonts[.Small].height) / 2
+	draw_text(ui, .Small, right, y, place, C_TEXT_DIM)
 	x := r.x + 10
 	if errors + warnings > 0 {
-		draw_icon(rend, IC_ERROR, {x, y + 4, 14, 14}, errors > 0 ? C_ERR : C_TEXT_DIM)
-		x += 18 + draw_text(ui, .Small, x + 18, y + 5, fmt.tprintf("%d", errors), errors > 0 ? C_ERR : C_TEXT_DIM) + 10
-		draw_icon(rend, IC_WARNING, {x, y + 4, 14, 14}, warnings > 0 ? C_WARN : C_TEXT_DIM)
-		x += 18 + draw_text(ui, .Small, x + 18, y + 5, fmt.tprintf("%d", warnings), warnings > 0 ? C_WARN : C_TEXT_DIM) + 14
+		draw_icon(rend, IC_ERROR, {x, sign_y, sign, sign}, errors > 0 ? C_ERR : C_TEXT_DIM)
+		x += 18 + draw_text(ui, .Small, x + 18, y, fmt.tprintf("%d", errors), errors > 0 ? C_ERR : C_TEXT_DIM) + 10
+		draw_icon(rend, IC_WARNING, {x, sign_y, sign, sign}, warnings > 0 ? C_WARN : C_TEXT_DIM)
+		x += 18 + draw_text(ui, .Small, x + 18, y, fmt.tprintf("%d", warnings), warnings > 0 ? C_WARN : C_TEXT_DIM) + 14
 	} else {
-		draw_icon(rend, IC_CHECK_OK, {x, y + 4, 14, 14}, d.checked ? C_OK : C_TEXT_DIM)
-		x += 20 + draw_text(ui, .Small, x + 20, y + 5, d.checked ? T("No problems") : T("checking soon..."), d.checked ? C_OK : C_TEXT_DIM) + 14
+		draw_icon(rend, IC_CHECK_OK, {x, sign_y, sign, sign}, d.checked ? C_OK : C_TEXT_DIM)
+		x += 20 + draw_text(ui, .Small, x + 20, y, d.checked ? T("No problems") : T("checking soon..."), d.checked ? C_OK : C_TEXT_DIM) + 14
 	}
 	text := said != nil ? fmt.tprintf("%d: %s", said.line + 1, said.msg) : fmt.tprintf("%s%s", d.path, doc_dirty(d) ? " *" : "")
-	draw_text(ui, .Small, x, y + 5, fit_text(mu.Font(&ui.fonts[.Small]), text, max(right - x - 16, 0)), errors > 0 ? C_TEXT : C_TEXT_DIM)
+	draw_text(ui, .Small, x, y, fit_text(mu.Font(&ui.fonts[.Small]), text, max(right - x - 16, 0)), errors > 0 ? C_TEXT : C_TEXT_DIM)
 }

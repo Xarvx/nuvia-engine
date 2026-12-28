@@ -13,17 +13,7 @@ import "../uni"
 // one to another, any letter begins to write, and Enter takes what was written and goes down.
 
 @(private = "file")
-ROW :: 26
-@(private = "file")
-HEAD :: 28
-@(private = "file")
-KEYS :: 190 // how wide the column of the keys is
-@(private = "file")
-CELL :: 150 // and the least that one of a language can be
-@(private = "file")
-BAR :: 118 // what is below the sheet
-@(private = "file")
-NAME :: 84
+NAME :: 84 // the names of what is below the sheet
 
 @(private = "file")
 CELL_FIELD :: "texts.cell"
@@ -56,7 +46,7 @@ texts_panel :: proc(ctx: ^mu.Context, r: mu.Rect) {
 	if !texts_ready() { no_file(ctx); return }
 	tools(ctx)
 	if !texts_used() { not_used(ctx) }
-	mu.layout_row(ctx, {-1}, -BAR)
+	mu.layout_row(ctx, {-1}, -tall(118, 4))
 	grid(ctx)
 	bar(ctx)
 	if !tr.moving { return }
@@ -75,11 +65,11 @@ texts_panel :: proc(ctx: ^mu.Context, r: mu.Rect) {
 
 @(private = "file")
 no_file :: proc(ctx: ^mu.Context) {
-	mu.layout_row(ctx, {-1}, 30)
+	mu_row(ctx, {-1}, 30)
 	if files := texts_files(); len(files) > 0 { mu.label(ctx, fmt.tprintf(T("cannot read %s"), files[0].path)); return }
 	mu.label(ctx, T("This project has no translation file yet."))
 	note(ctx, T("A .nlf file is a table of texts: one block per text, one line per language. It is plain text."))
-	mu.layout_row(ctx, {260}, 32)
+	mu_row(ctx, {260}, 32)
 	if .SUBMIT in mu.button(ctx, T("Create lang/game.nlf")) { texts_new_file("game") }
 }
 
@@ -87,10 +77,10 @@ no_file :: proc(ctx: ^mu.Context) {
 not_used :: proc(ctx: ^mu.Context) {
 	add := T("Add it to the game")
 	w := ctx.text_width(ctx.style.font, add) + 30
-	mu.layout_row(ctx, {-(w + ctx.style.spacing + 1), w}, 26)
+	mu.layout_row(ctx, {-(w + ctx.style.spacing + 1), w}, tall(26))
 	r := mu.layout_next(ctx)
 	text := fit_text(ctx.style.font, T("The game does not load this file"), r.w - 30)
-	mu.draw_icon(ctx, IC_WARNING, {r.x + 4, r.y + 5, 16, 16}, mu_col(C_WARN))
+	mu.draw_icon(ctx, IC_WARNING, icon_at(r, r.x + 4), mu_col(C_WARN))
 	mu.draw_text(ctx, ctx.style.font, text, {r.x + 28, r.y + (r.h - ctx.text_height(ctx.style.font)) / 2}, mu_col(C_TEXT))
 	if .SUBMIT in mu.button(ctx, add) { texts_add_to_game(tr.path) }
 }
@@ -102,14 +92,14 @@ tools :: proc(ctx: ^mu.Context) {
 	names := [?]string{T("New text"), T("Check texts"), T("Import"), T("Export")}
 	icons := [?]mu.Icon{IC_PLUS, IC_CHECK_OK, IC_DOWNLOAD, IC_UPLOAD}
 	shown := [Text_Show]string{.All = T("Every text"), .Missing = T("Missing"), .Unreviewed = T("Not reviewed"), .Places = T("Wrong {places}")}
-	w := [6]i32{0, 140, 30, 30, 30, 30}
-	need: i32 = 200 // for all of them with their names
+	w := [6]i32{0, wide(140), 30, 30, 30, 30}
+	need := wide(200) // for all of them with their names
 	for n in names { need += ctx.text_width(ctx.style.font, n) + 30 + ctx.style.spacing }
 	named := mu.get_current_container(ctx).body.w - 2 * ctx.style.padding - w[1] > need
 	if named { for n, i in names { w[2 + i] = ctx.text_width(ctx.style.font, n) + 30 } }
 	for x in w[1:] { w[0] -= x + ctx.style.spacing }
 	w[0] -= 1
-	mu.layout_row(ctx, w[:], 28)
+	mu.layout_row(ctx, w[:], tall(28))
 
 	sheet.search = mu.get_id(ctx, uintptr(raw_data(tr.query[:])))
 	if sheet.seek && ctx.mouse_down_bits == {} { sheet.seek = false; mu.set_focus(ctx, sheet.search); box_enter(ctx, sheet.search, tr.query_len) }
@@ -144,12 +134,13 @@ grid :: proc(ctx: ^mu.Context) {
 	defer mu.end_panel(ctx)
 	cnt := mu.get_current_container(ctx)
 	body := cnt.body
-	w := max((body.w - KEYS) / i32(max(count, 1)), CELL)
+	ROW, HEAD, KEYS := tall(26), tall(28), wide(190) // each row, that of the names, and the column of the keys
+	w := max((body.w - KEYS) / i32(max(count, 1)), wide(150))
 	mu.layout_row(ctx, {KEYS + w * i32(count)}, HEAD + i32(len(rows)) * ROW)
 	all := mu.layout_next(ctx) // most of it is out of sight: only what is seen is drawn
 	mu.draw_rect(ctx, body, mu_col(C_BG_DEEP))
 	chosen, _ := slice.linear_search(t.languages[:], tr.at.lang)
-	sheet.page = int(body.h - HEAD) / ROW
+	sheet.page = int((body.h - HEAD) / ROW)
 	if sheet.look && tr.row >= 0 && chosen >= 0 { // the least it has to move
 		sheet.look = false
 		cnt.scroll.x = clamp(cnt.scroll.x, i32(chosen + 1) * w - (body.w - KEYS), i32(chosen) * w)
@@ -161,7 +152,7 @@ grid :: proc(ctx: ^mu.Context) {
 	mu.update_control(ctx, id, body, {})
 	row, lang := -2, -2
 	if p := ctx.mouse_pos; ctx.hover_id == id {
-		row = p.y < body.y + HEAD ? -1 : int(p.y - all.y - HEAD) / ROW
+		row = p.y < body.y + HEAD ? -1 : int((p.y - all.y - HEAD) / ROW)
 		lang = p.x < body.x + KEYS ? -1 : int(p.x - all.x - KEYS) / int(w)
 		if row >= len(rows) { row = -2 }
 		if lang >= count { lang = -2 }
@@ -170,8 +161,8 @@ grid :: proc(ctx: ^mu.Context) {
 	if (left || right) && row > -2 && lang > -2 { clicked(rows, row, lang, right) }
 
 	place :: proc(ctx: ^mu.Context, r: mu.Rect) -> bool { return mu.check_clip(ctx, r) != .ALL }
-	first := clamp(int(body.y - all.y) / ROW, 0, len(rows))
-	last := clamp(int(body.y + body.h - all.y - HEAD) / ROW + 1, first, len(rows))
+	first := clamp(int((body.y - all.y) / ROW), 0, len(rows))
+	last := clamp(int((body.y + body.h - all.y - HEAD) / ROW) + 1, first, len(rows))
 	mu.push_clip_rect(ctx, {body.x + KEYS, body.y + HEAD, body.w - KEYS, body.h - HEAD})
 	for r, k in rows[first:last] {
 		i := first + k
@@ -193,7 +184,7 @@ grid :: proc(ctx: ^mu.Context) {
 		i := first + k
 		at := mu.Rect{body.x, all.y + HEAD + i32(i) * ROW, KEYS, ROW}
 		mu.draw_rect(ctx, at, mu_col(i == tr.row ? {44, 52, 74, 255} : row == i ? C_OVER : {30, 33, 42, 255}))
-		room: i32 = KEYS - 16
+		room := KEYS - 16
 		if r.form != "" { fw := ctx.text_width(small, r.form); room -= fw + 8; mu.draw_text(ctx, small, r.form, {at.x + KEYS - 8 - fw, at.y + middle + 1}, mu_col(C_TEXT_DIM)) }
 		if k == 0 || rows[i - 1].entry != r.entry { mu.draw_text(ctx, font, fit_text(font, one_line(t.entries[r.entry].key), room), {at.x + 8, at.y + middle}, mu_col(C_TEXT)) }
 	}
@@ -260,7 +251,7 @@ draw_cell :: proc(ctx: ^mu.Context, r: mu.Rect, e: ^engine.Nlf_Entry, column: in
 	case text_wrong_places(e, column, form):          mu.draw_rect(ctx, r, mu_col({110, 80, 30, 150}))
 	case chosen:                                      mu.draw_rect(ctx, r, mu_col(C_ACCENT_BG))
 	}
-	if over && !chosen { mu.draw_rect(ctx, r, {255, 255, 255, 16}) }
+	if over && !chosen { c := mu_col(C_TEXT); mu.draw_rect(ctx, r, {c.r, c.g, c.b, 16}) }
 	mu.draw_rect(ctx, {r.x, r.y, 1, r.h}, mu_col(C_BORDER))
 	if engine.nlf_reviewed(e, lang, form) { mu.draw_rect(ctx, {r.x + 1, r.y + 4, 3, r.h - 8}, mu_col(C_OK)) }
 	if chosen { mu.draw_box(ctx, r, mu_col(C_ACCENT)) }
@@ -306,7 +297,7 @@ bar :: proc(ctx: ^mu.Context) {
 	e, languages := texts_entry(), tr.table.languages[:]
 	column, known := slice.linear_search(languages, tr.at.lang)
 	if e == nil || !known {
-		mu.layout_row(ctx, {-1}, 28)
+		mu_row(ctx, {-1}, 28)
 		mu.label(ctx, T("Click a cell to edit it. Empty cells are tinted red."))
 		return
 	}
@@ -318,7 +309,7 @@ bar :: proc(ctx: ^mu.Context) {
 
 	// what it says
 	at := tr.at
-	mu.layout_row(ctx, {NAME, -36, 30}, 28)
+	mu_row(ctx, {NAME, -36, 30}, 28)
 	name(ctx, engine.cell_name(at.lang, at.form), C_TEXT)
 	enter(ctx, CELL_FIELD)
 	text, given := text_field(ctx, CELL_FIELD, engine.nlf_get(e, at.lang, at.form), lines = true, again = sheet.again)
@@ -331,13 +322,13 @@ bar :: proc(ctx: ^mu.Context) {
 	}
 
 	// what the original says
-	mu.layout_row(ctx, {NAME, -1}, 18)
+	mu_row(ctx, {NAME, -1}, 18)
 	name(ctx, column > 0 ? languages[0] : "")
 	name(ctx, column > 0 ? shown_line(in_a_line(engine.nlf_text(e, languages[0], at.form))) : T("The other languages are translated from this one"))
 
 	// the text it belongs to
-	wide := mu.get_current_container(ctx).body.w
-	mu.layout_row(ctx, {NAME, max(wide / 3 - 30, 100), 40, -71, 30, 30}, 28)
+	room := mu.get_current_container(ctx).body.w
+	mu.layout_row(ctx, {wide(NAME), max(room / 3 - 30, 100), wide(40), -71, 30, 30}, tall(28))
 	name(ctx, T("Key"))
 	enter(ctx, KEY_FIELD)
 	if key, changed := text_field(ctx, KEY_FIELD, e.key, lines = true); changed { texts_rename(e, key) }
@@ -354,12 +345,12 @@ bar :: proc(ctx: ^mu.Context) {
 // The places of the project where a text is used: a click goes there.
 @(private = "file")
 used_line :: proc(ctx: ^mu.Context, key: string) {
-	mu.layout_row(ctx, {-1}, 22)
+	mu_row(ctx, {-1}, 22)
 	r := mu.layout_next(ctx)
 	font := mu.Font(&ed.ui.fonts[.Small])
 	y := r.y + (r.h - ctx.text_height(font)) / 2
 	mu.draw_text(ctx, font, T("Used in"), {r.x + 2, y}, mu_col(C_TEXT_DIM))
-	x := r.x + NAME + ctx.style.spacing
+	x := r.x + wide(NAME) + ctx.style.spacing
 	uses := texts_used_in(key)
 	if len(uses) == 0 { mu.draw_text(ctx, font, fit_text(font, T("not found in any script or scene"), r.x + r.w - x), {x, y}, mu_col(C_TEXT_DIM)); return }
 	link :: proc(ctx: ^mu.Context, x: i32, r: mu.Rect, id: mu.Id, text: string) -> (pressed: bool, at: mu.Rect) {
@@ -367,7 +358,7 @@ used_line :: proc(ctx: ^mu.Context, key: string) {
 		at = {x, r.y, ctx.text_width(font, text) + 12, r.h}
 		mu.update_control(ctx, id, at, {})
 		if ctx.hover_id == id { mu_fill_round(ctx, at, 4, mu_col(C_OVER)); ed.cursor = .Hand }
-		mu.draw_text(ctx, font, text, {x + 6, r.y + (r.h - ctx.text_height(font)) / 2}, mu_col({130, 180, 255, 255}))
+		mu.draw_text(ctx, font, text, {x + 6, r.y + (r.h - ctx.text_height(font)) / 2}, mu_col(C_LINK))
 		return ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id, at
 	}
 	for u, i in uses {
@@ -396,7 +387,7 @@ used_line :: proc(ctx: ^mu.Context, key: string) {
 
 // Something is over the sheet, and the keys are for it.
 @(private = "file")
-covered :: proc() -> bool { return !texts_have_keys() || tr.table == nil || ed.settings.open || cp.open || np.open || sr.open || share_is_open() }
+covered :: proc() -> bool { return !texts_have_keys() || tr.table == nil || ed.settings.open || prefs_shown || cp.open || np.open || sr.open || share_is_open() }
 
 texts_have_keys :: proc() -> bool { return ed.tab == .Text && !sheet.away }
 
@@ -466,9 +457,9 @@ texts_side :: proc(ctx: ^mu.Context, height: i32) {
 	if side_header(ctx, T("LANGUAGE FILES"), T("New language file...")) { open_name_dialog(.New_Lang, dir = "lang") }
 	ready := texts_ready()
 	files := texts_files()
-	mu.layout_row(ctx, {-1}, clamp(i32(len(files)) * 26 + 12, 43, height * 35 / 100))
+	mu.layout_row(ctx, {-1}, clamp(i32(len(files)) * tall(26) + 12, tall(43), height * 35 / 100))
 	l := long_begin(ctx, "side_lang", len(files), 26)
-	if len(files) == 0 { mu.layout_row(ctx, {-1}, 26); mu.label(ctx, T("No translation file yet.")) }
+	if len(files) == 0 { mu_row(ctx, {-1}, 26); mu.label(ctx, T("No translation file yet.")) }
 	for i in l.first ..< l.last {
 		f, r := files[i], long_row(l, i)
 		open := ready && f.path == tr.path
@@ -493,7 +484,7 @@ texts_side :: proc(ctx: ^mu.Context, height: i32) {
 // A language, what it lacks, and an eye to see the scene in it.
 @(private = "file")
 language_row :: proc(ctx: ^mu.Context, code: string, column: int) {
-	mu.layout_row(ctx, {-1}, 26)
+	mu_row(ctx, {-1}, 26)
 	r := mu.layout_next(ctx)
 	row, eye := mu.Rect{r.x, r.y, r.w - 28, r.h}, mu.Rect{r.x + r.w - 26, r.y, 26, r.h}
 	id := mu.get_id(ctx, code)
@@ -512,7 +503,7 @@ language_row :: proc(ctx: ^mu.Context, code: string, column: int) {
 	mu.draw_text(ctx, small, code, {r.x + 16 + ctx.text_width(font, name), y + 1}, mu_col(C_TEXT_DIM))
 	seen, over_eye := engine.i18n.locale == code, ctx.hover_id == eye_id
 	if over_eye { mu_fill_round(ctx, eye, 4, mu_col({52, 58, 74, 255})) }
-	mu.draw_icon(ctx, IC_EYE, {eye.x + 5, eye.y + 5, 16, 16}, mu_col(seen ? C_ACCENT : over_eye ? C_TEXT : {86, 93, 110, 255}))
+	mu.draw_icon(ctx, IC_EYE, icon_at(eye, eye.x + 5), mu_col(seen ? C_ACCENT : over_eye ? C_TEXT : {86, 93, 110, 255}))
 	if over || over_eye { ed.cursor = .Hand }
 	ui_tip(&ed.ui, eye_id, eye, over_eye, column >= 0 ? T("See the scene in this language") : T("See the scene with longer texts and accents: what does not change is not in the table"))
 	pressed := ctx.mouse_pressed_bits == {.LEFT}

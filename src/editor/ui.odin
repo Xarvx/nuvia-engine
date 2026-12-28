@@ -16,7 +16,6 @@ FONT_SANS_DATA :: #load("fonts/IBMPlexSans-Regular.ttf")
 FONT_BOLD_DATA :: #load("fonts/IBMPlexSans-SemiBold.ttf")
 FONT_MONO_DATA :: #load("fonts/JetBrainsMono-Regular.ttf")
 FONT_MONO_MEDIUM_DATA :: #load("fonts/JetBrainsMono-Medium.ttf")
-code_medium: bool // code font weight: false = Regular, true = Medium (heavier, easier to read)
 
 Font_Id :: enum { Sans, Bold, Mono, Small, Large, Secret } // Secret: every letter is a dot
 
@@ -25,6 +24,7 @@ UI :: struct {
 	renderer: ^SDL.Renderer,
 	scale:    f32, // UI scale: logical units -> physical pixels (renderer scale; fonts are baked at size * scale)
 	want:     f32, // what the user asked for (the effective scale is clamped to what fits the window)
+	least:    f32, // and never less than this
 	fonts:    [Font_Id]UI_Font,
 	// tooltips: a widget reports "I am hovered" each frame; after a short delay the text is shown
 	tip_id:    mu.Id,
@@ -49,6 +49,7 @@ ui_picture :: proc(ctx: ^mu.Context, handle: ^SDL.Texture, part: SDL.Rect, r: mu
 ui_font :: proc(ui: ^UI, id: Font_Id) -> ^UI_Font { return &ui.fonts[id] }
 
 // ---------------- palette ----------------
+// As they are on a dark background, with blue: what is seen says `paint` (look.odin).
 
 C_BG        :: [4]u8{24, 26, 33, 255}   // panels
 C_BG_DEEP   :: [4]u8{18, 20, 26, 255}   // inputs, code area
@@ -59,27 +60,33 @@ C_OVER      :: [4]u8{40, 45, 58, 255}   // the row under the pointer
 C_TEXT      :: [4]u8{228, 232, 242, 255}
 C_TEXT_DIM  :: [4]u8{160, 168, 186, 255}
 C_ACCENT    :: [4]u8{88, 145, 255, 255}
-C_ACCENT_BG :: [4]u8{44, 66, 112, 255}
+C_ACCENT_BG :: [4]u8{44, 66, 112, 255}  // behind what is chosen
+C_ACCENT_LIT :: [4]u8{150, 190, 255, 255} // letters and icons of what is on
+C_LINK      :: [4]u8{130, 180, 255, 255} // it goes to another place, or it is another one than it was
+C_ALSO      :: [4]u8{36, 52, 84, 255}   // chosen too, but not the last one
+C_SELECTED  :: [4]u8{50, 76, 128, 255}  // behind chosen letters
 C_OK        :: [4]u8{98, 200, 130, 255}
 C_WARN      :: [4]u8{232, 188, 80, 255}
 C_ERR       :: [4]u8{238, 98, 98, 255}
 
-mu_col :: proc(c: [4]u8) -> mu.Color { return mu.Color{c[0], c[1], c[2], c[3]} }
+mu_col :: proc(c: [4]u8) -> mu.Color { return transmute(mu.Color)paint(c) }
 
 // ---------------- init ----------------
 
 CODE_GLYPH_SCALE :: 1.07
-CODE_GAMMA :: 0.5
 
 fonts_set :: proc(ui: ^UI) {
-	set :: proc(ui: ^UI, id: Font_Id, data: []byte, high: f32, thick: f32 = 0.62, cell := 0) { font_set(&ui.fonts[id], data, high * ui.scale, ui.scale, thick, f32(cell) * ui.scale) }
-	set(ui, .Sans, FONT_SANS_DATA, 15)
-	set(ui, .Bold, FONT_BOLD_DATA, 15)
+	set :: proc(ui: ^UI, id: Font_Id, data: []byte, high: int, thick: f32) { font_set(&ui.fonts[id], data, f32(high) * ui.scale, ui.scale, thick, 0) }
+	// On a dark background letters look thin: a power below 1 makes them heavier. On a light one they look as they are.
+	light := prefs.theme == int(Theme.Light)
+	thick: f32 = light ? 0.9 : 0.62
+	set(ui, .Sans, FONT_SANS_DATA, prefs.letters, thick)
+	set(ui, .Bold, FONT_BOLD_DATA, prefs.letters, thick)
+	set(ui, .Small, FONT_SANS_DATA, prefs.letters - 2, thick)
+	set(ui, .Large, FONT_BOLD_DATA, prefs.letters * 26 / LETTERS, thick)
+	set(ui, .Secret, FONT_SANS_DATA, prefs.letters, thick)
 	// The one of the code is a bit larger than its cells ask for, and heavier: letters are closer to each other and read better.
-	set(ui, .Mono, code_medium ? FONT_MONO_MEDIUM_DATA : FONT_MONO_DATA, f32(cell_w) / 0.6 * CODE_GLYPH_SCALE, CODE_GAMMA, cell_w)
-	set(ui, .Small, FONT_SANS_DATA, 13)
-	set(ui, .Large, FONT_BOLD_DATA, 26)
-	set(ui, .Secret, FONT_SANS_DATA, 15)
+	font_set(&ui.fonts[.Mono], prefs.code_weight == 1 ? FONT_MONO_MEDIUM_DATA : FONT_MONO_DATA, f32(cell_w) / 0.6 * CODE_GLYPH_SCALE * ui.scale, ui.scale, light ? 0.75 : 0.5, f32(cell_w) * ui.scale)
 	ui.fonts[.Secret].secret = true
 	SDL.RenderSetScale(ui.renderer, ui.scale, ui.scale)
 }
@@ -95,20 +102,16 @@ ui_apply_scale :: proc(ui: ^UI, phys_w, phys_h: i32) {
 	}
 }
 
-UI_SCALES :: [?]f32{1, 1.1, 1.25, 1.5, 1.75, 2}
+UI_SCALES := [?]f32{1, 1.1, 1.25, 1.5, 1.75, 2}
 
-ui_set_want :: proc(want: f32) {
-	ed.ui.want = clamp(want, 1, 2)
+ui_size_set :: proc(which: int) {
+	prefs.size = clamp(which, 0, len(UI_SCALES) - 1)
+	size_changed()
 	save_prefs()
 	set_status("UI scale %d%%", int(ed.ui.want * 100 + 0.5))
 }
 
-ui_zoom_step :: proc(dir: int) {
-	s := UI_SCALES
-	best := 0
-	for v, i in s { if abs(v - ed.ui.want) < abs(s[best] - ed.ui.want) { best = i } }
-	ui_set_want(s[clamp(best + dir, 0, len(s) - 1)])
-}
+size_changed :: proc() { ed.ui.want = max(UI_SCALES[prefs.size], ed.ui.least) }
 
 // Mouse position in UI (logical) units; `nil` outputs are allowed like SDL's.
 mouse_state :: proc(x, y: ^i32) -> u32 {
@@ -155,12 +158,18 @@ ui_init :: proc(ui: ^UI, renderer: ^SDL.Renderer) {
 	ctx.text_height = proc(font: mu.Font) -> i32 { return (^UI_Font)(font).height }
 	ctx.draw_frame = draw_frame
 
-	st := ctx.style
-	st.size = {72, 20}
+	style_set(ctx.style)
+
+	// the SDL renderer draws in the editor window: smooth scaling off, alpha blending on
+	SDL.SetRenderDrawBlendMode(renderer, .BLEND)
+}
+
+style_set :: proc(st: ^mu.Style) {
+	st.size = {72, tall(20)}
 	st.padding = 6
 	st.spacing = 5
 	st.indent = 16
-	st.title_height = 28
+	st.title_height = tall(28)
 	st.scrollbar_size = 9
 	st.thumb_size = 9
 	st.colors[.TEXT]         = mu_col(C_TEXT)
@@ -178,9 +187,6 @@ ui_init :: proc(ui: ^UI, renderer: ^SDL.Renderer) {
 	st.colors[.BASE_FOCUS]    = mu_col({30, 34, 44, 255})
 	st.colors[.SCROLL_BASE]   = mu_col({20, 22, 28, 255})
 	st.colors[.SCROLL_THUMB]  = mu_col({62, 68, 86, 255})
-
-	// the SDL renderer draws in the editor window: smooth scaling off, alpha blending on
-	SDL.SetRenderDrawBlendMode(renderer, .BLEND)
 }
 
 // Is this click the second one of a double click on the same thing? The system says how fast they have to be.
@@ -226,8 +232,11 @@ fit_text :: proc(font: mu.Font, s: string, w: i32) -> string {
 	return s
 }
 
-// Draws `s` with its top-left corner at (x, y) (UI units). Letters go to whole pixels of the screen.
-draw_text :: proc(ui: ^UI, id: Font_Id, x, y: i32, s: string, c: [4]u8) -> i32 {
+// Draws `s` with its top-left corner at (x, y) (UI units).
+draw_text :: proc(ui: ^UI, id: Font_Id, x, y: i32, s: string, c: [4]u8) -> i32 { return text_put(ui, id, x, y, s, paint(c)) }
+
+// With that colour, whatever the editor looks like. Letters go to whole pixels of the screen.
+text_put :: proc(ui: ^UI, id: Font_Id, x, y: i32, s: string, c: [4]u8) -> i32 {
 	f := &ui.fonts[id]
 	pen, base := f32(x) * ui.scale, f32(y) * ui.scale + math.round(f.ascent)
 	sheet: ^SDL.Texture
@@ -249,7 +258,7 @@ draw_letter :: proc(ui: ^UI, r: rune, x, y: i32, c: [4]u8) {
 	f := &ui.fonts[.Mono]
 	l := letter_of(f, r)
 	if l.sheet == nil { return }
-	sheet_color(l.sheet, c)
+	sheet_color(l.sheet, paint(c))
 	letter_put(ui, l, {math.round(f32(x) * ui.scale + l.from.x), math.round(f32(y) * ui.scale + f.ascent + l.from.y)})
 }
 
@@ -273,7 +282,9 @@ letter_put :: proc(ui: ^UI, l: Letter, at: [2]f32) {
 
 // ---------------- primitives ----------------
 
-fill_rect :: proc(r: ^SDL.Renderer, x, y, w, h: i32, c: [4]u8) {
+fill_rect :: proc(r: ^SDL.Renderer, x, y, w, h: i32, c: [4]u8) { rect_put(r, x, y, w, h, paint(c)) }
+
+rect_put :: proc(r: ^SDL.Renderer, x, y, w, h: i32, c: [4]u8) {
 	if w <= 0 || h <= 0 { return }
 	SDL.SetRenderDrawColor(r, c[0], c[1], c[2], c[3])
 	rc := SDL.Rect{x, y, w, h}
@@ -316,7 +327,9 @@ Long_List :: struct {
 	at:   mu.Rect, // the first row of all
 }
 
-long_begin :: proc(ctx: ^mu.Context, name: string, count: int, height: i32) -> (l: Long_List) {
+// `row`: how high they are with letters of 15.
+long_begin :: proc(ctx: ^mu.Context, name: string, count: int, row: i32) -> (l: Long_List) {
+	height := tall(row)
 	mu.begin_panel(ctx, name)
 	body := mu.get_current_container(ctx).body
 	mu.layout_row(ctx, {-1}, max(i32(count) * height, 1))
@@ -362,7 +375,7 @@ row_draw :: proc(ctx: ^mu.Context, r: mu.Rect, icon: mu.Icon, tint: [4]u8, name:
 	x, y := r.x + 30 + indent, r.y + (r.h - ctx.text_height(font)) / 2
 	extra := fit_text(small, more, r.w * 3 / 5)
 	extra_w := extra == "" ? 0 : ctx.text_width(small, extra) + 10
-	if !is_picture(file) || !picture_small(ctx, file, {x - 26, r.y + (r.h - SMALL) / 2, SMALL, SMALL}) { mu.draw_icon(ctx, icon, {x - 24, r.y + (r.h - 16) / 2, 16, 16}, mu_col(tint)) }
+	if !is_picture(file) || !picture_small(ctx, file, {x - 26, r.y + (r.h - SMALL) / 2, SMALL, SMALL}) { mu.draw_icon(ctx, icon, icon_at(r, x - 24), mu_col(tint)) }
 	if lit.y > lit.x { mu_fill_round(ctx, {x + ctx.text_width(font, name[:lit.x]) - 1, r.y + 3, ctx.text_width(font, name[lit.x:lit.y]) + 2, r.h - 6}, 3, {110, 92, 40, 255}) }
 	mu.draw_text(ctx, font, fit_text(font, name, r.x + r.w - extra_w - 8 - x), {x, y}, mu_col(C_TEXT))
 	mu.draw_text(ctx, small, extra, {r.x + r.w - extra_w, r.y + (r.h - ctx.text_height(small)) / 2}, mu_col(C_TEXT_DIM))
@@ -396,7 +409,8 @@ draw_frame :: proc(ctx: ^mu.Context, rect: mu.Rect, colorid: mu.Color_Type) {
 		return
 	case .WINDOW_BG, .PANEL_BG:
 		if colorid == .WINDOW_BG && !drawing_panel { // over the panels, that have the same colour: an edge and a shadow
-			for i in i32(2) ..= 8 { mu.draw_rect(ctx, {rect.x - i, rect.y - i + 2, rect.w + 2 * i, rect.h + 2 * i}, {0, 0, 0, 22}) }
+			dark: u8 = prefs.theme == int(Theme.Light) ? 9 : 22
+			for i in i32(2) ..= 8 { mu.draw_rect(ctx, {rect.x - i, rect.y - i + 2, rect.w + 2 * i, rect.h + 2 * i}, {0, 0, 0, dark}) }
 			mu.draw_rect(ctx, {rect.x - 1, rect.y - 1, rect.w + 2, rect.h + 2}, mu_col(C_EDGE))
 		}
 		mu.draw_rect(ctx, rect, c)
@@ -467,12 +481,12 @@ ui_render :: proc(ui: ^UI) {
 			rect := SDL.Rect{v.rect.x, v.rect.y, v.rect.w, v.rect.h}
 			if v.rect.w >= 0x100000 { SDL.RenderSetClipRect(r, nil) } else { SDL.RenderSetClipRect(r, &rect) }
 		case ^mu.Command_Rect:
-			fill_rect(r, v.rect.x, v.rect.y, v.rect.w, v.rect.h, {v.color.r, v.color.g, v.color.b, v.color.a})
+			rect_put(r, v.rect.x, v.rect.y, v.rect.w, v.rect.h, transmute([4]u8)v.color) // they come painted, or with a colour of their own
 		case ^mu.Command_Text:
 			f := (^UI_Font)(v.font)
 			id := Font_Id.Sans
 			for &font, i in ui.fonts { if f == &font { id = i } }
-			draw_text(ui, id, v.pos.x, v.pos.y, v.str, {v.color.r, v.color.g, v.color.b, v.color.a})
+			text_put(ui, id, v.pos.x, v.pos.y, v.str, transmute([4]u8)v.color)
 		case ^mu.Command_Icon:
 			if i := int(v.id) - PICTURES; i >= 0 {
 				p, to := &ui.pictures[i], SDL.Rect{v.rect.x, v.rect.y, v.rect.w, v.rect.h}
@@ -481,7 +495,7 @@ ui_render :: proc(ui: ^UI) {
 				SDL.SetTextureAlphaMod(p.handle, 255) // it may be one of the scene
 				continue
 			}
-			draw_icon(r, v.id, v.rect, {v.color.r, v.color.g, v.color.b, v.color.a})
+			icon_put(r, v.id, v.rect, transmute([4]u8)v.color)
 		case ^mu.Command_Jump:
 		}
 	}
@@ -510,13 +524,14 @@ ui_tip_end :: proc(ui: ^UI, win_w, win_h: i32) {
 	lines = lines[:min(len(lines), 12)]
 	w: i32
 	for line in lines { w = max(w, text_width(ui, &ui.fonts[.Sans], line) + 24) }
-	h := 14 + 18 * i32(len(lines))
+	line_high := tall(18)
+	h := 14 + line_high * i32(len(lines))
 	x := clamp(ui.tip_rect.x + ui.tip_rect.w / 2 - w / 2, 4, max(win_w - w - 4, 4))
 	y := ui.tip_rect.y + ui.tip_rect.h + 6
 	if y + h > win_h { y = ui.tip_rect.y - h - 6 }
 	fill_round(ui.renderer, x - 1, y - 1, w + 2, h + 2, 5, C_BORDER)
 	fill_round(ui.renderer, x, y, w, h, 4, {14, 16, 21, 250})
-	for line, i in lines { draw_text(ui, .Sans, x + 12, y + 6 + 18 * i32(i), line, C_TEXT) }
+	for line, i in lines { draw_text(ui, .Sans, x + 12, y + 6 + line_high * i32(i), line, C_TEXT) }
 }
 
 // ---------------- icon buttons ----------------
@@ -536,7 +551,7 @@ icon_button :: proc(ctx: ^mu.Context, icon: mu.Icon, tip: string, active := fals
 	}
 	if bg[3] != 0 { mu_fill_round(ctx, r, 5, mu_col(bg)) }
 	col := tint
-	if !enabled { col = {90, 95, 110, 255} } else if active { col = {150, 190, 255, 255} }
+	if !enabled { col = {90, 95, 110, 255} } else if active { col = C_ACCENT_LIT }
 	sz := min(min(r.w, r.h), 22)
 	ir := mu.Rect{r.x + (r.w - sz) / 2, r.y + (r.h - sz) / 2, sz, sz}
 	mu.draw_icon(ctx, icon, ir, mu_col(col))
@@ -635,8 +650,10 @@ arc :: proc(r: ^SDL.Renderer, c: [2]f32, rad: f32, a0, a1, w: f32, col: [4]u8) {
 	}
 }
 
-// Draws one of the vector icons into `rc`. Designed on a 16x16 grid.
-draw_icon :: proc(r: ^SDL.Renderer, id: mu.Icon, rc: mu.Rect, col: [4]u8) {
+draw_icon :: proc(r: ^SDL.Renderer, id: mu.Icon, rc: mu.Rect, col: [4]u8) { icon_put(r, id, rc, paint(col)) }
+
+// Draws one of the vector icons into `rc`, with that colour. Designed on a 16x16 grid.
+icon_put :: proc(r: ^SDL.Renderer, id: mu.Icon, rc: mu.Rect, col: [4]u8) {
 	if draw_svg_icon(r, id, rc, col) { return }
 	s := f32(min(min(rc.w, rc.h), 22)) / 16
 	if s <= 0 { return }
@@ -644,7 +661,7 @@ draw_icon :: proc(r: ^SDL.Renderer, id: mu.Icon, rc: mu.Rect, col: [4]u8) {
 	oy := f32(rc.y) + (f32(rc.h) - 16 * s) / 2
 	p := proc(ox, oy, s, x, y: f32) -> [2]f32 { return {ox + x * s, oy + y * s} }
 	R :: proc(r: ^SDL.Renderer, ox, oy, s, x, y, w, h: f32, c: [4]u8) {
-		fill_rect(r, i32(math.round(ox + x * s)), i32(math.round(oy + y * s)), max(i32(math.round(w * s)), 1), max(i32(math.round(h * s)), 1), c)
+		rect_put(r, i32(math.round(ox + x * s)), i32(math.round(oy + y * s)), max(i32(math.round(w * s)), 1), max(i32(math.round(h * s)), 1), c)
 	}
 	L :: proc(r: ^SDL.Renderer, ox, oy, s, x0, y0, x1, y1, w: f32, c: [4]u8) {
 		thick_line(r, {ox + x0 * s, oy + y0 * s}, {ox + x1 * s, oy + y1 * s}, max(w * s, 1), c)
@@ -671,7 +688,8 @@ draw_icon :: proc(r: ^SDL.Renderer, id: mu.Icon, rc: mu.Rect, col: [4]u8) {
 		R(r, ox, oy, s, 3, 3, 10, 10, col)
 	case IC_SAVE:
 		R(r, ox, oy, s, 2, 2, 12, 12, col)
-		R(r, ox, oy, s, 4.5, 2, 6, 4, {20, 22, 28, 200}); R(r, ox, oy, s, 4.5, 9, 7, 5, {20, 22, 28, 200})
+		hole := paint({20, 22, 28, 200})
+		R(r, ox, oy, s, 4.5, 2, 6, 4, hole); R(r, ox, oy, s, 4.5, 9, 7, 5, hole)
 	case IC_UNDO, IC_REDO:
 		mir := id == IC_REDO
 		mx :: proc(m: bool, x: f32) -> f32 { return m ? 16 - x : x }

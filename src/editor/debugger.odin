@@ -219,7 +219,7 @@ debug_panel :: proc(ctx: ^mu.Context) {
 	widths: [len(names) + 1]i32
 	for name, i in names { widths[i] = ctx.text_width(ctx.style.font, name) + 24 }
 	widths[len(names)] = -1
-	mu.layout_row(ctx, widths[:], 28)
+	mu.layout_row(ctx, widths[:], tall(28))
 	for name, i in names { if .SUBMIT in mu.button(ctx, name) { dbg_send(orders[i]); return } }
 	mu.label(ctx, fmt.tprintf(T("Paused at %s:%d   (F8 continue, F10 over, F11 into, Shift+F11 out)"), dbg.path, dbg.line + 1))
 
@@ -228,7 +228,7 @@ debug_panel :: proc(ctx: ^mu.Context) {
 	note(ctx, T("Call stack"))
 	for f, i in dbg.frames {
 		mu.push_id(ctx, uintptr(i))
-		mu.layout_row(ctx, {-1}, 22)
+		mu_row(ctx, {-1}, 22)
 		r := mu.layout_next(ctx)
 		id := mu.get_id(ctx, "frame")
 		mu.update_control(ctx, id, r, {})
@@ -246,16 +246,16 @@ debug_panel :: proc(ctx: ^mu.Context) {
 
 	variables :: proc(ctx: ^mu.Context, title: string, list: []Dbg_Var) {
 		note(ctx, title)
-		if len(list) == 0 { mu.layout_row(ctx, {-1}, 20); mu.label(ctx, T("(none)")) }
+		if len(list) == 0 { mu_row(ctx, {-1}, 20); mu.label(ctx, T("(none)")) }
 		th := ctx.text_height(ctx.style.font)
 		for &v in list {
-			mu.layout_row(ctx, {-1}, 20)
+			mu_row(ctx, {-1}, 20)
 			r := mu.layout_next(ctx)
 			y := r.y + (r.h - th) / 2
-			mu.draw_text(ctx, ctx.style.font, fit_text(ctx.style.font, v.name, 120), {r.x + 6, y}, mu_col(C_TEXT))
-			mu.draw_text(ctx, ctx.style.font, fit_text(ctx.style.font, v.type_name, 74), {r.x + 132, y}, mu_col(C_TEXT_DIM))
-			mu.draw_text(ctx, ctx.style.font, v.value, {r.x + 212, y}, mu_col(v.changed ? C_WARN : C_TEXT))
-			if mu.mouse_over(ctx, r) && ctx.text_width(ctx.style.font, v.value) > r.w - 212 { ui_tip(&ed.ui, mu.get_id(ctx, uintptr(&v)), r, true, v.value) }
+			mu.draw_text(ctx, ctx.style.font, fit_text(ctx.style.font, v.name, wide(120)), {r.x + 6, y}, mu_col(C_TEXT))
+			mu.draw_text(ctx, ctx.style.font, fit_text(ctx.style.font, v.type_name, wide(74)), {r.x + wide(132), y}, mu_col(C_TEXT_DIM))
+			mu.draw_text(ctx, ctx.style.font, v.value, {r.x + wide(212), y}, mu_col(v.changed ? C_WARN : C_TEXT))
+			if mu.mouse_over(ctx, r) && ctx.text_width(ctx.style.font, v.value) > r.w - wide(212) { ui_tip(&ed.ui, mu.get_id(ctx, uintptr(&v)), r, true, v.value) }
 		}
 	}
 }
@@ -264,7 +264,7 @@ debug_panel :: proc(ctx: ^mu.Context) {
 @(private = "file")
 places_panel :: proc(ctx: ^mu.Context) {
 	places := dbg_places()
-	mu.layout_row(ctx, {-1}, 26)
+	mu_row(ctx, {-1}, 26)
 	switch {
 	case ed.playing: mu.label(ctx, T("Running... (it stops at the breakpoints you set)"))
 	case len(places) == 0: mu.label(ctx, T("Click the gutter of a script (or press F9) to set a breakpoint, then press Play."))
@@ -279,10 +279,10 @@ places_panel :: proc(ctx: ^mu.Context) {
 		p, r := places[i], long_row(l, i)
 		over := i == l.over
 		if over { mu_fill_round(ctx, r, 4, mu_col(C_OVER)); ed.cursor = .Hand }
-		mu_fill_round(ctx, {r.x + 8, r.y + 7, 10, 10}, 5, {226, 70, 70, 255})
+		mu_fill_round(ctx, icon_at(r, r.x + 8, 10), 5, {226, 70, 70, 255})
 		mu.draw_text(ctx, ctx.style.font, fmt.tprintf("%s:%d", p.path, p.line + 1), {r.x + 26, r.y + (r.h - th) / 2}, mu_col(C_TEXT))
 		if !over { continue }
-		b := mu.Rect{r.x + r.w - 26, r.y + 1, 22, 22}
+		b := icon_at(r, r.x + r.w - 26, 22)
 		on := point_in(b, ctx.mouse_pos.x, ctx.mouse_pos.y)
 		mu.draw_icon(ctx, IC_TRASH, {b.x + 3, b.y + 3, 16, 16}, mu_col(on ? C_ERR : C_TEXT_DIM))
 		if on { ui_tip(&ed.ui, l.id + mu.Id(i), b, true, T("Do not stop here")) }

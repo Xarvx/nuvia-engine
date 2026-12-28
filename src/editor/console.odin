@@ -28,7 +28,7 @@ console_panel :: proc(ctx: ^mu.Context) {
 	for t, i in tabs { widths[i] = tab_width(ctx, t) }
 	n := len(tabs)
 	widths[n], widths[n + 1], widths[n + 2], widths[n + 3] = -(level_w + 2 * 28 + 3 * ctx.style.spacing + 1), level_w, 28, 28
-	mu.layout_row(ctx, widths[:], 26)
+	mu.layout_row(ctx, widths[:], tall(26))
 	for t, tab in tabs {
 		mu.push_id(ctx, uintptr(tab) + 1) // it is the same tab when its number changes
 		if console_tab(ctx, t, ed.console_tab == tab) { ed.console_tab = tab }
@@ -71,7 +71,7 @@ console_tab :: proc(ctx: ^mu.Context, label: string, active: bool) -> bool {
 
 @(private = "file")
 problems_panel :: proc(ctx: ^mu.Context) {
-	mu.layout_row(ctx, {-1}, 22)
+	mu_row(ctx, {-1}, 22)
 	if ed.doc == nil || len(ed.doc.diags) == 0 {
 		mu.label(ctx, ed.doc == nil ? T("Open a script to see its problems.") : T("No problems found in the open script."))
 		return
@@ -85,7 +85,7 @@ problems_panel :: proc(ctx: ^mu.Context) {
 		if hovered { mu_fill_round(ctx, r, 4, mu_col(C_OVER)) }
 		ic := dg.sev == .Error ? IC_ERROR : (dg.sev == .Warning ? IC_WARNING : IC_INFO)
 		col := dg.sev == .Error ? C_ERR : (dg.sev == .Warning ? C_WARN : C_ACCENT)
-		mu.draw_icon(ctx, ic, {r.x + 6, r.y + 3, 16, 16}, mu_col(col))
+		mu.draw_icon(ctx, ic, icon_at(r, r.x + 6), mu_col(col))
 		th := ctx.text_height(ctx.style.font)
 		mu.draw_text(ctx, ctx.style.font, fmt.tprintf("%s:%d   %s", ed.doc.path, dg.line + 1, dg.msg), {r.x + 28, r.y + (r.h - th) / 2}, mu_col(C_TEXT))
 		if hovered {
@@ -225,7 +225,7 @@ output_copy :: proc() {
 output_panel :: proc(ctx: ^mu.Context) {
 	rows := output_rows()
 	if len(rows) == 0 {
-		mu.layout_row(ctx, {-1}, 0)
+		mu_row(ctx, {-1}, 0)
 		if out.text != "" { mu.label(ctx, T("No messages match the filter.")) } else if !ed.playing { mu.label(ctx, T("Play (F5) runs the game from its main scene (F6: only the open scene); its output appears here.")) }
 		return
 	}
@@ -245,7 +245,7 @@ output_panel :: proc(ctx: ^mu.Context) {
 				if long_pressed(ctx, l) { open_line(path, y) }
 			} else if ctx.text_width(ctx.style.font, row.text) > r.w - 26 { ui_tip(&ed.ui, l.id + mu.Id(i), r, true, row.text) }
 		}
-		if row.level > .Plain { mu.draw_icon(ctx, row.level == .Error ? IC_ERROR : IC_WARNING, {r.x + 2, r.y + 2, 16, 16}, mu_col(col)) }
+		if row.level > .Plain { mu.draw_icon(ctx, row.level == .Error ? IC_ERROR : IC_WARNING, icon_at(r, r.x + 2), mu_col(col)) }
 		mu.draw_text(ctx, ctx.style.font, row.text, {r.x + 22, r.y + (r.h - th) / 2}, mu_col(col))
 	}
 	long_follow(ctx, l, &out.follow, len(rows))

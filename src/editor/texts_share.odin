@@ -210,19 +210,19 @@ share_window :: proc(ctx: ^mu.Context, w, h: i32) {
 	if tr.table == nil { share_close(); return }
 	title := T("Import preview")
 	cnt := mu.get_container(ctx, title)
-	if cnt.rect.w == 0 || preview.fresh { cnt.rect = {(w - 700) / 2, 80, 700, min(h - 140, 560)}; cnt.open = true; mu.bring_to_front(ctx, cnt) }
+	if cnt.rect.w == 0 || preview.fresh { cnt.rect = {(w - wide(700)) / 2, 80, wide(700), min(h - 140, 560)}; cnt.open = true; mu.bring_to_front(ctx, cnt) }
 	preview.fresh = false
 	done := !mu.begin_window(ctx, title, cnt.rect, {.NO_RESIZE, .NO_SCROLL})
 	if !done {
-		mu.layout_row(ctx, {-1}, 22)
+		mu_row(ctx, {-1}, 22)
 		mu.label(ctx, preview.from)
 		if preview.problem != "" { note(ctx, fmt.tprintf("%s: %s", T("Cannot import"), preview.problem)) } else {
 			mu.label(ctx, fmt.tprintf(T("%d new texts, %d new translations, %d changed. Empty cells never overwrite anything."), preview.counts[.New_Text], preview.counts[.New_Cell], preview.counts[.Changed]))
 			if len(preview.langs) > 0 { mu.label(ctx, fmt.tprintf(T("New languages: %s"), strings.join(preview.langs[:], ", ", context.temp_allocator))) }
 		}
-		mu.layout_row(ctx, {-1}, -38)
+		mu.layout_row(ctx, {-1}, -tall(38))
 		preview_rows(ctx)
-		mu.layout_row(ctx, {140, 140}, 30)
+		mu_row(ctx, {140, 140}, 30)
 		something := preview.problem == "" && (len(preview.changes) > 0 || len(preview.langs) > 0)
 		if something && .SUBMIT in mu.button(ctx, T("Apply")) {
 			engine.apply_import(tr.table, preview.changes[:], preview.langs[:])
@@ -258,7 +258,7 @@ preview_rows :: proc(ctx: ^mu.Context) {
 			was := shown_line(fit_text(font, one_line(c.old), room / 2 - 16))
 			mu.draw_text(ctx, font, was, {x, y}, mu_col(C_TEXT_DIM))
 			x += ctx.text_width(font, was) + 8
-			mu.draw_icon(ctx, IC_CHEVRON_R, {x, r.y + 4, 16, 16}, mu_col(C_TEXT_DIM))
+			mu.draw_icon(ctx, IC_CHEVRON_R, icon_at(r, x), mu_col(C_TEXT_DIM))
 			x += 22
 		}
 		mu.draw_text(ctx, font, shown_line(fit_text(font, new, r.x + r.w - 6 - x)), {x, y}, mu_col(C_TEXT))

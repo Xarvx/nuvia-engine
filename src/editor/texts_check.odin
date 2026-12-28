@@ -288,9 +288,9 @@ check_make :: proc() {
 			e := engine.nlf_find(t, u.key)
 			if e == nil { continue }
 			first := engine.nlf_get(e, t.languages[0])
-			original := wide(&u, t.languages[0], first != "" ? first : u.key)
+			original := drawn_wide(&u, t.languages[0], first != "" ? first : u.key)
 			for code in t.languages[1:] {
-				if text := engine.nlf_get(e, code); text != "" { if why := too_wide(&u, wide(&u, code, text), original); why != "" { append(&list, Wrong{{e.key, "", code}, why}) } }
+				if text := engine.nlf_get(e, code); text != "" { if why := too_wide(&u, drawn_wide(&u, code, text), original); why != "" { append(&list, Wrong{{e.key, "", code}, why}) } }
 			}
 		}
 	}
@@ -321,7 +321,7 @@ in_a_table :: proc(key: string) -> bool {
 
 // In pixels of the game: its widest line, with the font that node has in that language.
 @(private = "file")
-wide :: proc(u: ^Use, lang, text: string) -> (w: f32) {
+drawn_wide :: proc(u: ^Use, lang, text: string) -> (w: f32) {
 	font := engine.get_font(u.font, u.size, lang)
 	rest := text
 	for line in strings.split_lines_iterator(&rest) { w = max(w, engine.line_width(font, line)) }
@@ -349,7 +349,7 @@ check_window :: proc(ctx: ^mu.Context, w, h: i32) {
 	if !check_is_open() { return }
 	title := T("Check texts")
 	cnt := mu.get_container(ctx, title)
-	if cnt.rect.w == 0 || !cnt.open || check.mark == 0 { cnt.rect = {6, 44, max(ed.viewport.x - 14, 420), h - 52}; cnt.open = true; mu.bring_to_front(ctx, cnt) } // the sheet is seen beside it
+	if cnt.rect.w == 0 || !cnt.open || check.mark == 0 { cnt.rect = {6, menu_h + 6, max(ed.viewport.x - 14, wide(420)), h - menu_h - 14}; cnt.open = true; mu.bring_to_front(ctx, cnt) } // the sheet is seen beside it
 	chosen: Maybe(Check_Row)
 	if mu.begin_window(ctx, title, cnt.rect, {.NO_RESIZE, .NO_SCROLL}) {
 		check_make()

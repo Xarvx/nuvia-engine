@@ -47,11 +47,10 @@ wrap_text :: proc(ui: ^UI, id: Font_Id, text: string, w: i32) -> []string {
 	return out[:]
 }
 
-CARD_W :: 400
-
 draw_card :: proc(ui: ^UI, ax, ay: i32, c: Card, win_w, win_h: i32) {
 	pad: i32 = 10
-	inner := i32(CARD_W) - 2 * pad
+	card_w := wide(400)
+	inner := card_w - 2 * pad
 	desc := c.desc != "" ? wrap_text(ui, .Sans, c.desc, inner) : nil
 	hint := c.hint != "" ? wrap_text(ui, .Sans, c.hint, inner) : nil
 	ex_lines := c.example != "" ? strings.split_lines(c.example, context.temp_allocator) : nil
@@ -59,25 +58,25 @@ draw_card :: proc(ui: ^UI, ax, ay: i32, c: Card, win_w, win_h: i32) {
 
 	line_h := ui.fonts[.Sans].height + 2
 	h := 2 * pad
-	if c.icon != "" { h += 22 }
+	if c.icon != "" { h += tall(22) }
 	if c.sig != "" { h += line_h + 4 }
 	h += i32(len(desc)) * line_h
 	if len(hint) > 0 { h += 6 + i32(len(hint)) * line_h }
 	if len(ex_lines) > 0 { h += 8 + i32(len(ex_lines)) * line_h + 10 }
 
-	x := clamp(ax, 4, win_w - CARD_W - 4)
+	x := clamp(ax, 4, win_w - card_w - 4)
 	y := ay
 	if y + h > win_h - 4 { y = max(4, ay - h - 28) }
 
 	r := ui.renderer
-	fill_round(r, x - 1, y - 1, CARD_W + 2, h + 2, 7, {52, 58, 74, 255})
-	fill_round(r, x, y, CARD_W, h, 6, {15, 17, 23, 252})
+	fill_round(r, x - 1, y - 1, card_w + 2, h + 2, 7, {52, 58, 74, 255})
+	fill_round(r, x, y, card_w, h, 6, {15, 17, 23, 252})
 	cy := y + pad
 	if c.icon != "" {
 		bw := text_width(ui, &ui.fonts[.Small], c.icon) + 14
-		fill_round(r, x + pad, cy, bw, 18, 4, {c.badge[0], c.badge[1], c.badge[2], 60})
+		fill_round(r, x + pad, cy, bw, tall(18), 4, {c.badge[0], c.badge[1], c.badge[2], 60})
 		draw_text(ui, .Small, x + pad + 7, cy + 2, c.icon, c.badge)
-		cy += 22
+		cy += tall(22)
 	}
 	if c.sig != "" {
 		draw_mono(ui, x + pad, cy, c.sig, {129, 187, 255, 255})

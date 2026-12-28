@@ -14,10 +14,10 @@ expect not screen Play only the open scene
 # the same button closes it
 click View
 wait 8
-expect screen UI SIZE
+expect screen "Reset panel sizes"
 click View
 wait 2
-expect not screen UI SIZE
+expect not screen "Reset panel sizes"
 # near the bottom, it goes up: all of it can be reached
 rclick file:project.nuvia
 wait 5

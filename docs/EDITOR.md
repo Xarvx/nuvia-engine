@@ -20,8 +20,27 @@ abre y `Esc` vuelve atrás. *Archivo > Volver al listado de proyectos* regresa a
 | Inspector | Lo que tiene el nodo elegido |
 | Consola | Salida del juego, problemas, eventos, edición en vivo y depurador |
 
-Las barras finas entre los paneles se arrastran. En el menú *Ver* están el tamaño de la interfaz (100 % a 200 %, `Ctrl +`, `Ctrl -`,
-`Ctrl 0`), la letra del código, cómo se escribe en los campos y el idioma del editor. Todo se recuerda en `~/.nuvia/editor.txt`.
+Las barras finas entre los paneles se arrastran.
+
+## Los ajustes del editor
+
+*Ver > Ajustes del editor...*, `Ctrl+,` o la rueda dentada de la lista de proyectos. Lo que se cambia se ve en el momento:
+
+| Ajuste | Qué hace |
+|---|---|
+| Tamaño de la letra | La de todo el editor, de 80 % a 140 %. Las filas, los paneles y los botones crecen lo justo para que quepa |
+| Tamaño de todo | Letra, iconos y espacios a la vez, de 100 % a 200 % (`Ctrl +`, `Ctrl -`, `Ctrl 0`) |
+| Oscuro o claro, y color de lo elegido | Las vistas 2D y 3D se quedan como están: ahí se ve el juego |
+| Idioma | El del editor, no el del juego |
+| Código | Tamaño y grosor de su letra, si ofrece nombres al escribir y si cierra solo los paréntesis y las comillas |
+| Edición | Si un número se escribe con un clic o con dos, si al editar se elige el valor entero, y la cuadrícula de la vista 2D |
+| Guardar por sí solo | Nunca, al ir a otra ventana, o también cada minuto |
+| Abrir cada proyecto como se dejó | Las escenas, los scripts y la pestaña que estaban abiertos |
+
+La flecha de al lado de un ajuste lo deja como estaba al principio. Todo se recuerda en `~/.nuvia/editor.txt`.
+
+**Si el editor se cierra sin querer** (se va la luz, falla algo), lo que no estaba guardado no se pierde: se guarda aparte cada pocos segundos
+y se ofrece al volver a abrir el proyecto. Vuelve como cambios sin guardar, que se pueden deshacer.
 
 ## El árbol
 
@@ -198,6 +217,9 @@ OFL): `nuvia fonts install ja|zh|tc|ko|all`.
   `preview.odin` tiene las imágenes en pequeño, que lee otro hilo, y los sonidos de la lista.
 - Cada letra se dibuja la primera vez que hace falta (`letters.odin`). Las listas largas solo dibujan lo que se ve (`Long_List` en `ui.odin`).
 - En reposo no dibuja: duerme hasta que pasa algo, y gasta cerca del 0 % del procesador.
+- Los colores están escritos para el tema oscuro (`C_BG`, `C_TEXT`...) y `paint(c)`, al dibujar, los pasa al que se haya elegido (`look.odin`). Un
+  alto o un ancho que depende de la letra se pide con `tall(24)` y `wide(120)`; un ajuste nuevo del editor es una fila de `PREFS` (`prefs.odin`).
+- Lo que no está guardado va a `<proyecto>/.nuvia/unsaved-<proceso>.txt`, y lo que había abierto a `.nuvia/left.txt` (`keep.odin`).
 - Exportar es otro proceso (`play.odin`). Para Google Play, `shop.odin` pide la clave y su contraseña, que solo pasa por el entorno de ese proceso: nunca se guarda ni va
   en una orden.
 - Todo texto que se ve pasa por `T("...")` y está en `editor.nlf`. `tests/editor_texts_test.odin` falla si falta en algún idioma.

@@ -9,8 +9,6 @@ import "../engine"
 //   2D / 3D tab:  Main > Ground > Shape        (path of the selected node; click a name to select it)
 //   Script tab:   scripts/player.ks > func jump  (file and function around the cursor; click the function to go to it)
 
-BREAD_H :: 24
-
 Crumb :: struct { r: mu.Rect, node: ^engine.Node, line: int }
 crumbs: [dynamic]Crumb
 
@@ -22,7 +20,7 @@ draw_crumbs :: proc() {
 	if !crumbs_visible() { return }
 	ui := &ed.ui
 	v := ed.viewport
-	bar := mu.Rect{v.x, v.y - BREAD_H, v.w, BREAD_H}
+	bar := mu.Rect{v.x, v.y - bread_h, v.w, bread_h}
 	fill_rect(engine.g.renderer, bar.x, bar.y, bar.w, bar.h, C_BG)
 	fill_rect(engine.g.renderer, bar.x, bar.y + bar.h - 1, bar.w, 1, C_BORDER)
 	mx, my: i32

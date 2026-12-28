@@ -139,9 +139,9 @@ find_window :: proc(ctx: ^mu.Context) {
 	f, d := &ed.find, ed.doc
 	if !f.open || d == nil || ed.tab != .Script { return }
 	ta := text_area()
-	w := min(ta.w - 24, 480)
+	w := min(ta.w - 24, wide(480))
 	if w < 240 { return }
-	if !panel_window(ctx, "Find", {ta.x + ta.w - w - BAR_W - 4, ta.y + 6, w, f.replace ? 72 : 40}, {.NO_TITLE, .NO_SCROLL}) { return }
+	if !panel_window(ctx, "Find", {ta.x + ta.w - w - BAR_W - 4, ta.y + 6, w, f.replace ? tall(72, 2) : tall(40)}, {.NO_TITLE, .NO_SCROLL}) { return }
 	defer mu.end_window(ctx)
 
 	list, now := find_all(d), find_current(d)
@@ -154,7 +154,7 @@ find_window :: proc(ctx: ^mu.Context) {
 	}
 	small := mu.Font(&ed.ui.fonts[.Small])
 	count_w := max(ctx.text_width(small, count), 56)
-	mu.layout_row(ctx, {-(count_w + 5 * 26 + 6 * 5), count_w, 26, 26, 26, 26, -1}, 26)
+	mu.layout_row(ctx, {-(count_w + 5 * 26 + 6 * 5), count_w, 26, 26, 26, 26, -1}, tall(26))
 	f.ids[0] = find_field(ctx, f.q[:], &f.ql, T("Find..."), f.enter == 1)
 	if string(f.q[:f.ql]) != f.asked { a, _ := chosen(d); find_from(d, a) } // as it is written
 	r := mu.layout_next(ctx)
@@ -168,7 +168,7 @@ find_window :: proc(ctx: ^mu.Context) {
 	if f.replace {
 		one, all := T("Replace"), T("Replace all")
 		one_w, all_w := ctx.text_width(ctx.style.font, one) + 20, ctx.text_width(ctx.style.font, all) + 20
-		mu.layout_row(ctx, {-(one_w + all_w + 2 * 5), one_w, -1}, 26)
+		mu.layout_row(ctx, {-(one_w + all_w + 2 * 5), one_w, -1}, tall(26))
 		f.ids[1] = find_field(ctx, f.r[:], &f.rl, T("Put this in its place"), f.enter == 2)
 		if .SUBMIT in mu.button(ctx, one) { replace_one(d); f.enter = 3 }
 		if .SUBMIT in mu.button(ctx, all) { replace_all(d); f.enter = 3 }
@@ -196,7 +196,7 @@ toggle :: proc(ctx: ^mu.Context, label, tip: string, on: bool) -> bool {
 	over := ctx.hover_id == id
 	if on || over { mu_fill_round(ctx, r, 5, mu_col(on ? C_ACCENT_BG : {58, 65, 82, 255})) }
 	small := mu.Font(&ed.ui.fonts[.Small])
-	mu.draw_text(ctx, small, label, {r.x + (r.w - ctx.text_width(small, label)) / 2, r.y + (r.h - ctx.text_height(small)) / 2}, mu_col(on ? {150, 190, 255, 255} : C_TEXT))
+	mu.draw_text(ctx, small, label, {r.x + (r.w - ctx.text_width(small, label)) / 2, r.y + (r.h - ctx.text_height(small)) / 2}, mu_col(on ? C_ACCENT_LIT : C_TEXT))
 	ui_tip(&ed.ui, id, r, over, tip)
 	return ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id
 }

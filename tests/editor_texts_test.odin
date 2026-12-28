@@ -20,11 +20,15 @@ CALLS := []struct{ name: string, argument: int }{{"T", -1}, {"set_status", 0}, {
 
 // Tables: how many of the texts of each row, from the first one, are translated.
 @(private = "file")
-TABLES := []struct{ name: string, first: int }{{"COMMANDS", 1}, {"DIALOGS", 2}, {"QUESTIONS", 9}, {"SECTIONS", 99}, {"NODE_MENU", 1}, {"node_info", 1}}
+TABLES := []struct{ name: string, first: int }{{"COMMANDS", 1}, {"DIALOGS", 2}, {"QUESTIONS", 9}, {"SECTIONS", 99}, {"NODE_MENU", 1}, {"node_info", 1}, {"ACCENTS", 1}}
 
 // What is given a name: `label = "Position"`.
 @(private = "file")
 NAMED := []string{"label", "title", "choose", "format"}
+
+// What is given a list of them: `seen = {"Dark", "Light"}`.
+@(private = "file")
+LISTS := []string{"seen"}
 
 @(private = "file")
 Text :: struct { text, place: string }
@@ -97,6 +101,9 @@ texts_of :: proc(path: string, out: ^[dynamic]Text) {
 	for tok, i in toks {
 		if tok.kind != .Ident { continue }
 		if kind(toks, i + 1) == .Eq && kind(toks, i + 2) == .String && is_one_of(tok.text, NAMED) { add(out, toks[i + 2]) }
+		if kind(toks, i + 1) == .Eq && kind(toks, i + 2) == .Open_Brace && is_one_of(tok.text, LISTS) {
+			for t in toks[i + 3:] { if t.kind == .Close_Brace { break }; if t.kind == .String { add(out, t) } }
+		}
 		for call in CALLS {
 			if tok.text != call.name || kind(toks, i + 1) != .Open_Paren || kind(toks, i - 1) == .Period { continue }
 			depth, argument, found := 0, 0, len(out)

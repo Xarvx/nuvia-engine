@@ -134,7 +134,7 @@ picture_tip :: proc(ui: ^UI, path: string, by: mu.Rect, win_w, win_h: i32) {
 	if rule := engine.left_out(engine.g.project.export_skip, path); rule != "" { says = fmt.tprintf("%s.  %s", says, T("Out of the exported game")) }
 	pic := [2]i32{i32(f32(large.part.x) / ui.scale), i32(f32(large.part.y) / ui.scale)}
 	w := max(pic.x, text_width(ui, &ui.fonts[.Small], says)) + 20
-	h := pic.y + 34 + (pic.y > 0 ? 6 : 0)
+	h := pic.y + tall(34) + (pic.y > 0 ? 6 : 0)
 	x := by.x + by.w + 8
 	if x + w > win_w - 4 { x = max(by.x - w - 8, 4) }
 	y := clamp(by.y + by.h / 2 - h / 2, 4, max(win_h - h - 4, 4))
@@ -145,7 +145,7 @@ picture_tip :: proc(ui: ^UI, path: string, by: mu.Rect, win_w, win_h: i32) {
 		for u := i32(0); u < pic.x; u += 8 { fill_rect(ui.renderer, at.x + u, at.y + v, min(8, pic.x - u), min(8, pic.y - v), (u / 8 + v / 8) % 2 == 0 ? {58, 62, 74, 255} : {44, 47, 57, 255}) }
 	}
 	if large.handle != nil { SDL.RenderCopy(ui.renderer, large.handle, &SDL.Rect{0, 0, large.part.x, large.part.y}, &SDL.Rect{at.x, at.y, pic.x, pic.y}) }
-	draw_text(ui, .Small, x + 10, y + h - 24, says, C_TEXT)
+	draw_text(ui, .Small, x + 10, y + h - tall(24), says, C_TEXT)
 }
 
 size_text :: proc(bytes: int) -> string {

@@ -44,7 +44,7 @@ node_label :: proc(n: ^Node) -> string {
 
 events_panel :: proc(ctx: ^mu.Context) {
 	if len(ed.events) == 0 {
-		mu.layout_row(ctx, {-1}, 0)
+		mu_row(ctx, {-1}, 0)
 		mu.label(ctx, T("Nothing yet. Adding, deleting, moving, rotating or renaming nodes shows up here."))
 		return
 	}
@@ -55,10 +55,10 @@ events_panel :: proc(ctx: ^mu.Context) {
 	for i in l.first ..< l.last {
 		ev, r := ed.events[i], long_row(l, i)
 		secs := ev.ms / 1000
-		mu_fill_round(ctx, {r.x + 4, r.y + 8, 7, 7}, 3, mu_col(event_color(ev.kind)))
-		mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Small]), fmt.tprintf("%02d:%02d", secs / 60 % 60, secs % 60), {r.x + 18, r.y + (r.h - 13) / 2}, mu_col(C_TEXT_DIM))
-		mu.draw_text(ctx, ctx.style.font, ev.text, {r.x + 70, r.y + (r.h - th) / 2}, mu_col(ev.kind == .Info ? C_TEXT_DIM : C_TEXT))
-		if i == l.over && ctx.text_width(ctx.style.font, ev.text) > r.w - 74 { ui_tip(&ed.ui, l.id + mu.Id(i), r, true, ev.text) }
+		mu_fill_round(ctx, icon_at(r, r.x + 4, 7), 3, mu_col(event_color(ev.kind)))
+		mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Small]), fmt.tprintf("%02d:%02d", secs / 60 % 60, secs % 60), {r.x + 18, r.y + (r.h - ed.ui.fonts[.Small].height) / 2}, mu_col(C_TEXT_DIM))
+		mu.draw_text(ctx, ctx.style.font, ev.text, {r.x + wide(70), r.y + (r.h - th) / 2}, mu_col(ev.kind == .Info ? C_TEXT_DIM : C_TEXT))
+		if i == l.over && ctx.text_width(ctx.style.font, ev.text) > r.w - wide(74) { ui_tip(&ed.ui, l.id + mu.Id(i), r, true, ev.text) }
 	}
 	long_follow(ctx, l, &ed.events_follow, len(ed.events))
 }

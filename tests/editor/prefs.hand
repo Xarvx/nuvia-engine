@@ -1,0 +1,91 @@
+# examples/platformer: the settings of the editor
+wait 5
+key ctrl+,
+wait 5
+expect screen "Size of the letters"
+expect screen 100%
+# what is pressed stays under the mouse while everything grows
+click "Size of the letters+343,0"
+wait 3
+expect screen 107%
+click 796,132
+wait 3
+expect screen 113%
+expect file:~/editor.txt "letters = 17"
+# dark or light, and the color of what is chosen
+click "Dark or light+300,0"
+wait 3
+click Light
+wait 3
+expect file:~/editor.txt "theme = light"
+click "Color of what is chosen+380,0"
+wait 3
+expect file:~/editor.txt "accent = pink"
+# another language: the window is the same, with another name
+click "Language+300,0"
+wait 3
+click Español
+wait 4
+expect screen "Tamaño de la letra"
+expect file:~/editor.txt "language = es"
+click "Idioma+300,0"
+wait 3
+click English
+wait 4
+# as they were at first
+click "Size of the letters+376,0"
+wait 3
+expect file:~/editor.txt "letters = 15"
+# the code: no names, no pairs
+wheel "Offer names while writing" -3
+wait 3
+click "Offer names while writing+285,0"
+wait 2
+click "Close brackets and quotes+285,0"
+wait 2
+expect file:~/editor.txt "code_offers = off"
+expect file:~/editor.txt "code_pairs = off"
+# to save when another window is used
+click "Save by itself+320,0"
+wait 3
+click "When going to another window"
+wait 3
+expect file:~/editor.txt "autosave = leaving"
+key Escape
+wait 3
+expect not screen "Size of everything"
+click file:main.ks
+wait 5
+key ctrl+End
+text \nfunc other():\n\tprin
+wait 5
+expect doc "\tprin"
+text t("a")
+expect doc print("a")
+expect not file:main.ks other
+away
+wait 5
+expect file:main.ks "func other():"
+back
+wait 5
+# asked for, the names are still there
+key ctrl+Home
+key Return
+key Up
+text exte
+key ctrl+space
+wait 5
+expect screen "extends"
+key Escape
+# the same keys open it and close it
+key ctrl+,
+wait 4
+expect screen "Size of everything"
+key ctrl+,
+wait 4
+expect not screen "Size of everything"
+# what is left without saving is asked about, as always
+key ctrl+z
+key ctrl+z
+wait 3
+quit

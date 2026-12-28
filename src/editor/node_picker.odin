@@ -150,7 +150,7 @@ type_draw :: proc(ctx: ^mu.Context, r: mu.Rect, row: Type_Row, chosen, over: boo
 	icon, tint := kind_icon(row.kind)
 	row_draw(ctx, r, icon, tint, engine.NODE_KIND_NAMES[row.kind], "", chosen, over)
 	fav, on := is_fav(row.kind), over && ctx.mouse_pos.x >= r.x + r.w - 26 // the star
-	if fav || over { mu.draw_icon(ctx, fav ? IC_STAR_FILLED : IC_STAR, {r.x + r.w - 21, r.y + 5, 16, 16}, mu_col(fav ? {255, 205, 90, 255} : on ? C_TEXT : C_TEXT_DIM)) }
+	if fav || over { mu.draw_icon(ctx, fav ? IC_STAR_FILLED : IC_STAR, icon_at(r, r.x + r.w - 21), mu_col(fav ? {255, 205, 90, 255} : on ? C_TEXT : C_TEXT_DIM)) }
 	if on { ui_tip(&ed.ui, mu.get_id(ctx, engine.NODE_KIND_NAMES[row.kind]), {r.x + r.w - 26, r.y, 26, r.h}, true, fav ? T("Remove from favorites") : T("Add to favorites")) }
 }
 
@@ -158,12 +158,12 @@ node_picker :: proc(ctx: ^mu.Context, w, h: i32) {
 	if !np.open { return }
 	title := T("Add node")
 	cnt := mu.get_container(ctx, title)
-	if cnt.rect.w == 0 || np.focus { cnt.rect = {(w - 640) / 2, max((h - 460) / 2, 40), 640, 460}; cnt.open = true; mu.bring_to_front(ctx, cnt) }
+	if cnt.rect.w == 0 || np.focus { cnt.rect = {(w - wide(640)) / 2, max((h - tall(460, 4)) / 2, 40), wide(640), tall(460, 4)}; cnt.open = true; mu.bring_to_front(ctx, cnt) }
 	if mu.begin_window(ctx, title, cnt.rect, {.NO_RESIZE, .NO_SCROLL}) {
 		parent := ed.selected != nil ? ed.selected : scene_root()
-		mu.layout_row(ctx, {-1}, 20)
+		mu_row(ctx, {-1}, 20)
 		mu.label(ctx, fmt.tprintf(T("New node under: %s"), parent != nil ? parent.name : "-"))
-		mu.layout_row(ctx, {-1}, 28)
+		mu_row(ctx, {-1}, 28)
 		opened := np.focus
 		if np.focus && ctx.mouse_pressed_bits == {} { mu.set_focus(ctx, mu.get_id(ctx, uintptr(raw_data(np.buf[:])))); np.focus = false }
 		written := .CHANGE in tbox(ctx, np.buf[:], &np.len, T("Search nodes..."))
@@ -174,10 +174,10 @@ node_picker :: proc(ctx: ^mu.Context, w, h: i32) {
 		if at >= 0 { np.sel = rows[at] }
 		if np.take && at >= 0 { pick_create(np.sel.kind) }
 
-		mu.layout_row(ctx, {260, -1}, 330)
+		mu_row(ctx, {260, -1}, 330)
 		l := long_begin(ctx, "pick_list", len(rows), 26)
 		for i in l.first ..< l.last { type_draw(ctx, long_row(l, i), rows[i], i == at, i == l.over) }
-		if at < 0 { mu.layout_row(ctx, {-1}, 26); mu.label(ctx, T("No node matches.")) }
+		if at < 0 { mu_row(ctx, {-1}, 26); mu.label(ctx, T("No node matches.")) }
 		if at >= 0 && (opened || written || np.move != 0) { long_show(ctx, l, at) }
 		if long_pressed(ctx, l) && !rows[l.over].title {
 			k := rows[l.over].kind
@@ -193,21 +193,21 @@ node_picker :: proc(ctx: ^mu.Context, w, h: i32) {
 		mu.begin_panel(ctx, "pick_info")
 		k := np.sel.kind
 		ic, col := kind_icon(k)
-		mu.layout_row(ctx, {36, -1}, 36)
+		mu_row(ctx, {36, -1}, 36)
 		ir := mu.layout_next(ctx)
 		mu.draw_icon(ctx, ic, {ir.x + 6, ir.y + 6, 22, 22}, mu_col(col))
 		nr := mu.layout_next(ctx)
 		mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Bold]), engine.NODE_KIND_NAMES[k], {nr.x, nr.y + 4}, mu_col(C_TEXT))
-		mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Small]), T(kind_category(k)), {nr.x, nr.y + 22}, mu_col(C_TEXT_DIM))
-		mu.layout_row(ctx, {-1}, 0)
+		mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Small]), T(kind_category(k)), {nr.x, nr.y + tall(22)}, mu_col(C_TEXT_DIM))
+		mu_row(ctx, {-1}, 0)
 		mu.text(ctx, T(node_info(k).desc))
-		mu.layout_row(ctx, {-1}, 8)
+		mu_row(ctx, {-1}, 8)
 		mu.layout_next(ctx)
-		mu.layout_row(ctx, {-1}, 0)
+		mu_row(ctx, {-1}, 0)
 		mu.text(ctx, fmt.tprintf(T("In .nscn files: [%s] Name"), engine.NODE_KIND_NAMES[k]))
 		mu.end_panel(ctx)
 
-		mu.layout_row(ctx, {150, 120, -1}, 30)
+		mu_row(ctx, {150, 120, -1}, 30)
 		if .SUBMIT in mu.button(ctx, T("Create node")) && at >= 0 { pick_create(k) }
 		if .SUBMIT in mu.button(ctx, T("Cancel")) { np.open = false }
 		mu.label(ctx, T("Enter = create, Esc = close, star = favorite"))

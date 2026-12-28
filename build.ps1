@@ -72,6 +72,7 @@ if ($TestEditor) {
             $copy = Join-Path $dir $file.BaseName
             if (Test-Path $copy) { Remove-Item $copy -Recurse -Force }
             if ($example) { Copy-Item (Join-Path $root "examples\$example") $copy -Recurse } else { New-Item -ItemType Directory $copy | Out-Null }
+            if (Test-Path "$copy\.nuvia") { Remove-Item "$copy\.nuvia" -Recurse -Force } # how somebody left it
             $env:NUVIA_EDITOR_HAND = $file.FullName
             $env:NUVIA_EDITOR_USER = "$copy.user"
             if (Test-Path $env:NUVIA_EDITOR_USER) { Remove-Item $env:NUVIA_EDITOR_USER -Recurse -Force }

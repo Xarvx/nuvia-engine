@@ -15,7 +15,7 @@ import "../uni"
 scene_panel :: proc(ctx: ^mu.Context) {
 	root := scene_root()
 	if root == nil { mu.label(ctx, T("No scene open")); return }
-	mu.layout_row(ctx, {28, 28, 28, 28, 28, 28, 28}, 26)
+	mu_row(ctx, {28, 28, 28, 28, 28, 28, 28}, 26)
 	if icon_button(ctx, IC_PLUS, T("Add node")) { ed.open_node_menu = true }
 	if sn := ed.selected; sn != nil && sn.script_path != "" {
 		if icon_button(ctx, IC_SCRIPT, T("Open this node's script"), false, {240, 200, 110, 255}) { open_script(sn.script_path) }
@@ -27,7 +27,7 @@ scene_panel :: proc(ctx: ^mu.Context) {
 	if icon_button(ctx, IC_UP, T("Move up")) { reorder_selected(-1) }
 	if icon_button(ctx, IC_DOWN, T("Move down")) { reorder_selected(1) }
 	if icon_button(ctx, IC_SCENE, T("Make this the game's first scene")) { set_main_scene() }
-	mu.layout_row(ctx, {-1}, 26)
+	mu_row(ctx, {-1}, 26)
 	tbox(ctx, ed.tree_filter[:], &ed.tree_filter_len, T("Filter nodes..."))
 	elsewhere := ed.tree_sel_seen != ed.selected // it was not chosen here: its row is shown
 	if elsewhere {
@@ -80,7 +80,7 @@ draw_tree_row :: proc(ctx: ^mu.Context, n: ^Node, r: mu.Rect, depth: i32, folded
 	mu.update_control(ctx, id, r, {})
 	hovered := ctx.hover_id == id
 	selected := n == ed.selected || in_multi(n)
-	if selected { mu_fill_round(ctx, r, 5, mu_col(n == ed.selected ? C_ACCENT_BG : [4]u8{36, 52, 84, 255})) } else if hovered { mu_fill_round(ctx, r, 5, mu_col(C_OVER)) }
+	if selected { mu_fill_round(ctx, r, 5, mu_col(n == ed.selected ? C_ACCENT_BG : C_ALSO)) } else if hovered { mu_fill_round(ctx, r, 5, mu_col(C_OVER)) }
 	ind := depth * 14
 	for k in 0 ..< depth { mu.draw_rect(ctx, {r.x + 13 + k * 14, r.y, 1, r.h}, mu_col(C_BORDER)) }
 	if len(n.children) > 0 {
@@ -89,7 +89,7 @@ draw_tree_row :: proc(ctx: ^mu.Context, n: ^Node, r: mu.Rect, depth: i32, folded
 		mu.update_control(ctx, cid, cb, {})
 		ch := ctx.hover_id == cid
 		if ch { mu_fill_round(ctx, cb, 4, mu_col({50, 56, 72, 255})) }
-		mu.draw_icon(ctx, folded ? IC_CHEVRON_R : IC_CHEVRON_D, {cb.x + 2, cb.y + 2, 16, 16}, mu_col(ch ? C_TEXT : C_TEXT_DIM))
+		mu.draw_icon(ctx, folded ? IC_CHEVRON_R : IC_CHEVRON_D, icon_at(cb, cb.x + 2), mu_col(ch ? C_TEXT : C_TEXT_DIM))
 		if ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == cid { ed.tree_folded[n] = !folded }
 	}
 
@@ -117,9 +117,9 @@ draw_tree_row :: proc(ctx: ^mu.Context, n: ^Node, r: mu.Rect, depth: i32, folded
 	if len(n.lost) > 0 && row_button(ctx, "lost", &left, IC_WARNING, C_WARN, T("Its scene file says things that mean nothing: see them in the inspector")) { ed.selected = n }
 
 	ic, col := kind_icon(n.kind)
-	name := selected ? [4]u8{235, 240, 255, 255} : (brings ? [4]u8{150, 190, 255, 255} : (n.from != nil ? [4]u8{160, 168, 186, 255} : C_TEXT))
+	name := selected ? [4]u8{235, 240, 255, 255} : (brings ? C_ACCENT_LIT : (n.from != nil ? [4]u8{160, 168, 186, 255} : C_TEXT))
 	if !n.visible { col = {col[0] / 2, col[1] / 2, col[2] / 2, 255}; if !selected { name = C_TEXT_DIM } }
-	mu.draw_icon(ctx, ic, {r.x + 22 + ind, r.y + 4, 16, 16}, mu_col(col))
+	mu.draw_icon(ctx, ic, icon_at(r, r.x + 22 + ind), mu_col(col))
 	mu.push_clip_rect(ctx, left)
 	mu.draw_text(ctx, ctx.style.font, n.name, {r.x + 44 + ind, r.y + (r.h - ctx.text_height(ctx.style.font)) / 2}, mu_col(name))
 	mu.pop_clip_rect(ctx)
@@ -146,7 +146,7 @@ row_button :: proc(ctx: ^mu.Context, key: string, left: ^mu.Rect, icon: mu.Icon,
 	mu.update_control(ctx, id, b, {})
 	on := ctx.hover_id == id
 	if on { mu_fill_round(ctx, b, 4, mu_col(C_ACCENT_BG)); ed.cursor = .Hand }
-	if on || show { mu.draw_icon(ctx, icon, {b.x + 3, b.y + 3, 16, 16}, mu_col(on ? C_TEXT : tint)) }
+	if on || show { mu.draw_icon(ctx, icon, icon_at(b, b.x + 3), mu_col(on ? C_TEXT : tint)) }
 	if on { ui_tip(&ed.ui, id, b, true, tip) }
 	return ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id
 }

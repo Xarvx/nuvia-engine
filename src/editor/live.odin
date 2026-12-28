@@ -104,11 +104,11 @@ live_find :: proc(path: string) -> int {
 
 live_panel :: proc(ctx: ^mu.Context) {
 	if !ed.playing {
-		mu.layout_row(ctx, {-1}, 44)
+		mu_row(ctx, {-1}, 44)
 		mu.text(ctx, T("Play the game (F5) to see its node tree here and edit positions while it runs. Changes affect the running game only."))
 		return
 	}
-	if len(live.nodes) == 0 { mu.layout_row(ctx, {-1}, 28); mu.label(ctx, T("Waiting for the game...")); return }
+	if len(live.nodes) == 0 { mu_row(ctx, {-1}, 28); mu.label(ctx, T("Waiting for the game...")); return }
 	live_fields(ctx)
 
 	mu.layout_row(ctx, {-1}, -1)
@@ -121,7 +121,7 @@ live_panel :: proc(ctx: ^mu.Context) {
 		x := r.x + 8 + i32(n.depth) * 16
 		kind, _ := engine.node_kind_from_name(n.kind)
 		icon, tint := kind_icon(kind)
-		mu.draw_icon(ctx, icon, {x, r.y + 3, 16, 16}, mu_col(tint))
+		mu.draw_icon(ctx, icon, icon_at(r, x), mu_col(tint))
 		mu.draw_text(ctx, ctx.style.font, n.name, {x + 22, r.y + (r.h - th) / 2}, mu_col(C_TEXT))
 		if n.script != "" { mu.draw_text(ctx, small, n.script, {x + 34 + ctx.text_width(ctx.style.font, n.name), r.y + 4}, mu_col(C_TEXT_DIM)) }
 		if n.axes > 0 {
@@ -143,15 +143,15 @@ live_fields :: proc(ctx: ^mu.Context) {
 	button_w := ctx.text_width(ctx.style.font, button) + 24
 	i := live_find(live.chosen)
 	if i < 0 || live.nodes[i].axes == 0 {
-		mu.layout_row(ctx, {-button_w - ctx.style.spacing - 1, button_w}, 28)
+		mu.layout_row(ctx, {-button_w - ctx.style.spacing - 1, button_w}, tall(28))
 		mu.label(ctx, i < 0 ? T("Pick a node to edit its position.") : live.chosen)
 		if .SUBMIT in mu.button(ctx, button) { live_ask("reload") }
 		return
 	}
 	n := live.nodes[i]
-	NUMBER :: 92
-	numbers := i32(n.axes) * (NUMBER + ctx.style.spacing)
-	mu.layout_row(ctx, {-button_w - numbers - ctx.style.spacing - 1, NUMBER, NUMBER, n.axes == 3 ? NUMBER : button_w, button_w}, 28)
+	number := wide(92)
+	numbers := i32(n.axes) * (number + ctx.style.spacing)
+	mu.layout_row(ctx, {-button_w - numbers - ctx.style.spacing - 1, number, number, n.axes == 3 ? number : button_w, button_w}, tall(28))
 	mu.label(ctx, live.chosen)
 	changed := false
 	for k in 0 ..< n.axes {

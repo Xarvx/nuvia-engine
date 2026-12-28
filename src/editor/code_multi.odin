@@ -149,7 +149,7 @@ closer_of :: proc(c: u8) -> u8 {
 
 // What the keyboard writes. A bracket or a quote comes with its other half, goes around what is chosen, and is not written twice.
 insert_typed :: proc(d: ^Doc, text: string) {
-	if len(text) != 1 { doc_insert(d, text, true); return }
+	if len(text) != 1 || prefs.pairs == 0 { doc_insert(d, text, true); return }
 	c := text[0]
 	line := d.lines[d.cy][:]
 	next, prev: u8
@@ -177,7 +177,7 @@ insert_typed :: proc(d: ^Doc, text: string) {
 // Between the two halves of a pair, both go.
 backspace_pair :: proc(d: ^Doc) -> bool {
 	line := d.lines[d.cy][:]
-	if has_sel(d) || d.cx == 0 || d.cx >= len(line) || closer_of(line[d.cx - 1]) != line[d.cx] { return false }
+	if prefs.pairs == 0 || has_sel(d) || d.cx == 0 || d.cx >= len(line) || closer_of(line[d.cx - 1]) != line[d.cx] { return false }
 	edit_start(d, true)
 	cursor_to(d, change(d, {d.cy, d.cx - 1}, {d.cy, d.cx + 1}, ""))
 	return true

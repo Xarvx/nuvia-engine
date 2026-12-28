@@ -438,7 +438,7 @@ what_a_dropped_file_does :: proc(t: ^testing.T) {
 		testing.expect(t, editor.open_scene("main.nscn"))
 		ed := &editor.ed
 		ed.tree_body, ed.viewport, ed.files_body, editor.insp_body = {0, 0, 200, 300}, {200, 0, 400, 400}, {0, 300, 200, 300}, {600, 0, 200, 400}
-		ed.cam_pos, ed.cam_zoom, ed.snap_idx = {0, 0}, 1, 0
+		ed.cam_pos, ed.cam_zoom, editor.prefs.grid = {0, 0}, 1, 0
 		ed.tree_list.at, ed.files_list.at = {0, 0, 200, 20}, {0, 300, 200, 20}
 		editor.tree_show("") // Main 0, Hero 20, Empty 40
 		plan := editor.drop_plan("slime.nscn", 50, 50) // in the middle of Empty

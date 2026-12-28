@@ -57,7 +57,7 @@ menu_begin :: proc(ctx: ^mu.Context, name: string, width: i32) -> bool {
 	r.x = clamp(menu.by.x, 0, max(w - r.w, 0))
 	r.y = menu.by.y + menu.by.h
 	if r.y + r.h > h { r.y = menu.by.y >= r.h ? menu.by.y - r.h : h - r.h }
-	mu.layout_row(ctx, {max(width, menu.need)}, 26)
+	mu.layout_row(ctx, {max(width, menu.need)}, tall(26))
 	return true
 }
 
@@ -84,7 +84,7 @@ menu_item :: proc(ctx: ^mu.Context, icon: mu.Icon, label: string, shortcut := ""
 	mu.update_control(ctx, id, r, {})
 	if ctx.hover_id == id && enabled { mu_fill_round(ctx, r, 4, mu_col(C_ACCENT_BG)) }
 	col := enabled ? C_TEXT : [4]u8{100, 106, 122, 255}
-	if icon != .NONE { mu.draw_icon(ctx, icon, {r.x + 6, r.y + (r.h - 16) / 2, 16, 16}, mu_col(enabled ? [4]u8{150, 160, 185, 255} : col)) }
+	if icon != .NONE { mu.draw_icon(ctx, icon, icon_at(r, r.x + 6), mu_col(enabled ? [4]u8{150, 160, 185, 255} : col)) }
 	font, small := ctx.style.font, mu.Font(&ed.ui.fonts[.Small])
 	y := r.y + (r.h - ctx.text_height(font)) / 2
 	mu.draw_text(ctx, font, label, {r.x + 30, y}, mu_col(col))

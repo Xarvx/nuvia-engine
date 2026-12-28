@@ -42,9 +42,6 @@ Picker :: struct {
 
 pk: Picker
 
-@(private = "file")
-ROW_H :: 28
-
 // ---------------- to ask ----------------
 
 // `none`: having nothing is an answer too.
@@ -260,25 +257,25 @@ pick_key :: proc(sym: SDL.Keycode) -> bool {
 picker_window :: proc(ctx: ^mu.Context, w, h: i32) {
 	if pk.mode == .None { return }
 	cnt := mu.get_container(ctx, "Picker")
-	if cnt.rect.w == 0 || pk.focus { cnt.rect = {(w - 640) / 2, max((h - 560) / 2, 20), 640, min(h - 40, 560)}; cnt.open = true; mu.bring_to_front(ctx, cnt) }
+	if cnt.rect.w == 0 || pk.focus { cnt.rect = {(w - wide(640)) / 2, max((h - 560) / 2, 20), wide(640), min(h - 40, 560)}; cnt.open = true; mu.bring_to_front(ctx, cnt) }
 	if !mu.begin_window(ctx, "Picker", cnt.rect, {.NO_RESIZE, .NO_TITLE, .NO_SCROLL}) { pk.mode = .None; return }
 	defer mu.end_window(ctx)
-	mu.layout_row(ctx, {-1}, 32)
+	mu_row(ctx, {-1}, 32)
 	c := mu.layout_next(ctx)
 	mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Bold]), pk.title, {c.x + 6, c.y + 6}, mu_col(C_TEXT))
-	mu.layout_row(ctx, {26, -1}, 28)
+	mu_row(ctx, {26, -1}, 28)
 	c = mu.layout_next(ctx)
-	mu.draw_icon(ctx, IC_SEARCH, {c.x + 4, c.y + 6, 16, 16}, mu_col(C_TEXT_DIM))
+	mu.draw_icon(ctx, IC_SEARCH, icon_at(c, c.x + 4), mu_col(C_TEXT_DIM))
 	if pk.focus && ctx.mouse_pressed_bits == {} { mu.set_focus(ctx, mu.get_id(ctx, uintptr(raw_data(pk.filter[:])))); pk.focus = false } // not in the frame of the click: it would lose it at once
 	if .CHANGE in tbox(ctx, pk.filter[:], &pk.filter_len) { rows_sift() }
 	if pk.take { pk.take = false; pick_accept() } // now that what was written is in the box
 	if pk.mode == .None { return }
 	if pk.mode == .Folder {
-		mu.layout_row(ctx, {-1}, 24)
+		mu_row(ctx, {-1}, 24)
 		mu.label(ctx, pk.dir == "" ? T("This computer") : pk.dir)
 	}
 
-	mu.layout_row(ctx, {-1}, -44)
+	mu.layout_row(ctx, {-1}, -tall(44))
 	l := long_begin(ctx, "picker_list", len(pk.shown), 28)
 	for i in l.first ..< l.last {
 		r := pk.rows[pk.shown[i]]
@@ -288,14 +285,14 @@ picker_window :: proc(ctx: ^mu.Context, w, h: i32) {
 	if pk.look && pk.sel >= 0 { long_show(ctx, l, pk.sel) }
 	pk.look = false
 	empty := len(pk.rows) == 0 || (len(pk.rows) == 1 && pk.rows[0].value == "") // there is nothing to choose
-	if say := empty && pk.nothing != "" ? pk.nothing : len(pk.shown) == 0 ? T("No results.") : ""; say != "" { mu.layout_row(ctx, {-1}, 40); mu.label(ctx, say) }
+	if say := empty && pk.nothing != "" ? pk.nothing : len(pk.shown) == 0 ? T("No results.") : ""; say != "" { mu_row(ctx, {-1}, 40); mu.label(ctx, say) }
 	if long_pressed(ctx, l) {
 		pk.sel = l.over
 		pk.take = clicked_twice(uintptr(l.id) + uintptr(l.over)) || pk.mode == .Folder // in the next frame: those rows are still being drawn
 	}
 	long_end(ctx)
 
-	mu.layout_row(ctx, {-190, 90, 90}, 32)
+	mu_row(ctx, {-190, 90, 90}, 32)
 	c = mu.layout_next(ctx)
 	chosen := pk.sel >= 0 ? pk.rows[pk.shown[pk.sel]].value : ""
 	hint := pk.mode == .Folder && pk.ends == nil ? T("Open a folder, then press Choose to use it.") : chosen != "" ? chosen : T("Double-click one, or select it and press Choose.")

@@ -138,7 +138,7 @@ viewport_input :: proc(over_vp: bool, mx, my: i32) {
 	if left && over_vp && SDL.GetKeyboardState(nil)[SDL.Scancode.SPACE] != 0 { pan = true } // Space + drag pans, like most editors
 	if ed.drag == .None && over_vp && point_in(snap_chip_rect(), mx, my) { // each click, the next step of the grid
 		ed.cursor = .Hand
-		if pressed { ed.snap_idx = (ed.snap_idx + 1) % len(SNAP_VALUES) }
+		if pressed { prefs.grid = (prefs.grid + 1) % len(SNAP_VALUES); save_prefs() }
 		return
 	}
 	world := screen_to_world(mouse)
@@ -253,7 +253,7 @@ draw_viewport :: proc() {
 	for step * ed.cam_zoom < 24 { step *= 5 }
 	tl := screen_to_world({f32(vp.x), f32(vp.y)})
 	br := screen_to_world({f32(vp.x + vp.w), f32(vp.y + vp.h)})
-	if base := SNAP_VALUES[ed.snap_idx]; base > 0 && base * ed.cam_zoom >= 6 && base < step { // fine grid = the snap step
+	if base := SNAP_VALUES[prefs.grid]; base > 0 && base * ed.cam_zoom >= 6 && base < step { // fine grid = the snap step
 		SDL.SetRenderDrawColor(r, 42, 45, 55, 255)
 		for x := math.floor(tl.x / base) * base; x <= br.x; x += base { line(world_to_screen({x, tl.y}), world_to_screen({x, br.y})) }
 		for y := math.floor(tl.y / base) * base; y <= br.y; y += base { line(world_to_screen({tl.x, y}), world_to_screen({br.x, y})) }
@@ -290,13 +290,13 @@ snapped :: proc(p: Vec2) -> Vec2 {
 }
 
 snap_step :: proc() -> f32 {
-	base := SNAP_VALUES[ed.snap_idx]
+	base := SNAP_VALUES[prefs.grid]
 	if base > 0 { return ed.ctrl_down ? 0 : base }
 	return ed.ctrl_down ? 8 : 0
 }
 
 snap_chip_rect :: proc() -> mu.Rect {
-	return {ed.viewport.x + 8, ed.viewport.y + ed.viewport.h - 30, 150, 22}
+	return {ed.viewport.x + 8, ed.viewport.y + ed.viewport.h - tall(30), wide(150), tall(22)}
 }
 
 // Bottom-left overlay: snapping chip, cursor position in world units and zoom.
@@ -309,14 +309,14 @@ draw_hud :: proc() {
 	hot := point_in(chip, mx, my)
 	SDL.SetRenderDrawBlendMode(r, .BLEND)
 	fill_rect(r, chip.x, chip.y, chip.w, chip.h, hot ? {44, 52, 74, 235} : {24, 27, 36, 215})
-	base := SNAP_VALUES[ed.snap_idx]
+	base := SNAP_VALUES[prefs.grid]
 	label := base > 0 ? fmt.tprintf(T("Snap %d px"), int(base)) : T("Snap off (Ctrl = 8)")
-	draw_icon(r, IC_MAGNET, {chip.x + 5, chip.y + 3, 16, 16}, base > 0 ? C_ACCENT : C_TEXT_DIM)
+	draw_icon(r, IC_MAGNET, icon_at(chip, chip.x + 5), base > 0 ? C_ACCENT : C_TEXT_DIM)
 	draw_text(ui, .Small, chip.x + 26, chip.y + 3, label, base > 0 ? C_TEXT : C_TEXT_DIM)
 	if point_in(ed.viewport, mx, my) && !hot {
 		w := engine.world_flip(screen_to_world({f32(mx), f32(my)}))
 		txt := fmt.tprintf("%.0f, %.0f   %d%%", w.x, w.y, int(ed.cam_zoom * 100 + 0.5))
-		fill_rect(r, chip.x + chip.w + 6, chip.y, 150, chip.h, {24, 27, 36, 215})
+		fill_rect(r, chip.x + chip.w + 6, chip.y, chip.w, chip.h, {24, 27, 36, 215})
 		draw_text(ui, .Small, chip.x + chip.w + 14, chip.y + 3, txt, C_TEXT_DIM)
 	}
 }

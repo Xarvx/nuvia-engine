@@ -59,7 +59,7 @@ colors_row :: proc(ctx: ^mu.Context, n: ^Node, p: ^engine.Prop, label: string) {
 	SWATCH :: 19
 	ramp := (^engine.Colors)(uintptr(n) + p.at)^
 	w: [engine.COLORS_MOST + 3]i32
-	w[0] = LABEL_W
+	w[0] = label_w
 	for i in 0 ..< ramp.count { w[i + 1] = SWATCH }
 	w[ramp.count + 1], w[ramp.count + 2] = 22, 22
 	spacing := ctx.style.spacing
@@ -89,7 +89,7 @@ colors_row :: proc(ctx: ^mu.Context, n: ^Node, p: ^engine.Prop, label: string) {
 	ctx.style.spacing = spacing
 	sb := strings.builder_make(context.temp_allocator)
 	for c, i in ramp.of[:ramp.count] { if i > 0 { strings.write_string(&sb, ", ") }; strings.write_string(&sb, color_hex(c)) }
-	mu.layout_row(ctx, {LABEL_W, -1}, 0)
+	mu.layout_row(ctx, {label_w, -1}, 0)
 	mu.layout_next(ctx)
 	text, given := text_field(ctx, p.name, strings.to_string(sb))
 	if !given { return }
@@ -104,7 +104,7 @@ colors_row :: proc(ctx: ^mu.Context, n: ^Node, p: ^engine.Prop, label: string) {
 }
 
 burst_row :: proc(ctx: ^mu.Context, n: ^Node) {
-	mu.layout_row(ctx, {LABEL_W, -1}, 0)
+	mu.layout_row(ctx, {label_w, -1}, 0)
 	mu.layout_next(ctx)
 	if .SUBMIT in mu.button(ctx, T("Try a burst")) { engine.particles_burst(n, 30) }
 }

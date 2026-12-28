@@ -64,8 +64,8 @@ draw_drag_chip :: proc(ui: ^UI, win_w: i32) { // after the UI
 	if ed.chip == "" { return }
 	w := text_width(ui, &ui.fonts[.Sans], ed.chip) + 20
 	x, y := max(min(ed.chip_pos.x, win_w - w - 4), 4), ed.chip_pos.y
-	fill_round(ui.renderer, x - 1, y - 1, w + 2, 28, 5, C_ACCENT)
-	fill_round(ui.renderer, x, y, w, 26, 4, {14, 16, 21, 250})
+	fill_round(ui.renderer, x - 1, y - 1, w + 2, tall(28), 5, C_ACCENT)
+	fill_round(ui.renderer, x, y, w, tall(26), 4, {14, 16, 21, 250})
 	draw_text(ui, .Sans, x + 10, y + 4, ed.chip, C_TEXT)
 	ed.chip = ""
 }

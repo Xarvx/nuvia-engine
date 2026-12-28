@@ -10,13 +10,11 @@ import mu "vendor:microui"
 import "../engine"
 import "../uni"
 
-SIDE_W :: 236
-
 // Does the current tab show a side list? Its width comes off the viewport.
 side_visible :: proc() -> bool { return ed.tab == .Script || ed.tab == .Text }
 
 side_header :: proc(ctx: ^mu.Context, title: string, plus_tip: string) -> bool {
-	mu.layout_row(ctx, {-34, 30}, 30)
+	mu_row(ctx, {-34, 30}, 30)
 	r := mu.layout_next(ctx)
 	mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Bold]), title, {r.x + 4, r.y + 6}, mu_col(C_TEXT_DIM))
 	return plus_tip != "" && icon_button(ctx, IC_PLUS, plus_tip)
@@ -24,14 +22,14 @@ side_header :: proc(ctx: ^mu.Context, title: string, plus_tip: string) -> bool {
 
 side_list_window :: proc(ctx: ^mu.Context, h: i32) {
 	if !side_visible() { return }
-	r := mu.Rect{left_w, MENU_H + TAB_H, SIDE_W, h - MENU_H - TAB_H - console_h}
+	r := mu.Rect{left_w, menu_h + tab_h, side_w, h - menu_h - tab_h - console_h}
 	if !panel_window(ctx, "SideList", r, {.NO_TITLE, .NO_SCROLL}) { return }
 	defer mu.end_window(ctx)
 	body_h := r.h - 16
 	if ed.tab == .Text { texts_side(ctx, body_h); return }
 	// ---- Script tab: every script of the project, then the outline of the open one
 	if side_header(ctx, T("SCRIPTS"), T("New script...")) { open_name_dialog(.New_Script, dir = "") }
-	mu.layout_row(ctx, {-1}, 28)
+	mu_row(ctx, {-1}, 28)
 	tbox(ctx, ed.side_filter[:], &ed.side_filter_len, T("Filter scripts..."))
 	q := string(ed.side_filter[:ed.side_filter_len])
 	top_h := (body_h - 70) * 55 / 100
@@ -53,7 +51,7 @@ side_list_window :: proc(ctx: ^mu.Context, h: i32) {
 	}
 	long_end(ctx)
 
-	mu.layout_row(ctx, {-1}, 28)
+	mu_row(ctx, {-1}, 28)
 	hr := mu.layout_next(ctx)
 	mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Bold]), T("OUTLINE"), {hr.x + 4, hr.y + 6}, mu_col(C_TEXT_DIM))
 	mu.layout_row(ctx, {-1}, -1)
@@ -70,7 +68,7 @@ side_list_window :: proc(ctx: ^mu.Context, h: i32) {
 		if inside && at != f.line { at = f.line; for x, i in decls { if x.line == at { long_show(ctx, l, i) } } }
 		if long_pressed(ctx, l) { goto_line(d, decls[l.over].line) }
 	} else {
-		mu.layout_row(ctx, {-1}, 40)
+		mu_row(ctx, {-1}, 40)
 		mu.label(ctx, T("Open a script to see its functions."))
 	}
 	long_end(ctx)
@@ -100,16 +98,16 @@ scene_chips :: proc(ctx: ^mu.Context, area: mu.Rect) {
 		if x + w > area.x + area.w - 36 { break }
 		r := mu.Rect{x, area.y + 3, w, area.h - 6}
 		id := mu.get_id(ctx, fmt.tprintf("chip%s", s))
-		xr := mu.Rect{r.x + r.w - 22, r.y + 5, 16, r.h - 10}
+		xr := icon_at(r, r.x + r.w - 22)
 		xid := mu.get_id(ctx, fmt.tprintf("chipx%s", s))
 		mu.update_control(ctx, id, r, {})
 		mu.update_control(ctx, xid, xr, {})
 		cur := s == ed.scene_path
 		hov := ctx.hover_id == id || ctx.hover_id == xid
 		mu_fill_round(ctx, r, 5, mu_col(cur ? C_ACCENT_BG : (hov ? C_OVER : [4]u8{28, 31, 40, 255})))
-		mu.draw_icon(ctx, IC_SCENE, {r.x + 8, r.y + (r.h - 16) / 2, 16, 16}, mu_col(cur ? [4]u8{140, 190, 255, 255} : C_TEXT_DIM))
-		mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Sans]), cur && ed.dirty ? fmt.tprintf("%s *", name) : name, {r.x + 30, r.y + (r.h - 18) / 2}, mu_col(cur ? C_TEXT : C_TEXT_DIM))
-		if len(ed.scene_tabs) > 1 && (hov || cur) { mu.draw_icon(ctx, IC_CLOSE, {xr.x, xr.y, 16, 16}, mu_col(ctx.hover_id == xid ? C_TEXT : C_TEXT_DIM)) }
+		mu.draw_icon(ctx, IC_SCENE, icon_at(r, r.x + 8), mu_col(cur ? C_ACCENT_LIT : C_TEXT_DIM))
+		mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Sans]), cur && ed.dirty ? fmt.tprintf("%s *", name) : name, {r.x + 30, r.y + (r.h - ed.ui.fonts[.Sans].height) / 2}, mu_col(cur ? C_TEXT : C_TEXT_DIM))
+		if len(ed.scene_tabs) > 1 && (hov || cur) { mu.draw_icon(ctx, IC_CLOSE, xr, mu_col(ctx.hover_id == xid ? C_TEXT : C_TEXT_DIM)) }
 		if ctx.hover_id == xid { ed.cursor = .Hand } else if ctx.hover_id == id { ed.cursor = .Hand }
 		if ctx.mouse_pressed_bits == {.LEFT} {
 			if ctx.hover_id == xid && len(ed.scene_tabs) > 1 { closing = i } else if ctx.hover_id == id && !cur { ed.tab = .Scene; request_open(s) }

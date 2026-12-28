@@ -72,9 +72,6 @@ Editor :: struct {
 	console_tab: Console_Tab,
 	scene_tabs: [dynamic]string, // scenes shown as chips next to the section tabs (most recent last)
 	side_filter: [64]u8, side_filter_len: int,
-	select_off: bool, // typing in a field replaces its whole value (the cursor does not land at the end)
-	edit_double_click: bool, // number fields: false = one click types the value (drag changes it), true = double click
-	snap_idx: int,      // index into SNAP_VALUES (0 = off)
 	status:     string,
 	status_until: u64,
 	quit:       bool,
@@ -154,7 +151,8 @@ run :: proc(exe_path, project_dir: string) {
 
 	engine.g.on_report = problem_heard
 	scan_files()
-	open_scene(engine.g.project.main_scene)
+	if prefs.reopen == 0 || !left_open() { open_scene(engine.g.project.main_scene) }
+	unsaved_ask()
 
 	may_sleep := selftest_start()
 	settle := 8 // frames still to draw after the last input (hover, popups and layouts need a couple to settle)
@@ -165,6 +163,7 @@ run :: proc(exe_path, project_dir: string) {
 		frame()
 		selftest_after_frame()
 	}
+	keep_end()
 	sound_stop()
 	if ed.playing { stop_play() }
 	hand_over()
@@ -211,6 +210,7 @@ set_status :: proc(format: string, args: ..any) {
 frame :: proc() {
 	ctx := &ed.ui.ctx
 	docs_free_closed()
+	prefs_settle()
 	w, h: i32
 	window_size(&w, &h)
 
@@ -233,8 +233,10 @@ frame :: proc() {
 		case .QUIT: request_quit()
 		case .WINDOWEVENT:
 			#partial switch e.window.event {
-			case .FOCUS_GAINED: disk_back()
-			case .FOCUS_LOST: compose("")
+			case .FOCUS_GAINED: disk_back(); prefs_look()
+			case .FOCUS_LOST:
+				compose("")
+				if prefs.autosave > 0 { save_by_itself() }
 			case .CLOSE: request_quit() // there may be another window, that nobody sees (render_gl.odin), and then there is no .QUIT
 			}
 		case .AUDIODEVICEREMOVED: if e.adevice.iscapture == 0 && engine.audio.ok { engine.audio_device_changed(false, e.adevice.which) } // the headphones
@@ -275,9 +277,11 @@ frame :: proc() {
 	do_later()
 	uses_go()
 	disk_watch()
+	keep_look()
 	sounds_go_on()
 
-	SDL.SetRenderDrawColor(engine.g.renderer, 30, 30, 36, 255)
+	back := paint(C_BG)
+	SDL.SetRenderDrawColor(engine.g.renderer, back.r, back.g, back.b, 255)
 	SDL.RenderClear(engine.g.renderer)
 	switch ed.tab {
 	case .Scene:
@@ -349,9 +353,9 @@ key_event :: proc(e: ^SDL.Event, script_tab: bool) -> bool {
 	sym := e.key.keysym.sym
 	if ed.ctrl_down { // the size of everything, wherever one is
 		#partial switch sym {
-		case .EQUALS, .PLUS, .KP_PLUS: ui_zoom_step(1); return true
-		case .MINUS, .KP_MINUS:        ui_zoom_step(-1); return true
-		case .NUM0, .KP_0:             ui_set_want(1); return true
+		case .EQUALS, .PLUS, .KP_PLUS: ui_size_set(prefs.size + 1); return true
+		case .MINUS, .KP_MINUS:        ui_size_set(prefs.size - 1); return true
+		case .NUM0, .KP_0:             ui_size_set(0); return true
 		}
 	}
 	if sym == .ESCAPE && menu_close() { return true }
@@ -362,6 +366,7 @@ key_event :: proc(e: ^SDL.Event, script_tab: bool) -> bool {
 		search_open(sym == .F ? "#" : ed.shift_down ? ">" : "")
 		return true
 	}
+	if ed.ctrl_down && sym == .COMMA { prefs_open(); return true }
 	if !in_code { return shortcut(sym) }
 	#partial switch sym {
 	case .F5: later(.Play_Main)
@@ -408,7 +413,7 @@ shortcut :: proc(sym: SDL.Keycode) -> bool {
 	case .B: if !typing && !ctrl { ed.tool = .Paint }
 	case .LEFT, .RIGHT, .UP, .DOWN:
 		if n := ed.selected; !typing && ed.tab == .Scene && ed.drag == .None && n != nil && !n.locked && engine.is_2d(n) {
-			step: f32 = SNAP_VALUES[ed.snap_idx] > 0 ? SNAP_VALUES[ed.snap_idx] * (shift ? 4 : 1) : (shift ? 10 : 1)
+			step: f32 = SNAP_VALUES[prefs.grid] > 0 ? SNAP_VALUES[prefs.grid] * (shift ? 4 : 1) : (shift ? 10 : 1)
 			by: Vec3
 			#partial switch sym {
 			case .LEFT:  by.x = -step

@@ -5,36 +5,33 @@ import "core:strings"
 import mu "vendor:microui"
 import "../engine"
 
-MENU_H    :: 38
 // panel sizes (UI units): recomputed every frame from the window size
 left_w:    i32 = 280
 right_w:   i32 = 340
 console_h: i32 = 190
-TAB_H     :: 38
-LABEL_W   :: 104 // inspector label column (translations are longer than English)
 
 build_ui :: proc(w, h: i32) {
 	ctx := &ed.ui.ctx
 	tree_h := layout_compute(w, h)
 	vw := w - left_w - right_w
 
-	if panel_window(ctx, "Tabs", {left_w, MENU_H, vw, TAB_H}, {.NO_TITLE, .NO_SCROLL}) {
+	if panel_window(ctx, "Tabs", {left_w, menu_h, vw, tab_h}, {.NO_TITLE, .NO_SCROLL}) {
 		tabs_bar(ctx, vw)
 		mu.end_window(ctx)
 	}
-	if panel_window(ctx, "Toolbar", {0, 0, w, MENU_H}, {.NO_TITLE, .NO_SCROLL}) {
+	if panel_window(ctx, "Toolbar", {0, 0, w, menu_h}, {.NO_TITLE, .NO_SCROLL}) {
 		toolbar(ctx, w)
 		mu.end_window(ctx)
 	}
-	if panel_window(ctx, "SCENE", {0, MENU_H, left_w, tree_h}, {}, true) {
+	if panel_window(ctx, "SCENE", {0, menu_h, left_w, tree_h}, {}, true) {
 		scene_panel(ctx)
 		mu.end_window(ctx)
 	}
-	if panel_window(ctx, "FILES", {0, MENU_H + tree_h, left_w, h - MENU_H - tree_h}, {}, true) {
+	if panel_window(ctx, "FILES", {0, menu_h + tree_h, left_w, h - menu_h - tree_h}, {}, true) {
 		files_panel(ctx)
 		mu.end_window(ctx)
 	}
-	if panel_window(ctx, "INSPECTOR", {w - right_w, MENU_H, right_w, h - MENU_H}, {}, true) {
+	if panel_window(ctx, "INSPECTOR", {w - right_w, menu_h, right_w, h - menu_h}, {}, true) {
 		inspector_panel(ctx)
 		mu.end_window(ctx)
 	}
@@ -42,19 +39,20 @@ build_ui :: proc(w, h: i32) {
 		console_panel(ctx)
 		mu.end_window(ctx)
 	}
-	ed.viewport = {left_w, MENU_H + TAB_H, vw, h - MENU_H - TAB_H - console_h}
+	ed.viewport = {left_w, menu_h + tab_h, vw, h - menu_h - tab_h - console_h}
 	if side_visible() { // the list on the left of the Script / Languages tabs takes its share of the viewport
 		side_list_window(ctx, h)
-		ed.viewport.x += SIDE_W
-		ed.viewport.w -= SIDE_W
+		ed.viewport.x += side_w
+		ed.viewport.w -= side_w
 	}
-	if crumbs_visible() { ed.viewport.y += BREAD_H; ed.viewport.h -= BREAD_H }
+	if crumbs_visible() { ed.viewport.y += bread_h; ed.viewport.h -= bread_h }
 	if ed.tab == .Text { texts_panel(ctx, ed.viewport) }
 	viewport_tools(ctx)
 	find_window(ctx)
 	check_window(ctx, w, h)
 	share_window(ctx, w, h)
 	settings_window(ctx, w, h)
+	prefs_window(ctx, w, h)
 	color_picker_window(ctx, w, h)
 	dialogs(ctx, w, h)
 	search_window(ctx, w, h)
@@ -120,13 +118,14 @@ NODE_MENU :: [?]struct{ title: string, kinds: []engine.Node_Kind }{
 toolbar :: proc(ctx: ^mu.Context, w: i32) {
 	menus := [?]string{T("File"), T("Edit"), T("Node"), T("Run"), T("Project"), T("View")}
 	mw: [6]i32
-	left: i32 = 100 + 7 * 5 + 8
+	brand_w := wide(100)
+	left := brand_w + 7 * 5 + 8
 	for m, i in menus { mw[i] = max(text_width(&ed.ui, &ed.ui.fonts[.Sans], m) + 22, 42); left += mw[i] }
 	spacer := max(w / 2 - 92 - left, 8)
-	mu.layout_row(ctx, {100, mw[0], mw[1], mw[2], mw[3], mw[4], mw[5], spacer, 34, 34, 22, 34, 34, 14, -1}, 28)
+	mu.layout_row(ctx, {brand_w, mw[0], mw[1], mw[2], mw[3], mw[4], mw[5], spacer, 34, 34, 22, 34, 34, 14, -1}, tall(28))
 	brand := mu.layout_next(ctx)
 	ctx.style.font = mu.Font(&ed.ui.fonts[.Bold])
-	mu.draw_icon(ctx, IC_NODE, {brand.x + 4, brand.y + 6, 16, 16}, mu_col(C_ACCENT))
+	mu.draw_icon(ctx, IC_NODE, icon_at(brand, brand.x + 4), mu_col(C_ACCENT))
 	mu.draw_text(ctx, ctx.style.font, "Nuvia", {brand.x + 26, brand.y + 5}, mu_col(C_TEXT))
 	ctx.style.font = mu.Font(&ed.ui.fonts[.Sans])
 	menu_button(ctx, menus[0], "menu_file")
@@ -245,32 +244,12 @@ toolbar :: proc(ctx: ^mu.Context, w: i32) {
 	}
 
 	if menu_begin(ctx, "menu_view", 230) {
-		menu_header(ctx, T("UI SIZE"))
-		for v in UI_SCALES {
-			if menu_item(ctx, abs(v - ed.ui.want) < 0.01 ? IC_CHECK_OK : .NONE, fmt.tprintf("%d%%", int(v * 100 + 0.5))) { ui_set_want(v) }
-		}
+		if menu_item(ctx, IC_GEAR, T("Editor settings..."), "Ctrl+,") { prefs_open() }
 		menu_sep(ctx)
-		if menu_item(ctx, IC_UP, T("Bigger"), "Ctrl +") { ui_zoom_step(1) }
-		if menu_item(ctx, IC_DOWN, T("Smaller"), "Ctrl -") { ui_zoom_step(-1) }
-		if menu_item(ctx, IC_REFRESH, T("Reset to 100%"), "Ctrl 0") { ui_set_want(1) }
-		menu_sep(ctx)
+		if menu_item(ctx, IC_UP, T("Bigger"), "Ctrl +") { ui_size_set(prefs.size + 1) }
+		if menu_item(ctx, IC_DOWN, T("Smaller"), "Ctrl -") { ui_size_set(prefs.size - 1) }
+		if menu_item(ctx, IC_REFRESH, T("Reset to 100%"), "Ctrl 0") { ui_size_set(0) }
 		if menu_item(ctx, IC_LAYERS, T("Reset panel sizes")) { layout_reset() }
-		menu_sep(ctx)
-		menu_header(ctx, T("CODE FONT"))
-		if menu_item(ctx, !code_medium ? IC_CHECK_OK : .NONE, T("JetBrains Mono Regular")) { code_medium = false; fonts_set(&ed.ui); save_prefs() }
-		if menu_item(ctx, code_medium ? IC_CHECK_OK : .NONE, T("JetBrains Mono Medium (heavier)")) { code_medium = true; fonts_set(&ed.ui); save_prefs() }
-		menu_sep(ctx)
-		menu_header(ctx, T("EDITING"))
-		if menu_item(ctx, !ed.select_off ? IC_CHECK_OK : .NONE, T("Select the whole value when editing")) { ed.select_off = !ed.select_off; save_prefs() }
-		if menu_item(ctx, !ed.edit_double_click ? IC_CHECK_OK : .NONE, T("Click a number to type it")) { ed.edit_double_click = false; save_prefs() }
-		if menu_item(ctx, ed.edit_double_click ? IC_CHECK_OK : .NONE, T("Double-click a number to type it")) { ed.edit_double_click = true; save_prefs() }
-		menu_sep(ctx)
-		menu_header(ctx, T("LANGUAGE"))
-		if menu_item(ctx, lang.want == "auto" || lang.want == "" ? IC_CHECK_OK : .NONE, T("Automatic (device language)")) { lang_set("auto") }
-		for code in lang_available() {
-			sel := lang.want == code
-			if menu_item(ctx, sel ? IC_CHECK_OK : .NONE, lang_name(code), code) { lang_set(code) }
-		}
 		menu_end(ctx)
 	}
 
@@ -302,7 +281,7 @@ tabs_bar :: proc(ctx: ^mu.Context, vw: i32) {
 	lang_label := texts_dirty() ? fmt.tprintf("%s *", T("Languages")) : T("Languages")
 	w2d, w3d, ws, wl := tab_w("2D"), tab_w("3D"), tab_w(script_label), tab_w(lang_label)
 	spacer := max(vw - w2d - w3d - ws - wl - 34 - 5 * 6 - 12, 4)
-	mu.layout_row(ctx, {w2d, w3d, ws, wl, spacer, 30}, 28)
+	mu.layout_row(ctx, {w2d, w3d, ws, wl, spacer, 30}, tall(28))
 
 	if tab_item(ctx, IC_SCENE, "2D", ed.tab == .Scene && !ed.view3d, {120, 170, 255, 255}) { ed.tab = .Scene; ed.view3d = false }
 	if tab_item(ctx, IC_NODE, "3D", ed.tab == .Scene && ed.view3d, {190, 160, 255, 255}) { ed.tab = .Scene; ed.view3d = true }
@@ -320,17 +299,17 @@ tabs_bar :: proc(ctx: ^mu.Context, vw: i32) {
 viewport_tools :: proc(ctx: ^mu.Context) {
 	if ed.tab != .Scene { return }
 	n: i32 = ed.view3d ? 5 : 6
-	r := mu.Rect{ed.viewport.x + 10, ed.viewport.y + 10, n * 34 + 14, 40}
+	r := mu.Rect{ed.viewport.x + 10, ed.viewport.y + 10, n * 34 + 14, tall(40)}
 	if panel_window(ctx, "ViewTools", r, {.NO_TITLE, .NO_SCROLL}) {
 		if ed.view3d {
-			mu.layout_row(ctx, {30, 30, 30, 30, 30}, 28)
+			mu_row(ctx, {30, 30, 30, 30, 30}, 28)
 			tool_button(ctx, IC_HAND, T("Hand: left-drag orbits, Shift+drag pans; never edits (Q)"), .Hand)
 			tool_button(ctx, IC_MOVE, T("Move along an axis (W)"), .Move)
 			tool_button(ctx, IC_ROTATE, T("Rotate around an axis (E)"), .Rotate)
 			tool_button(ctx, IC_SCALE, T("Scale along an axis (R)"), .Scale)
 			if icon_button(ctx, IC_FIT, T("Look at the selection or at the whole scene (F)")) { fit_selection() }
 		} else {
-			mu.layout_row(ctx, {30, 30, 30, 30, 30, 30}, 28)
+			mu_row(ctx, {30, 30, 30, 30, 30, 30}, 28)
 			tool_button(ctx, IC_HAND, T("Hand: only moves the view, never edits (Q)"), .Hand)
 			tool_button(ctx, IC_MOVE, T("Move (W)"), .Move)
 			tool_button(ctx, IC_ROTATE, T("Rotate (E)"), .Rotate)

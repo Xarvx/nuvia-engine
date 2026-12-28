@@ -303,7 +303,6 @@ capture_pads :: proc() {
 
 // ---------------- the window ----------------
 
-@(private = "file")
 name_of :: proc(ctx: ^mu.Context, label: string) {
 	r := mu.layout_next(ctx)
 	font := mu.Font(&ed.ui.fonts[.Sans])
@@ -314,9 +313,8 @@ name_of :: proc(ctx: ^mu.Context, label: string) {
 	mu.pop_clip_rect(ctx)
 }
 
-@(private = "file")
 title_row :: proc(ctx: ^mu.Context, title: string) {
-	mu.layout_row(ctx, {-1}, 26)
+	mu_row(ctx, {-1}, 26)
 	r := mu.layout_next(ctx)
 	font := mu.Font(&ed.ui.fonts[.Bold])
 	mu.draw_text(ctx, font, title, {r.x + 2, r.y + (r.h - ctx.text_height(font)) / 2}, mu_col(C_TEXT_DIM))
@@ -325,7 +323,7 @@ title_row :: proc(ctx: ^mu.Context, title: string) {
 // A name and a text. `key` tells it apart from the other fields.
 @(private = "file")
 text_cell :: proc(ctx: ^mu.Context, key, label, value: string, hint := "") -> (text: string, given: bool) {
-	mu.layout_row(ctx, {SIDE, -1}, 26)
+	mu_row(ctx, {SIDE, -1}, 26)
 	name_of(ctx, label)
 	text, given = text_field(ctx, fmt.tprintf("settings.%s", key), value, hint = hint)
 	return strings.trim_space(text), given
@@ -333,7 +331,7 @@ text_cell :: proc(ctx: ^mu.Context, key, label, value: string, hint := "") -> (t
 
 @(private = "file")
 file_cell :: proc(ctx: ^mu.Context, key, label, value: string, ends: []string, choose: string) -> (text: string, given: bool) {
-	mu.layout_row(ctx, {SIDE, -40, 30}, 26)
+	mu_row(ctx, {SIDE, -40, 30}, 26)
 	name_of(ctx, label)
 	token := fmt.tprintf("settings.%s", key)
 	text, given = text_field(ctx, token, value)
@@ -369,29 +367,29 @@ setting_row :: proc(ctx: ^mu.Context, r: ^Setting) {
 		}
 	case .Choice:
 		value := (^string)(at)
-		mu.layout_row(ctx, {SIDE, 200}, 26)
+		mu_row(ctx, {SIDE, 200}, 26)
 		name_of(ctx, label)
 		if i := choice(ctx, r.words, value^ == "" ? r.words[0] : value^); i >= 0 { engine.set_text(value, i == 0 ? "" : r.words[i]) }
 	case .Switch:
-		mu.layout_row(ctx, {SIDE, 200}, 26)
+		mu_row(ctx, {SIDE, 200}, 26)
 		name_of(ctx, label)
 		if i := choice(ctx, r.words, r.words[(^bool)(at)^ ? 1 : 0]); i >= 0 { (^bool)(at)^ = i == 1 }
 	case .Unless:
 		@(static) yes: bool // microui knows a box by where its value is
 		yes = !(^bool)(at)^
-		mu.layout_row(ctx, {SIDE, -1}, 26)
+		mu_row(ctx, {SIDE, -1}, 26)
 		name_of(ctx, label)
 		if .CHANGE in mu.checkbox(ctx, "", &yes) { (^bool)(at)^ = !yes }
 	case .Whole:
 		w := [3]i32{SIDE, 110, 110}
-		mu.layout_row(ctx, w[:r.count + 1], 26)
+		mu_row(ctx, w[:r.count + 1], 26)
 		name_of(ctx, label)
 		for i in 0 ..< r.count {
 			x := (^int)(uintptr(at) + uintptr(i * size_of(int)))
 			if y, changed, _ := number_cell(ctx, i, f64(x^), r.step, r.format, true); changed { x^ = int(math.round(clamp(y, r.least, r.most))) }
 		}
 	case .Number:
-		mu.layout_row(ctx, {SIDE, 110}, 26)
+		mu_row(ctx, {SIDE, 110}, 26)
 		name_of(ctx, label)
 		x := (^f32)(at)
 		if y, changed, _ := number_cell(ctx, 0, f64(x^), r.step, r.format, false); changed { x^ = f32(clamp(y, r.least, r.most)) }
@@ -406,7 +404,7 @@ layer_rows :: proc(ctx: ^mu.Context) {
 	note(ctx, T("Scripts can use the name instead of the number: body.layer = \"enemies\". A layer without a name keeps working by its number."))
 	names := &ed.settings.p.layer_names
 	for row in 0 ..< 16 { // two columns: 1-16 and 17-32
-		mu.layout_row(ctx, {26, 210, 26, 210}, 26)
+		mu_row(ctx, {26, 210, 26, 210}, 26)
 		for i in ([2]int{row, row + 16}) {
 			mu.label(ctx, fmt.tprint(i + 1))
 			if text, given := text_field(ctx, fmt.tprintf("settings.layer%d", i), names[i]); given {
@@ -427,7 +425,7 @@ action_rows :: proc(ctx: ^mu.Context) {
 	w := max(ctx.text_width(ctx.style.font, add), ctx.text_width(ctx.style.font, wait)) + 20
 	for &a, i in s.actions {
 		mu.push_id(ctx, uintptr(i + 1))
-		mu.layout_row(ctx, {120, -(w + 28 + 2 * ctx.style.spacing + 1), w, 28}, 26)
+		mu.layout_row(ctx, {wide(120), -(w + 28 + 2 * ctx.style.spacing + 1), w, 28}, tall(26))
 		if a.builtin { name_of(ctx, a.name) } else if text, given := text_field(ctx, fmt.tprintf("settings.action%d", i), a.name); given { engine.set_text(&a.name, strings.trim_space(text)) }
 		if text, given := text_field(ctx, fmt.tprintf("settings.keys%d", i), a.keys, whole = false); given { engine.set_text(&a.keys, strings.trim_space(text)) }
 		if .SUBMIT in mu.button(ctx, s.capture == i ? wait : add) { s.capture = s.capture == i ? -1 : i }
@@ -498,17 +496,17 @@ password_rows :: proc(ctx: ^mu.Context) {
 button_wide :: proc(ctx: ^mu.Context, name: string) -> i32 { return max(ctx.text_width(ctx.style.font, T(name)) + 36, 110) }
 
 // How wide a row of them is.
-buttons_wide :: proc(ctx: ^mu.Context, names: []string) -> (wide: i32) {
-	for n in names { wide += button_wide(ctx, n) + ctx.style.spacing }
-	return wide - ctx.style.spacing
+buttons_wide :: proc(ctx: ^mu.Context, names: []string) -> (w: i32) {
+	for n in names { w += button_wide(ctx, n) + ctx.style.spacing }
+	return w - ctx.style.spacing
 }
 
 // Buttons in a row, each one as wide as its text. Gives which one was pressed, or -1.
 buttons :: proc(ctx: ^mu.Context, names: []string, from: i32 = 0) -> (pressed: int) {
 	widths := make([dynamic]i32, context.temp_allocator)
-	if from > 0 { append(&widths, from) }
+	if from > 0 { append(&widths, wide(from)) }
 	for n in names { append(&widths, button_wide(ctx, n)) }
-	mu.layout_row(ctx, widths[:], 28)
+	mu.layout_row(ctx, widths[:], tall(28))
 	if from > 0 { mu.layout_next(ctx) }
 	pressed = -1
 	for n, i in names { if .SUBMIT in mu.button(ctx, T(n)) { pressed = i } }
@@ -520,17 +518,17 @@ settings_window :: proc(ctx: ^mu.Context, w, h: i32) {
 	if !s.open { return }
 	title := T("Project settings")
 	cnt := mu.get_container(ctx, title)
-	if cnt.rect.w == 0 || !cnt.open { cnt.rect = {(w - 760) / 2, 60, 760, min(h - 90, 660)}; cnt.open = true; mu.bring_to_front(ctx, cnt) }
+	if cnt.rect.w == 0 || !cnt.open { width := min(wide(760), w - 20); cnt.rect = {(w - width) / 2, 60, width, min(h - 90, 660)}; cnt.open = true; mu.bring_to_front(ctx, cnt) }
 	done := false
 	if mu.begin_window(ctx, title, cnt.rect, {.NO_RESIZE}) {
 		// The section of this frame: when another one is chosen, the field that is being written there has yet to give what it has
 		section, query := s.section, strings.trim_space(string(s.query[:s.query_len]))
-		mu.layout_row(ctx, {190, -1}, -76)
+		mu.layout_row(ctx, {wide(190), -1}, -tall(76, 2))
 		mu.begin_panel(ctx, "settings_sections")
-		mu.layout_row(ctx, {-1}, 28)
+		mu_row(ctx, {-1}, 28)
 		tbox(ctx, s.query[:], &s.query_len, T("Search settings..."))
 		for name, i in SECTIONS {
-			mu.layout_row(ctx, {-1}, 30)
+			mu_row(ctx, {-1}, 30)
 			id, r := mu.get_id(ctx, name), mu.layout_next(ctx)
 			mu.update_control(ctx, id, r, {})
 			mu_fill_round(ctx, r, 4, mu_col(section == i && query == "" ? C_ACCENT_BG : ctx.hover_id == id ? C_OVER : {0, 0, 0, 0}))
@@ -547,9 +545,9 @@ settings_window :: proc(ctx: ^mu.Context, w, h: i32) {
 			found = true
 			setting_row(ctx, &r)
 		}
-		if query != "" && !found { mu.layout_row(ctx, {-1}, 26); mu.label(ctx, T("No results.")) }
+		if query != "" && !found { mu_row(ctx, {-1}, 26); mu.label(ctx, T("No results.")) }
 		mu.end_panel(ctx)
-		mu.layout_row(ctx, {-1}, 22)
+		mu_row(ctx, {-1}, 22)
 		r := mu.layout_next(ctx)
 		if s.problem != "" { mu.draw_text(ctx, ctx.style.font, s.problem, {r.x + 4, r.y + 2}, mu_col(C_WARN)) }
 		switch buttons(ctx, {"Apply", "Apply & close", "Cancel"}) {

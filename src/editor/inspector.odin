@@ -320,7 +320,7 @@ inspector_panel :: proc(ctx: ^mu.Context) {
 	insp.node = n
 	if n == nil { mu.label(ctx, T("Nothing selected")); return }
 	insp.base = engine.node_base(n)
-	if len(sel_multi) > 1 { mu.layout_row(ctx, {-1}, 0); mu.label(ctx, fmt.tprintf(T("%d nodes selected: edits apply to all"), len(sel_multi))) }
+	if len(sel_multi) > 1 { mu_row(ctx, {-1}, 0); mu.label(ctx, fmt.tprintf(T("%d nodes selected: edits apply to all"), len(sel_multi))) }
 	for &s in INSPECTOR {
 		if n.kind not_in s.kinds { continue }
 		title := s.title == "" ? engine.NODE_KIND_NAMES[n.kind] : T(s.title)
@@ -350,12 +350,12 @@ row :: proc(ctx: ^mu.Context, n: ^Node, r: ^Row) {
 	case .Bool:
 		@(static) on: bool // microui knows a box by where its value is, so it is always the same place
 		on = value.(bool)
-		mu.layout_row(ctx, {LABEL_W, -1}, 0)
+		mu.layout_row(ctx, {label_w, -1}, 0)
 		prop_label(ctx, label, n, p)
 		if .CHANGE in mu.checkbox(ctx, "", &on) { put(n, p, on, true) }
 	case .Choice:
 		names := p.names()
-		mu.layout_row(ctx, {LABEL_W, -1}, 0)
+		mu.layout_row(ctx, {label_w, -1}, 0)
 		prop_label(ctx, label, n, p)
 		if picked := choice(ctx, names, value.(string)); picked >= 0 { put(n, p, names[picked], true) }
 	case .Layers: layers_rows(ctx, label, n, p)
@@ -373,7 +373,7 @@ note :: proc(ctx: ^mu.Context, text: string) {
 	small := mu.Font(&ed.ui.fonts[.Small])
 	width := mu.get_current_container(ctx).body.w - 3 * ctx.style.padding
 	for line in wrap_text(&ed.ui, .Small, text, width) {
-		mu.layout_row(ctx, {-1}, 16)
+		mu_row(ctx, {-1}, 16)
 		r := mu.layout_next(ctx)
 		mu.draw_text(ctx, small, line, {r.x + 2, r.y}, mu_col(C_TEXT_DIM))
 	}
@@ -470,7 +470,7 @@ name_cell :: proc(ctx: ^mu.Context, label, name: string, changed, inside: bool) 
 	font := mu.Font(&ed.ui.fonts[.Sans])
 	if ctx.text_width(font, label) > r.w - 4 { font = mu.Font(&ed.ui.fonts[.Small]) }
 	mu.push_clip_rect(ctx, r)
-	mu.draw_text(ctx, font, label, {r.x + 2, r.y + (r.h - ctx.text_height(font)) / 2}, mu_col(changed && inside ? [4]u8{130, 180, 255, 255} : C_TEXT))
+	mu.draw_text(ctx, font, label, {r.x + 2, r.y + (r.h - ctx.text_height(font)) / 2}, mu_col(changed && inside ? C_LINK : C_TEXT))
 	mu.pop_clip_rect(ctx)
 	if seen && name != "" { append(&pd.rects, Prop_Rect{r, name}) }
 	if !changed { return }
@@ -493,9 +493,9 @@ name_cell :: proc(ctx: ^mu.Context, label, name: string, changed, inside: bool) 
 // Widths for a label + n equal fields (microui needs explicit widths: a bare -1 would swallow the whole row).
 field_widths :: proc(ctx: ^mu.Context, n: int, out: []i32) {
 	body := mu.get_current_container(ctx).body.w
-	avail := body - LABEL_W - i32(n + 1) * ctx.style.spacing - 2 * ctx.style.padding
+	avail := body - label_w - i32(n + 1) * ctx.style.spacing - 2 * ctx.style.padding
 	w := max(avail / i32(n), 24)
-	out[0] = LABEL_W
+	out[0] = label_w
 	for i in 1 ..= n { out[i] = w }
 }
 
@@ -540,7 +540,7 @@ number_cell :: proc(ctx: ^mu.Context, i: int, x, step: f64, format: string, whol
 	return at[i], changed, done
 }
 
-// A number. Dragging it sideways changes it (with Shift, little by little; with Ctrl, fast). A click, or two (View > Editing),
+// A number. Dragging it sideways changes it (with Shift, little by little; with Ctrl, fast). A click, or two (prefs.odin),
 // lets it be written, also as a sum: 64 * 3. Then it also says .SUBMIT.
 num :: proc(ctx: ^mu.Context, v: ^f64, step: f64, format: string) -> (res: mu.Result_Set) {
 	@(static) open: mu.Id // the one being written
@@ -578,13 +578,13 @@ num :: proc(ctx: ^mu.Context, v: ^f64, step: f64, format: string) -> (res: mu.Re
 		} else {
 			pressed = 0
 			twice := clicked_twice(uintptr(id))
-			if !dragged && mu.mouse_over(ctx, r) && (twice || !ed.edit_double_click) {
+			if !dragged && mu.mouse_over(ctx, r) && (twice || prefs.number_click == 0) {
 				open = id
 				length = len(number_text(buf[:], v^))
 				was, was_length = buf, length
 				mu.set_focus(ctx, id)
 				ctx.textbox_state.id = u64(id)
-				ctx.textbox_state.selection = {length, ed.select_off ? length : 0}
+				ctx.textbox_state.selection = {length, prefs.whole == 0 ? length : 0}
 				writing, writing_seen = id, ctx.frame
 			}
 		}
@@ -628,11 +628,11 @@ entered: mu.Id // the box that has the keyboard, once its text has been chosen
 @(private = "file")
 entered_at: mu.Frame_Index // ... and the last frame where it was: in a window that opens again it is entered again
 
-// The cursor goes to the end; whole = with all of it chosen, so that what is written takes its place (View > Editing).
+// The cursor goes to the end; whole = with all of it chosen, so that what is written takes its place (prefs.odin).
 box_enter :: proc(ctx: ^mu.Context, id: mu.Id, length: int, whole := true) {
 	entered, entered_at = id, ctx.frame
 	ctx.textbox_state.id = u64(id)
-	ctx.textbox_state.selection = {length, whole && !ed.select_off ? 0 : length}
+	ctx.textbox_state.selection = {length, whole && prefs.whole != 0 ? 0 : length}
 }
 
 // A box to write in. `hint`: what is seen while there is nothing in it. `whole`: when it is entered, all it has is chosen.
@@ -765,7 +765,7 @@ text_row :: proc(ctx: ^mu.Context, n: ^Node, p: ^engine.Prop, r: ^Row, label, va
 		names := make([dynamic]string, context.temp_allocator)
 		append(&names, T("(none)"))
 		append(&names, ..r.names(n))
-		mu.layout_row(ctx, {LABEL_W, -1}, 0)
+		mu.layout_row(ctx, {label_w, -1}, 0)
 		prop_label(ctx, label, n, p)
 		if picked := choice(ctx, names[:], value == "" ? names[0] : value); picked >= 0 { put(n, p, picked == 0 ? "" : names[picked], true) }
 	case r.files != nil:
@@ -773,7 +773,7 @@ text_row :: proc(ctx: ^mu.Context, n: ^Node, p: ^engine.Prop, r: ^Row, label, va
 	case r.node:
 		if path, given := chooser_row(ctx, n, p.name, label, value, r, p); given { put(n, p, path, true) }
 	case:
-		mu.layout_row(ctx, {LABEL_W, -1}, 0)
+		mu.layout_row(ctx, {label_w, -1}, 0)
 		prop_label(ctx, label, n, p)
 		if text, given := text_field(ctx, p.name, value, r.live, lines = true); given { put(n, p, text, !r.live) }
 	}
@@ -782,12 +782,12 @@ text_row :: proc(ctx: ^mu.Context, n: ^Node, p: ^engine.Prop, r: ^Row, label, va
 // A text to write or to choose from a list: a file, a node, a bone.
 @(private = "file")
 chooser_row :: proc(ctx: ^mu.Context, n: ^Node, key, label, value: string, r: ^Row, p: ^engine.Prop) -> (text: string, given: bool) {
-	mu.layout_row(ctx, {LABEL_W, -40, 30}, 26)
+	mu.layout_row(ctx, {label_w, -40, 30}, tall(26))
 	if p != nil { prop_label(ctx, label, n, p) } else if _, back := name_cell(ctx, label, "", n.script_path != insp.base.script_path, engine.scene_top(n).scene_path != ""); back { return insp.base.script_path, true }
 	text, given = text_field(ctx, key, value)
 	if r.files != nil {
 		c := ctx.last_rect
-		append(&insp.slots, File_Slot{{c.x - LABEL_W, c.y, c.w + LABEL_W + 40, c.h}, key, r.files})
+		append(&insp.slots, File_Slot{{c.x - label_w, c.y, c.w + label_w + 40, c.h}, key, r.files})
 	}
 	token := fmt.tprintf("%p %s", n, key)
 	if icon_button(ctx, r.files != nil ? IC_FOLDER_OPEN : IC_NODE, T("Choose from a list...")) {
@@ -869,7 +869,7 @@ choice :: proc(ctx: ^mu.Context, names: []string, now: string) -> (picked: int) 
 @(private = "file")
 layers_rows :: proc(ctx: ^mu.Context, label: string, n: ^Node, p: ^engine.Prop) {
 	bits := u32(engine.prop_get(n, p).(i64))
-	mu.layout_row(ctx, {-1}, 0)
+	mu_row(ctx, {-1}, 0)
 	prop_label(ctx, fmt.tprintf("%s  (%d ... %d)", label, 1, 32), n, p)
 	names := engine.g.project.layer_names
 	for line in 0 ..< 2 {
@@ -895,7 +895,7 @@ layers_rows :: proc(ctx: ^mu.Context, label: string, n: ^Node, p: ^engine.Prop) 
 
 @(private = "file")
 name_row :: proc(ctx: ^mu.Context, n: ^Node) {
-	mu.layout_row(ctx, {LABEL_W, -1}, 0)
+	mu.layout_row(ctx, {label_w, -1}, 0)
 	mu.label(ctx, T("Name"))
 	if n.from != nil { mu.label(ctx, n.name); return } // it is said in the scene that brought it
 	if name, given := text_field(ctx, "name", n.name); given { rename_node(n, name) }
@@ -903,21 +903,21 @@ name_row :: proc(ctx: ^mu.Context, n: ^Node) {
 
 @(private = "file")
 type_rows :: proc(ctx: ^mu.Context, n: ^Node) {
-	mu.layout_row(ctx, {LABEL_W, -1}, 0)
+	mu.layout_row(ctx, {label_w, -1}, 0)
 	mu.label(ctx, T("Type"))
 	mu.label(ctx, engine.NODE_KIND_NAMES[n.kind])
 	if n.scene_path != "" {
-		mu.layout_row(ctx, {LABEL_W, -1}, 0)
+		mu.layout_row(ctx, {label_w, -1}, 0)
 		mu.label(ctx, T("Scene"))
 		if link(ctx, n.scene_path, T("Open that scene: what is changed there changes in all the places where it is used")) { request_open(n.scene_path) }
 		if n.from == nil {
-			mu.layout_row(ctx, {LABEL_W, -1}, 0)
+			mu.layout_row(ctx, {label_w, -1}, 0)
 			mu.layout_next(ctx)
 			if .SUBMIT in mu.button(ctx, T("Detach from its scene")) { detach_scene(n) }
 		}
 	}
 	if n.from != nil {
-		mu.layout_row(ctx, {LABEL_W, -1}, 0)
+		mu.layout_row(ctx, {label_w, -1}, 0)
 		mu.label(ctx, T("Part of"))
 		if link(ctx, n.from.scene_path, T("Open that scene: what is changed there changes in all the places where it is used")) { request_open(n.from.scene_path) }
 	}
@@ -933,7 +933,7 @@ link :: proc(ctx: ^mu.Context, text, tip: string) -> bool {
 	if on { ed.cursor = .Hand; mu_fill_round(ctx, r, 4, mu_col(C_OVER)) }
 	mu.push_clip_rect(ctx, r)
 	mu.draw_icon(ctx, IC_SCENE, {r.x + 4, r.y + (r.h - 16) / 2, 16, 16}, mu_col(C_ACCENT))
-	mu.draw_text(ctx, ctx.style.font, text, {r.x + 26, r.y + (r.h - ctx.text_height(ctx.style.font)) / 2}, mu_col({130, 180, 255, 255}))
+	mu.draw_text(ctx, ctx.style.font, text, {r.x + 26, r.y + (r.h - ctx.text_height(ctx.style.font)) / 2}, mu_col(C_LINK))
 	mu.pop_clip_rect(ctx)
 	ui_tip(&ed.ui, id, r, on, tip)
 	return ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id
@@ -946,7 +946,7 @@ polygon_note :: proc(ctx: ^mu.Context, n: ^Node) {
 
 @(private = "file")
 menu_rows :: proc(ctx: ^mu.Context, n: ^Node) {
-	mu.layout_row(ctx, {LABEL_W, -1}, 0)
+	mu.layout_row(ctx, {label_w, -1}, 0)
 	mu.layout_next(ctx)
 	if .SUBMIT in mu.button(ctx, T("Add a button")) { add_menu_button(n) }
 }
@@ -954,14 +954,14 @@ menu_rows :: proc(ctx: ^mu.Context, n: ^Node) {
 @(private = "file")
 morph_rows :: proc(ctx: ^mu.Context, n: ^Node) {
 	if n.model == nil || n.model.rig == nil || len(n.model.rig.morphs) == 0 { return }
-	mu.layout_row(ctx, {-1}, 0)
+	mu_row(ctx, {-1}, 0)
 	mu.label(ctx, T("Morphs"))
 	for m in n.model.rig.morphs {
 		@(static) v: f32
 		v, _ = engine.node_get_morph(n, m.name)
 		was, _ := engine.node_get_morph(insp.base, m.name)
 		mu.push_id(ctx, m.name)
-		mu.layout_row(ctx, {LABEL_W, -1}, 0)
+		mu.layout_row(ctx, {label_w, -1}, 0)
 		if _, back := name_cell(ctx, m.name, "", v != was, engine.scene_top(n).scene_path != ""); back { engine.node_set_morph(n, m.name, was); mark_changed(true) }
 		if .CHANGE in mu.slider(ctx, &v, min(v, 0), max(v, 1), 0.01, "%.2f") { engine.node_set_morph(n, m.name, v); mark_changed() }
 		mu.pop_id(ctx)
@@ -991,13 +991,13 @@ script_section :: proc(ctx: ^mu.Context, n: ^Node) {
 	r := Row{files = SCRIPT_FILES, choose = "Choose a script"}
 	if path, given := chooser_row(ctx, n, "script", T("Path"), n.script_path, &r, nil); given { give_file(n, "script", path) }
 	if n.script_path == "" {
-		mu.layout_row(ctx, {-1}, 0)
+		mu_row(ctx, {-1}, 0)
 		if .SUBMIT in mu.button(ctx, T("Attach new script...")) { open_name_dialog(.Attach_Script, dir = parent_dir(ed.scene_path), n = n, initial = strings.to_lower(n.name, context.temp_allocator)) }
 		return
 	}
 	w: [4]i32
 	field_widths(ctx, 3, w[:])
-	third := (LABEL_W + 3 * w[1]) / 3
+	third := (label_w + 3 * w[1]) / 3
 	mu.layout_row(ctx, {third, third, third}, 0)
 	if .SUBMIT in mu.button(ctx, T("Edit")) { open_script(n.script_path) }
 	if .SUBMIT in mu.button(ctx, T("Open outside")) { open_external(n.script_path) }
@@ -1040,7 +1040,7 @@ export_row :: proc(ctx: ^mu.Context, n: ^Node, script: ^ks.Script, m: ^ks.Var_De
 	case ks.Vec3:  count = 3
 	}
 	w: [4]i32
-	if known && count > 0 { field_widths(ctx, count, w[:]) } else { w = {LABEL_W, -1, 0, 0}; count = 0 }
+	if known && count > 0 { field_widths(ctx, count, w[:]) } else { w = {label_w, -1, 0, 0}; count = 0 }
 	mu.layout_row(ctx, w[:max(count, 1) + 1], 0)
 	r, back := name_cell(ctx, m.name, m.name, changed, inside)
 	if !changed && m.type_name != "" { cell_tip(ctx, r, fmt.tprintf("%s: %s", m.name, m.type_name)) }
@@ -1112,7 +1112,7 @@ lost_section :: proc(ctx: ^mu.Context, n: ^Node) {
 	note(ctx, T("The scene file says this of the node, but it means nothing now. It stays there until you take it out."))
 	for line, i in n.lost {
 		mu.push_id(ctx, uintptr(i + 1))
-		mu.layout_row(ctx, {-40, 30}, 26)
+		mu_row(ctx, {-40, 30}, 26)
 		r := mu.layout_next(ctx)
 		mu.push_clip_rect(ctx, r)
 		mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Small]), line, {r.x + 2, r.y + 6}, mu_col(C_WARN))

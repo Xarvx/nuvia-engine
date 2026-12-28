@@ -83,37 +83,37 @@ shop_done :: proc(path: string, there: bool) {
 }
 
 shop_dialog :: proc(ctx: ^mu.Context, w: i32, opened: bool) -> (cnt: ^mu.Container) {
-	WIDTH :: 500
+	width := wide(500)
 	path := key_path()
 	there := os.is_file(path)
 	say := there ? T("This key signs the game: whoever has it can publish new versions.") : T("There is no key there yet, and one will be made with this password. Keep a copy of both: without them there are no new versions of your game.")
-	lines := wrap_text(&ed.ui, .Sans, say, WIDTH - 30)
+	lines := wrap_text(&ed.ui, .Sans, say, width - 30)
 	own := engine.g.project.package_name != ""
-	name := own ? nil : wrap_text(&ed.ui, .Sans, T("The game has no name of its own for Android: write one, like com.studio.game, in the settings of the project (Export). Once it is published it cannot be changed."), WIDTH - 30)
+	name := own ? nil : wrap_text(&ed.ui, .Sans, T("The game has no name of its own for Android: write one, like com.studio.game, in the settings of the project (Export). Once it is published it cannot be changed."), width - 30)
 
 	title := T("Export for Google Play")
 	cnt = mu.get_container(ctx, title)
-	if opened { cnt.rect = {(w - WIDTH) / 2, 130, WIDTH, 300}; cnt.open = true; mu.bring_to_front(ctx, cnt) }
+	if opened { cnt.rect = {(w - width) / 2, 130, width, 300}; cnt.open = true; mu.bring_to_front(ctx, cnt) }
 	if mu.begin_window(ctx, title, cnt.rect, {.NO_RESIZE, .NO_SCROLL}) {
 		text :: proc(ctx: ^mu.Context, lines: []string, color: [4]u8) {
 			for line in lines {
-				mu.layout_row(ctx, {-1}, 15)
+				mu_row(ctx, {-1}, 15)
 				r := mu.layout_next(ctx)
 				mu.draw_text(ctx, ctx.style.font, line, {r.x + 4, r.y - 2}, mu_col(color))
 			}
 		}
-		if !own { text(ctx, name, C_WARN); mu.layout_row(ctx, {-1}, 4); mu.layout_next(ctx) }
-		mu.layout_row(ctx, {-34, -1}, 28)
+		if !own { text(ctx, name, C_WARN); mu_row(ctx, {-1}, 4); mu.layout_next(ctx) }
+		mu_row(ctx, {-34, -1}, 28)
 		if shop.want != nil && ctx.mouse_pressed_bits == {} { mu.set_focus(ctx, mu.get_id(ctx, uintptr(&shop.want.buf))); shop.want = nil } // not in the frame of the click: it would lose it at once
 		res := tbox(ctx, shop.path.buf[:], &shop.path.len, T("The file of your key"), whole = false)
 		if icon_button(ctx, IC_FOLDER_OPEN, T("Choose from a list..."), false, C_TEXT) { pick_disk("shop_key", T("The file of your key"), KEY_ENDS, parent_dir(path)) }
 		text(ctx, lines, C_TEXT_DIM)
-		mu.layout_row(ctx, {-1}, 28)
+		mu_row(ctx, {-1}, 28)
 		res |= secret_box(ctx, shop.pass[0].buf[:], &shop.pass[0].len, T("Its password"))
 		if !there { res |= secret_box(ctx, shop.pass[1].buf[:], &shop.pass[1].len, T("The same password again")) }
 		if .CHANGE in res { shop.bad = "" }
 		for b, i in ([3]^Box{&shop.path, &shop.pass[0], &shop.pass[1]}) { if ctx.focus_id == mu.get_id(ctx, uintptr(&b.buf)) { shop.at = i } }
-		mu.layout_row(ctx, {-1}, 18)
+		mu_row(ctx, {-1}, 18)
 		r := mu.layout_next(ctx)
 		if shop.bad != "" { mu.draw_text(ctx, ctx.style.font, T(shop.bad), {r.x + 4, r.y - 2}, mu_col(C_WARN)) }
 		answer := buttons(ctx, {"Export", "Cancel"})

@@ -114,8 +114,8 @@ welcome_run :: proc(exe_path: string) {
 	if !engine.init(editor = true, no_project = true) { return }
 	defer engine.shutdown()
 	ed = Editor{exe_path = exe_path, project_dir = ".", cam_zoom = 1, tool = .Move}
+	ed.ui.least = 1.25 // it is read from farther away
 	load_prefs()
-	ed.ui.want = max(ed.ui.want, 1.25) // it is read from farther away
 	lang_init()
 	ui_init(&ed.ui, engine.g.renderer)
 	SDL.StartTextInput()
@@ -147,14 +147,15 @@ list_again :: proc() {
 @(private = "file")
 welcome_frame :: proc() {
 	ctx := &ed.ui.ctx
+	prefs_settle()
 	w, h: i32
 	window_size(&w, &h)
 	e: SDL.Event
 	for SDL.PollEvent(&e) {
 		if hand_ignores(&e) { continue }
 		if e.type == .QUIT { wl.done = true }
-		if e.type == .WINDOWEVENT && e.window.event == .FOCUS_GAINED { list_again() } // another window may have opened one, or thrown it away
-		if e.type == .KEYDOWN && welcome_key(e.key.keysym.sym) { continue }
+		if e.type == .WINDOWEVENT && e.window.event == .FOCUS_GAINED { list_again(); prefs_look() } // another window may have opened one, or thrown it away
+		if e.type == .KEYDOWN && welcome_key(e.key.keysym) { continue }
 		if paths, _, all := dropped(&e); all && !dialog_is_open() && pk.mode == .None { // the folder of a project
 			if dir, is_one := project_at(paths[0]); is_one { open_project(dir) } else { say_there("That folder has no project.nuvia") }
 		}
@@ -168,10 +169,12 @@ welcome_frame :: proc() {
 		welcome_ui(ctx)
 		mu.end_window(ctx)
 	}
+	prefs_window(ctx, w, h)
 	picker_window(ctx, w, h)
 	dialogs(ctx, w, h)
 	mu.end(ctx)
-	SDL.SetRenderDrawColor(engine.g.renderer, 18, 20, 26, 255)
+	back := paint(C_BG_DEEP)
+	SDL.SetRenderDrawColor(engine.g.renderer, back.r, back.g, back.b, 255)
 	SDL.RenderClear(engine.g.renderer)
 	ui_render(&ed.ui)
 	ui_tip_end(&ed.ui, w, h)
@@ -182,9 +185,12 @@ welcome_frame :: proc() {
 
 // false = it is for what is being written.
 @(private = "file")
-welcome_key :: proc(sym: SDL.Keycode) -> bool {
+welcome_key :: proc(key: SDL.Keysym) -> bool {
+	sym := key.sym
 	if dialog_is_open() { return sym == .ESCAPE && dialog_close() }
 	if pk.mode != .None { return pick_key(sym) }
+	if ctrl, _, _ := keys_held(key.mod); ctrl && sym == .COMMA { prefs_open(); return true }
+	if prefs_shown { return sym == .ESCAPE && dialog_close() }
 	#partial switch sym {
 	case .ESCAPE:
 		switch {
@@ -269,7 +275,7 @@ gap :: proc(ctx: ^mu.Context, h: i32) { mu.layout_row(ctx, {-1}, h); mu.layout_n
 
 @(private = "file")
 title_line :: proc(ctx: ^mu.Context, text: string) {
-	mu.layout_row(ctx, {-1}, 34)
+	mu_row(ctx, {-1}, 34)
 	r := mu.layout_next(ctx)
 	mu.push_clip_rect(ctx, r)
 	mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Large]), text, {r.x + 4, r.y + 2}, mu_col(C_TEXT))
@@ -279,7 +285,7 @@ title_line :: proc(ctx: ^mu.Context, text: string) {
 // A big thing to click: what it is, and in small letters what it does. `off`: it cannot be now.
 @(private = "file")
 card :: proc(ctx: ^mu.Context, id_of: string, icon: mu.Icon, tint: [4]u8, label, hint: string, h: i32, selected := false, off := false) -> (clicked: bool, r: mu.Rect) {
-	mu.layout_row(ctx, {-1}, h)
+	mu.layout_row(ctx, {-1}, tall(h, 2))
 	r = mu.layout_next(ctx)
 	id := mu.get_id(ctx, id_of)
 	mu.update_control(ctx, id, r, {})
@@ -288,7 +294,7 @@ card :: proc(ctx: ^mu.Context, id_of: string, icon: mu.Icon, tint: [4]u8, label,
 	if hov { ed.cursor = .Hand }
 	mu.push_clip_rect(ctx, {r.x, r.y, r.w - 8, r.h})
 	mu.draw_icon(ctx, icon, {r.x + 14, r.y + (r.h - 22) / 2, 22, 22}, mu_col(off ? {90, 95, 108, 255} : tint))
-	mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Bold]), label, {r.x + 50, r.y + r.h / 2 - 20}, mu_col(off ? C_TEXT_DIM : C_TEXT))
+	mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Bold]), label, {r.x + 50, r.y + r.h / 2 - tall(20)}, mu_col(off ? C_TEXT_DIM : C_TEXT))
 	mu.draw_text(ctx, mu.Font(&ed.ui.fonts[h > 58 ? .Sans : .Small]), hint, {r.x + 50, r.y + r.h / 2 + 2}, mu_col(C_TEXT_DIM))
 	mu.pop_clip_rect(ctx)
 	return !off && ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id, r
@@ -300,19 +306,21 @@ welcome_ui :: proc(ctx: ^mu.Context) {
 	if v, ok := pick_take("welcome_parent"); ok { set_buf(wl.new_parent[:], &wl.new_parent_len, v) }
 
 	gap(ctx, 14)
-	mu.layout_row(ctx, {-1}, 64)
+	mu.layout_row(ctx, {-1}, tall(64, 3))
 	r := mu.layout_next(ctx)
 	mu.draw_icon(ctx, IC_NODE, {r.x + 6, r.y + 12, 34, 34}, mu_col(C_ACCENT))
 	mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Large]), "Nuvia Engine", {r.x + 54, r.y + 2}, mu_col(C_TEXT))
-	mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Sans]), fmt.tprintf(T("version %s  -  pick a project or create one"), engine.ENGINE_VERSION), {r.x + 54, r.y + 36}, mu_col(C_TEXT_DIM))
+	mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Sans]), fmt.tprintf(T("version %s  -  pick a project or create one"), engine.ENGINE_VERSION), {r.x + 54, r.y + 10 + ed.ui.fonts[.Large].height}, mu_col(C_TEXT_DIM))
+	mu.layout_set_next(ctx, {r.x + r.w - 36, r.y + 4, 32, 32}, false)
+	if icon_button(ctx, IC_GEAR, fmt.tprintf("%s  (Ctrl+,)", T("Editor settings..."))) { prefs_open() }
 	if wl.message != "" {
-		mu.layout_row(ctx, {-1}, 26)
+		mu_row(ctx, {-1}, 26)
 		r = mu.layout_next(ctx)
 		mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Sans]), wl.message, {r.x + 4, r.y + 4}, mu_col(C_WARN))
 	}
 
 	SIDE :: 330
-	mu.layout_row(ctx, {-SIDE - 12, SIDE}, -1)
+	mu.layout_row(ctx, {-wide(SIDE) - 12, wide(SIDE)}, -1)
 	mu.begin_panel(ctx, "wl_left")
 	projects_list(ctx)
 	mu.end_panel(ctx)
@@ -328,7 +336,7 @@ wants_focus :: proc(ctx: ^mu.Context, which: int, buf: []u8) {
 
 @(private = "file")
 projects_list :: proc(ctx: ^mu.Context) {
-	mu.layout_row(ctx, {-1}, 32)
+	mu_row(ctx, {-1}, 32)
 	wants_focus(ctx, 1, wl.search[:])
 	if .CHANGE in tbox(ctx, wl.search[:], &wl.search_len, T("Search projects...")) { if list := the_ones_seen(); len(list) > 0 { engine.set_text(&wl.selected, list[0].path) } }
 	gap(ctx, 8)
@@ -338,7 +346,7 @@ projects_list :: proc(ctx: ^mu.Context) {
 	gap(ctx, 14)
 	list := the_ones_seen()
 	if len(list) == 0 {
-		mu.layout_row(ctx, {-1}, 50)
+		mu_row(ctx, {-1}, 50)
 		mu.label(ctx, len(wl.recents) == 0 ? T("No projects yet. Create one, or open a folder that has a project.nuvia.") : T("No project matches the search."))
 	}
 	panel := mu.get_current_container(ctx)
@@ -363,17 +371,17 @@ projects_list :: proc(ctx: ^mu.Context) {
 @(private = "file")
 new_form :: proc(ctx: ^mu.Context) {
 	title_line(ctx, T("New project"))
-	mu.layout_row(ctx, {-1}, 24)
+	mu_row(ctx, {-1}, 24)
 	mu.label(ctx, T("Name"))
-	mu.layout_row(ctx, {-1}, 32)
+	mu_row(ctx, {-1}, 32)
 	wants_focus(ctx, 2, wl.new_name[:])
 	tbox(ctx, wl.new_name[:], &wl.new_len)
-	mu.layout_row(ctx, {-1}, 24)
+	mu_row(ctx, {-1}, 24)
 	mu.label(ctx, T("Where to create it"))
-	mu.layout_row(ctx, {-40, 34}, 32)
+	mu_row(ctx, {-40, 34}, 32)
 	tbox(ctx, wl.new_parent[:], &wl.new_parent_len)
 	if icon_button(ctx, IC_FOLDER_OPEN, T("Choose from a list..."), false, C_TEXT) { pick_folder("welcome_parent", T("Where should the project folder go?"), string(wl.new_parent[:wl.new_parent_len])) }
-	mu.layout_row(ctx, {-1}, 30)
+	mu_row(ctx, {-1}, 30)
 	mu.checkbox(ctx, T("Include a small example (script and player)"), &wl.new_example)
 	gap(ctx, 8)
 	dir := new_folder()
@@ -384,7 +392,7 @@ new_form :: proc(ctx: ^mu.Context) {
 project_actions :: proc(ctx: ^mu.Context) {
 	p := selected_recent()
 	title_line(ctx, p != nil ? p.name : T("No project selected"))
-	mu.layout_row(ctx, {-1}, 40)
+	mu_row(ctx, {-1}, 40)
 	r := mu.layout_next(ctx)
 	mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Sans]), p == nil ? T("Click a project in the list.") : p.exists ? ago(p.last) : T("folder missing"), {r.x + 4, r.y + 2}, mu_col(C_TEXT_DIM))
 	gone := p == nil || !p.exists

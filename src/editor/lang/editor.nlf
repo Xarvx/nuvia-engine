@@ -805,17 +805,6 @@ zh = 重新扫描项目文件
 zh-TW = 重新掃描專案檔案
 ko = 프로젝트 파일 다시 검색
 
-[UI SIZE]
-es = TAMAÑO DE LA INTERFAZ
-pt = TAMANHO DA INTERFACE
-fr = TAILLE DE L'INTERFACE
-de = GRÖSSE DER OBERFLÄCHE
-ru = РАЗМЕР ИНТЕРФЕЙСА
-ja = UI サイズ
-zh = 界面大小
-zh-TW = 界面大小
-ko = UI 크기
-
 [Bigger]
 es = Más grande
 pt = Maior
@@ -848,17 +837,6 @@ ja = 100% に戻す
 zh = 恢复为 100%
 zh-TW = 還原為 100%
 ko = 100%로 되돌리기
-
-[LANGUAGE]
-es = IDIOMA
-pt = IDIOMA
-fr = LANGUE
-de = SPRACHE
-ru = ЯЗЫК
-ja = 言語
-zh = 语言
-zh-TW = 語言
-ko = 언어
 
 [Automatic (device language)]
 es = Automático (idioma del equipo)
@@ -4050,28 +4028,6 @@ zh = 编辑
 zh-TW = 編輯
 ko = 편집
 
-[Click a number to type it]
-es = Un clic en un número para escribirlo
-pt = Um clique num número para digitá-lo
-fr = Un clic sur un nombre pour le saisir
-de = Klick auf eine Zahl zum Eintippen
-ru = Щёлкните число, чтобы ввести его
-ja = 数値をクリックして入力
-zh = 点击数字即可输入
-zh-TW = 點擊數字即可輸入
-ko = 숫자를 클릭해 입력
-
-[Double-click a number to type it]
-es = Doble clic en un número para escribirlo
-pt = Duplo clique num número para digitá-lo
-fr = Double-clic sur un nombre pour le saisir
-de = Doppelklick auf eine Zahl zum Eintippen
-ru = Дважды щёлкните число, чтобы ввести его
-ja = 数値をダブルクリックして入力
-zh = 双击数字即可输入
-zh-TW = 雙擊數字即可輸入
-ko = 숫자를 더블클릭해 입력
-
 [Search projects...]
 es = Buscar proyectos...
 pt = Procurar projetos...
@@ -4764,39 +4720,6 @@ ja = スクリプト変数
 zh = 脚本变量
 zh-TW = 腳本變數
 ko = 스크립트 변수
-
-[CODE FONT]
-es = FUENTE DEL CÓDIGO
-pt = FONTE DO CÓDIGO
-fr = POLICE DU CODE
-de = CODESCHRIFT
-ru = ШРИФТ КОДА
-ja = コードフォント
-zh = 代码字体
-zh-TW = 程式碼字型
-ko = 코드 글꼴
-
-[JetBrains Mono Regular]
-es = JetBrains Mono Regular
-pt = JetBrains Mono Regular
-fr = JetBrains Mono Regular
-de = JetBrains Mono Regular
-ru = JetBrains Mono Regular
-ja = JetBrains Mono Regular
-zh = JetBrains Mono Regular
-zh-TW = JetBrains Mono Regular
-ko = JetBrains Mono Regular
-
-[JetBrains Mono Medium (heavier)]
-es = JetBrains Mono Medium (más gruesa)
-pt = JetBrains Mono Medium (mais grossa)
-fr = JetBrains Mono Medium (plus épaisse)
-de = JetBrains Mono Medium (kräftiger)
-ru = JetBrains Mono Medium (плотнее)
-ja = JetBrains Mono Medium（太め）
-zh = JetBrains Mono Medium（更粗）
-zh-TW = JetBrains Mono Medium（更粗）
-ko = JetBrains Mono Medium (더 굵게)
 
 [Detach]
 es = Quitar
@@ -8801,3 +8724,509 @@ ja = そこから出てきて少しの間だけ残る、いつもカメラを向
 zh = 从它那里冒出并短暂存在的许多小图，始终面向摄像机：火、烟、雨、火花。
 zh-TW = 從它那裡冒出並短暫存在的許多小圖，始終面向攝影機：火、煙、雨、火花。
 ko = 여기서 나와 잠깐 머무는 많은 작은 그림, 언제나 카메라를 향함: 불, 연기, 비, 불꽃.
+
+[Editor settings]
+es = Ajustes del editor
+pt = Configurações do editor
+fr = Paramètres de l'éditeur
+de = Editoreinstellungen
+ru = Настройки редактора
+ja = エディター設定
+zh = 编辑器设置
+zh-TW = 編輯器設定
+ko = 편집기 설정
+
+[Editor settings...]
+es = Ajustes del editor...
+pt = Configurações do editor...
+fr = Paramètres de l'éditeur...
+de = Editoreinstellungen...
+ru = Настройки редактора...
+ja = エディター設定...
+zh = 编辑器设置...
+zh-TW = 編輯器設定...
+ko = 편집기 설정...
+
+[HOW IT LOOKS]
+es = ASPECTO
+pt = APARÊNCIA
+fr = APPARENCE
+de = AUSSEHEN
+ru = ВНЕШНИЙ ВИД
+ja = 見た目
+zh = 外观
+zh-TW = 外觀
+ko = 모양
+
+[Size of the letters]
+es = Tamaño de la letra
+pt = Tamanho da letra
+fr = Taille des lettres
+de = Schriftgröße
+ru = Размер шрифта
+ja = 文字の大きさ
+zh = 文字大小
+zh-TW = 文字大小
+ko = 글자 크기
+
+[Size of everything]
+es = Tamaño de todo
+pt = Tamanho de tudo
+fr = Taille de l'ensemble
+de = Größe von allem
+ru = Размер всего
+ja = 全体の大きさ
+zh = 整体大小
+zh-TW = 整體大小
+ko = 전체 크기
+
+[Dark or light]
+es = Oscuro o claro
+pt = Escuro ou claro
+fr = Sombre ou clair
+de = Dunkel oder hell
+ru = Тёмный или светлый
+ja = 暗い色か明るい色か
+zh = 深色或浅色
+zh-TW = 深色或淺色
+ko = 어둡게 또는 밝게
+
+[Dark]
+es = Oscuro
+pt = Escuro
+fr = Sombre
+de = Dunkel
+ru = Тёмный
+ja = 暗い
+zh = 深色
+zh-TW = 深色
+ko = 어둡게
+
+[Light]
+es = Claro
+pt = Claro
+fr = Clair
+de = Hell
+ru = Светлый
+ja = 明るい
+zh = 浅色
+zh-TW = 淺色
+ko = 밝게
+
+[Color of what is chosen]
+es = Color de lo elegido
+pt = Cor do que está escolhido
+fr = Couleur de la sélection
+de = Farbe der Auswahl
+ru = Цвет выбранного
+ja = 選択中の色
+zh = 所选内容的颜色
+zh-TW = 所選內容的顏色
+ko = 선택한 것의 색
+
+[Language]
+es = Idioma
+pt = Idioma
+fr = Langue
+de = Sprache
+ru = Язык
+ja = 言語
+zh = 语言
+zh-TW = 語言
+ko = 언어
+
+[Size of the panels]
+es = Tamaño de los paneles
+pt = Tamanho dos painéis
+fr = Taille des panneaux
+de = Größe der Panels
+ru = Размер панелей
+ja = パネルの大きさ
+zh = 面板大小
+zh-TW = 面板大小
+ko = 패널 크기
+
+[CODE]
+es = CÓDIGO
+pt = CÓDIGO
+fr = CODE
+de = CODE
+ru = КОД
+ja = コード
+zh = 代码
+zh-TW = 程式碼
+ko = 코드
+
+[Size of its letters]
+es = Tamaño de su letra
+pt = Tamanho da letra
+fr = Taille de ses lettres
+de = Schriftgröße im Code
+ru = Размер шрифта кода
+ja = コードの文字の大きさ
+zh = 代码文字大小
+zh-TW = 程式碼文字大小
+ko = 코드 글자 크기
+
+[Weight of its letters]
+es = Grosor de su letra
+pt = Espessura da letra
+fr = Épaisseur de ses lettres
+de = Schriftstärke im Code
+ru = Толщина шрифта кода
+ja = コードの文字の太さ
+zh = 代码文字粗细
+zh-TW = 程式碼文字粗細
+ko = 코드 글자 굵기
+
+[Normal]
+es = Normal
+pt = Normal
+fr = Normale
+de = Normal
+ru = Обычная
+ja = 標準
+zh = 常规
+zh-TW = 標準
+ko = 보통
+
+[Heavier]
+es = Más gruesa
+pt = Mais grossa
+fr = Plus épaisse
+de = Kräftiger
+ru = Плотнее
+ja = 太め
+zh = 较粗
+zh-TW = 較粗
+ko = 굵게
+
+[Offer names while writing]
+es = Ofrecer nombres al escribir
+pt = Sugerir nomes ao escrever
+fr = Proposer des noms en écrivant
+de = Beim Schreiben Namen vorschlagen
+ru = Предлагать имена при наборе
+ja = 入力中に名前の候補を出す
+zh = 输入时提示名称
+zh-TW = 輸入時提示名稱
+ko = 입력하는 동안 이름 제안
+
+[Close brackets and quotes]
+es = Cerrar paréntesis y comillas
+pt = Fechar parênteses e aspas
+fr = Fermer parenthèses et guillemets
+de = Klammern und Anführungszeichen schließen
+ru = Закрывать скобки и кавычки
+ja = 括弧と引用符を自動で閉じる
+zh = 自动补全括号和引号
+zh-TW = 自動補上括號和引號
+ko = 괄호와 따옴표 자동으로 닫기
+
+[To write a number]
+es = Para escribir un número
+pt = Para escrever um número
+fr = Pour écrire un nombre
+de = Um eine Zahl zu schreiben
+ru = Чтобы ввести число
+ja = 数値を入力するとき
+zh = 要输入数字时
+zh-TW = 要輸入數字時
+ko = 숫자를 입력하려면
+
+[Click on it]
+es = Un clic en él
+pt = Um clique nele
+fr = Cliquer dessus
+de = Darauf klicken
+ru = Щёлкнуть по нему
+ja = クリック
+zh = 单击它
+zh-TW = 按一下
+ko = 클릭
+
+[Double-click on it]
+es = Doble clic en él
+pt = Duplo clique nele
+fr = Double-cliquer dessus
+de = Doppelt darauf klicken
+ru = Дважды щёлкнуть по нему
+ja = ダブルクリック
+zh = 双击它
+zh-TW = 按兩下
+ko = 더블 클릭
+
+[Grid of the 2D view (px)]
+es = Cuadrícula de la vista 2D (px)
+pt = Grade da vista 2D (px)
+fr = Grille de la vue 2D (px)
+de = Raster der 2D-Ansicht (px)
+ru = Сетка 2D-вида (px)
+ja = 2Dビューのグリッド (px)
+zh = 2D 视图的网格 (px)
+zh-TW = 2D 檢視的格線 (px)
+ko = 2D 보기 격자 (px)
+
+[None]
+es = Ninguna
+pt = Nenhuma
+fr = Aucune
+de = Keines
+ru = Нет
+ja = なし
+zh = 无
+zh-TW = 無
+ko = 없음
+
+[SAVING]
+es = GUARDADO
+pt = SALVAMENTO
+fr = ENREGISTREMENT
+de = SPEICHERN
+ru = СОХРАНЕНИЕ
+ja = 保存
+zh = 保存
+zh-TW = 儲存
+ko = 저장
+
+[Save by itself]
+es = Guardar por sí solo
+pt = Salvar sozinho
+fr = Enregistrer tout seul
+de = Von selbst speichern
+ru = Сохранять самостоятельно
+ja = 自動で保存
+zh = 自动保存
+zh-TW = 自動儲存
+ko = 저절로 저장
+
+[Never]
+es = Nunca
+pt = Nunca
+fr = Jamais
+de = Nie
+ru = Никогда
+ja = しない
+zh = 从不
+zh-TW = 從不
+ko = 안 함
+
+[When going to another window]
+es = Al ir a otra ventana
+pt = Ao ir para outra janela
+fr = En passant à une autre fenêtre
+de = Beim Wechsel zu einem anderen Fenster
+ru = При переходе в другое окно
+ja = 別のウィンドウに移るとき
+zh = 切换到其他窗口时
+zh-TW = 切換到其他視窗時
+ko = 다른 창으로 갈 때
+
+[Also every minute]
+es = También cada minuto
+pt = Também a cada minuto
+fr = Aussi chaque minute
+de = Auch jede Minute
+ru = И ещё каждую минуту
+ja = 1分ごとにも
+zh = 另外每分钟一次
+zh-TW = 另外每分鐘一次
+ko = 1분마다도
+
+[Open each project as it was left]
+es = Abrir cada proyecto como se dejó
+pt = Abrir cada projeto como foi deixado
+fr = Rouvrir chaque projet tel qu'il était
+de = Jedes Projekt so öffnen, wie es verlassen wurde
+ru = Открывать проект таким, каким его оставили
+ja = プロジェクトを前回の状態で開く
+zh = 按上次离开时的样子打开项目
+zh-TW = 以上次離開時的樣子開啟專案
+ko = 프로젝트를 마지막 상태로 열기
+
+[What is not saved yet is kept apart every few seconds: if the editor closes by accident, it is offered when the project is opened again.]
+es = Lo que aún no está guardado se guarda aparte cada pocos segundos: si el editor se cierra sin querer, se ofrece al volver a abrir el proyecto.
+pt = O que ainda não foi salvo fica à parte a cada poucos segundos: se o editor se fechar sem querer, é oferecido ao abrir o projeto de novo.
+fr = Ce qui n'est pas encore enregistré est gardé à part toutes les quelques secondes : si l'éditeur se ferme par accident, il est proposé à la prochaine ouverture du projet.
+de = Was noch nicht gespeichert ist, wird alle paar Sekunden gesondert aufbewahrt: Schließt sich der Editor versehentlich, wird es beim nächsten Öffnen des Projekts angeboten.
+ru = Несохранённое каждые несколько секунд откладывается отдельно: если редактор случайно закроется, оно будет предложено при следующем открытии проекта.
+ja = まだ保存していない内容は数秒ごとに別に残されます。エディターが思いがけず閉じても、次にプロジェクトを開いたときに戻せます。
+zh = 尚未保存的内容每隔几秒会另外保留一份：如果编辑器意外关闭，下次打开项目时可以找回。
+zh-TW = 尚未儲存的內容每隔幾秒會另外保留一份：如果編輯器意外關閉，下次開啟專案時可以找回。
+ko = 아직 저장하지 않은 내용은 몇 초마다 따로 보관됩니다. 편집기가 뜻하지 않게 닫히면 프로젝트를 다시 열 때 되돌릴 수 있습니다.
+
+[Reset]
+es = Restablecer
+pt = Repor
+fr = Réinitialiser
+de = Zurücksetzen
+ru = Сбросить
+ja = リセット
+zh = 重置
+zh-TW = 重設
+ko = 초기화
+
+[As it was at first]
+es = Como estaba al principio
+pt = Como estava no início
+fr = Comme au départ
+de = Wie am Anfang
+ru = Как было вначале
+ja = 最初の状態に戻す
+zh = 恢复最初的样子
+zh-TW = 恢復最初的樣子
+ko = 처음 상태로
+
+[Blue]
+es = Azul
+pt = Azul
+fr = Bleu
+de = Blau
+ru = Синий
+ja = 青
+zh = 蓝色
+zh-TW = 藍色
+ko = 파랑
+
+[Teal]
+es = Verde azulado
+pt = Verde-azulado
+fr = Bleu canard
+de = Blaugrün
+ru = Бирюзовый
+ja = 青緑
+zh = 蓝绿色
+zh-TW = 藍綠色
+ko = 청록
+
+[Green]
+es = Verde
+pt = Verde
+fr = Vert
+de = Grün
+ru = Зелёный
+ja = 緑
+zh = 绿色
+zh-TW = 綠色
+ko = 초록
+
+[Yellow]
+es = Amarillo
+pt = Amarelo
+fr = Jaune
+de = Gelb
+ru = Жёлтый
+ja = 黄
+zh = 黄色
+zh-TW = 黃色
+ko = 노랑
+
+[Orange]
+es = Naranja
+pt = Laranja
+fr = Orange
+de = Orange
+ru = Оранжевый
+ja = オレンジ
+zh = 橙色
+zh-TW = 橙色
+ko = 주황
+
+[Pink]
+es = Rosa
+pt = Rosa
+fr = Rose
+de = Rosa
+ru = Розовый
+ja = ピンク
+zh = 粉色
+zh-TW = 粉紅色
+ko = 분홍
+
+[Violet]
+es = Violeta
+pt = Violeta
+fr = Violet
+de = Violett
+ru = Фиолетовый
+ja = 紫
+zh = 紫色
+zh-TW = 紫色
+ko = 보라
+
+[Gray]
+es = Gris
+pt = Cinza
+fr = Gris
+de = Grau
+ru = Серый
+ja = グレー
+zh = 灰色
+zh-TW = 灰色
+ko = 회색
+
+[Not saved]
+es = Sin guardar
+pt = Não salvo
+fr = Non enregistré
+de = Nicht gespeichert
+ru = Не сохранено
+ja = 未保存
+zh = 未保存
+zh-TW = 未儲存
+ko = 저장하지 않음
+
+[Bring it back]
+es = Recuperarlo
+pt = Recuperar
+fr = Récupérer
+de = Wiederherstellen
+ru = Вернуть
+ja = 復元する
+zh = 恢复
+zh-TW = 復原
+ko = 복구
+
+[Throw it away]
+es = Descartarlo
+pt = Descartar
+fr = Jeter
+de = Verwerfen
+ru = Отбросить
+ja = 捨てる
+zh = 丢弃
+zh-TW = 捨棄
+ko = 버리기
+
+[Later]
+es = Más tarde
+pt = Mais tarde
+fr = Plus tard
+de = Später
+ru = Позже
+ja = 後で
+zh = 以后再说
+zh-TW = 稍後再說
+ko = 나중에
+
+[The editor was closed without saving %s. What was written there is still kept.]
+es = El editor se cerró sin guardar %s. Lo que se había escrito ahí sigue aquí.
+pt = O editor se fechou sem salvar %s. O que estava escrito ali continua aqui.
+fr = L'éditeur s'est fermé sans enregistrer %s. Ce qui y était écrit est toujours là.
+de = Der Editor wurde geschlossen, ohne %s zu speichern. Was dort geschrieben wurde, ist noch da.
+ru = Редактор закрылся, не сохранив %s. То, что там было написано, уцелело.
+ja = %s を保存せずにエディターが閉じました。書いた内容は残っています。
+zh = 编辑器在没有保存 %s 的情况下关闭了。当时写的内容还在。
+zh-TW = 編輯器在沒有儲存 %s 的情況下關閉了。當時寫的內容還在。
+ko = %s을(를) 저장하지 않은 채 편집기가 닫혔습니다. 쓰던 내용은 그대로 남아 있습니다.
+
+[It is here again. It is not saved yet]
+es = Ya está aquí otra vez. Todavía no está guardado
+pt = Já está aqui outra vez. Ainda não está salvo
+fr = Tout est revenu. Ce n'est pas encore enregistré
+de = Es ist wieder da. Gespeichert ist es noch nicht
+ru = Всё снова на месте, но ещё не сохранено
+ja = 元に戻りました。まだ保存されていません
+zh = 内容已经恢复，但还没有保存
+zh-TW = 內容已經恢復，但還沒有儲存
+ko = 다시 돌아왔습니다. 아직 저장되지 않았습니다
