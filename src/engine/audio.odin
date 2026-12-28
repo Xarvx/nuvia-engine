@@ -1,6 +1,7 @@
 package engine
 
 import "core:math/linalg"
+import "core:time"
 import SDL "vendor:sdl2"
 import vorbis "vendor:stb/vorbis"
 import ks "../kscript"
@@ -15,6 +16,8 @@ import ks "../kscript"
 
 AUDIO_RATE :: 44100
 VOICES     :: 32   // how many are heard at the same time. One more, and the oldest makes room for it
+TOGETHER   :: 3    // how many of the same file can start at once: thirty blows in the same instant are not thirty sounds, only a much louder one
+AT_ONCE    :: 30 * time.Millisecond
 PART       :: 4096 // frames that are decoded in one go
 
 Voice :: struct {
@@ -36,6 +39,7 @@ Voice :: struct {
 	ears:    [2]f32,         // how much of it reaches each side
 	heard:   [2]f32,         // how loud each side was a moment ago: it changes little by little, or it would click
 	started: bool,
+	born:    time.Tick,
 }
 
 // Where a sound comes from.
@@ -193,6 +197,7 @@ audio_play :: proc(snd: ^Sound, volume, pitch: f32, loop, music: bool, fade: f32
 	v := Voice{snd = snd, pitch = good_pitch(pitch), loop = loop, music = music, place = place, ears = {1, 1}}
 	v.volume = good_volume(volume)
 	v.to = v.volume
+	v.born = time.tick_now()
 	if fade > 0 { v.volume, v.speed = 0, v.to / fade }
 	if snd.samples == nil { // before the lock: it takes a moment
 		v.decoder = vorbis.open_memory(raw_data(snd.data), i32(len(snd.data)), nil, nil)
@@ -202,14 +207,17 @@ audio_play :: proc(snd: ^Sound, volume, pitch: f32, loop, music: bool, fade: f32
 	if place.kind != .Everywhere { v.ears = voice_ears(&v) }
 
 	audio_guard()
-	playing := 0
-	slot, oldest: ^Voice
+	playing, alike := 0, 0
+	slot, oldest, last: ^Voice
 	for &o in audio.voices {
 		if o.id == 0 || o.over { slot = &o; continue }
 		if o.leaving { continue }
 		playing += 1
-		if !o.loop && !o.music && (oldest == nil || o.id < oldest.id) { oldest = &o }
+		if o.loop || o.music { continue }
+		if oldest == nil || o.id < oldest.id { oldest = &o }
+		if o.snd == snd && time.tick_diff(o.born, v.born) < AT_ONCE { alike += 1; if last == nil || o.id > last.id { last = &o } }
 	}
+	if alike >= TOGETHER && !loop && !music { voice_free(&v); return last.id }
 	if playing >= VOICES {
 		if oldest == nil { voice_free(&v); warn("there are already %d sounds that never end: stop with Audio.stop(id) the ones that are not needed", VOICES); return -1 }
 		voice_leave(oldest, 0)

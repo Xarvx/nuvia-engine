@@ -9,7 +9,8 @@ Para usarlo no hace falta saber nada de esto; aquí está lo que conviene conoce
 Va siempre por la tarjeta gráfica, con `SDL_Renderer` (Direct3D, OpenGL, OpenGL ES o Metal, según la plataforma). Si no hay
 aceleración, SDL lo hace con el procesador.
 
-- **Un solo paseo por el árbol**: dónde está cada nodo, si se ve, y en qué orden va (`z_index`, y a igualdad el orden del árbol).
+- **Un solo paseo por el árbol**: dónde está cada nodo, si se ve, y en qué orden va (`z_index`, y a igualdad el orden del árbol; lo que hay
+  dentro de un nodo con `y_sort`, por lo abajo que esté). Cómo se usa: docs/2D.md.
 - **Lo que no se ve no cuesta**: ni nodos fuera de la pantalla ni casillas de un `TileMap` que no asoman.
 - **Se envía por tandas**: todo lo seguido que usa la misma imagen va junto. Las letras de todas las fuentes y tamaños comparten
   láminas. Una tanda se corta al cambiar de imagen: si mil sprites alternan dos imágenes con el mismo `z_index`, ponlas en una hoja
@@ -45,6 +46,9 @@ Se ve igual en todas partes, no necesita drivers y funciona sin pantalla (prueba
 
 Todo ello, y los mapas de sombras, se reparte entre los núcleos del procesador (`engine/parallel.odin`, hasta 8 hilos). El resultado no
 depende de cuántos haya.
+
+De una vez dibuja como mucho cuatro millones de triángulos a la vista (`MOST_TRIANGLES`): cada uno ocupa unos 200 bytes mientras se hace la
+imagen, y un modelo pesado repetido cincuenta veces pediría gigas. Lo que pasa de ahí no se dibuja y se avisa.
 
 ### Con la GPU
 
@@ -114,7 +118,8 @@ La vista 3D del editor, de 1140×740 con todos sus píxeles:
 | `examples/models3d` | 8,6 | 4,7 |
 | 45 personajes de 1950 vértices | 8,9 (con un tercio de cada lado) | 4,7 |
 
-Para medir el tuyo: `NUVIA_PERF=1` escribe la media y el peor cada 300 imágenes (en Android siempre lo hace, en logcat).
+Para medir el tuyo: `NUVIA_PERF=1` escribe la media y el peor cada 300 imágenes (en Android siempre lo hace, en logcat). Cuenta también lo que tarda SDL en mandar
+el dibujo a la tarjeta, no la espera de la pantalla.
 
 ## Verificado
 

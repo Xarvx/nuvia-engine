@@ -56,6 +56,7 @@ save_and_pause :: proc(t: ^testing.T) {
 	old := engine.g
 	context.allocator = runtime.default_allocator()
 	engine.g = new(engine.Engine)
+	engine.g.speed = 1
 	defer { free(engine.g); engine.g = old }
 	engine.g.headless = true
 	ks.gc_forget() // what earlier tests made is theirs

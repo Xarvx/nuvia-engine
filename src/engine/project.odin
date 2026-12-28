@@ -12,6 +12,7 @@ Project :: struct {
 	main_scene: string,
 	width:      int,
 	height:     int,
+	fullscreen: bool,   // project.nuvia: fullscreen = on. Scripts can change it with Game.fullscreen
 	// export metadata (all optional)
 	icon:         string, // launcher icon (png) relative to the project
 	package_name: string, // Android application id, default dev.nuvia.<name>
@@ -74,6 +75,7 @@ parse_project :: proc(source: string, warnings: ^[dynamic]string = nil) -> Proje
 		case "main_scene":      set_text(&p.main_scene, val)
 		case "width":           p.width = setting_int(warnings, line, key, val, p.width, 1, MAX_VIEW)
 		case "height":          p.height = setting_int(warnings, line, key, val, p.height, 1, MAX_VIEW)
+		case "fullscreen":      p.fullscreen = setting_yes(warnings, line, key, val, false)
 		case "icon":            set_text(&p.icon, val)
 		case "background", "icon_background":
 			if _, is_color := color_from_hex(val); is_color || val == "" { set_text(key == "background" ? &p.background : &p.icon_background, val) } else { warn_setting(warnings, line, "%s must be a colour like #2a3050, not '%s'", key, val) }
@@ -93,8 +95,8 @@ parse_project :: proc(source: string, warnings: ^[dynamic]string = nil) -> Proje
 		case "konsole_key":     set_text(&p.konsole_key, val)
 		case "konsole_pass":    set_text(&p.konsole_pass, val)
 		case "format":          p.format = setting_int(warnings, line, key, val, 0, 0, 1 << 20)
-		case "antialias":       p.no_antialias = val == "false" || val == "0" || val == "off"
-		case "smooth_motion":   p.no_smooth_motion = val == "false" || val == "0" || val == "off"
+		case "antialias":       p.no_antialias = !setting_yes(warnings, line, key, val, true)
+		case "smooth_motion":   p.no_smooth_motion = !setting_yes(warnings, line, key, val, true)
 		case "max_fps":         p.max_fps = setting_int(warnings, line, key, val, p.max_fps, 0, 1000)
 		case "export_skip":     p.export_skip = clone_list(val)
 		case "input.":          append(&inputs, Input_Def{strings.clone(key[len(name):]), clone_list(val)})
@@ -178,6 +180,18 @@ setting_choice :: proc(warnings: ^[dynamic]string, line: int, key, val: string, 
 	return ""
 }
 
+// on or off, or as somebody else would write it. `now` when it is something else.
+@(private = "file")
+setting_yes :: proc(warnings: ^[dynamic]string, line: int, key, val: string, now: bool) -> bool {
+	switch strings.to_lower(val, context.temp_allocator) {
+	case "on", "true", "yes", "1":  return true
+	case "off", "false", "no", "0": return false
+	case "": return now
+	}
+	warn_setting(warnings, line, "%s can be on or off, not '%s'", key, val)
+	return now
+}
+
 // What is wrong with an identifier for Android and macOS. "" = nothing.
 package_problem :: proc(id: string) -> string {
 	parts, letters := 1, 0 // letters: of this part
@@ -229,6 +243,7 @@ project_text :: proc(p: Project, before := "") -> string {
 	text(&lines, "main_scene", p.main_scene)
 	put(&lines, "width", fmt.tprint(p.width))
 	put(&lines, "height", fmt.tprint(p.height))
+	if p.fullscreen { put(&lines, "fullscreen", "on") }
 	text(&lines, "background", p.background)
 	text(&lines, "icon", p.icon)
 	text(&lines, "icon_background", p.icon_background)
@@ -288,7 +303,7 @@ sorted_keys :: proc(m: map[string]$V) -> []string {
 @(private = "file")
 setting_known :: proc(key: string) -> bool {
 	switch key {
-	case "name", "main_scene", "width", "height", "background", "icon", "icon_background", "package", "orientation", "version", "version_code", "gravity", "render_scale",
+	case "name", "main_scene", "width", "height", "fullscreen", "background", "icon", "icon_background", "package", "orientation", "version", "version_code", "gravity", "render_scale",
 	     "renderer", "translations", "locale", "fallback_locale", "font_fallback", "y_axis", "konsole", "konsole_key", "konsole_pass",
 	     "format", "antialias", "max_fps", "smooth_motion", "export_skip":
 		return true

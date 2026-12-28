@@ -17,7 +17,7 @@ with_game :: proc(t: ^testing.T, body: proc(t: ^testing.T)) {
 	context.allocator = runtime.default_allocator()
 	engine.g = new(engine.Engine)
 	g := engine.g
-	g.headless = true
+	g.headless, g.speed = true, 1
 	g.project = engine.parse_project("")
 	engine.vfs_mount_dir("tests/fixtures")
 	ks.gc_forget() // what earlier tests made is theirs

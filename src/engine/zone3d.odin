@@ -22,6 +22,19 @@ who_is_inside :: proc(z: ^Node, bodies: []Solid3) -> []^Node {
 	return out[:]
 }
 
+// What is solid around a place, the nearest first: the ones that have some of them less than `reach` away, where they are seen.
+physics3d_near :: proc(place: Vec3, reach: f32, mask := ALL_LAYERS) -> []^Node {
+	found := make([dynamic]Near, context.temp_allocator)
+	if place - place != {} || !(reach >= 0) { return nil }
+	next: for n in nodes_of(.Solid_3D) {
+		if n.freed || n.layer & mask == 0 { continue }
+		s := solid3_of(n)
+		for i in 0 ..< 3 { if s.lo[i] > place[i] + reach || s.hi[i] < place[i] - reach { continue next } }
+		if far := solid_far(&s, place); far <= reach { append(&found, Near{n, far, vlen(s.o - place)}) }
+	}
+	return nearest_first(found[:])
+}
+
 // overlapping()
 zone3d_inside :: proc(z: ^Node) -> []^Node {
 	if !node_here(z) { return nil }

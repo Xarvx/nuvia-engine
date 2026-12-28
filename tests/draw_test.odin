@@ -1,6 +1,8 @@
 package tests
 
 import "core:fmt"
+import "core:math/linalg"
+import "core:math/rand"
 import "core:os"
 import "core:strings"
 import "core:testing"
@@ -94,6 +96,89 @@ what_is_on_top :: proc(t: ^testing.T) {
 		cam.zoom = 2
 		cam.position = {30, 0}
 		testing.expect_value(t, pixel(32 + 15, 32 + 15), RED)
+	})
+}
+
+// A small game on a big screen: its letters are drawn as big as they are seen, and not drawn small and then blown up.
+@(test)
+letters_as_sharp_as_the_screen :: proc(t: ^testing.T) {
+	with_screen(t, proc(t: ^testing.T) {
+		g := engine.g
+		engine.vfs_mount_dir("examples/sparks")
+		label := add(g.root, .Label, "Label")
+		label.position = {3, 2}
+		engine.set_text(&label.font_path, "font.ttf")
+		button := add(g.root, .TouchButton, "Button")
+		engine.set_text(&button.font_path, "font.ttf")
+		button.position, button.size = {40, 44}, {44, 20}
+		engine.set_text(&label.text, "Rá")
+		engine.set_text(&button.text, "ge")
+		seen :: proc(label, button: ^engine.Node, times: int) -> [SIDE * SIDE]u32 { // the same on the screen, in a game that many times smaller
+			k := f32(times)
+			label.position, button.position, button.size = engine.Vec2{8, 4} / k, engine.Vec2{40.3, 44.3} / k, engine.Vec2{44, 20} / k
+			label.font_size, button.font_size = 24 / times, 12 / times
+			SDL.RenderSetScale(engine.g.renderer, k, k)
+			engine.g.view_size = engine.Vec2{SIDE, SIDE} / k
+			picture() // it has just changed: it may be on its way to another size
+			return picture()
+		}
+		plain := seen(label, button, 1)
+		size := engine.label_text(label).size
+		lit := 0
+		for p in plain { lit += int(p & 255 > 100) }
+		testing.expectf(t, lit > 120, "%d", lit)
+		for times in ([]int{2, 3}) {
+			again := seen(label, button, times)
+			different := 0
+			for p, i in again {
+				x, y := i % SIDE, i / SIDE
+				if y >= 28 && (x < 19 || x >= 61 || y < 35 || y >= 53) { continue } // the frame of the button is of the game: it does get bigger
+				different += int(abs(int(p & 255) - int(plain[i] & 255)) > 40)
+			}
+			testing.expectf(t, different <= 6, "%d times: %d pixels are not the same", times, different)
+			testing.expect(t, linalg.length(engine.label_text(label).size * f32(times) - size) < 0.1) // it takes the same, whatever they are drawn at
+		}
+
+		// while it grows, only now and then are they drawn again; once it is still, as big as they are seen
+		drawn := 0
+		last := f32(0)
+		for i in 0 ..< 60 {
+			label.scale = 1 + f32(i) / 30
+			picture()
+			if now := engine.label_text(label).sharp; now != last { drawn += 1; last = now }
+		}
+		testing.expectf(t, drawn <= 5 && last < 3 * 3 * 1.5, "%d times, and the last at %f", drawn, last)
+		picture()
+		testing.expect(t, abs(engine.label_text(label).sharp - 3 * (1 + 59.0 / 30)) < 0.01)
+	})
+}
+
+// The line around the letters is below all of them, and it goes away with them.
+@(test)
+letters_with_an_outline :: proc(t: ^testing.T) {
+	with_screen(t, proc(t: ^testing.T) {
+		label := add(engine.g.root, .Label, "Label")
+		label.position = {8, 8}
+		label.font_size = 20
+		engine.set_text(&label.text, "HI")
+		seen :: proc() -> (white, red: int) {
+			for p in picture() { r, g := p >> 16 & 255, p >> 8 & 255; white += int(g > 200); red += int(r > 200 && g < 60) }
+			return
+		}
+		plain, none := seen()
+		label.edge_color = {1, 0, 0, 1}
+		still, _ := seen()
+		testing.expect(t, plain > 20 && none == 0 && still == plain)
+		last := 0
+		for edge in ([]f32{1, 2, 4}) {
+			label.edge = edge
+			white, red := seen()
+			testing.expectf(t, white == plain && red > last, "%v: %d white, %d red", edge, white, red)
+			last = red
+		}
+		label.color.a = 0
+		white, red := seen()
+		testing.expect(t, white == 0 && red == 0)
 	})
 }
 
@@ -248,6 +333,182 @@ a_picture_with_a_border :: proc(t: ^testing.T) {
 	})
 }
 
+// Two halves: the left one is red and the right one has nothing.
+@(private = "file")
+half_red :: proc(color := [4]u8{255, 0, 0, 255}) -> string {
+	px: [8 * 4][4]u8
+	for &p, i in px { p = i % 8 < 4 ? color : {} }
+	return string(engine.png_of((cast([^]u8)&px)[:size_of(px)], 8, 4))
+}
+
+@(test)
+sprites_that_flip_glow_and_fill :: proc(t: ^testing.T) {
+	with_screen(t, proc(t: ^testing.T) {
+		project_with({"half.png", half_red()}, {"frame.png", framed()})
+		n := add(engine.g.root, .Sprite2D, "Hero")
+		engine.node_set(n, "texture", "half.png")
+		n.position, n.size = {32, 32}, {40, 20}
+		none := pixel(1, 1)
+		both :: proc(left, right: u32) -> bool { px := picture(); return px[32 * SIDE + 20] == left && px[32 * SIDE + 44] == right }
+		testing.expect(t, both(RED, none))
+		n.flip = true
+		testing.expect(t, both(none, RED))
+		n.scale.x = -1 // and turned around it is as it was
+		testing.expect(t, both(RED, none))
+		n.scale.x, n.flip = 1, false
+
+		// one color covers it, but not where there is nothing
+		set :: proc(n: ^engine.Node, name: string, v: ks.Value) { engine.node_set(n, name, v) }
+		testing.expect_value(t, n.color2, engine.Color{1, 1, 1, 0}) // white, but none of it
+		set(n, "fill", "#00ff00")
+		testing.expect(t, both(GREEN, none))
+		n.flip = true
+		testing.expect(t, both(none, GREEN))
+		n.flip = false
+		set(n, "fill", "#00ff0080")
+		p := pixel(20, 32)
+		testing.expectf(t, abs(int(p >> 16 & 255) - 127) <= 2 && abs(int(p >> 8 & 255) - 128) <= 2 && p & 255 <= 1, "%x", p)
+		n.color.a = 0 // what is not seen has no color either
+		testing.expect(t, both(none, none))
+		n.color.a = 1
+
+		// another picture in the same file
+		set(n, "fill", "#0000ff")
+		_ = os.write_entire_file("build/test_project/half.png", transmute([]u8)strings.repeat(framed(), 1, context.temp_allocator))
+		n.texture.stamp = -1
+		engine.textures_refresh()
+		testing.expect(t, both(BLUE, BLUE))
+		set(n, "texture", "nowhere.png") // the chequered square, all of it
+		testing.expect(t, both(BLUE, BLUE))
+		what_it_said()
+
+		// light adds to what is behind
+		back := add(engine.g.root, .ColorRect, "Back", BLUE)
+		back.size, back.z_index = {64, 64}, -1
+		project_with({"half2.png", half_red()})
+		set(n, "texture", "half2.png")
+		set(n, "fill", "#ffffff00")
+		testing.expect(t, both(RED, BLUE))
+		n.glow = 1
+		testing.expectf(t, both(0xFFFF00FF, BLUE), "%x", pixel(20, 32))
+		n.glow = 0.5 // half of it covers, and the other half adds
+		p = pixel(20, 32)
+		testing.expectf(t, p >> 16 & 255 >= 252 && abs(int(p & 255) - 128) <= 2, "%x", p)
+		n.glow = 1
+		set(n, "fill", "#00ff00")
+		testing.expectf(t, both(0xFF00FFFF, BLUE), "%x", pixel(20, 32))
+
+		// each frame of a sheet on its own, and the sides that do not stretch
+		n.visible = false
+		a := add(engine.g.root, .AnimatedSprite2D, "Sheet")
+		set(a, "texture", "half2.png")
+		a.hframes, a.position, a.size = 2, {32, 32}, {40, 20}
+		testing.expect(t, both(RED, RED))
+		a.flip = true
+		testing.expect(t, both(RED, RED))
+		a.frame = 1
+		testing.expect(t, both(BLUE, BLUE))
+		a.visible = false
+		edge: [6 * 6][4]u8 // the left side is not like the right one
+		for &q, i in edge { q = i % 6 < 2 ? {255, 0, 0, 255} : i % 6 >= 4 ? {0, 255, 0, 255} : {0, 0, 0, 255} }
+		project_with({"edge.png", string(engine.png_of((cast([^]u8)&edge)[:size_of(edge)], 6, 6))})
+		b := add(engine.g.root, .Sprite2D, "Panel")
+		set(b, "texture", "edge.png")
+		b.position, b.size, b.border = {32, 32}, {60, 40}, 2
+		sides :: proc() -> [2]u32 { px := picture(); return {px[32 * SIDE + 3], px[32 * SIDE + 61]} }
+		testing.expect_value(t, sides(), [2]u32{RED, GREEN})
+		b.flip = true
+		testing.expect_value(t, sides(), [2]u32{GREEN, RED})
+		testing.expect(t, pixel(5, 32) != GREEN) // they are as wide as before
+		what_it_said()
+	})
+}
+
+@(test)
+what_is_lower_is_in_front :: proc(t: ^testing.T) {
+	with_screen(t, proc(t: ^testing.T) {
+		field := add(engine.g.root, .Node2D, "Field")
+		red, blue := add(field, .ColorRect, "Red", RED), add(field, .ColorRect, "Blue", BLUE)
+		red.size, blue.size = {60, 40}, {60, 40}
+		red.position.y, blue.position.y = 10, 0
+		testing.expect_value(t, pixel(20, 20), BLUE)
+		field.y_sort = true
+		testing.expect_value(t, pixel(20, 20), RED)
+		blue.position.y = 11
+		testing.expect_value(t, pixel(20, 20), BLUE)
+		red.position.y = 11 // the same: the last of the tree
+		testing.expect_value(t, pixel(20, 20), BLUE)
+		red.z_index = 1
+		testing.expect_value(t, pixel(20, 20), RED)
+		red.z_index = 0
+
+		// each one goes with all it has, wherever that is
+		green := add(red, .ColorRect, "Hat", GREEN)
+		green.size, green.position = {60, 40}, {0, 5}
+		blue.position.y = 12
+		testing.expect_value(t, pixel(20, 20), BLUE)
+		blue.position.y = 10
+		testing.expect_value(t, pixel(20, 20), GREEN)
+		green.position.y = -9
+		testing.expect_value(t, pixel(20, 20), GREEN)
+
+		// a group is a thing among others, unless it is also one of these
+		group := add(field, .Node2D, "Group")
+		engine.node_remove_child(field, blue)
+		engine.node_add_child(group, blue)
+		blue.position.y = 60
+		blue.size.y = -60
+		testing.expect_value(t, pixel(20, 20), GREEN) // the group is at 0
+		group.y_sort = true
+		testing.expect_value(t, pixel(20, 20), BLUE)
+		group.position.y = -55
+		blue.size.y = 60
+		testing.expect_value(t, pixel(20, 20), GREEN)
+		group.visible = false
+		testing.expect_value(t, pixel(20, 20), GREEN)
+		group.visible, group.overlay = true, true
+		testing.expect_value(t, pixel(20, 20), BLUE) // over the world
+	})
+}
+
+// Things in groups, groups in groups, some by height and some not: what is on top is always the last of engine.in_order, which is what
+// a click of the editor goes by.
+@(test)
+the_order_by_height_is_only_one :: proc(t: ^testing.T) {
+	with_screen(t, proc(t: ^testing.T) {
+		state := rand.create(11)
+		context.random_generator = rand.default_random_generator(&state)
+		for round in 0 ..< 60 {
+			root := add(engine.g.root, .Node2D, "Round")
+			all := make([dynamic]^engine.Node, context.temp_allocator)
+			append(&all, root)
+			for i in 0 ..< 40 {
+				under := rand.choice(all[:])
+				n := add(under, rand.int_max(3) == 0 ? .Node2D : .ColorRect, "N", u32(i * 6 + 5) | 0xFF000000)
+				n.y_sort = rand.int_max(3) == 0
+				n.position.y = f32(rand.int_max(5)) - 2
+				n.size = {300, 300}
+				n.position.x = -20
+				n.visible = rand.int_max(12) > 0
+				append(&all, n)
+			}
+			for n in all { if n.kind == .ColorRect { n.size.y = 2000; n.position.y -= 100 } }
+			root.y_sort = round % 2 == 0
+			last :: proc(n: ^engine.Node, alone: bool, best: ^^engine.Node) {
+				if !n.visible { return }
+				if n.kind == .ColorRect { best^ = n }
+				if n.y_sort { if !alone { for it in engine.in_order(n) { last(it.node, it.alone, best) } } } else if !alone { for c in n.children { last(c, false, best) } }
+			}
+			top: ^engine.Node
+			last(root, false, &top)
+			want := top == nil ? 0 : u32(top.color.b * 255 + 0.5)
+			got := pixel(10, 10) & 255
+			if !testing.expectf(t, top == nil || got == want, "round %d: %d is on top, and not %d", round, got, want) { return }
+			engine.node_destroy(root)
+		}
+	})
+}
+
 @(test)
 buttons_with_pictures :: proc(t: ^testing.T) {
 	with_screen(t, proc(t: ^testing.T) {
@@ -343,6 +604,11 @@ the_graphics_card_forgets :: proc(t: ^testing.T) {
     [Sprite2D] NotThere
         texture = "nothing.png"
         position = Vec2(48, 16)
+    [Sprite2D] Shade
+        texture = "icon.png"
+        position = Vec2(56, 56)
+        size = Vec2(16, 16)
+        fill = "#ff00ffc0"
     [Label] Text
         text = "Hello"
         position = Vec2(0, 36)
@@ -387,6 +653,27 @@ what_the_camera_reaches :: proc(t: ^testing.T) {
 		cam.rot3 = {}
 		box.size3 = {max(f32), max(f32), max(f32)} // nonsense does no harm
 		middle(cam)
+	})
+}
+
+// A heavy model that is many times in sight would ask for gigabytes: what does not fit is not drawn, and it is said.
+@(test)
+too_many_triangles :: proc(t: ^testing.T) {
+	with_game(t, proc(t: ^testing.T) {
+		root := engine.g.root
+		cam := add(root, .Camera3D, "Camera")
+		cam.pos3 = {0, 0, 5}
+		add(root, .Sky3D, "Sky").fog = 0
+		for i in 0 ..< 3 {
+			ball := add(root, .Mesh3D, "Ball", RED)
+			ball.shape, ball.pos3, ball.glow = .Sphere, {f32(i - 1) * 2, 0, 0}, 1
+		}
+		red :: proc(cam: ^engine.Node, x: int) -> bool { c := engine.render_to_pixels(cam, SIDE, SIDE)[SIDE * SIDE / 2 + x]; return c >> 16 & 255 > c & 255 + 60 }
+		testing.expect(t, red(cam, 14) && red(cam, 32) && red(cam, 50))
+		testing.expect_value(t, what_it_said(), "")
+		engine.g.most_triangles = 1 // the first one is always drawn, however heavy
+		testing.expect(t, red(cam, 14) && !red(cam, 32) && !red(cam, 50))
+		testing.expect(t, strings.contains(what_it_said(), "too many triangles in sight"))
 	})
 }
 
@@ -570,4 +857,36 @@ func bad(): Game.background = "reddish"
 		testing.expect(t, strings.contains(what_it_said(), "must be a color like"))
 		testing.expect_value(t, pixel(5, 5), RED)
 	}, background = "#102030")
+}
+
+// Without a graphics card, SDL makes room for a whole picture before it cuts what is out of the screen: a scale with three zeros too many
+// asked for gigabytes, and nothing was seen.
+@(test)
+a_huge_picture :: proc(t: ^testing.T) {
+	with_screen(t, proc(t: ^testing.T) {
+		project_with({"half3.png", half_red()})
+		n := add(engine.g.root, .Sprite2D, "S")
+		engine.node_set(n, "texture", "half3.png") // 8 x 4
+		none := pixel(1, 1)
+		seen :: proc(n: ^engine.Node, x, scale, angle: f32) -> (left, right: u32) {
+			n.position, n.scale, n.rotation = {x, 32}, {scale, scale}, angle
+			px := picture()
+			return px[32 * SIDE + 5], px[32 * SIDE + 40]
+		}
+		for scale in ([]f32{100, 600, 1000}) { // the two halves are where they have to be, and also when it is flipped
+			for flip in ([]bool{false, true}) {
+				n.flip = flip
+				left, right := seen(n, 20, scale, 0)
+				testing.expectf(t, left == (flip ? none : RED) && right == (flip ? RED : none), "%v times larger, flipped: %v: %x and %x", scale, flip, left, right)
+			}
+		}
+		n.flip = false
+		for scale in ([]f32{1100, 3000, 100_000, 1e7}) { // no more than one of its pixels is seen
+			left, right := seen(n, 80, scale, 0)
+			testing.expectf(t, left == RED && right == RED, "%v times larger: %x and %x", scale, left, right)
+			left, right = seen(n, -20, scale, 0)
+			testing.expectf(t, left == none && right == none, "%v times larger: %x and %x", scale, left, right)
+		}
+		for scale in ([]f32{3000, 1e7, 1e20, 1e38}) { for angle in ([]f32{0, 30, 90}) { seen(n, 20, scale, angle) } } // whatever it draws, it goes on
+	})
 }

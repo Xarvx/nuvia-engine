@@ -137,7 +137,6 @@ check_scene_line :: proc(path: string, l: Scene_Line, names: ^Names) {
 	for t in tokens { if t.kind == .String && is_game_file(t.text) { say(names, path, l, t.text) } }
 }
 
-@(private = "file")
 is_game_file :: proc(text: string) -> bool {
 	name := text[strings.last_index_byte(text, '/') + 1:]
 	for ext in GAME_FILES { if len(name) > len(ext) && strings.has_suffix(name, ext) { return true } }

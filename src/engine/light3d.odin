@@ -352,7 +352,7 @@ draw_shadow_map :: proc(scene: ^Render_Scene, s: ^Shadow_View) {
 	if len(shadow_map) != job.n * job.n { delete(shadow_map); shadow_map = make([]f32, job.n * job.n) }
 	triangles := 0
 	for &m in scene.meshes {
-		if !m.casts { continue }
+		if !m.casts || !room_for(m.mesh, triangles) { continue }
 		turn :: proc(s: ^Shadow_View, v: Vec3) -> Vec3 { return {vdot(v, s.right) / s.tu, vdot(v, s.up) / s.tv, vdot(v, s.dir)} }
 		p := Piece{mesh = m.mesh, mirrored = m.mirrored, x = turn(s, mat_col(m.world, 0) * m.size.x), y = turn(s, mat_col(m.world, 1) * m.size.y), z = turn(s, mat_col(m.world, 2) * m.size.z), o = shadow_coord(s, mat_col(m.world, 3)), y0 = job.n}
 		count := len(m.mesh.idx) / 3
@@ -373,7 +373,7 @@ draw_shadow_map :: proc(scene: ^Render_Scene, s: ^Shadow_View) {
 				t := shadow_tri(job.n, v[0], v[1], v[2]) or_continue
 				shadow_tris[p.first + p.count] = t
 				p.count += 1
-				p.y0, p.y1 = min(p.y0, t.y0), max(p.y1, t.y1)
+				p.y0, p.y1 = min(p.y0, int(t.y0)), max(p.y1, int(t.y1))
 			}
 		}
 	}
@@ -383,13 +383,13 @@ draw_shadow_map :: proc(scene: ^Render_Scene, s: ^Shadow_View) {
 		#no_bounds_check for i in y0 * job.n ..< y1 * job.n { shadow_map[i] = -1e30 }
 		for &p in job.pieces {
 			if p.count == 0 || p.y1 < y0 || p.y0 >= y1 { continue }
-			for &t in shadow_tris[p.first:][:p.count] { if t.y0 < y1 && t.y1 >= y0 { shadow_draw(shadow_map, job.n, &t, y0, y1) } }
+			for &t in shadow_tris[p.first:][:p.count] { if int(t.y0) < y1 && int(t.y1) >= y0 { shadow_draw(shadow_map, job.n, &t, y0, y1) } }
 		}
 	}, 64)
 }
 
 @(private = "file")
-Shadow_Tri :: struct { a, b, c: Vec3, zx, zy: f32, x0, x1, y0, y1: int }
+Shadow_Tri :: struct { a, b, c: Vec3, zx, zy: f32, x0, x1, y0, y1: i32 }
 
 // False = it is not seen in a map of n x n: it looks away from the light, or falls between texels.
 @(private = "file")
@@ -401,8 +401,8 @@ shadow_tri :: proc(n: int, a, b, c: Vec3) -> (t: Shadow_Tri, ok: bool) {
 	if area < 1e-4 * max(ab.x * ab.x + ab.y * ab.y, bc.x * bc.x + bc.y * bc.y, ca.x * ca.x + ca.y * ca.y) { return }
 	t.a, t.b, t.c = a, b, c
 	size := f32(n) // the centre of the first texel is at 0.5
-	t.x0, t.x1 = int(clamp(min(a.x, b.x, c.x) + 0.4999, 0, size)), int(clamp(max(a.x, b.x, c.x) + 0.5, 0, size)) - 1
-	t.y0, t.y1 = int(clamp(min(a.y, b.y, c.y) + 0.4999, 0, size)), int(clamp(max(a.y, b.y, c.y) + 0.5, 0, size)) - 1
+	t.x0, t.x1 = i32(clamp(min(a.x, b.x, c.x) + 0.4999, 0, size)), i32(clamp(max(a.x, b.x, c.x) + 0.5, 0, size)) - 1
+	t.y0, t.y1 = i32(clamp(min(a.y, b.y, c.y) + 0.4999, 0, size)), i32(clamp(max(a.y, b.y, c.y) + 0.5, 0, size)) - 1
 	inv := 1 / area
 	// height is linear over the triangle
 	t.zx = ((b.z - a.z) * (c.y - a.y) - (c.z - a.z) * (b.y - a.y)) * inv
@@ -413,17 +413,17 @@ shadow_tri :: proc(n: int, a, b, c: Vec3) -> (t: Shadow_Tri, ok: bool) {
 // Its rows from..<to. n is at least 8.
 @(private = "file")
 shadow_draw :: proc "contextless" (out: []f32, n: int, t: ^Shadow_Tri, from, to: int) {
-	a, b, c := t.a, t.b, t.c
+	a, b, c, x0, x1 := t.a, t.b, t.c, int(t.x0), int(t.x1)
 	dx := [3]f32{b.y - c.y, c.y - a.y, a.y - b.y}
-	px := f32(t.x0) + 0.5
-	#no_bounds_check for y in max(t.y0, from) ..= min(t.y1, to - 1) {
+	px := f32(x0) + 0.5
+	#no_bounds_check for y in max(int(t.y0), from) ..= min(int(t.y1), to - 1) {
 		py := f32(y) + 0.5
 		e := [3]f32{(c.x - b.x) * (py - b.y) + dx[0] * (px - b.x), (a.x - c.x) * (py - c.y) + dx[1] * (px - c.x), (b.x - a.x) * (py - a.y) + dx[2] * (px - a.x)}
-		first, last := row_span(e, dx, t.x1 - t.x0 + 1)
+		first, last := row_span(e, dx, x1 - x0 + 1)
 		z := a.z + t.zx * (px - a.x) + t.zy * (py - a.y)
-		for at := t.x0 + first; at <= t.x0 + last; at += 8 { // eight texels together
+		for at := x0 + first; at <= x0 + last; at += 8 { // eight texels together
 			x := min(at, n - 8)
-			k := F8(f32(x - t.x0)) + COUNT8
+			k := F8(f32(x - x0)) + COUNT8
 			was := intrinsics.unaligned_load(cast(^F8)&out[y * n + x])
 			inside := simd.lanes_ge(simd.min(F8(e[0]) + F8(dx[0]) * k, simd.min(F8(e[1]) + F8(dx[1]) * k, F8(e[2]) + F8(dx[2]) * k)), F8(0))
 			intrinsics.unaligned_store(cast(^F8)&out[y * n + x], simd.select(inside, simd.max(F8(z) + F8(t.zx) * k, was), was))

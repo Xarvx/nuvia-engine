@@ -2,9 +2,12 @@ package engine
 
 import "base:runtime"
 import "core:fmt"
+import "core:math"
 import "core:math/rand"
 import "core:os"
+import "core:slice"
 import "core:strconv"
+import "core:time"
 import SDL "vendor:sdl2"
 import ks "../kscript"
 
@@ -23,6 +26,7 @@ Engine :: struct {
 	root:     ^Node,
 	doomed:   [dynamic]^Node, // freed, but still here until the frame ends
 	tree_rev: int,            // another each time that a node enters, leaves or moves (tree_changed)
+	solid_rev: int,           // the `tree_rev` in which the last solid one came (solid_came)
 	lists:    Lists,          // the nodes by what is done with them (lists.odin)
 	between:  Between,        // what is seen on its way between two steps of the physics (between.odin)
 	menus:    Menu_State,     // who has the keys (menu.odin)
@@ -43,18 +47,22 @@ Engine :: struct {
 	game_paused:  bool,   // Game.paused: scripts, physics and tweens stop but for nodes with while_paused
 	user_paused:  bool,   // paused from the editor: the window keeps drawing the last frame, nothing steps
 	held:         bool,   // the debugger has had it stopped in this frame: how long that was is not time of the game
+	speed:    f64,          // Game.speed: how many seconds of the game go by in each one of the clock
 	time:     f64,
 	fps:      f32,
 	view_size: Vec2,
 	backend:   Renderer_Backend, // the one that the project asks for (render_scene.odin)
 	antialias: bool,   // 3D edge smoothing (render3d.odin: smooth_edges)
+	most_triangles: int, // that the software renderer draws in an image; 0 = MOST_TRIANGLES (raster3d.odin)
 	background: Color, // where nothing is drawn (project.nuvia: background)
+	full:      bool,   // Game.fullscreen, when there is no window that is seen (window.odin)
 	render_scale: f32, // internal 3D resolution relative to the window (project.nuvia: render_scale)
 	pending_scene: string,
 	headless: bool, // no window (used by tests / CI)
 	edit_mode: bool, // editor: scenes are loaded but scripts are NOT executed
 	talk:      Talk, // how much it has said (report.odin)
 	heavy:     bool, // it has been told that its scripts keep too much
+	together:  Together, // what the scripts of a frame take (scripts_run)
 	placed:    int,  // nodes in the tree
 }
 
@@ -66,6 +74,7 @@ init :: proc(headless := false, editor := false, no_project := false) -> bool {
 	g = new(Engine)
 	g.headless = headless
 	g.edit_mode = editor
+	g.speed = 1
 	ks.interp_init(&g.interp)
 	// scripts may use the stack this thread has, but for what the engine needs when the deepest of them calls it
 	g.interp.native_stack = clamp(stack_room() - 256 << 10, 128 << 10, 4 << 20)
@@ -156,21 +165,60 @@ goes_on :: proc(n: ^Node) -> bool {
 	return false
 }
 
+// Each call to a script has its limits (interp.odin), and all the ones of a frame have theirs: with thousands of scripts that do a
+// little each, the window would not answer for minutes, and what they throw away would fill the memory, because nothing is freed until
+// the frame ends. The ones that are left are the first ones of the next frame.
+Together :: struct {
+	most:  f64,    // seconds that they may take; 0 = MOST_SECONDS
+	took:  f64,    // in this frame
+	first: [2]int, // where the next round begins: the one of each step, and the one of each frame
+	told:  bool,
+}
+@(private = "file") MOST_SECONDS :: 3.0
+@(private = "file") MOST_THROWN  :: 256 // megabytes
+
 // Calls `_process` or `_physics_process` in every script that has it, in the order of the tree.
 @(private = "file")
 scripts_run :: proc(role: Role, delta: f64) {
 	r := round_of(role)
+	t := &g.together
+	first := &t.first[role == .Physics ? 0 : 1]
+	if first^ > 0 && first^ < len(r.nodes) { slice.rotate_left(r.nodes, first^) }
+	from, at := time.tick_now(), first^
+	first^ = 0
+	steps := 0
 	for n in round_next(&r) {
 		inst := n.native.instance
 		if inst == nil { continue }
 		if role == .Physics { ks.call_method(&g.interp, inst, "_physics_process", delta) } else if goes_on(n) { ks.call_method(&g.interp, inst, "_process", delta) }
+		steps += g.interp.steps
+		if r.at % 8 != 0 && steps < 100_000 && ks.gc.since < MOST_THROWN * ks.MEGABYTE { continue } // the clock costs too
+		now := time.tick_now()
+		t.took += min(time.duration_seconds(time.tick_diff(from, now)), 0.25) // more than that is somebody in the debugger, or something big that is being read
+		from, steps = now, 0
+		slow := t.took > (t.most > 0 ? t.most : MOST_SECONDS)
+		if (slow || ks.gc.since > MOST_THROWN * ks.MEGABYTE) && r.at < len(r.nodes) {
+			first^ = (at + r.at) % len(r.nodes)
+			if !t.told { t.told = true; too_much(role, r.nodes, slow) }
+			return
+		}
 	}
 }
 
-// Advance the simulation by `dt` seconds (also used by headless tests). `rest` = the time of the physics that has no step yet.
-step :: proc(dt: f64, rest: ^f64) {
+@(private = "file")
+too_much :: proc(role: Role, nodes: []^Node, slow: bool) {
+	count := make(map[string]int, context.temp_allocator)
+	most := ""
+	for n in nodes { count[n.script_path] += 1; if count[n.script_path] > count[most] { most = n.script_path } }
+	warn("the scripts of a single frame %s, so some of them wait for the next one: there are %d nodes with %s, and %d of them are %s. Are the ones that are over freed with queue_free()?",
+		slow ? "take several seconds" : fmt.tprintf("throw away more than %d MB", MOST_THROWN), len(nodes), role == .Physics ? "_physics_process" : "_process", count[most], most)
+}
+
+// Advance the simulation by `real` seconds (also used by headless tests). `rest` = the time of the physics that has no step yet.
+step :: proc(real: f64, rest: ^f64) {
 	between_back()
-	save_update(dt)
+	save_update(real)
+	dt := g.game_paused ? real : real * g.speed // what goes on while the game is paused, a menu, does it at its own pace
 	if !g.game_paused { g.time += dt }
 	if g.pending_scene != "" {
 		path := g.pending_scene
@@ -178,7 +226,7 @@ step :: proc(dt: f64, rest: ^f64) {
 		change_scene(path)
 		delete(path)
 	}
-	if !g.edit_mode { controls_update(dt) }
+	if !g.edit_mode { controls_update(real) }
 	phys_dt := 1.0 / f64(PHYSICS_FPS)
 	steps := 0
 	paused := g.game_paused
@@ -189,7 +237,9 @@ step :: proc(dt: f64, rest: ^f64) {
 		steps = steps_for(rest, dt, phys_dt, !g.between.on)
 	}
 	if steps == 0 && !g.game_paused { phys_input_keep() }
-	for left := min(steps, MAX_STEPS); left > 0 && !g.game_paused; left -= 1 {
+	g.together.took = 0
+	begun := time.tick_now()
+	for left := min(steps, MAX_STEPS * max(int(math.ceil(g.speed)), 1)); left > 0 && !g.game_paused; left -= 1 {
 		between_step()
 		physics2d_prepare()
 		physics3d_prepare()
@@ -202,15 +252,16 @@ step :: proc(dt: f64, rest: ^f64) {
 		update_zones2d()
 		update_zones3d()
 		between_step_over()
+		if time.duration_seconds(time.tick_since(begun)) > 1 { break } // one of these is enough for a frame: the window has to answer
 	}
 	if paused { between_put() } else { between_show(dt, rest^) }
 	scripts_run(.Process, dt)
 	update_fluxes(dt)
 	update_animations(dt)
 	update_particles(dt)
-	audio_update(dt)
+	audio_update(real)
 	flush_freed()
-	if ks.gc_should_collect() { ks.gc_collect(&g.interp); report_weight() } // safe point: no script is running
+	if ks.gc_step(&g.interp) { report_weight() } // safe point: no script is running
 }
 
 // At the end of each frame: all that was asked to the temp allocator is given back. It keeps only its first block, of 4 MB, so a
@@ -284,6 +335,7 @@ run :: proc() -> bool {
 		work_start := SDL.GetPerformanceCounter()
 		step(fixed ? dt : min(clock_tick(&clock, dt), 0.25), &rest)
 		draw_frame()
+		if perf.on && g.renderer != nil { SDL.RenderFlush(g.renderer) } // or what SDL does with it would not be counted
 		work := seconds(work_start, freq)
 		show_frame()
 		if !g.held { perf_frame((refresh > 0 ? work : seconds(work_start, freq)) * 1000) }

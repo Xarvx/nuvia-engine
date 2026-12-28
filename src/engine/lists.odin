@@ -145,11 +145,7 @@ round_next :: proc(r: ^Round) -> (n: ^Node, ok: bool) {
 }
 
 // Is it in the game right now? Not when it left the tree, or when it or something above it was freed.
-node_here :: proc(n: ^Node) -> bool {
-	if !n.in_tree { return false }
-	for p := n; p != nil; p = p.parent { if p.freed { return false } }
-	return true
-}
+node_here :: proc(n: ^Node) -> bool { return n.in_tree && !node_gone(n) }
 
 first_shown :: proc(role: Role) -> ^Node {
 	for n in nodes_of(role) { if node_shown(n) { return n } }

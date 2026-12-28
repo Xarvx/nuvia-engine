@@ -53,7 +53,7 @@ seed|seed(number)|Starts the random numbers from a known point: with the same se
 layer,mask|layer / mask|Bodies, walkers and zones: layer = what I am, mask = what I collide with (32 layers; int bitmask, a list of layer numbers, or names given in Project settings > Physics). Two bodies collide when each mask holds the other's layer.|enemy.layer = [3]\nenemy.mask = [1, 2]
 body|body = "dynamic"|What the physics does with a Shape2D, a ColorRect, a sprite or a Mesh3D: "none", "static" (floors, walls), "dynamic" (it falls, and things push it) or "kinematic" (a script moves it, and it pushes the rest).|crate.body = "dynamic"
 shape|shape = "circle"|The outline of a body or a zone. 2D: "box", "circle" and, in Shape2D and Zone2D, "polygon" (see points). Mesh3D, Zone3D: "box", "sphere", "plane", "cylinder" or "cone".|ball.shape = "circle"
-points|points = [Vec2, Vec2, Vec2...]|Shape2D, Zone2D with shape = "polygon": its corners, going around, measured from its position.|rock.points = [Vec2(-20, 10), Vec2(0, -18), Vec2(24, 10)]
+points|points = [Vec2, Vec2, Vec2...]|Shape2D, Zone2D with shape = "polygon": its corners, going around, measured from its position.|rock.points = [Vec2(-20, 10), Vec2(0, -18), Vec2(24, 10)]\nrock.points[1].y = -30
 mass|mass (float)|How heavy a dynamic body is (1 unless you say otherwise).|crate.mass = 5
 friction|friction (float)|How much a body holds on to what it touches: 0 is ice, 0.5 is normal.|ice.friction = 0
 bounce|bounce (0 to 1)|How much of its speed a body keeps when it bounces: 0 none, 1 all of it.|ball.bounce = 0.8
@@ -74,10 +74,10 @@ hertz,damping|hertz / damping|Joints spring, wheel and weld: how stiff they are,
 break_force,broken|break_force / broken|Joint2D, Joint3D: the force that breaks it (0 = nothing does), and whether it is broken; broken = false puts it back together. The signal snapped tells when.|rope.break_force = 3000
 active,force,offset,stretch|active, force, offset, stretch|Joint2D, Joint3D: whether it ties its bodies right now, how hard it pulls, how far a slider or a wheel has moved, and how long a spring or a rope is (read only).|if rope.force > 2000: print("it is going to break")
 overlapping|overlapping() -> Array|Zone2D / Zone3D: the bodies inside the zone right now.|for b in get_node("Pad").overlapping():\n    print(b.name)
-Physics2D|Physics2D|Global for 2D physics (Box2D). gravity (Vec2, pixels/s2), available, raycast(from, to, mask) -> null or {position, normal, distance, node}. Give a ColorRect / Sprite2D body = "static", "dynamic" or "kinematic" to make it solid.|var hit = Physics2D.raycast(a, b)\nif hit != null:\n    print(hit.node.name)
+Physics2D|Physics2D|Global for 2D physics (Box2D). gravity (Vec2, pixels/s2), available, raycast(from, to, mask) -> null or {position, normal, distance, node}, near(where, radius, mask) -> Array. Give a ColorRect / Sprite2D body = "static", "dynamic" or "kinematic" to make it solid.|var hit = Physics2D.raycast(a, b)\nif hit != null:\n    print(hit.node.name)
 lock_rotation|lock_rotation|Dynamic body: never rotates (good for upright characters).|body.lock_rotation = true
 Walker3D|Walker3D|3D character (capsule, origin at the feet). Set velocity x/z to walk; gravity and floors are handled for you. Properties: velocity, on_floor, on_wall, on_ceiling, radius, height, gravity, max_slope. Method jump(speed).|hero.velocity = Vec3(dir.x * 5, hero.velocity.y, dir.y * 5)\nif hero.on_floor:\n    hero.jump(8)
-Physics3D|Physics3D|Global for 3D physics. gravity (Vec3), available, raycast(from, to, mask) -> null or {position, normal, distance, node}. Give a Mesh3D body = "static", "dynamic" or "kinematic" to make it solid.|var hit = Physics3D.raycast(a, b)\nif hit != null:\n    hit.node.push(Vec3(0, 5, 0))
+Physics3D|Physics3D|Global for 3D physics. gravity (Vec3), available, raycast(from, to, mask) -> null or {position, normal, distance, node}, near(where, radius, mask) -> Array. Give a Mesh3D body = "static", "dynamic" or "kinematic" to make it solid.|var hit = Physics3D.raycast(a, b)\nif hit != null:\n    hit.node.push(Vec3(0, 5, 0))
 push|push(impulse)|Kicks a dynamic body (Mesh3D in 3D, ColorRect/Sprite2D in 2D) with an instant impulse.|crate.push(Vec3(0, 6, 0))
 jump|jump(speed)|Walker2D / Walker3D: jumps if standing on something; returns whether it did. The speed is positive: up.|if Input.is_action_just_pressed("ui_accept"):\n    hero.jump(520)      # 3D: hero.jump(8)
 radius,height|radius / height|Walker2D, Walker3D: the size of its body, a capsule that stands on its position. Joystick: radius is how big it is.|hero.radius = 12\nhero.height = 40
@@ -222,6 +222,8 @@ alone|alone (bool)|Menu: while it is seen, the fingers and the mouse only reach 
 enabled|enabled (bool)|TouchButton, Joystick: with false it is seen paler, nothing can press it, and its Menu skips it.|get_node("Levels/Level3").enabled = Save.get("level2_done", false)
 texture_down|texture_down = "down.png"|TouchButton: its picture while it is down. Without one, its texture is seen darker.|button.texture_down = "art/button_down.png"
 texture_stick|texture_stick = "stick.png"|Joystick: the picture of the part that moves, at the same scale as its texture, which is the base.|stick.texture_stick = "art/stick.png"
+outline,outline_color|outline / outline_color|Label, TouchButton: a line around the letters, that many pixels wide (0 = there is none), and its color, black unless you say otherwise. With it a text can be read over anything.|score.outline = 1\nscore.outline_color = "#1a1026"
+Label.wrap|wrap (bool)|Label: what does not fit in the width of its box, size.x, goes on in the next line. Then text_size says how much it all takes.|story.size.x = 300\nstory.wrap = true
 text_color|text_color = "#ffffff"|TouchButton: the color of its text. Its color is the one of the box, or the tint of the picture.|button.text_color = "#2a2433"
 border|border (int)|Sprite2D, TouchButton: how many pixels at the four sides of its picture do not stretch. So a frame, or a button with round corners, looks right at any size.|panel.border = 12\npanel.size = Vec2(300, 180)
 area|area (Vec2)|Joystick: a finger that lands in this box around it brings the stick there until it lifts. Vec2(0, 0) = it stays in its place.|stick.area = Vec2(500, 600)
@@ -242,6 +244,7 @@ Input.get_vector|Input.get_vector(left, right, up, down) -> Vec2|Direction from 
 Physics2D.gravity|Physics2D.gravity -> Vec2|World gravity in pixels/s² (default (0, 980); the project default is set in Project settings).|Physics2D.gravity = Vec2(0, 500)
 Physics3D.gravity|Physics3D.gravity -> Vec3|Gravity of the 3D world, in units/s². It does not change that of the walkers, which have their own.|Physics3D.gravity = Vec3(0, -4, 0)
 Physics2D.available,Physics3D.available|Physics3D.available -> bool|Whether this engine was built with physics.|if not Physics3D.available: print("no physics")
+Physics2D.near,Physics3D.near|Physics2D.near(where, radius, mask = all) -> Array|The bodies that have some of them within that distance, the nearest first: who is within reach, what an explosion catches, what to aim at. With radius 0, what is at that very point. mask: the layers it looks at, as in the property mask.|for e in Physics2D.near(global_position, 120, "enemies"):\n    e.hurt(10)
 Physics2D.raycast,Physics3D.raycast|Physics2D.raycast(from, to, mask = all) -> null or {position, normal, distance, node}|The first solid thing on the way from one point to another, or null. mask: the layers it looks at, as in the property mask.|var hit = Physics2D.raycast(global_position, target)\nif hit and hit.node.name == "Hero": shoot()
 Nuvia.version|Nuvia.version -> String|Engine version.|print(Nuvia.version)
 Nuvia.platform|Nuvia.platform -> String|"windows", "linux", "macos", "android" or "other".|if Nuvia.platform == "windows": pass
@@ -260,14 +263,16 @@ Input.inject_touch|Input.inject_touch(finger, x, y, phase)|For testing: the same
 Game.quit|Game.quit()|Closes the game.|if Input.is_action_pressed("ui_cancel"): Game.quit()
 Game.change_scene|Game.change_scene(path)|Loads another scene at the end of the frame.|Game.change_scene("level2.nscn")
 Game.instantiate|Game.instantiate(path) -> Node|Creates the nodes of a scene file. Add the result with add_child.|var coin = Game.instantiate("coin.nscn")\nadd_child(coin)
+Game.preload|Game.preload(path)|Reads now what will be needed later, so that the game does not jerk the first time that it appears: a scene with all that is in it, a picture, a sound, a model, a whole folder, or a list of them. Nothing is made and nothing runs.|func _ready():\n    Game.preload(["enemies", "sounds"])
 Game.tween|Game.tween(node, "property", target, seconds, ease = "linear") -> Flux|Takes a property to a value little by little: a number, a vector, a color or a variable of its script. It gives a Flux of one step; for sequences use Flux.new().|Game.tween(self, "position", Vec2(200, 100), 1.0, "out")
 Game.background|Game.background = "#181a21"|The color that is seen where nothing is drawn. At the start it is the one of the project settings.|Game.background = "#141a2a" if night else "#8ac6ff"
 Game.time|Game.time -> float|Seconds since the game started.|print(Game.time)
 Game.fps|Game.fps -> float|Current frames per second.|print(Game.fps)
 Game.screen_size|Game.screen_size -> Vec2|Size of the game view in game units.|position = Game.screen_size / 2
+Game.fullscreen|Game.fullscreen = true|Whether the game fills the whole screen. How it begins is in the project settings, and it stays the same when the scene changes. On a phone it is always true.|if Input.is_action_just_pressed("fullscreen"):\n    Game.fullscreen = not Game.fullscreen
 Game.root|Game.root -> Node|The root of the scene tree.|print(Game.root.get_child_count())
 Game.touch_available|Game.touch_available -> bool|True on devices with a touch screen.|joystick.visible = Game.touch_available
-Game.gc_collect|Game.gc_collect()|Requests a garbage collection at the end of the frame.|Game.gc_collect()
+Game.gc_collect|Game.gc_collect()|Asks for all the memory that nobody uses to be freed when this frame ends. It is done alone, little by little; this is for a moment in which waiting does not matter.|Game.gc_collect()
 Game.gc_objects,Game.gc_collections|Game.gc_objects, Game.gc_collections -> int|For testing: how many lists, dictionaries, texts and nodes are alive, and how many times the unused ones have been cleared.|print(Game.gc_objects)
 tr|tr(key, args...)|Looks a text up in the .nlf files in the current language.|var s = tr("shop.coins", {"n": 3})
 tr_n|tr_n(key, count, args...)|Same, choosing the plural form for count.|tr_n("shop.coins", 5)
@@ -280,6 +285,7 @@ Locale.has|Locale.has(key) -> bool|Is there a text with that key?|if Locale.has(
 Locale.tr,Locale.tr_n|Locale.tr(key, args...) / Locale.tr_n(key, count, args...)|The same as tr() and tr_n().|print(Locale.tr("menu.play"))
 Locale.reload|Locale.reload()|Reads the .nlf files again.|Locale.reload()
 Game.paused|Game.paused = true|Stops scripts, physics, animations and tweens (music goes on). Nodes with while_paused = true, and what is inside them, keep working: put it in the pause menu. Changing scene ends the pause.|Game.paused = not Game.paused
+Game.speed|Game.speed = 0.5|How fast the time of the game goes: 1 is normal, 0.3 is slow motion and 2 is twice as fast (from 0.01 to 10). Scripts, physics, tweens, animations, particles and Game.time go with it; controls and sounds do not. Changing scene leaves it at 1.|Game.speed = 0.3\nFlux.new().wait(0.2).call(self.as_before)
 while_paused|node.while_paused = true|This node and what it holds keep working while Game.paused is true.|get_node("PauseMenu").while_paused = true
 Save.set|Save.set(key, value)|Remembers a value for the next time the game is opened: numbers, texts, true/false, vectors, lists and dictionaries. It is written to disk by itself.|Save.set("best", 120)
 Save.get|Save.get(key, default = null)|What was saved with that key, or the default.|var best = Save.get("best", 0)
@@ -371,10 +377,14 @@ spin|spin (degrees per second)|How fast a dynamic body turns: a float in 2D, a V
 scale|scale (Vec2 / Vec3)|How many times bigger a node is, with all it holds.|scale = Vec2(2, 2)
 visible|visible (bool)|Hides / shows the node and its children.|visible = false
 modulate|modulate (color)|Sprites and TileMap: tint of the picture (white leaves it as it is). The same as color.|modulate = [1, 0.5, 0.5, 1]
-color|color = "#ff8800"|Color of a node, as "#rrggbb", "#rrggbbaa" or a list [r, g, b, a] of numbers from 0 to 1. In a Sun3D or a Lamp3D, the one of its light.|box.color = "#44aaff"\nbox.color = [1, 0.5, 0, 0.5]
-Color|Color("#ff8800") / Color(r, g, b, a = 1.0) -> Array|A color: the list [r, g, b, a] that the property color takes, with numbers from 0 to 1.|var half = Color("#ff8800")\nhalf[3] = 0.5\nbox.color = half
+color|color = "#ff8800"|Color of a node, as "#rrggbb", "#rrggbbaa" or a list [r, g, b, a] of numbers from 0 to 1. Its parts can be changed alone: color.a = 0.5. In a Sun3D or a Lamp3D, the one of its light.|box.color = "#44aaff"\nbox.color.a = 0.5
+Color|Color("#ff8800") / Color(r, g, b, a = 1.0) -> Array|A color: the list [r, g, b, a] that the property color takes, with numbers from 0 to 1. Its parts are called r, g, b and a.|var half = Color("#ff8800")\nhalf.a = 0.5\nbox.color = half
 centered|centered (bool)|Sprite2D, AnimatedSprite2D: whether its position is the middle of the picture (true) or a corner.|centered = false
 zoom|zoom (float)|Camera2D: 1 is normal, 2 makes everything look twice as big.|zoom = lerp(zoom, 2.0, 0.1)
+flip|flip (bool)|Sprite2D, AnimatedSprite2D: the picture looks the other way, left to right. What is inside the node stays where it is. To turn it upside down: scale.y = -1.|if velocity.x != 0: $Sprite.flip = velocity.x < 0
+fill|fill (color)|Sprite2D, AnimatedSprite2D: a color that covers the picture and keeps its outline. Its alpha says how much: with "#ffffff00", as it is at the start, nothing. For the flash of a hit, someone frozen, a shadow.|$Sprite.fill = "#ffffff"\nGame.tween($Sprite, "fill", "#ffffff00", 0.2)
+Sprite2D.glow,AnimatedSprite2D.glow|sprite.glow = 1|How much of the picture is light, from 0 to 1: light adds to what is behind instead of covering it. For halos, fire and magic.|$Halo.glow = 1
+y_sort|y_sort (bool)|What this node holds is drawn by how low it is: what is lower goes in front, as in the games that are seen a little from above. What counts is the position of each one, so put its feet there. z_index still rules, and a group inside that has y_sort too mixes its own with the others.|$Field.y_sort = true
 z_index|z_index (int)|Draw order: higher values are drawn on top.|z_index = 10
 velocity|velocity (Vec2 / Vec3)|Walker2D / Walker3D: where it walks (gravity is added for you). Dynamic bodies: their current speed.|velocity.x = 200
 text|text (String)|Label, TouchButton: what it says. When it is a key of the .nlf files, its translation is shown.|get_node("Score").text = "Score: " + str(score)

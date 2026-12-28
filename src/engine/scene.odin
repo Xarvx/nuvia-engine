@@ -578,7 +578,7 @@ change_scene :: proc(path: string) -> bool {
 	g.silent = false
 	physics2d_reset()
 	physics3d_reset()
-	g.game_paused = false
+	g.game_paused, g.speed = false, 1
 	node_add_child(g.root, scene)
 	return true
 }

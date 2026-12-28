@@ -34,22 +34,85 @@ every_example_scene_comes_back_the_same :: proc(t: ^testing.T) {
 			engine.vfs_mount_dir(fmt.tprintf("examples/%s", dir.name))
 			project, _ := engine.vfs_text("project.nuvia")
 			engine.g.project = engine.parse_project(project)
-			files, _ := os.read_all_directory_by_path(fmt.tprintf("examples/%s", dir.name), context.temp_allocator)
+			files, _ := engine.project_files(fmt.tprintf("examples/%s", dir.name))
 			for file in files {
-				if !strings.has_suffix(file.name, ".nscn") { continue }
-				root, err := engine.load_scene(file.name)
+				if !strings.has_suffix(file.rel, ".nscn") { continue }
+				root, err := engine.load_scene(file.rel)
 				testing.expect_value(t, err, "")
 				if root == nil { continue }
 				first := engine.scene_to_string(root, context.temp_allocator)
 				engine.node_destroy(root)
 				second := again(t, first)
-				testing.expectf(t, first == second, "%s/%s\n%s\n---- and then\n%s", dir.name, file.name, first, second)
+				testing.expectf(t, first == second, "%s/%s\n%s\n---- and then\n%s", dir.name, file.rel, first, second)
 				count += 1
 			}
 			engine.scenes_forget()
 			ks.gc_collect(&engine.g.interp)
 		}
 		testing.expect(t, count >= 25)
+	})
+}
+
+// Game.preload: what something needs is in memory before it is used, and nothing of it has run.
+@(test)
+what_is_read_beforehand :: proc(t: ^testing.T) {
+	with_game(t, proc(t: ^testing.T) {
+		read :: proc(name: string) -> bool {
+			_, scene := engine.g.scenes[name]
+			_, picture := engine.g.textures[name]
+			_, script := engine.g.interp.scripts[name]
+			_, sound := engine.audio.sounds[name]
+			return scene || picture || script || sound
+		}
+		dot := [4]u8{255, 0, 0, 255}
+		png := string(engine.png_of(dot[:], 1, 1))
+		wav, _ := engine.read_file("examples/lamplighter/sounds/hit.wav", context.temp_allocator)
+		KING :: "[Sprite2D] King\n    script = \"king.ks\"\n    roar = \"cries/roar.wav\"\n    goes_to = \"far/away.nscn\"\n    texture = \"art/king.png\"\n    [foes/parts/crown.nscn] Crown\n"
+		dir := project_with({"foes/king.nscn", KING}, {"foes/parts/crown.nscn", "[Sprite2D] Crown\n    texture = \"art/crown.png\"\n"}, {"foes/broken.nscn", "[Sprite2D Oh\n"}, {"far/away.nscn", "[Node] Away\n"},
+			{"king.ks", "extends Sprite2D\n@export var roar = \"\"\n@export var goes_to = \"\"\nvar a = shout()\nfunc shout():\n    print(\"it ran\")\n    return 1\n"},
+			{"art/king.png", png}, {"art/crown.png", png}, {"art/more/other.png", png}, {"art/bad.png", "nothing"}, {"cries/roar.wav", string(wav)}, {"notes.txt", "hello"},
+			{"main.ks", `func one(): Game.preload("foes/king.nscn")
+func folder(): Game.preload("Art" if Nuvia.is_editor else "art")
+func several(): Game.preload(["far", "foes/king.nscn"])
+func empty(): Game.preload([])
+func wrong_1(): Game.preload("foes/kin.nscn")
+func wrong_2(): Game.preload("nowhere")
+func wrong_3(): Game.preload(["art", 3])
+func wrong_4(): Game.preload("art/bad.png")
+func wrong_5(): Game.preload("foes/broken.nscn")
+func wrong_6(): Game.preload("../out.png")
+func wrong_7(): Game.preload("")
+`}, {"main.nscn", "[Node] Main\n    script = \"main.ks\"\n"})
+		main, err := engine.load_scene("main.nscn")
+		if !testing.expect_value(t, err, "") { return }
+		engine.node_add_child(engine.g.root, main)
+
+		for f in ([]string{"foes/king.nscn", "foes/parts/crown.nscn", "king.ks", "art/king.png", "art/crown.png", "cries/roar.wav"}) { testing.expect(t, !read(f), f) }
+		call(main, "one")
+		for f in ([]string{"foes/king.nscn", "foes/parts/crown.nscn", "king.ks", "art/king.png", "art/crown.png", "cries/roar.wav"}) { testing.expect(t, read(f), f) }
+		testing.expect(t, !read("far/away.nscn") && !read("art/more/other.png")) // another place, and somebody else's
+		call(main, "folder")
+		testing.expect(t, read("art/more/other.png"))
+		call(main, "several")
+		testing.expect(t, read("far/away.nscn"))
+		call(main, "empty")
+		said(t, "")
+		for want, i in ([]string{"there is no scene foes/kin.nscn", `there is no file nor folder called "nowhere"`, "must be a path, like", "art/bad.png cannot be read", "foes/broken.nscn:1", "../out.png is not there", "there is no file nor folder"}) {
+			call(main, fmt.tprintf("wrong_%d", i + 1))
+			m := what_it_said()
+			testing.expectf(t, strings.contains(m, "main.ks:") && strings.contains(m, "preload: ") && strings.contains(m, want), "%d: %s", i + 1, m)
+		}
+
+		// in an exported game the files are the ones of its pack
+		here := engine.vfs_below("art")
+		files, _ := engine.project_files(dir)
+		pack, _ := engine.pack_files(files)
+		testing.expect(t, engine.vfs_mount_pack(pack))
+		there := engine.vfs_below("art")
+		testing.expect_value(t, strings.join(there, " ", context.temp_allocator), "art/bad.png art/crown.png art/king.png art/more/other.png")
+		testing.expect_value(t, strings.join(here, " ", context.temp_allocator), strings.join(there, " ", context.temp_allocator))
+		testing.expect(t, len(engine.vfs_below("ART")) == 4 && len(engine.vfs_below("ar")) == 0 && len(engine.vfs_below("")) == 0)
+		engine.vfs.pack = nil
 	})
 }
 

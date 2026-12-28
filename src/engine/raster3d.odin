@@ -144,6 +144,18 @@ Shading :: struct {
 	cutout:     bool,
 }
 
+// Each triangle takes some 200 bytes while an image is made: a heavy model that is many times in sight would ask for gigabytes.
+MOST_TRIANGLES :: 4_000_000
+
+// Is there room for the triangles of one more mesh?
+@(private)
+room_for :: proc(m: ^Mesh, so_far: int) -> bool {
+	most := g.most_triangles > 0 ? g.most_triangles : MOST_TRIANGLES
+	if so_far == 0 || so_far + len(m.idx) / 3 <= most { return true }
+	warn("there are too many triangles in sight (more than %d), and what is left is not drawn. The graphics card can take more: renderer = \"gl\" in project.nuvia", most)
+	return false
+}
+
 @(private = "file")
 find_triangles :: proc(scene: ^Render_Scene, view: ^View, shadow: ^Shadow_View) -> Draw_List {
 	light := &scene.light
@@ -151,7 +163,7 @@ find_triangles :: proc(scene: ^Render_Scene, view: ^View, shadow: ^Shadow_View) 
 	list.corners, list.pieces = make([dynamic]Piece, 0, len(scene.meshes) + 16, context.temp_allocator), make([dynamic]Piece, 0, len(scene.meshes) + 16, context.temp_allocator)
 	corners, triangles := 0, 0
 	for &m in scene.meshes {
-		if !mesh_in_view(&m, view) { continue }
+		if !mesh_in_view(&m, view) || !room_for(m.mesh, triangles) { continue }
 		all := Shading{
 			mesh = m.mesh, o = mat_col(m.world, 3), push = shadow_offset(shadow), bias = shadow_bias(shadow), glow = m.glow, repeat = m.repeat,
 			fog = light.sky_bottom, bands = light.bands, shadow = shadow, map_size = int(shadow.size), mirrored = m.mirrored,

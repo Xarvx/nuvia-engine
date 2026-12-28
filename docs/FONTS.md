@@ -2,8 +2,11 @@
 
 Nuvia dibuja el texto de los `Label` con fuentes TTF/OTF.
 
-- Cada letra se dibuja **la primera vez que hace falta**, al tamaño pedido, en unas láminas de 1024×1024 que comparten todas las fuentes y todos los tamaños (hasta 8, 32 si no bastan), y después se reutiliza: una pantalla llena de texto cuesta unas pocas llamadas de dibujo. 3.000 caracteres CJK a 14 px caben en una sola lámina.
+- **Tan nítidas como la pantalla**: cada letra se dibuja con el tamaño que va a tener en ella. Las de un juego de 640×360 a pantalla completa no son letras pequeñas agrandadas. Dónde va cada una y lo que ocupa un texto (`text_size`) no cambia por eso. Mientras un texto crece, o la cámara se acerca, valen las que ya tenía; al pararse se dibujan justas.
+- Cada letra se dibuja **la primera vez que hace falta** en unas láminas de 1024×1024 que comparten todas las fuentes y todos los tamaños (hasta 8, 32 si no bastan), y después se reutiliza: una pantalla llena de texto cuesta unas pocas llamadas de dibujo. 3.000 caracteres CJK a 14 px caben en una sola lámina.
 - Un archivo de fuente se lee una vez, aunque se use a muchos tamaños.
+- **Un texto que no cabe** en el ancho de su caja (`size.x`) sigue en la línea siguiente con `wrap = true`, por palabras enteras; `text_size` dice lo que ocupa todo. El chino y el japonés, que no llevan espacios, se cortan entre letras, sin empezar nunca una línea con el signo que cierra una frase.
+- **Contorno**: `outline` (de cuántos píxeles) y `outline_color`, para que un texto se lea sobre cualquier fondo. También en los `TouchButton`.
 - **Fuentes de respaldo**: si la fuente del `Label` no tiene un carácter, se prueba en las de `font_fallback`, en orden:
 
 ```

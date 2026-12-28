@@ -67,8 +67,8 @@ bola.touched.connect(self.on_touch)
 Una pared invisible: `color = "#00000000"`. Los tiles de `solid_tiles` de un `TileMap` también son sólidos.
 
 **Polígonos.** Pueden tener entrantes; sus líneas no pueden cruzarse. Los que tienen entrantes o más de 8 puntos se parten en
-triángulos (`engine/shapes2d.odin`); si las líneas se cruzan, el motor avisa una vez y usa los triángulos que pudo sacar. `points`
-devuelve una copia: para cambiar un punto, modifica la lista y vuelve a asignarla. En el editor, arrastra los puntos del polígono
+triángulos (`engine/shapes2d.odin`); si las líneas se cruzan, el motor avisa una vez y usa los triángulos que pudo sacar. Desde
+un script se cambian uno a uno, `$Rock.points[2] = Vec2(40, 0)`, o todos, `$Rock.points = [...]`. En el editor, arrastra los puntos del polígono
 seleccionado; Ctrl+clic en un borde añade uno y Ctrl+clic en un punto lo quita. Ejemplo: `examples/shapes2d`.
 
 ## Walker2D: el personaje
@@ -124,6 +124,14 @@ func on_enter(body):
 - `Physics2D.gravity` (Vec2), se lee y se escribe. No afecta a los Walker2D, que llevan la suya.
 - `Physics2D.raycast(desde, hasta, mascara = todas)` -> `null` o `{position, normal, distance, node}`. No ve el cuerpo en el que empieza,
   y ya cuenta con lo que el script acaba de poner, quitar o cambiar de capa.
+- `Physics2D.near(donde, radio, mascara = todas)` -> lista de los cuerpos que tienen algo de ellos a esa distancia o menos, **el más cercano primero**.
+  Para saber quién está al alcance, a quién coge una explosión o a quién apuntar. Cuentan todos los que tienen cuerpo (también los
+  `"static"`, los `Walker2D` y los `TileMap`), y donde se ven. Con radio 0, lo que hay justo en ese punto.
+
+```gdscript
+for e in Physics2D.near(global_position, 90, "enemies"):
+    e.hurt(10)
+```
 - `Physics2D.available`.
 
 ## Capas y máscaras (2D)
@@ -142,7 +150,7 @@ enemigo.mask = ["ground", 2]   # nombres y números mezclados
 
 Regla: dos cuerpos chocan cuando **la máscara de cada uno incluye la capa del otro** (como Box2D; en Godot basta con una). Un
 `Walker2D` sólo mira su propia `mask` para decidir contra qué camina, y los personajes no chocan entre sí. Una `Zone2D` detecta los cuerpos cuya capa esté en su `mask`.
-`Physics2D.raycast(desde, hasta, mascara)` acepta una máscara opcional. Cambiar `layer`/`mask` en marcha vale desde el siguiente paso.
+`Physics2D.raycast(desde, hasta, mascara)` y `Physics2D.near(donde, radio, mascara)` aceptan una máscara opcional. Cambiar `layer`/`mask` en marcha vale desde el siguiente paso.
 En el editor: sección «Collision layers» del inspector (32 casillas, la primera es la capa 1).
 Los **nombres** se ponen en Ajustes del proyecto > Física o en `project.nuvia` (`layer.1 = "ground"`). Al leer `layer` siempre sale el
 entero, y las escenas guardan números: renombrar una capa no rompe escenas, pero sí los scripts que usen el nombre viejo.
@@ -205,6 +213,7 @@ Box2D sólo se pone en marcha si la escena tiene algo sólido, y cada escena emp
 
 **Cuando algo no puede ser**: muchos cuerpos nacidos en el mismo punto se apartan solos (si son cientos salen despedidos: mejor repartirlos un poco), y
 uno que sale disparado sin control (dos atados de tamaños muy distintos, o uno dentro de otro) vuelve a donde estaba, quieto, y se avisa.
+Se pueden tocar 65 536 parejas a la vez: si hay más, algunas se atraviesan, y también se avisa.
 
 ### En pantallas de más de 60 Hz
 La física da siempre 60 pasos por segundo, y muchas pantallas enseñan 75, 120 o 144 imágenes. Para que lo que mueve no se quede quieto en

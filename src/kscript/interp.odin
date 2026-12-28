@@ -16,7 +16,7 @@ import "core:time"
 MAX_CALL_DEPTH :: 1000
 MAX_STEPS      :: 20_000_000 // loop turns and calls of one top-level call; guards against infinite loops
 MAX_TIME       :: 10.0       // its seconds, for the loops that do a lot in each turn
-MAX_GARBAGE    :: 4_000_000  // what one top-level call may leave behind (gc.since), some 128 MB: nothing is collected until it ends
+MAX_GARBAGE    :: 8_000_000  // what one top-level call may leave behind (gc.since), some 256 MB: nothing is collected until it ends
 STACK_VALUES   :: 64 * 1024  // variables and arguments of all the calls in progress
 NATIVE_STACK   :: 512 * 1024 // bytes of the thread's stack scripts may use (the host can allow more: Interp.native_stack)
 
@@ -669,10 +669,11 @@ no_function :: #force_no_inline proc(it: ^Interp, owner: ^Native, id: ^Ident_Exp
 call_on :: #force_no_inline proc(it: ^Interp, c: ^Call) -> (v: Value) {
 	m := c.callee.(^Member)
 	base := it.top
-	obj := eval(it, m.object)
+	owner, obj := eval_kept(it, m.object, c.line)
 	if !it.failed && push_args(it, c.args[:]) {
 		it.frames[len(it.frames) - 1].line = c.line
 		v = call_member(it, obj, m, it.stack[base:it.top], c.line)
+		if m.method in CHANGES_LIST { give_back(it, m.object, owner, obj, c.line) }
 	}
 	it.top = base
 	return
@@ -716,12 +717,20 @@ call_member :: #force_no_inline proc(it: ^Interp, obj: Value, m: ^Member, args: 
 	return v
 }
 
+// What to say after a member that does not exist: who has it, what is written here for that, or what it looks like.
+@(private = "file")
+wanted :: proc(owner, name: string, names: []string, n: ^Native = nil) -> string {
+	if n != nil && n.vt.who != nil { if others := n.vt.who(n, name); others != "" { return fmt.tprintf(": %s", others) } }
+	if hint := member_hint(owner, name); hint != "" { return fmt.tprintf(": %s", hint) }
+	return did_you_mean(name, names)
+}
+
 @(private = "file")
 no_such_method :: #force_no_inline proc(it: ^Interp, obj: Value, name: string, line: int) {
 	what := type_name_of(obj)
 	names := make([dynamic]string, context.temp_allocator)
 	method_names(type_from_name(what), &names)
-	rt_error(it, line, "%s has no method '%s'%s", what, name, did_you_mean(name, names[:]))
+	rt_error(it, line, "%s has no method '%s'%s", what, name, wanted(what, name, names[:]))
 }
 
 // A method of its script, one of the engine, or a variable that holds a function.
@@ -745,7 +754,7 @@ call_object :: #force_no_inline proc(it: ^Interp, n: ^Native, inst: ^Instance, m
 no_method :: #force_no_inline proc(it: ^Interp, n: ^Native, inst: ^Instance, name: string, line: int) {
 	what := n != nil ? n.class_name : inst.script.path
 	if n != nil && n.vt.get != nil { if _, has := n.vt.get(n, name); has { rt_error(it, line, "'%s' of %s is not a method: write it without parentheses", name, what); return } }
-	rt_error(it, line, "%s has no method '%s'%s", what, name, did_you_mean(name, names_near(it, n, inst, false)))
+	rt_error(it, line, "%s has no method '%s'%s", what, name, wanted(what, name, names_near(it, n, inst, false), n))
 }
 
 // Something was asked of null: says where the null came from, when it can be seen.
@@ -989,6 +998,33 @@ exec_for :: #force_no_inline proc(it: ^Interp, st: ^For_Stmt) -> Flow {
 
 // ---------------- assignments ----------------
 
+// The value of an expression, and whose property it is if it is one: a.b gives a too.
+@(private = "file")
+eval_kept :: #force_inline proc(it: ^Interp, e: Expr, line: int) -> (owner, v: Value) {
+	if m, ok := e.(^Member); ok && !m.own {
+		owner = eval(it, m.object)
+		if !it.failed { v = get_member(it, owner, m, line) }
+		return
+	}
+	return nil, eval(it, e)
+}
+
+// The list that a property of the engine gives ("colors", "points", "color") is a copy. When it changes, it goes back to where it
+// came from: `$Star.color.a = 0.5` and `$Line.points[0] = Vec2(1, 2)` do what they say.
+@(private = "file")
+give_back :: proc(it: ^Interp, from: Expr, owner, v: Value, line: int) {
+	if _, is_list := v.(^Array); !is_list || it.failed { return }
+	#partial switch o in from {
+	case ^Ident_Expr:
+		if o.kind == .Other && it.self != nil && it.self.owner != nil { set_host(it, it.self.owner, o.name, v, line) }
+	case ^Member:
+		n, is_native := owner.(^Native)
+		if !is_native || o.own { return }
+		if n.instance != nil { look_up(o, n.instance.script); if o.index >= 0 { return } } // a variable of its script: the list itself
+		set_host(it, n, o.name, v, line)
+	}
+}
+
 // The value as the type of the variable, or an error.
 @(private = "file")
 checked :: #force_no_inline proc(it: ^Interp, t: Type, type_name, name: string, v: Value, line: int) -> Value {
@@ -1022,11 +1058,11 @@ exec_assign :: #force_no_inline proc(it: ^Interp, st: ^Assign) {
 		if !it.failed { place^ = v }
 	case ^Member:     assign_member(it, t, st.op, v, st.line)
 	case ^Index_Expr:
-		obj := eval(it, t.object)
+		owner, obj := eval_kept(it, t.object, st.line)
 		key := eval(it, t.index)
 		if it.failed { return }
 		if st.op != .Assign { v = binary_op(it, st.op, index_value(it, obj, key, st.line), v, st.line) }
-		if !it.failed { set_index(it, obj, key, v, st.line) }
+		if !it.failed { set_index(it, obj, key, v, st.line); give_back(it, t.object, owner, obj, st.line) }
 	}
 }
 
@@ -1066,13 +1102,13 @@ set_host :: #force_no_inline proc(it: ^Interp, n: ^Native, name: string, v: Valu
 // a.b = v, and also a.b.x = v when a.b is a vector: vectors are values, so the whole of it is stored again where it came from.
 @(private = "file")
 assign_member :: #force_no_inline proc(it: ^Interp, t: ^Member, op: Token_Kind, v: Value, line: int) {
-	owner, key: Value // of the vector; worked out only once
+	whose, owner, key: Value // of the vector; worked out only once
 	cur: Value
 	#partial switch o in t.object {
 	case ^Member:
 		if !o.own { owner = eval(it, o.object); if it.failed { return }; cur = get_member(it, owner, o, line) } else { cur = eval(it, o) }
 	case ^Index_Expr:
-		owner = eval(it, o.object)
+		whose, owner = eval_kept(it, o.object, line)
 		key = eval(it, o.index)
 		if it.failed { return }
 		cur = index_value(it, owner, key, line)
@@ -1083,6 +1119,16 @@ assign_member :: #force_no_inline proc(it: ^Interp, t: ^Member, op: Token_Kind, 
 	at := t.name == "x" ? 0 : t.name == "y" ? 1 : t.name == "z" ? 2 : 3
 	new: Value
 	#partial switch vec in cur {
+	case ^Array:
+		i := color_part(vec, t.name)
+		if i < 0 { set_member(it, cur, t, nil, line); return } // it says that there is no such thing
+		v := v
+		if op != .Assign { v = binary_op(it, op, vec.items[i], v, line); if it.failed { return } }
+		f, ok := to_f64(v)
+		if !ok { rt_error(it, line, "the '%s' of a color is a number from 0 to 1, got %s", t.name, type_name_of(v)); return }
+		vec.items[i] = f
+		if o, inside := t.object.(^Index_Expr); inside { give_back(it, o.object, whose, owner, line) } else { give_back(it, t.object, owner, cur, line) }
+		return
 	case Vec2, Vec3:
 		size := 2
 		if _, is3 := cur.(Vec3); is3 { size = 3 }
@@ -1109,7 +1155,7 @@ assign_member :: #force_no_inline proc(it: ^Interp, t: ^Member, op: Token_Kind, 
 		case: set_outside(it, o, .Assign, new, line)
 		}
 	case ^Member:     if o.own { it.self.fields[o.index] = new } else { set_member(it, owner, o, new, line) }
-	case ^Index_Expr: set_index(it, owner, key, new, line)
+	case ^Index_Expr: set_index(it, owner, key, new, line); give_back(it, o.object, whose, owner, line)
 	case: rt_error(it, line, "this %s is only a copy: keep it in a variable to change its '%s'", type_name_of(cur), t.name)
 	}
 }
@@ -1129,7 +1175,7 @@ set_member :: proc(it: ^Interp, obj: Value, m: ^Member, v: Value, line: int) {
 			if n.dead { was_freed(it, "change", m.name, n, line); return }
 			if set_host(it, n, m.name, v, line) { return }
 		}
-		rt_error(it, line, "%s has no property '%s'%s", type_name_of(obj), m.name, did_you_mean(m.name, names_near(it, n, inst, false)))
+		rt_error(it, line, "%s has no property '%s'%s", type_name_of(obj), m.name, wanted(type_name_of(obj), m.name, names_near(it, n, inst, false), n))
 	case ^Dict: dict_set(o, m.name, v)
 	case nil:   of_nothing(it, line, "set", m)
 	case:       rt_error(it, line, "cannot set '%s' on %s", m.name, type_name_of(obj))
@@ -1354,17 +1400,31 @@ get_member :: #force_no_inline proc(it: ^Interp, obj: Value, m: ^Member, line: i
 		case "z": return f64(o.z)
 		}
 	case ^Dict: if v, ok := o.items[m.name]; ok { return v }
-	case ^Callable: rt_error(it, line, "'%s' is a function: call it, %s(), before asking for its '%s'", o.name, o.name, m.name); return nil
-	case bool, i64, f64, string, ^Array, ^Signal:
+	case ^Callable:
+		switch o.name {
+		case "Vec2", "Vec3": rt_error(it, line, "there is no %s.%s: write its numbers, like %s", o.name, m.name, o.name == "Vec2" ? "Vec2(0, 0)" : "Vec3(0, 0, 0)")
+		case "Color":        rt_error(it, line, "there is no Color.%s: write it as \"#ff8800\"", m.name)
+		case: rt_error(it, line, "'%s' is a function: call it, %s(), before asking for its '%s'", o.name, o.name, m.name)
+		}
+		return nil
+	case ^Array: if i := color_part(o, m.name); i >= 0 { return o.items[i] }
+	case bool, i64, f64, string, ^Signal:
 	case nil: of_nothing(it, line, "read", m); return nil
 	}
 	no_member(it, obj, nil, nil, m.name, line)
 	return nil
 }
 
+// A color is a list of four numbers, and they also have a name: r, g, b and a.
+@(private = "file")
+color_part :: proc(a: ^Array, name: string) -> int {
+	if len(a.items) != 4 || len(name) != 1 { return -1 }
+	return strings.index_byte("rgba", name[0])
+}
+
 @(private = "file")
 no_member :: #force_no_inline proc(it: ^Interp, obj: Value, n: ^Native, inst: ^Instance, name: string, line: int) {
-	rt_error(it, line, "%s has no member '%s'%s", type_name_of(obj), name, did_you_mean(name, names_near(it, n, inst, false)))
+	rt_error(it, line, "%s has no member '%s'%s", type_name_of(obj), name, wanted(type_name_of(obj), name, names_near(it, n, inst, false), n))
 }
 
 @(private = "file")

@@ -172,11 +172,16 @@ physics2d_props := [?]ks.Host_Prop{
 @(private = "file")
 physics2d_methods := [?]ks.Host_Method{
 	{use = "raycast(from: Vec2, to: Vec2, mask = null) -> Dict", run = proc(it: ^ks.Interp, self: ^ks.Native, a: []ks.Value) -> ks.Value {
-		mask := ray_mask(it, a[2]) or_else 0
+		mask := mask_of(it, "raycast", a[2]) or_else 0
 		if it.failed { return nil }
 		from := world_flip(a[0].(ks.Vec2))
 		place, normal, node, hit := physics2d_raycast(from, world_flip(a[1].(ks.Vec2)), mask)
 		return hit ? hit_value(world_flip(place), dir_flip(normal), linalg_len(place - from), node) : nil
+	}},
+	{use = "near(where: Vec2, radius: float, mask = null) -> Array", run = proc(it: ^ks.Interp, self: ^ks.Native, a: []ks.Value) -> ks.Value {
+		mask := mask_of(it, "near", a[2]) or_else 0
+		if it.failed { return nil }
+		return nodes_value(physics2d_near(world_flip(a[0].(ks.Vec2)), f32(a[1].(f64)), mask))
 	}},
 }
 
@@ -194,21 +199,26 @@ physics3d_props := [?]ks.Host_Prop{
 @(private = "file")
 physics3d_methods := [?]ks.Host_Method{
 	{use = "raycast(from: Vec3, to: Vec3, mask = null) -> Dict", run = proc(it: ^ks.Interp, self: ^ks.Native, a: []ks.Value) -> ks.Value {
-		mask := ray_mask(it, a[2]) or_else 0
+		mask := mask_of(it, "raycast", a[2]) or_else 0
 		if it.failed { return nil }
 		from := a[0].(ks.Vec3)
 		place, normal, node, hit := physics3d_raycast(from, a[1].(ks.Vec3), mask)
 		return hit ? hit_value(place, normal, vlen(place - from), node) : nil
 	}},
+	{use = "near(where: Vec3, radius: float, mask = null) -> Array", run = proc(it: ^ks.Interp, self: ^ks.Native, a: []ks.Value) -> ks.Value {
+		mask := mask_of(it, "near", a[2]) or_else 0
+		if it.failed { return nil }
+		return nodes_value(physics3d_near(a[0].(ks.Vec3), f32(a[1].(f64)), mask))
+	}},
 }
 
-// The layers a ray looks at: all of them when nothing is said.
+// The layers that a question is about: all of them when nothing is said.
 @(private = "file")
-ray_mask :: proc(it: ^ks.Interp, v: ks.Value) -> (mask: u32, ok: bool) {
+mask_of :: proc(it: ^ks.Interp, what: string, v: ks.Value) -> (mask: u32, ok: bool) {
 	if ks.is_null(v) { return ALL_LAYERS, true }
 	bad: string
 	mask, bad = layers_of(v)
-	if bad != "" { ks.rt_error(it, 0, "raycast: the mask %s", bad) }
+	if bad != "" { ks.rt_error(it, 0, "%s: the mask %s", what, bad) }
 	return mask, bad == ""
 }
 
@@ -344,6 +354,18 @@ game_props := [?]ks.Host_Prop{
 		g.game_paused = b
 		return ""
 	}},
+	{name = "speed", get = proc(self: ^ks.Native) -> ks.Value { return g.speed }, set = proc(self: ^ks.Native, v: ks.Value) -> string {
+		f, ok := ks.to_f64(v)
+		if !ok || !(f >= 0.01 && f <= 10) { return ks.must_be("a number from 0.01 to 10.0", v) } // with nothing, not even who has to bring it back would go on
+		g.speed = f
+		return ""
+	}},
+	{name = "fullscreen", get = proc(self: ^ks.Native) -> ks.Value { return window_full() }, set = proc(self: ^ks.Native, v: ks.Value) -> string {
+		b, ok := v.(bool)
+		if !ok { return ks.must_be("true or false", v) }
+		if b != window_full() { window_set_full(b) }
+		return ""
+	}},
 	{name = "background", get = proc(self: ^ks.Native) -> ks.Value { return color_value(g.background) }, set = proc(self: ^ks.Native, v: ks.Value) -> string {
 		c, ok := color_of(v)
 		if !ok { return ks.must_be("a color like \"#ff8800\" or [1.0, 0.5, 0.0, 1.0]", v) }
@@ -369,6 +391,15 @@ game_methods := [?]ks.Host_Method{
 		n, err := load_scene(a[0].(string))
 		if err != "" { ks.rt_error(it, 0, "instantiate: %s", err); return nil }
 		return node_value(n)
+	}},
+	{use = "preload(path)", run = proc(it: ^ks.Interp, self: ^ks.Native, a: []ks.Value) -> ks.Value { // a file, a folder, or a list of them
+		list := a[0].(^ks.Array) or_else nil
+		for v in list != nil ? list.items[:] : a[:1] {
+			path, ok := v.(string)
+			problem := ok ? preload(path) : ks.must_be("a path, like \"sounds/hit.wav\" or \"sounds\", or a list of them", v)
+			if problem != "" { ks.rt_error(it, 0, "preload: %s", problem); return nil }
+		}
+		return nil
 	}},
 	{use = "tween(node: Node, property: String, target, seconds: float, ease: String = \"linear\") -> Flux", run = proc(it: ^ks.Interp, self: ^ks.Native, a: []ks.Value) -> ks.Value {
 		n := node_arg(a[0], "tween")

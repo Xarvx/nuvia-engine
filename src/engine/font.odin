@@ -12,8 +12,9 @@ import "../uni"
 // Text.
 //  - Without a font file: the thin letters of stb_easy_font, made of small rectangles, with the accents drawn over them. They
 //    are there so that a game can say something from its first minute; a real one brings its own font.
-//  - With one (.ttf, .otf, .ttc): each letter is drawn the first time it is needed, at the size it is asked for, in big
-//    pictures ("sheets") that all the fonts and sizes share, so a screen full of text takes a few draw calls. What a font
+//  - With one (.ttf, .otf, .ttc): each letter is drawn the first time it is needed, in big pictures ("sheets") that all the
+//    fonts and sizes share, so a screen full of text takes a few draw calls. It is drawn as big as it will be seen: the letters
+//    of a small game over a whole screen are as sharp as the screen. Where each one goes does not depend on that. What a font
 //    does not have is looked for in the fallback fonts of the project (font_i18n.odin), and the scripts whose letters change
 //    with their neighbours go through HarfBuzz (shaping.odin).
 
@@ -29,7 +30,7 @@ Fonts :: struct {
 	forgot:  time.Tick, // when it last happened
 }
 
-Font_Key :: struct { path: string, size: int }
+Font_Key :: struct { path: string, size, sharp: int } // sharp: in thousandths
 
 Font_File :: struct {
 	path: string,
@@ -40,7 +41,8 @@ Font_File :: struct {
 
 Font :: struct { // a font at one size
 	builtin:  bool,
-	size:     f32,            // pixels
+	size:     f32,            // in units of the game, like all that is said here
+	sharp:    f32,            // how many pixels of the screen each one of them takes
 	ascent:   f32,            // from the top of a line to where its letters stand
 	line_h:   f32,
 	faces:    [dynamic]Face,  // its own file, and then the fallbacks (read when they are first needed)
@@ -50,7 +52,7 @@ Font :: struct { // a font at one size
 	by_glyph: map[u64]Letter, // by face and number of glyph, which is what the shaper gives
 }
 
-Face :: struct { file: ^Font_File, scale: f32 } // pixels per unit of the font
+Face :: struct { file: ^Font_File, scale: f32 } // units of the game in each one of the font
 
 Letter :: struct { // drawn in a sheet
 	tex:      ^Texture, // nil = there is nothing to see (a space)
@@ -71,19 +73,20 @@ Text_Layout :: struct {
 // ---------------- the fonts ----------------
 
 // The font of a Label: `path`, or when it has none the one of a language, which is the current one if nobody says another.
-get_font :: proc(path: string, size: int, lang := "") -> ^Font { return font_at(language_font(path, lang), size) }
+get_font :: proc(path: string, size: int, lang := "", sharp := f32(1)) -> ^Font { return font_at(language_font(path, lang), size, sharp) }
 
 @(private = "file")
-font_at :: proc(path: string, wanted: int) -> ^Font {
+font_at :: proc(path: string, wanted: int, sharp: f32) -> ^Font {
 	size := clamp(wanted, 4, 512)
-	if f, ok := g.fonts.sized[{path, size}]; ok { return f }
+	key := Font_Key{path, size, clamp(int(sharp * 1000 + 0.5), min(4000 / size, 1000), max(512_000 / size, 1000))} // no letter is drawn smaller than 4 pixels nor bigger than 512
+	if f, ok := g.fonts.sized[key]; ok { return f }
 	file: ^Font_File
 	if path != "" {
 		file = font_file(path)
-		if file == nil { return font_at("", size) } // meanwhile
+		if file == nil { return font_at("", size, sharp) } // meanwhile
 	}
 	f := new(Font)
-	f.size = f32(size)
+	f.size, f.sharp = f32(size), f32(key.sharp) / 1000
 	f.builtin = file == nil
 	f.fallback = -1
 	if f.builtin {
@@ -96,7 +99,8 @@ font_at :: proc(path: string, wanted: int) -> ^Font {
 		f.ascent = f32(up) * scale
 		f.line_h = f.ascent - f32(down) * scale + f32(gap) * scale
 	}
-	g.fonts.sized[{strings.clone(path), size}] = f
+	key.path = strings.clone(path)
+	g.fonts.sized[key] = f
 	return f
 }
 
@@ -208,6 +212,8 @@ sheet_place :: proc(w, h: i32) -> (tex: ^Texture, x, y: i32, ok: bool) {
 	return fs.sheets[r.sheet].tex, r.x - w, r.y, true
 }
 
+HAIR :: f32(0.01) // of a pixel: what should be in 12 can be in 11.9999, and without a graphics card SDL would cut it to 11
+
 // A glyph of one of the faces of a font. Its `advance` is left for the caller: a shaper has its own.
 @(private)
 letter_by_glyph :: proc(f: ^Font, face: int, glyph: i32) -> Letter {
@@ -215,7 +221,7 @@ letter_by_glyph :: proc(f: ^Font, face: int, glyph: i32) -> Letter {
 	if l, ok := f.by_glyph[key]; ok { return l }
 	fc := f.faces[face]
 	l: Letter
-	gray, from, size, fits := glyph_picture(fc.file, glyph, fc.scale)
+	gray, from, size, fits := glyph_picture(fc.file, glyph, fc.scale * f.sharp)
 	if !fits { warn("the font %s has letters that cannot be drawn: it is damaged, or it is too old", fc.file.path) }
 	if len(gray) > 0 {
 		wide, tall := size.x + 2, size.y + 2 // with a pixel of air around it
@@ -230,8 +236,8 @@ letter_by_glyph :: proc(f: ^Font, face: int, glyph: i32) -> Letter {
 		l.tex = tex
 		l.uv0 = {f32(x + 1), f32(y + 1)} / SHEET
 		l.uv1 = {f32(x + 1 + size.x), f32(y + 1 + size.y)} / SHEET
-		l.p0 = {f32(from.x), f32(from.y)}
-		l.p1 = l.p0 + {f32(size.x), f32(size.y)}
+		l.p0 = {f32(from.x), f32(from.y)} / f.sharp
+		l.p1 = {f32(from.x + size.x) + HAIR, f32(from.y + size.y) + HAIR} / f.sharp
 	}
 	f.by_glyph[key] = l
 	return l
@@ -375,7 +381,7 @@ font_for_text :: proc(f: ^Font, text: string) -> ^Font {
 	if !f.builtin || len(fallback_fonts()) == 0 { return f }
 	for r in text {
 		if _, known := builtin_letter(r); known { continue }
-		for path in fallback_fonts() { if other := font_at(path, int(f.size)); !other.builtin { return other } }
+		for path in fallback_fonts() { if other := font_at(path, int(f.size), f.sharp); !other.builtin { return other } }
 		break
 	}
 	return f
@@ -405,20 +411,67 @@ line_width :: proc(f: ^Font, line: string) -> f32 {
 	return put_line(&glyphs, font_for_text(f, line), line, 0)
 }
 
+// Where to cut a line that does not fit in `room`: at the last space, or between two letters of those that are written without
+// any (or when a word alone is longer than that). `next` = where the following one begins.
+@(private = "file")
+line_cut :: proc(f: ^Font, line: string, room: f32) -> (end, next: int) {
+	loose :: proc(r: rune) -> bool { // of a writing that has no spaces
+		switch r {
+		case 0x2E80 ..= 0x9FFF, 0xAC00 ..= 0xD7AF, 0xF900 ..= 0xFAFF, 0xFE30 ..= 0xFE4F, 0xFF00 ..= 0xFFEF, 0x20000 ..= 0x3FFFF: return true
+		}
+		return false
+	}
+	fits :: proc(f: ^Font, text: string, room: f32) -> bool { return line_width(f, text) <= room }
+	last: rune
+	more := false
+	for r, i in line {
+		if i > 0 && (r == ' ' || r == '\t') && last != ' ' && last != '\t' || i > 0 && r != ' ' && (loose(r) || loose(last)) && !is_closing(r) {
+			if !fits(f, line[:i], room) { more = true; break }
+			end = i
+		}
+		last = r
+	}
+	if !more && fits(f, line, room) { return len(line), len(line) }
+	if end == 0 { // not even its first word
+		for r, i in line {
+			if i > 0 && !uni.is_mark(r) && !fits(f, line[:i], room) { break }
+			if i > 0 && !uni.is_mark(r) { end = i }
+		}
+		if end == 0 { return len(line), len(line) } // not even its first letter
+	}
+	next = end
+	for next < len(line) && (line[next] == ' ' || line[next] == '\t') { next += 1 }
+	return
+}
+
+// The signs that never begin a line.
+@(private = "file")
+is_closing :: proc(r: rune) -> bool {
+	switch r {
+	case '、', '。', '，', '．', '！', '？', '：', '；', '）', '」', '』', '】', '〉', '》', 'ー', '々', ')', '.', ',', '!', '?', ':', ';': return true
+	}
+	return false
+}
+
 // Puts the letters of a text (with '\n' between its lines) in their places. With `box_w` the lines are aligned inside that
-// width; without it, to the longest one. It lasts until the frame ends.
-layout_text :: proc(font: ^Font, text: string, align: Text_Align, box_w: f32) -> Text_Layout {
+// width; without it, to the longest one. `wrap`: those that are longer than that go on in the next line. It lasts until the frame ends.
+layout_text :: proc(font: ^Font, text: string, align: Text_Align, box_w: f32, wrap := false) -> Text_Layout {
 	f := font_for_text(font, text)
 	Line :: struct { first: int, width: f32 }
 	out := Text_Layout{glyphs = make([dynamic]Glyph, 0, len(text), context.temp_allocator)}
 	lines := make([dynamic]Line, context.temp_allocator)
 	width := box_w
 	rest := text
-	for line in strings.split_iterator(&rest, "\n") {
-		first := len(out.glyphs)
-		w := put_line(&out.glyphs, f, strings.trim_suffix(line, "\r"), f32(len(lines)) * f.line_h)
-		append(&lines, Line{first, w})
-		if box_w <= 0 { width = max(width, w) }
+	for whole in strings.split_iterator(&rest, "\n") {
+		for line, more := strings.trim_suffix(whole, "\r"), true; more; {
+			end, next := len(line), len(line)
+			if wrap && box_w > 0 { end, next = line_cut(f, line, box_w) }
+			first := len(out.glyphs)
+			w := put_line(&out.glyphs, f, line[:end], f32(len(lines)) * f.line_h)
+			append(&lines, Line{first, w})
+			if box_w <= 0 { width = max(width, w) }
+			line, more = line[next:], next < len(line)
+		}
 	}
 	if text == "" || strings.has_suffix(text, "\n") { append(&lines, Line{first = len(out.glyphs)}) }
 	for line, i in lines {
@@ -426,7 +479,7 @@ layout_text :: proc(font: ^Font, text: string, align: Text_Align, box_w: f32) ->
 		for &q in out.glyphs[line.first:i + 1 < len(lines) ? lines[i + 1].first : len(out.glyphs)] {
 			if f.builtin { q.p0.x += x; q.p1.x += x; continue }
 			size := q.p1 - q.p0 // on whole pixels, or they would look blurred
-			q.p0 = {math.floor(q.p0.x + x + 0.5), math.floor(q.p0.y + 0.5)}
+			q.p0 = {math.floor((q.p0.x + x) * f.sharp + 0.5), math.floor(q.p0.y * f.sharp + 0.5)} / f.sharp
 			q.p1 = q.p0 + size
 		}
 	}
@@ -435,7 +488,29 @@ layout_text :: proc(font: ^Font, text: string, align: Text_Align, box_w: f32) ->
 }
 
 draw_layout :: proc(t: Transform2D, layout: Text_Layout, c: Color) { draw_glyphs(t, layout.glyphs[:], c) }
-draw_written :: proc(t: Transform2D, w: ^Written, c: Color) { draw_glyphs(t, w.glyphs[:], c) }
+
+// The text of a node, with the line around its letters: the same ones below, moved to each side.
+draw_written :: proc(t: Transform2D, n: ^Node, c: Color) {
+	w, at := n.written, t
+	if t.x.y == 0 && t.y.x == 0 && w.sharp == w.seen && g.renderer != nil && !w.font.builtin { // its letters have the size they are seen with: they begin where a pixel of the screen does
+		scale: Vec2
+		SDL.RenderGetScale(g.renderer, &scale.x, &scale.y)
+		if scale.x > 0 && scale.y > 0 { at.o = {math.floor(t.o.x * scale.x + 0.5) + HAIR, math.floor(t.o.y * scale.y + 0.5) + HAIR} / scale }
+	}
+	if edge := with_alpha(n.edge_color, c.a); n.edge > 0 && edge.a > 0 {
+		round := n.edge >= 2 // a thin one also fills its corners
+		steps := round ? 16 : 8
+		for i in 0 ..< steps {
+			a := f32(i) * math.TAU / f32(steps)
+			to := Vec2{math.cos(a), math.sin(a)}
+			if !round { to = {math.round(to.x), math.round(to.y)} }
+			side := at
+			side.o = transform_xform(at, to * n.edge)
+			draw_glyphs(side, w.glyphs[:], edge)
+		}
+	}
+	draw_glyphs(at, w.glyphs[:], c)
+}
 
 @(private = "file")
 draw_glyphs :: proc(t: Transform2D, glyphs: []Glyph, c: Color) {
@@ -464,29 +539,48 @@ draw_glyphs :: proc(t: Transform2D, glyphs: []Glyph, c: Color) {
 Written :: struct {
 	text:   string,         // ours, like the letters
 	font:   ^Font,
+	sharp:  f32,            // how many pixels of the screen its letters were drawn for in each unit
+	seen:   f32,            // and how many it took the last time
 	age, fallback: int,     // of the letters (Fonts.age, fallback_epoch)
 	align:  Text_Align,
+	wrap:   bool,
 	width:  f32,
 	glyphs: [dynamic]Glyph,
 	size:   Vec2,           // of the box around the text
 	lo, hi: Vec2,           // the box of the letters: they may come out of the other one
 }
 
-label_text :: proc(n: ^Node) -> ^Written { return write_down(n, n.align, n.size.x) }
+// Without `sharp` it is only for knowing how big it is: the letters it has are good.
+label_text :: proc(n: ^Node, sharp := f32(0)) -> ^Written { return write_down(n, n.align, n.size.x, sharp) }
 
 // What a button says goes in one line as wide as its letters, but if that is more than `room` they are smaller: it has to fit in every language.
-button_text :: proc(n: ^Node, room: f32) -> ^Written { return write_down(n, .Center, max(room, 1), fit = true) }
+button_text :: proc(n: ^Node, room: f32, sharp := f32(0)) -> ^Written { return write_down(n, .Center, max(room, 1), sharp, fit = true) }
+
+// How many pixels of the screen each unit of the text of a node takes, there where `t` puts it, to draw its letters at that size. While it
+// changes (it grows, the camera comes closer, someone pulls from the window) the ones it has are good, unless they would look too big.
+sharp_for :: proc(n: ^Node, t: Transform2D) -> f32 {
+	scale := Vec2{1, 1}
+	if g.renderer != nil { SDL.RenderGetScale(g.renderer, &scale.x, &scale.y) }
+	now := math.round(clamp(max(linalg_len(t.x) * scale.x, linalg_len(t.y) * scale.y), 0.01, 100) * 1000) / 1000
+	if now != now { return 1 }
+	w := n.written
+	if w == nil { return now }
+	still := now == w.seen
+	w.seen = now
+	return still ? now : now > w.sharp * 1.5 ? now * 1.4 : w.sharp
+}
 
 @(private = "file")
-write_down :: proc(n: ^Node, align: Text_Align, width: f32, fit := false) -> ^Written {
-	f, text := get_font(n.font_path, n.font_size), display_text(n)
-	fallback_fonts() // they may be others now: the language changed
+write_down :: proc(n: ^Node, align: Text_Align, width, wanted: f32, fit := false) -> ^Written {
 	w := n.written
-	if w == nil { w = new(Written); n.written = w } else if w.font == f && w.age == g.fonts.age && w.fallback == fallback_epoch && w.align == align && w.width == width && w.text == text { return w }
-	l := layout_text(f, text, align, fit ? 0 : width)
-	if fit && l.size.x > width { l = layout_text(get_font(n.font_path, int(f32(n.font_size) * width / l.size.x)), text, align, 0) }
+	sharp := wanted > 0 ? wanted : w != nil ? w.sharp : 1
+	f, text := get_font(n.font_path, n.font_size, sharp = sharp), display_text(n)
+	fallback_fonts() // they may be others now: the language changed
+	if w == nil { w = new(Written); w.seen = wanted; n.written = w } else if w.font == f && w.age == g.fonts.age && w.fallback == fallback_epoch && w.align == align && w.wrap == n.wrap && w.width == width && w.text == text { return w }
+	l := layout_text(f, text, align, fit ? 0 : width, n.wrap)
+	if fit && l.size.x > width { l = layout_text(get_font(n.font_path, int(f32(n.font_size) * width / l.size.x), sharp = sharp), text, align, 0) }
 	if w.text != text { delete(w.text); w.text = strings.clone(text) }
-	w.font, w.age, w.fallback, w.align, w.width, w.size = f, g.fonts.age, fallback_epoch, align, width, l.size
+	w.font, w.sharp, w.age, w.fallback, w.align, w.wrap, w.width, w.size = f, sharp, g.fonts.age, fallback_epoch, align, n.wrap, width, l.size
 	clear(&w.glyphs)
 	append(&w.glyphs, ..l.glyphs[:])
 	w.lo, w.hi = {}, {}
@@ -507,5 +601,5 @@ label_free :: proc(n: ^Node) {
 
 draw_label :: proc(t: Transform2D, n: ^Node) {
 	if n.text == "" { return }
-	if w := label_text(n); batch_sees_box(t, w.lo, w.hi) { draw_glyphs(t, w.glyphs[:], n.color) }
+	if w := label_text(n, sharp_for(n, t)); batch_sees_box(t, w.lo - n.edge, w.hi + n.edge) { draw_written(t, n, n.color) }
 }

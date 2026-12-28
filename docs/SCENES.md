@@ -61,6 +61,18 @@ print(enemigo.scene)                                    # "enemigos/slime.nscn"
 
 El archivo se lee una sola vez, así que crear muchas copias cuesta poco. Mientras se desarrolla, si cambia se vuelve a leer.
 
+Esa primera vez sí se puede notar: leer un enemigo nuevo con sus dibujos y sus sonidos cuesta unas milésimas, y en mitad de la partida eso es un tirón.
+`Game.preload` lo lee antes, cuando da igual esperar un poco (el `_ready` del nivel, por ejemplo):
+
+```
+func _ready():
+    Game.preload("enemigos/jefe.nscn")             # la escena, sus scripts, sus dibujos y las escenas que tiene dentro
+    Game.preload(["sonidos", "enemigos"])          # o carpetas enteras
+```
+
+No crea nada ni ejecuta nada. Vale para escenas, scripts, imágenes, sonidos, modelos y fuentes; lo que ya estaba leído no se lee otra vez. Las escenas que
+solo se nombran (`siguiente = "nivel2.nscn"`) no se leen: son otro sitio.
+
 ## Lo que se queda fijo en la pantalla
 
 La `Camera2D` mueve el mundo entero. Para que algo no se mueva con ella, un marcador o una barra de vida, se le pone `overlay = true`:

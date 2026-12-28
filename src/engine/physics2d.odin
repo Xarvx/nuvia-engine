@@ -55,6 +55,7 @@ Rec2 :: struct {
 	twin:  bool, // dynamic: it is exactly where another one is
 	met:   struct { step, count: int }, // how many others it met in that step
 	mark:  int,  // touch_now
+	found: int,  // physics2d_near: its place among the ones it has seen, plus one
 
 	// Walker2D
 	carry:    Vec2,      // speed of the platform it stands on, or jumped from
@@ -81,11 +82,13 @@ P2 :: struct {
 	ground:  b2.BodyId,      // what the joints without a `b` hang from
 	root:    ^Node,          // the tree they were made from
 	rev:     int,
+	solid:   int,            // the last `solid_rev` it knows
 	epoch:   int,
 	look:    [dynamic]^Node, // they are not what they were: who touches them has to be looked at again after the step
 	step:    int,
 	marks:   int,
 	contacts: [dynamic]b2.ContactData, // room for contacts2d_of
+	room:    int,            // how many more pairs of shapes can meet
 }
 p2 := P2{gravity = {0, GRAVITY_2D}}
 
@@ -204,6 +207,7 @@ p2_sync :: proc(last := false) -> bool {
 	solid := nodes_of(.Solid_2D)
 	if !p2.ready && (len(solid) == 0 || !p2_init()) { return false }
 	up: Above
+	p2.solid = g.solid_rev
 	fresh := p2.root != g.root || p2.rev != g.tree_rev
 	if fresh {
 		p2.root, p2.rev = g.root, g.tree_rev
@@ -251,7 +255,9 @@ physics2d_step :: proc(dt: f32) {
 	walkers2d_step(dt)
 	for r in p2.recs { if r.going == .Going { b2.Body_SetTargetTransform(r.body, {p = r.at, q = rot_of(r.turn)}, dt, true) } }
 	p2.step += 1
+	p2.room = MOST_PAIRS - int(b2.World_GetCounters(p2.world).contactCount)
 	b2.World_Step(p2.world, dt, 4)
+	if p2.room <= 0 { warn("Physics2D: too many things touch at the same time, some go through others") }
 	poses2d_out()
 	snapped := joints2d_break()
 	// Scripts hear it when everything is already in its place. From here on they can do anything
@@ -274,7 +280,7 @@ poses2d_out :: proc() {
 			went_wild(n)
 			rec2_drop(r)
 			n.velocity, n.spin0.z = {}, 0
-			p2.rev = -1 // it has another one in the next step
+			p2.rev, p2.solid = -1, -1 // it has another one in the next step
 			continue
 		}
 		if r.twin { // two circles with the same centre have nowhere to go: a hair to one side is enough
@@ -374,11 +380,23 @@ MOVER_BIT :: u64(1) << 62
 @(private = "file")
 filter_of :: proc(n: ^Node) -> b2.Filter { return {categoryBits = u64(n.layer), maskBits = u64(n.mask) | (n.kind == .Walker2D ? 0 : MOVER_BIT)} }
 
-// Box2D asks it when two shapes come near for the first time, or again. A thousand bodies born at the same point would be half a million
-// pairs, and seconds without a frame: of the ones that are in its very middle, each one meets a few in every step, and that is enough to
-// push them apart. In a pile where each one has its place, all of them count.
+// Pairs of shapes that are near each other, at the same time. In 3D they are the same. With more, a step takes too long to play; and with
+// millions (a scene that puts itself inside again and again), Box2D asks for more memory than there is and falls.
+@(private = "file") MOST_PAIRS :: 65536
+
+// Box2D asks it when two shapes come near for the first time, or again.
 @(private = "file")
 on_meeting2d :: proc "c" (a, b: b2.ShapeId, _: rawptr) -> bool {
+	if p2.room <= 0 || !they_meet(a, b) { return false }
+	p2.room -= 1
+	return true
+}
+
+// A thousand bodies born at the same point would be half a million pairs, and seconds without a frame: of the ones that are in its very
+// middle, each one meets a few in every step, and that is enough to push them apart. In a pile where each one has its place, all of them
+// count.
+@(private = "file")
+they_meet :: proc "contextless" (a, b: b2.ShapeId) -> bool {
 	MOST :: 8
 	of :: proc "contextless" (s: b2.ShapeId) -> ^Rec2 { n := cast(^Node)b2.Shape_GetUserData(s); return n != nil ? n.rec2 : nil }
 	x, y := of(a), of(b)
@@ -754,13 +772,43 @@ seen_off2 :: proc(n: ^Node, shape: b2.ShapeId) -> Vec2 {
 	return between_away(n) ? node_global_transform(n).o - b2.Body_GetPosition(b2.Shape_GetBody(shape)) : {}
 }
 
+// Before a question that is not asked between two steps: before the first one, or about something that has just arrived.
+@(private = "file")
+p2_up_to_date :: proc() {
+	if p2.root == g.root && p2.solid == g.solid_rev { return }
+	away := between_back()
+	p2_sync()
+	if away { between_put() }
+}
+
+// What is solid around a place, the nearest first: the ones that have some of them less than `reach` away.
+physics2d_near :: proc(place: Vec2, reach: f32, mask := ALL_LAYERS) -> []^Node {
+	p2_up_to_date()
+	if !p2.ready || g.edit_mode || place - place != {} || !(reach >= 0) { return nil }
+	Look :: struct { ctx: runtime.Context, at: Vec2, reach: f32, mask: u32, found: [dynamic]Near }
+	see :: proc "c" (shape: b2.ShapeId, user: rawptr) -> bool {
+		look := (^Look)(user)
+		context = look.ctx
+		n := cast(^Node)b2.Shape_GetUserData(shape)
+		if n == nil || n.rec2 == nil || n.layer & look.mask == 0 || node_gone(n) { return true }
+		at := look.at - seen_off2(n, shape) // it is where it is seen
+		far := b2.Shape_TestPoint(shape, at) ? 0 : linalg_len(at - b2.Shape_GetClosestPoint(shape, at))
+		if far > look.reach { return true }
+		if n.rec2.found > 0 { near := &look.found[n.rec2.found - 1]; near.far = min(near.far, far); return true } // another part of the same one
+		append(&look.found, Near{n, far, linalg_len(at - b2.Body_GetPosition(b2.Shape_GetBody(shape)))})
+		n.rec2.found = len(look.found)
+		return true
+	}
+	look := Look{context, sane(place, FAR_2D), sane(reach, BIG_2D), mask, make([dynamic]Near, context.temp_allocator)}
+	box := look.reach + (g.between.on ? LEAP_2D * STEP_TIME : 0) + 0.01
+	_ = b2.World_OverlapAABB(p2.world, look.at, {-box, box}, {categoryBits = max(u64), maskBits = max(u64)}, see, &look)
+	for near in look.found { near.node.rec2.found = 0 }
+	return nearest_first(look.found[:])
+}
+
 // The first thing on the way, but for the one it starts in.
 physics2d_raycast :: proc(from, to: Vec2, mask := ALL_LAYERS) -> (pos, normal: Vec2, node: ^Node, ok: bool) {
-	if p2.root != g.root || p2.rev != g.tree_rev { // before the first step, or about something that has just arrived
-		away := between_back()
-		p2_sync()
-		if away { between_put() }
-	}
+	p2_up_to_date()
 	start := sane(from, FAR_2D)
 	way := sane(to - from, FAR_2D)
 	if !p2.ready || g.edit_mode || way == {} { return }
@@ -769,7 +817,7 @@ physics2d_raycast :: proc(from, to: Vec2, mask := ALL_LAYERS) -> (pos, normal: V
 		context = runtime.default_context()
 		n := cast(^Node)b2.Shape_GetUserData(shape)
 		h := (^Hit)(user)
-		if fraction == 0 || n == nil || n.freed || n.layer & h.mask == 0 { return -1 }
+		if fraction == 0 || n == nil || n.layer & h.mask == 0 || node_gone(n) { return -1 }
 		off := seen_off2(n, shape) // what it starts in, or runs into, is where it is seen
 		if off != {} && b2.Shape_TestPoint(shape, h.start - off) { return -1 }
 		h.pos, h.normal, h.node = point + off, normal, n

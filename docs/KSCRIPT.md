@@ -139,6 +139,12 @@ Lo que no vale se dice con su línea y no cambia nada: `position = 3` da *'posit
 
 Crear: `var n = ColorRect.new()`. Escenas: `Game.instantiate("enemy.nscn")`, `Game.change_scene("level2.nscn")`; ver SCENES.md.
 
+**Lo que se cambia en un nodo se queda en él**, también una parte: `position.x += 5`, `$Halo.modulate.a = 0.5`, `$Wall.points[2] = Vec2(40, 0)`,
+`$Fire.colors.append("#ffffff")`. Si antes se guarda en una variable (`var p = $Wall.points`), la variable tiene su propia copia.
+
+**Un color** es una lista de cuatro números de 0 a 1, `[rojo, verde, azul, opaco]`, y sus partes se llaman `r`, `g`, `b` y `a`. Donde va un color se puede escribir
+también como texto: `"#ff8800"`, o `"#ff880080"` medio transparente.
+
 **Un nodo liberado cuenta como `null`** para quien lo guardara: `if target:` basta para saber si sigue ahí, y `target == null` es cierto. Usarlo (leer una propiedad, llamar a un método) es un error que dice qué nodo era.
 
 ### Label (texto)
@@ -148,8 +154,8 @@ Las letras integradas son finas y sencillas, y tienen los signos de los idiomas 
 ## Globales
 
 - `Input`: acciones, teclas, ratón, dedos y mandos (INPUT.md, con los nodos `TouchButton`, `Joystick` y `Menu`).
-- `Game`: `quit()`, `change_scene(archivo)`, `instantiate(archivo)`, `paused` (SAVE.md), `time`, `fps`, `screen_size`, `touch_available`, `root`,
-  `gc_collect()`, `gc_objects`, `gc_collections` (GC.md; la memoria se libera sola).
+- `Game`: `quit()`, `change_scene(archivo)`, `instantiate(archivo)`, `preload(archivo o carpeta)` (SCENES.md), `paused`, `speed` (SAVE.md), `time`, `fps`,
+  `screen_size`, `fullscreen` (2D.md), `background`, `tween(...)` (FLUX.md), `touch_available`, `root`, `gc_collect()`, `gc_objects`, `gc_collections` (GC.md; la memoria se libera sola).
 - `Flux`: animar cualquier cosa a lo largo del tiempo (FLUX.md). `Save`: guardar partidas (SAVE.md). `Audio`: sonido (AUDIO.md).
 - `Physics2D` y `Physics3D`: rayos y gravedad (PHYSICS.md, PHYSICS3D.md). `Locale`, `tr()` y `tr_n()`: idiomas (I18N.md).
 
@@ -168,9 +174,11 @@ Si una función parece hecha para que la llame el motor y nadie la llama (`_proc
 | Qué | Hasta dónde | Y después |
 |---|---|---|
 | Una llamada del motor (`_process`, una señal...) | 20 millones de pasos (vueltas de bucle y llamadas) o 10 segundos | Termina con un error. Si le pasa tres veces a la misma función, no se llama más hasta que cambie el script. |
-| Listas y textos que deja atrás una sola llamada | unos 128 MB | Termina con un error. |
+| Listas y textos que deja atrás una sola llamada | unos 256 MB | Termina con un error. |
+| Todos los `_process` de un fotograma, juntos | 3 segundos o 256 MB | Los que faltan esperan al fotograma siguiente, y van los primeros. Se avisa una vez, con el script que más se repite. |
 | Llamadas unas dentro de otras | 1 000 (menos en Android, donde la pila es más pequeña) | Termina con un error. |
 | Nodos que existen a la vez | 100 000 (con 10 000 en escena ya se avisa) | `new()` e `instantiate()` dan un error. |
+| Una escena dentro de sí misma | 64 veces; con 10 000 nodos en el juego, ninguna más | `add_child` da un error: para empezar otra vez una escena está `Game.change_scene`. |
 | Lo que escriben `print` y los avisos | 10 000 líneas o 1 MB de golpe, y una décima parte más cada segundo | Lo que sobra no se escribe, y se dice cuántas líneas faltan. |
 
 Mientras una función trabaja, el juego espera: `while Game.time - start < 2:` no espera dos segundos, no termina nunca. Para hacer algo más tarde, cuenta el tiempo en `_process(delta)` o usa `Flux.new().wait(2).call(self.name)`; si hay mucho que hacer, haz una parte en cada fotograma.

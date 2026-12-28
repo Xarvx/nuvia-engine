@@ -3,6 +3,7 @@ package engine
 import "base:runtime"
 import "core:encoding/endian"
 import "core:fmt"
+import "core:slice"
 import "core:strings"
 import "../uni"
 
@@ -124,6 +125,20 @@ vfs_read_temp :: proc(path: string) -> ([]byte, bool) { return vfs_read(path, co
 vfs_text :: proc(path: string) -> (string, bool) {
 	data, ok := vfs_read_temp(path)
 	return uni.text_of(data), ok
+}
+
+// The files that there are in a folder and in the ones inside it, in alphabetical order. (In the temp allocator.)
+vfs_below :: proc(folder: string) -> []string {
+	out := make([dynamic]string, context.temp_allocator)
+	p := normalize_path(folder)
+	if p == "" || p == ".." || strings.has_prefix(p, "../") { return nil }
+	if vfs.pack != nil {
+		for name in vfs.entries { if len(name) > len(p) && name[len(p)] == '/' && strings.equal_fold(name[:len(p)], p) { append(&out, name) } }
+	} else if files, ok := project_files(fmt.tprintf("%s/%s", vfs.root, p)); ok {
+		for f in files { append(&out, fmt.tprintf("%s/%s", p, f.rel)) }
+	}
+	slice.sort(out[:])
+	return out[:]
 }
 
 vfs_exists :: proc(path: string) -> bool {

@@ -9230,3 +9230,80 @@ ja = 元に戻りました。まだ保存されていません
 zh = 内容已经恢复，但还没有保存
 zh-TW = 內容已經恢復，但還沒有儲存
 ko = 다시 돌아왔습니다. 아직 저장되지 않았습니다
+
+[Y sort]
+es = Orden por Y
+pt = Ordem por Y
+fr = Tri par Y
+de = Nach Y ordnen
+ru = Порядок по Y
+ja = Y 順に描画
+zh = 按 Y 排序
+zh-TW = 依 Y 排序
+ko = Y 순 정렬
+
+[Flip]
+es = Voltear
+pt = Virar
+fr = Retourner
+de = Spiegeln
+ru = Отразить
+ja = 左右反転
+zh = 翻转
+zh-TW = 翻轉
+ko = 좌우 반전
+
+[Fill]
+es = Relleno
+pt = Preenchimento
+fr = Remplissage
+de = Füllung
+ru = Заливка
+ja = 塗り
+zh = 填充
+zh-TW = 填充
+ko = 채우기
+
+[Full screen]
+es = Pantalla completa
+pt = Tela cheia
+fr = Plein écran
+de = Vollbild
+ru = Во весь экран
+ja = 全画面
+zh = 全屏
+zh-TW = 全螢幕
+ko = 전체 화면
+
+[Wrap]
+es = Varias líneas
+pt = Várias linhas
+fr = Plusieurs lignes
+de = Umbrechen
+ru = Перенос строк
+ja = 折り返し
+zh = 自动换行
+zh-TW = 自動換行
+ko = 줄 바꿈
+
+[Outline]
+es = Contorno
+pt = Contorno
+fr = Contour
+de = Umriss
+ru = Контур
+ja = 縁取り
+zh = 描边
+zh-TW = 外框線
+ko = 외곽선
+
+[Outline color]
+es = Color del contorno
+pt = Cor do contorno
+fr = Couleur du contour
+de = Umrissfarbe
+ru = Цвет контура
+ja = 縁取りの色
+zh = 描边颜色
+zh-TW = 外框線顏色
+ko = 외곽선 색

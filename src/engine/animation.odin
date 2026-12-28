@@ -21,7 +21,7 @@ sprite_cell_size :: proc(n: ^Node) -> Vec2 {
 	return n.texture.size
 }
 
-// uv rectangle (min, max) of the current frame
+// Where the current frame is in the picture, from its top left corner to the opposite one.
 sprite_uv :: proc(n: ^Node) -> [2]Vec2 {
 	if n.kind != .AnimatedSprite2D { return {{0, 0}, {1, 1}} }
 	h, v := max(n.hframes, 1), max(n.vframes, 1)

@@ -40,11 +40,44 @@ window_open :: proc(editor: bool) -> bool {
 		fmt.printfln("display: window %dx%d, renderer output %dx%d, logical %dx%d", w, h, ow, oh, g.project.width, g.project.height)
 	} else {
 		if os.get_env("NUVIA_HIDDEN", context.temp_allocator) == "" { // for tests: everything goes on, out of sight
+			if !editor { window_grow() }
 			SDL.ShowWindow(g.window)
 			window_fit()
 		}
 	}
+	if !editor && g.project.fullscreen { window_set_full(true) }
 	return true
+}
+
+// How many times bigger than the game its window opens: the ones of big pixels would be a stamp on the screens of today. Always
+// whole times, so that all the pixels are the same, and leaving a good part of the screen (`room`) free.
+window_times :: proc(w, h: int, room: [2]int) -> int { return max(min(room.x * 3 / 4 / max(w, 1), room.y * 3 / 4 / max(h, 1)), 1) }
+
+@(private = "file")
+window_grow :: proc() {
+	room: SDL.Rect
+	if SDL.GetDisplayUsableBounds(max(SDL.GetWindowDisplayIndex(g.window), 0), &room) != 0 { return }
+	times := i32(window_times(g.project.width, g.project.height, {int(room.w), int(room.h)}))
+	if times < 2 { return }
+	SDL.SetWindowSize(g.window, i32(g.project.width) * times, i32(g.project.height) * times)
+	SDL.SetWindowPosition(g.window, SDL.WINDOWPOS_CENTERED, SDL.WINDOWPOS_CENTERED)
+}
+
+// Over the whole screen, without a frame. On a phone it always is, and it cannot be otherwise.
+window_full :: proc() -> bool {
+	when ODIN_PLATFORM_SUBTARGET == .Android { return true } else {
+		if g.window == nil { return g.full }
+		flags := SDL.GetWindowFlags(g.window)
+		return .SHOWN in flags ? .FULLSCREEN in flags : g.full
+	}
+}
+
+window_set_full :: proc(on: bool) {
+	g.full = on
+	when ODIN_PLATFORM_SUBTARGET != .Android {
+		if g.window == nil || .SHOWN not_in SDL.GetWindowFlags(g.window) { return } // a test
+		SDL.SetWindowFullscreen(g.window, on ? SDL.WINDOW_FULLSCREEN_DESKTOP : {})
+	}
 }
 
 // A window that is bigger than the screen gets smaller, with the same shape: a game draws to its own size anyway.
@@ -77,7 +110,7 @@ renderer_open :: proc(editor: bool) -> bool {
 // given all of it again; until it can be, nothing is drawn.
 renderer_again :: proc() {
 	if g.renderer != nil { SDL.DestroyRenderer(g.renderer) } // and its textures
-	for _, t in g.textures { t.handle = nil }
+	for _, t in g.textures { t.handle = nil; if t.white != nil { t.white.handle = nil } }
 	g.specks.handle = nil
 	for s in g.fonts.sheets { s.tex.handle = nil }
 	r3d.tex = nil

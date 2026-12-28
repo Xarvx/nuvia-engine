@@ -124,6 +124,24 @@ solids_overlap :: proc(a, b: ^Solid3) -> bool {
 	return true // nobody can tell: it is right at the edge
 }
 
+// How far a place is from a solid. 0 = it is inside. (The same, with a single point as `b`, until it cannot get any nearer.)
+solid_far :: proc(s: ^Solid3, place: Vec3) -> f32 {
+	near := s.o - place
+	corners: [4]Vec3
+	count := 0
+	for _ in 0 ..< 32 {
+		far := vlen(near)
+		if far < 1e-5 { return 0 }
+		corner := farthest(s, near / -far) - place
+		if far - vdot(corner, near) / far < 1e-4 * max(far, 1) { return far }
+		corners[count] = corner
+		count += 1
+		near = nearest_of(&corners, &count)
+		if count == 4 { return 0 } // it is among them
+	}
+	return vlen(near)
+}
+
 // The point nearest to the origin of what is between some corners, which keeps only the ones it depends on. All four = the origin is inside.
 @(private = "file")
 nearest_of :: proc(c: ^[4]Vec3, count: ^int) -> Vec3 {

@@ -21,6 +21,35 @@ fallbacks :: proc(paths: ..string) {
 @(private = "file")
 width :: proc(font: ^engine.Font, text: string) -> f32 { return engine.layout_text(font, text, .Left, 0).size.x }
 
+// What does not fit goes on in the next line, by whole words; nothing is lost but the spaces where it is cut.
+@(test)
+lines_that_go_on :: proc(t: ^testing.T) {
+	with_game(t, proc(t: ^testing.T) {
+		engine.vfs_mount_dir(LANGUAGES)
+		lines :: proc(f: ^engine.Font, text: string, room: f32) -> int { return int(engine.layout_text(f, text, .Left, room, wrap = true).size.y / f.line_h + 0.5) }
+		for path in ([]string{"", "fonts/NotoSans.ttf", "fonts/NotoSansJP.ttf"}) {
+			f := engine.get_font(path, 20)
+			text := "one two three four"
+			room := width(f, "one two") + 0.5
+			testing.expect_value(t, lines(f, text, 1000), 1)
+			testing.expect_value(t, lines(f, text, 0), 1) // without a box there is nothing to go by
+			testing.expect_value(t, lines(f, text, max(room, width(f, "three") + 0.5)), 3)
+			testing.expect_value(t, lines(f, "one\n\ntwo\n", room), 4)
+			testing.expect_value(t, lines(f, "", room), 1)
+			all := len(engine.layout_text(f, text, .Left, 0).glyphs)
+			for i in 1 ..= 60 { // whatever the width is, all its letters are there, and none out of the box unless it is alone in its line
+				l := engine.layout_text(f, text, .Left, f32(i) * 4, wrap = true)
+				testing.expect_value(t, len(l.glyphs), all)
+				for q in l.glyphs { testing.expectf(t, i < 5 || q.p1.x <= f32(i) * 4 + 2, "%s %v: %v", path, i * 4, q.p1.x) }
+			}
+		}
+		// a writing without spaces is cut anywhere, but no line begins with the sign that ends a sentence
+		f := engine.get_font("fonts/NotoSansJP.ttf", 20)
+		testing.expect_value(t, lines(f, "日本語。日本語。", width(f, "日本語") + 1), 3) // 日本, 語。日, 本語。
+		testing.expect_value(t, lines(f, "日本語日本語", width(f, "日本語") + 1), 2)
+	})
+}
+
 @(test)
 letters_without_a_font :: proc(t: ^testing.T) {
 	with_game(t, proc(t: ^testing.T) {

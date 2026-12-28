@@ -335,6 +335,8 @@ METHODS_OF := #partial [Type]bit_set[Method; u64] {
 	.Vec3 = {.length, .length_squared, .normalized, .limit, .dot, .cross, .distance_to, .lerp, .abs},
 }
 
+CHANGES_LIST :: bit_set[Method; u64]{.clear, .append, .push_back, .pop_back, .pop_front, .insert, .remove_at, .erase, .reverse, .shuffle, .sort, .sort_by}
+
 method_names :: proc(t: Type, out: ^[dynamic]string) {
 	names := reflect.enum_field_names(Method)
 	for m in METHODS_OF[t] { append(out, names[m]) }
@@ -391,8 +393,8 @@ array_method :: proc(it: ^Interp, a: ^Array, m: Method, args: []Value, line: int
 	case .clear:    clear(&a.items); return nil, true
 	case .append, .push_back:
 		if len(a.items) >= MAX_LIST { rt_error(it, line, "this list is too long"); return nil, true }
+		gc.since += cap(a.items) == 0 ? FIRST_ITEMS : len(args)
 		append(&a.items, ..args)
-		gc.since += len(args)
 		return nil, true
 	case .pop_back:
 		if len(a.items) == 0 { rt_error(it, line, "pop_back() of an empty list"); return nil, true }
@@ -408,7 +410,10 @@ array_method :: proc(it: ^Interp, a: ^Array, m: Method, args: []Value, line: int
 		at, ok := arg(it, "insert", args, 0, i64, line)
 		n := i64(len(a.items))
 		if ok && (at < -n || at > n) { rt_error(it, line, "insert(%d): the list only has %d element(s)", at, n); ok = false }
-		if ok { inject_at(&a.items, int(at < 0 ? at + n : at), args[1]) }
+		if ok {
+			gc.since += cap(a.items) == 0 ? FIRST_ITEMS : 1
+			inject_at(&a.items, int(at < 0 ? at + n : at), args[1])
+		}
 		return nil, true
 	case .remove_at:
 		i, ok := place_arg(it, "remove_at", args, len(a.items), line)

@@ -40,5 +40,15 @@ Lo que deba seguir vivo, como el menú de pausa, lleva `while_paused = true` (en
 dentro. Los botones y los menús funcionan siempre, así que a una pausa hecha con un `Menu` no le hace falta (docs/INPUT.md, `examples/menus`).
 Cambiar de escena quita la pausa.
 
+## `Game.speed`
+
+```
+Game.speed = 0.3
+Flux.new().wait(0.2).call(self.as_before)     # 0.2 segundos del juego: aquí, casi 0.7 de los de verdad
+```
+Lo deprisa que va el tiempo del juego: 1 es lo normal, 0.3 cámara lenta y 2 el doble de rápido (de 0.01 a 10; para pararlo del todo está `Game.paused`).
+Van con él los scripts (`delta` ya viene cambiado), la física, los `Flux`, las animaciones, las partículas y `Game.time`. No van los sonidos ni los
+controles. Lo que sigue vivo en una pausa (`while_paused`) va siempre a su paso. Cambiar de escena lo deja en 1.
+
 ## Estado
 Probado en Windows con una partida entera de `examples/sparks` jugada de principio a fin con toques simulados. En un Galaxy S25 Ultra: la partida sigue ahí después de cerrar la app a la fuerza. En Linux (Ubuntu en WSL2): partida entera, se guarda en `~/.local/share/Nuvia/<nombre>/`. macOS: sin verificar.

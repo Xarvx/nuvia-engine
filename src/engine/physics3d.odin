@@ -79,6 +79,7 @@ P3 :: struct {
 	joints:  [dynamic]^Joint3_Rec,
 	root:    ^Node,          // the tree they were made from
 	rev:     int,
+	solid:   int,            // the last `solid_rev` it knows
 	epoch:   int,
 	stamps:  int,
 	look:    [dynamic]^Node, // they are not what they were: who touches them has to be looked at again after the step
@@ -253,6 +254,7 @@ p3_sync :: proc(last := false) -> bool {
 	solid := nodes_of(.Solid_3D)
 	if p3.sys == nil && (len(solid) == 0 || !p3_init()) { return false }
 	up: Above3
+	p3.solid = g.solid_rev
 	fresh := p3.root != g.root || p3.rev != g.tree_rev
 	if fresh {
 		p3.root, p3.rev = g.root, g.tree_rev
@@ -336,7 +338,7 @@ poses3d_out :: proc() {
 			went_wild(n)
 			rec3_drop(r)
 			n.vel3, n.spin0 = {}, {}
-			p3.rev = -1 // it has another body in the next step
+			p3.rev, p3.solid = -1, -1 // it has another body in the next step
 			continue
 		}
 		between_note(r.node, true)
@@ -430,7 +432,7 @@ Filter3 :: struct {
 @(private = "file")
 on_filter :: proc "c" (user: rawptr, body: rawptr) -> bool {
 	f, r := (^Filter3)(user), (^Rec3)(uintptr(Body_GetUserData(body)))
-	if r == nil || r.node == nil || r.node.freed || r.node.layer & f.mask == 0 || (f.only != nil && r != f.only) { return false }
+	if r == nil || r.node == nil || r.node.layer & f.mask == 0 || (f.only != nil && r != f.only) || node_gone(r.node) { return false }
 	for x in f.but { if x == nil { break } else if x == r { return false } }
 	if f.me != nil {
 		if r.node.kind == .Walker3D { return false }
@@ -763,7 +765,7 @@ cast3 :: proc(start, way: Vec3, how: Ray_Settings, what: Filter3) -> (hit: Ray_H
 
 // The first thing on the way, but for the one it starts in.
 physics3d_raycast :: proc(from, to: Vec3, mask := ALL_LAYERS) -> (pos, normal: Vec3, node: ^Node, ok: bool) {
-	if p3.root != g.root || p3.rev != g.tree_rev { // before the first step, or about something that has just arrived
+	if p3.root != g.root || p3.solid != g.solid_rev { // before the first step, or about something that has just arrived
 		away := between_back()
 		p3_sync()
 		if away { between_put() }

@@ -63,6 +63,7 @@ INSPECTOR := []Section{
 		{label = "Rotation", prop = "rotation", step = 0.5, format = "%.1f deg"},
 		{label = "Scale", prop = "scale", step = 0.01, format = "%.2f"},
 		{label = "Z index", prop = "z_index", step = 0.1, format = "%.0f"},
+		{label = "Y sort", prop = "y_sort"},
 		{label = "Overlay", prop = "overlay"},
 	}},
 	{title = "Transform 3D", kinds = engine.KINDS_3D, rows = {
@@ -77,7 +78,10 @@ INSPECTOR := []Section{
 		{label = "Size", prop = "size", step = 1, format = "%.1f"},
 		{label = "Border", prop = "border", step = 0.2, format = "%.0f", only = pictured},
 		{label = "Centered", prop = "centered"},
+		{label = "Flip", prop = "flip"},
 		{label = "Modulate", prop = "modulate"},
+		{label = "Fill", prop = "fill"},
+		{label = "Glow", prop = "glow", step = 0.01, format = "%.2f"},
 	}},
 	{kinds = {.AnimatedSprite2D}, rows = {
 		{label = "Texture", prop = "texture", files = PICTURE_FILES, choose = "Choose an image"},
@@ -92,7 +96,10 @@ INSPECTOR := []Section{
 		{label = "Loop", prop = "loop"},
 		{label = "Size", prop = "size", step = 1, format = "%.1f"},
 		{label = "Centered", prop = "centered"},
+		{label = "Flip", prop = "flip"},
 		{label = "Modulate", prop = "modulate"},
+		{label = "Fill", prop = "fill"},
+		{label = "Glow", prop = "glow", step = 0.01, format = "%.2f"},
 	}},
 	{kinds = {.ColorRect}, rows = {
 		{label = "Size", prop = "size", step = 1, format = "%.1f"},
@@ -104,7 +111,10 @@ INSPECTOR := []Section{
 		{label = "Font size", prop = "font_size", step = 0.2, format = "%.0f"},
 		{label = "Align", prop = "align"},
 		{label = "Box size", prop = "size", step = 1, format = "%.1f"},
+		{label = "Wrap", prop = "wrap"},
 		{label = "Color", prop = "color"},
+		{label = "Outline", prop = "outline", step = 0.1, format = "%.1f"},
+		{label = "Outline color", prop = "outline_color"},
 		{label = "Translate", prop = "translate"},
 	}},
 	{kinds = {.TileMap}, rows = {
@@ -175,6 +185,8 @@ INSPECTOR := []Section{
 		{label = "Border", prop = "border", step = 0.2, format = "%.0f", only = pictured},
 		{label = "Color", prop = "color"},
 		{label = "Text color", prop = "text_color"},
+		{label = "Outline", prop = "outline", step = 0.1, format = "%.1f"},
+		{label = "Outline color", prop = "outline_color"},
 		{label = "Font", prop = "font", files = FONT_FILES, choose = "Choose a font"},
 		{label = "Font size", prop = "font_size", step = 0.2, format = "%.0f"},
 		{label = "Translate", prop = "translate"},
@@ -490,13 +502,13 @@ name_cell :: proc(ctx: ^mu.Context, label, name: string, changed, inside: bool) 
 
 // ---------------- numbers ----------------
 
-// Widths for a label + n equal fields (microui needs explicit widths: a bare -1 would swallow the whole row).
+// Widths for a label + n equal fields. The last one goes to the edge, as the ones of text do.
 field_widths :: proc(ctx: ^mu.Context, n: int, out: []i32) {
 	body := mu.get_current_container(ctx).body.w
-	avail := body - label_w - i32(n + 1) * ctx.style.spacing - 2 * ctx.style.padding
-	w := max(avail / i32(n), 24)
+	avail := body - label_w - i32(n) * ctx.style.spacing - 2 * ctx.style.padding
 	out[0] = label_w
-	for i in 1 ..= n { out[i] = w }
+	for i in 1 ..< n { out[i] = max(avail / i32(n), 24) }
+	out[n] = -1
 }
 
 @(private = "file")
@@ -896,7 +908,7 @@ layers_rows :: proc(ctx: ^mu.Context, label: string, n: ^Node, p: ^engine.Prop) 
 @(private = "file")
 name_row :: proc(ctx: ^mu.Context, n: ^Node) {
 	mu.layout_row(ctx, {label_w, -1}, 0)
-	mu.label(ctx, T("Name"))
+	name_cell(ctx, T("Name"), "", false, false)
 	if n.from != nil { mu.label(ctx, n.name); return } // it is said in the scene that brought it
 	if name, given := text_field(ctx, "name", n.name); given { rename_node(n, name) }
 }
@@ -904,11 +916,11 @@ name_row :: proc(ctx: ^mu.Context, n: ^Node) {
 @(private = "file")
 type_rows :: proc(ctx: ^mu.Context, n: ^Node) {
 	mu.layout_row(ctx, {label_w, -1}, 0)
-	mu.label(ctx, T("Type"))
+	name_cell(ctx, T("Type"), "", false, false)
 	mu.label(ctx, engine.NODE_KIND_NAMES[n.kind])
 	if n.scene_path != "" {
 		mu.layout_row(ctx, {label_w, -1}, 0)
-		mu.label(ctx, T("Scene"))
+		name_cell(ctx, T("Scene"), "", false, false)
 		if link(ctx, n.scene_path, T("Open that scene: what is changed there changes in all the places where it is used")) { request_open(n.scene_path) }
 		if n.from == nil {
 			mu.layout_row(ctx, {label_w, -1}, 0)
@@ -918,7 +930,7 @@ type_rows :: proc(ctx: ^mu.Context, n: ^Node) {
 	}
 	if n.from != nil {
 		mu.layout_row(ctx, {label_w, -1}, 0)
-		mu.label(ctx, T("Part of"))
+		name_cell(ctx, T("Part of"), "", false, false)
 		if link(ctx, n.from.scene_path, T("Open that scene: what is changed there changes in all the places where it is used")) { request_open(n.from.scene_path) }
 	}
 }

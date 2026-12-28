@@ -83,6 +83,7 @@ PROPS := [?]Prop{
 	{name = "scale", kinds = KINDS_2D, type = .Vec2, at = offset_of(Node, scale)},
 	{name = "overlay", kinds = KINDS_OVERLAY, type = .Bool, at = offset_of(Node, overlay), after = body_changed},
 	{name = "z_index", kinds = KINDS_2D, type = .Int, at = offset_of(Node, z_index)},
+	{name = "y_sort", kinds = KINDS_2D, type = .Bool, at = offset_of(Node, y_sort)},
 	{name = "global_position", kinds = KINDS_2D, type = .Vec2, flags = {.Unsaved, .Place},
 		get = proc(n: ^Node) -> ks.Value { return world_flip(node_global_transform(n).o) },
 		set = proc(n: ^Node, v: ks.Value) -> string { node_put_at(n, v.(ks.Vec2)); return "" }},
@@ -140,9 +141,12 @@ PROPS := [?]Prop{
 	{name = "size", kinds = KINDS_BODY2D + {.Zone2D, .TouchButton}, type = .Vec2, at = offset_of(Node, size)},
 	{name = "points", kinds = {.Shape2D, .Zone2D}, type = .Own, get = outline_points_value, set = outline_set_points},
 	{name = "centered", kinds = KINDS_SPRITE, type = .Bool, at = offset_of(Node, centered)},
+	{name = "flip", kinds = KINDS_SPRITE, type = .Bool, at = offset_of(Node, flip)},
 	{name = "tile_size", kinds = {.TileMap}, type = .Vec2, at = offset_of(Node, tile_size), lo = 1, hi = ENDLESS, after = tm_changed},
 	{name = "solid_tiles", kinds = {.TileMap}, type = .Text, at = offset_of(Node, solid_tiles), set = tm_set_solid},
 	{name = "modulate", also = "color", kinds = KINDS_SPRITE + {.TileMap}, type = .Color, at = offset_of(Node, color)},
+	{name = "fill", kinds = KINDS_SPRITE, type = .Color, at = offset_of(Node, color2)},
+	{name = "glow", kinds = KINDS_SPRITE, type = .Float, at = offset_of(Node, glow), hi = 1},
 	{name = "map_offset", kinds = {.TileMap}, type = .Vec2, at = offset_of(Node, map_offset), get = proc(n: ^Node) -> ks.Value { return tm_offset(n) }},
 	{name = "map", kinds = {.TileMap}, type = .Text, get = proc(n: ^Node) -> ks.Value { return tm_text(n) }, set = tm_set_text},
 	{name = "zoom", kinds = {.Camera2D}, type = .Float, at = offset_of(Node, zoom), lo = 0.01, hi = ENDLESS},
@@ -237,6 +241,9 @@ PROPS := [?]Prop{
 	{name = "font_size", kinds = KINDS_TEXT, type = .Int, at = offset_of(Node, font_size), lo = 1, hi = 512},
 	{name = "align", kinds = {.Label}, type = .Choice, at = offset_of(Node, align), names = align_names},
 	{name = "size", kinds = {.Label}, type = .Vec2, at = offset_of(Node, size)},
+	{name = "wrap", kinds = {.Label}, type = .Bool, at = offset_of(Node, wrap)},
+	{name = "outline", kinds = KINDS_TEXT, type = .Float, at = offset_of(Node, edge), hi = 64},
+	{name = "outline_color", kinds = KINDS_TEXT, type = .Color, at = offset_of(Node, edge_color)},
 	{name = "text_size", kinds = {.Label}, type = .Vec2, flags = {.Read, .Unsaved}, get = label_text_size},
 	{name = "radius", kinds = {.Joystick}, type = .Float, at = offset_of(Node, radius), hi = ENDLESS, flags = {.Above}},
 	{name = "deadzone", kinds = {.Joystick}, type = .Float, at = offset_of(Node, deadzone), hi = 0.95},
@@ -572,7 +579,7 @@ ALIGN_NAMES := [Text_Align]string{.Left = "left", .Center = "center", .Right = "
 
 // It is among the solid ones now, or it is not (lists.odin).
 @(private = "file")
-body_changed :: proc(n: ^Node) { tree_changed() }
+body_changed :: proc(n: ^Node) { tree_changed(); solid_came() }
 
 // Puts it at a place of the world, wherever its parent is.
 node_put_at :: proc(n: ^Node, place: Vec2) {

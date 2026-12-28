@@ -228,7 +228,7 @@ draw_button :: proc(t: Transform2D, c: ^Node) {
 		draw_quad(t, size * -0.5, size, with_alpha(color, c.ctl_down ? 0.7 : 0.3), nil)
 	}
 	if c.text != "" {
-		w := button_text(c, abs(size.x) - 8)
-		draw_written(transform_mul(t, {x = {1, 0}, y = {0, 1}, o = w.size * -0.5}), w, ink)
+		w := button_text(c, abs(size.x) - 8, sharp_for(c, t))
+		draw_written(transform_mul(t, {x = {1, 0}, y = {0, 1}, o = w.size * -0.5}), c, ink)
 	}
 }

@@ -4,9 +4,14 @@ Mark & sweep preciso sobre todo lo que un script puede crear en el heap: `Array`
 
 ## Cuándo se ejecuta
 
-Sólo en un **punto seguro**: al final de cada fotograma (`engine.step`), cuando no hay ningún marco de script activo. Se dispara cuando la presión de asignación desde la última recogida (`gc.since`) supera lo que quedó vivo tras la última (y al menos 2 MB). Se cuenta en unidades de 32 bytes, lo que cada cosa ocupa de verdad: una lista de un millón de números pesa más que cien vacías, y un nodo, lo suyo. Un script no puede recolectar a mitad de una llamada: `Game.gc_collect()` sólo *solicita* una recogida que se hace al final del fotograma.
+Sólo en un **punto seguro**: al final de cada fotograma (`engine.step` llama a `ks.gc_step`), cuando no hay ningún marco de script activo. Se dispara cuando la presión de asignación desde la última recogida (`gc.since`) supera lo que quedó vivo tras la última (y al menos 6 MB). Se cuenta en unidades de 32 bytes, lo que cada cosa pide de verdad al sistema: una lista de un millón de números pesa más que cien vacías, un diccionario con una sola cosa dentro ya son 900 bytes, y un nodo, lo suyo (`gc_grew`, cuando crece después de nacer: las esquinas de un modelo animado, los bloques de un `TileMap`). Un script no puede recolectar a mitad de una llamada: `Game.gc_collect()` sólo *solicita* una recogida, entera, que se hace al final del fotograma.
 
-Como nada se recoge hasta que la llamada termina, hay un tope de lo que una sola puede dejar atrás (`MAX_GARBAGE`, unos 128 MB): al pasarlo, la llamada acaba con un error. A las que vienen detrás en el mismo fotograma les queda siempre un poco: no pagan lo de otra. Si lo que los scripts guardan pasa de 256 MB se avisa una vez, porque casi siempre es una lista que solo crece.
+Una recogida son dos cosas. **Marcar** lo que se puede alcanzar se hace de una vez, porque mientras tanto nada puede cambiar. **Liberar** lo demás, que es lo que más
+tarda, se reparte en los fotogramas siguientes (`SWEEP_FRAMES`, unos 20): miles de `free` seguidos se ven como un tirón. Nadie puede llegar ya a lo que espera a ser
+liberado, y lo que se crea mientras tanto nace marcado. Si hace falta otra recogida antes de que acabe, primero se termina la que había. `ks.gc_collect` lo hace todo de
+golpe (las pruebas, el editor, `Game.gc_collect()`).
+
+Como nada se recoge hasta que la llamada termina, hay un tope de lo que una sola puede dejar atrás (`MAX_GARBAGE`, unos 256 MB): al pasarlo, la llamada acaba con un error. A las que vienen detrás en el mismo fotograma les queda siempre un poco: no pagan lo de otra. Y si entre todas pasan de 256 MB en un mismo fotograma, los `_process` que falten esperan al siguiente (`scripts_run`, en `engine.odin`). Si lo que los scripts guardan pasa de 256 MB se avisa una vez, porque casi siempre es una lista que solo crece.
 
 `Game.gc_objects` (objetos rastreados vivos) y `Game.gc_collections` (nº de recogidas) sirven para depurar.
 
@@ -41,6 +46,7 @@ Nodos y `Flux` se registran con `ks.gc_track_native(&n.native, finalizador, byte
 
 ## Verificación
 
+- `gc_frees_little_by_little` (`tests/kscript_test.odin`): 1 500 fotogramas creando y soltando cosas mientras se libera lo anterior; lo que se guardó sigue intacto.
 - `tests/kscript_test.odin`: libera basura (arrays, dicts, strings, ciclos), conserva datos vivos tras varias recogidas con reutilización de memoria, comprueba que señales/callables/instancias sobreviven y que no se recolecta con un script en ejecución.
 - `examples/gc_stress`: basura por fotograma + nodos con script que se crean y liberan + señales + Flux. 6 000 fotogramas, 749 recogidas, `keep` intacto, sin errores.
 - Sólo basura de valores (9 000 fotogramas, 400 iteraciones/fotograma): memoria plana.
@@ -50,5 +56,5 @@ Nodos y `Flux` se registran con `ks.gc_track_native(&n.native, finalizador, byte
 - Los AST de los scripts compilados (`.ks`) viven mientras viva el intérprete (están cacheados por ruta, y un archivo que no ha cambiado no se vuelve a compilar).
 - En el editor (`edit_mode`) el GC no corre: los nodos se acumulan hasta cerrar (el editor no pasa por `step`).
 - Sólo hay un GC global (un intérprete por proceso).
-- No es incremental: una recogida recorre todo lo vivo (milisegundos con decenas de miles de objetos).
+- Marcar no es incremental: recorre todo lo vivo de una vez (medio milisegundo con 3 000 nodos y sus scripts; milisegundos con decenas de miles de objetos).
 - Las claves de `Dict` borradas con `erase` ya se liberan; los strings de literales del código fuente nunca se liberan (son del AST).

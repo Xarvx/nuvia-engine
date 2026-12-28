@@ -267,3 +267,41 @@ errors_seen: int
 @(test) every_token_has_a_text :: proc(t: ^testing.T) {
 	for k in ks.Token_Kind { testing.expect(t, ks.token_text(k) != "" && ks.token_text(k) != "''", fmt.tprint(k)) }
 }
+
+// What people bring from other languages: the error says what is written here, and what it says works.
+@(test)
+what_is_written_elsewhere :: proc(t: ^testing.T) {
+	for c in ([][3]string{ // what they write, something the error says, and that in a script
+		{`", ".join(["a", "b"])`, `list.join(", ")`, `print(["a", "b"].join(", "))`},
+		{`"a {}".format(3)`, `"Points: " + str(points)`, `print("Points: " + str(3))`},
+		{`print(f"a {3}")`, `"Points: " + str(points)`, `print(3)`},
+		{`"abc".startswith("a")`, `begins_with("a")`, `print("abc".begins_with("a"))`},
+		{`"abc".indexOf("b")`, `find("a")`, `print("abc".find("b"))`},
+		{`[1].push(2)`, `list.append(x)`, `[1].append(2)`},
+		{`[1].push(2)`, `list.insert(0, x)`, `[1].insert(0, 2)`},
+		{`[1].extend([2])`, `list + other`, `print([1] + [2])`},
+		{`[1].remove(1)`, `list.erase(x)`, `[1].erase(1)`},
+		{`[1].remove(0)`, `list.remove_at(i)`, `[1].remove_at(0)`},
+		{`[1].contains(1)`, `x in list`, `print(1 in [1])`},
+		{`[1].copy()`, `list.duplicate()`, `print([1].duplicate())`},
+		{`[1].last()`, `list[-1]`, `print([1][-1])`},
+		{`[1].shift()`, `list.pop_front()`, `print([1].pop_front())`},
+		{`{"a": 1}.items()`, `for key in dict:`, `for key in {"a": 1}: print(key)`},
+		{`{"a": 1}.has_key("a")`, `"key" in dict`, `print("a" in {"a": 1})`},
+		{`{"a": 1}.pop("a")`, `dict.erase("key")`, `{"a": 1}.erase("a")`},
+		{`{"a": 1}.length()`, `len(dict)`, `print(len({"a": 1}))`},
+		{`print(Vec2(3, 4).magnitude())`, `length()`, `print(Vec2(3, 4).length())`},
+		{`print(Vec2.ZERO)`, `Vec2(0, 0)`, `print(Vec2(0, 0))`},
+		{`print(math.sin(1))`, `sin(x)`, `print(sin(1))`},
+		{`print(random.randint(1, 6))`, `randi_range(1, 6)`, `print(randi_range(1, 6))`},
+		{`randomize()`, `seed(7)`, `seed(7)`},
+		{`print(isinstance(3, "int"))`, `typeof(x)`, `print(typeof(3))`},
+		{`print(sorted([2, 1]))`, `list.sort()`, `[2, 1].sort()`},
+		{`print(enumerate([2, 1]))`, `for i in len(list):`, `for i in len([2, 1]): print(i)`},
+		{`print(delta)`, `_process(delta)`, `print(3)`},
+	}) {
+		expect_err(t, in_ready(c[0]), c[1])
+		_, err := run_script(in_ready(c[2]))
+		testing.expectf(t, err == "", "%s: %s", c[2], err)
+	}
+}

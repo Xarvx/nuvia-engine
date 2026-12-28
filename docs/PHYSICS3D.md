@@ -129,6 +129,8 @@ Ejemplo: la plataforma dorada de `examples/physics3d`.
 ## Physics3D (global)
 - `Physics3D.gravity` (Vec3, por defecto `(0, -9.81, 0)`), se lee y se escribe.
 - `Physics3D.raycast(desde, hasta, mascara)` -> `null` o `{position, normal, distance, node}`. La máscara es opcional.
+- `Physics3D.near(donde, radio, mascara)` -> los cuerpos que tienen algo de ellos a esa distancia o menos, el más cercano primero, como en 2D
+  (docs/PHYSICS.md). Un modelo cuenta como la caja que lo rodea.
 - `Physics3D.available` -> `false` si este binario se compiló sin Jolt. Un juego con cuerpos 3D lo dice entonces en un aviso.
 
 ## Cómo funciona

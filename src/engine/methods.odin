@@ -1,6 +1,7 @@
 package engine
 
 import "core:math"
+import "core:fmt"
 import "core:strings"
 import ks "../kscript"
 
@@ -153,7 +154,6 @@ give :: proc(n: ^Node, to: ^$T, v: T) -> bool {
 @(private = "file")
 cell_value :: proc(c: [2]int) -> ks.Value { return ks.Vec2{f32(c.x), f32(c.y)} }
 
-@(private = "file")
 nodes_value :: proc(nodes: []^Node) -> ks.Value {
 	a := ks.new_array(len(nodes))
 	for n in nodes { if !n.freed { append(&a.items, node_value(n)) } }
@@ -246,6 +246,23 @@ node_vtable := ks.Native_VTable{
 		kind := (cast(^Node)self.data).kind
 		for &p in PROPS { if kind in p.kinds { append(out, p.name) } }
 		for &m in node_methods() { if kind in m.kinds { append(out, m.host.name) } }
+	},
+	who = proc(self: ^ks.Native, name: string) -> string { // the other kinds of node, as flat or as deep as this one, that have it
+		kind := (cast(^Node)self.data).kind
+		others: Kinds
+		for &p in PROPS { if p.name == name || (p.also == name && name != "") { others += p.kinds } }
+		for &m in node_methods() { if m.host.name == name { others += m.kinds } }
+		if kind in KINDS_2D { others &= KINDS_2D } else if kind in KINDS_3D { others &= KINDS_3D }
+		if others == {} { return "" }
+		sb := strings.builder_make(context.temp_allocator)
+		many, i := card(others), 0
+		for other in others {
+			if i == 4 && many > 5 { fmt.sbprintf(&sb, " and %d more", many - 4); break }
+			fmt.sbprintf(&sb, "%s%s", i == 0 ? "" : i == many - 1 ? " and " : ", ", NODE_KIND_NAMES[other])
+			i += 1
+		}
+		strings.write_string(&sb, many == 1 ? " has it" : " have it")
+		return strings.to_string(sb)
 	},
 	trace = node_trace,
 }

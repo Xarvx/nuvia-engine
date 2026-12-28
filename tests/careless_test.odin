@@ -40,6 +40,15 @@ CARELESS := [][2]string { // main.ks, and what it is told. "" = nothing: it is o
 	{"func _ready():\n    await 3", "a function cannot stop and wait"},
 	{"var a = None", "there is nothing called 'None': write null"},
 	{"func _ready():\n    this.position.x = 3", "there is nothing called 'this': write self"},
+	{"func _ready():\n    self.hide()", "Node2D has no method 'hide': write visible = false"},
+	{"func _ready():\n    self.free()", "queue_free() takes it out of the game"},
+	{"func _ready():\n    self.connect(\"ready\", self._ready)", "it is the signal who does it"},
+	{"func _ready():\n    self.get_tree().quit()", "Game.quit()"},
+	{"func _ready():\n    self.velocity = Vec2(1, 0)", "Node2D has no property 'velocity': Sprite2D, ColorRect, Shape2D, Walker2D and AnimatedSprite2D have it"},
+	{"func _ready():\n    self.zoom = 2", "Node2D has no property 'zoom': Camera2D has it"},
+	{"func _ready():\n    self.play(\"run\")", "AnimatedSprite2D and Particles2D have it"},
+	{"func _ready():\n    Game.load_scene(\"a.nscn\")", "Game.change_scene(\"menu.nscn\")"},
+	{"func _ready():\n    print(Input.is_key_down(\"A\"))", "Input.is_key_pressed(\"A\")"},
 	{"func _ready():\n    print(“hi”)", "these quotes come from a text editor"},
 	{"func _ready():\n    print（1）", "'（' is the wide one of a Chinese or Japanese keyboard: write '('"},
 	{"func\u00A0_ready():\n\u00A0\u00A0\u00A0\u00A0print(\"copied\")", "copied"}, // from a web page: it runs
@@ -260,6 +269,65 @@ nodes_without_end :: proc(t: ^testing.T) {
 		testing.expectf(t, strings.contains(said, "there are 100000 nodes already") && strings.count(said, "\n") <= 3, said)
 		made, _ := ks.field_of(n.native.instance, "made")^.(i64)
 		testing.expectf(t, made > 90_000 && made < 110_000, "%d", made)
+	})
+}
+
+// A scene that adds itself in each frame would be twice as many in the next one: it is told what to write in its place.
+@(test)
+a_scene_inside_itself :: proc(t: ^testing.T) {
+	with_game(t, proc(t: ^testing.T) {
+		scene :: proc(name, code: string) -> bool {
+			PARTS :: "    [Node2D] A\n    [Node2D] B\n    [Node2D] C\n    [Node2D] D\n"
+			project_with({fmt.tprintf("%s.ks", name), code}, {fmt.tprintf("%s.nscn", name), fmt.tprintf("[Node2D] Main\n    script = \"%s.ks\"\n%s", name, name == "tree" ? "" : PARTS)})
+			return engine.change_scene(fmt.tprintf("%s.nscn", name))
+		}
+		rest := 0.0
+		for c in ([][2]string{{"often", "_process(delta)"}, {"born", "_ready()"}}) {
+			testing.expect(t, scene(c[0], fmt.tprintf("extends Node2D\nfunc %s:\n    add_child(Game.instantiate(\"%s.nscn\"))\n", c[1], c[0])))
+			for _ in 0 ..< 16 { engine.step(1.0 / 60, &rest) }
+			said := what_it_said()
+			testing.expectf(t, strings.contains(said, fmt.tprintf("add_child: %s.nscn is put inside itself again and again, and that has no end. To begin a scene again: Game.change_scene(\"%s.nscn\")", c[0], c[0])), said)
+			testing.expectf(t, engine.g.placed < 25_000, "%s: %d nodes", c[0], engine.g.placed)
+		}
+		// a tree whose branches are trees
+		testing.expect(t, scene("tree", "extends Node2D\nfunc _ready():\n    if get_node(\"../../../..\"):\n        return\n    for i in 3:\n        add_child(Game.instantiate(\"tree.nscn\"))\n"))
+		testing.expect_value(t, what_it_said(), "")
+		testing.expect_value(t, engine.g.placed, 1 + 3 + 9 + 27)
+	})
+}
+
+// A thousand scripts that do a little each are too much for a frame: some of them wait for the next one, and then they go first.
+@(test)
+all_the_scripts_of_a_frame :: proc(t: ^testing.T) {
+	with_game(t, proc(t: ^testing.T) {
+		project_with({"main.ks", "extends Node\nvar times = 0\nfunc _process(delta):\n    times += 1\n    for i in 20000: pass\n"})
+		nodes: [64]^engine.Node
+		for &n in nodes { n = new_in(engine.g.root, .Node, "N"); testing.expect_value(t, engine.attach_script(n, "main.ks"), "") }
+		engine.g.together.most = 0.01
+		rest := 0.0
+		for _ in 0 ..< 12 { engine.step(1.0 / 60, &rest) }
+		least, most := max(i64), i64(0)
+		for n in nodes { times := ks.field_of(n.native.instance, "times")^.(i64); least = min(least, times); most = max(most, times) }
+		testing.expectf(t, most < 12 && most - least <= 1, "from %d to %d times", least, most)
+		said := what_it_said()
+		testing.expectf(t, strings.contains(said, "the scripts of a single frame take several seconds, so some of them wait for the next one: there are 64 nodes with _process, and 64 of them are main.ks.") && strings.count(said, "\n") == 1, said)
+		engine.g.together.most = 0
+		for _ in 0 ..< 3 { engine.step(1.0 / 60, &rest) }
+		for n in nodes { testing.expect(t, ks.field_of(n.native.instance, "times")^.(i64) >= least + 3) }
+	})
+}
+
+// Hundreds of floors in the same place, and hundreds of things on them: each pair takes memory, and there is an end to it.
+@(test)
+too_many_pairs :: proc(t: ^testing.T) {
+	with_game(t, proc(t: ^testing.T) {
+		for i in 0 ..< 600 {
+			n := new_in(engine.g.root, .ColorRect, "R")
+			n.size, n.body = {40, 40}, i % 2 == 0 ? .Static : .Dynamic
+		}
+		rest := 0.0
+		for _ in 0 ..< 3 { engine.step(1.0 / 60, &rest) }
+		testing.expect_value(t, what_it_said(), "Physics2D: too many things touch at the same time, some go through others\n")
 	})
 }
 

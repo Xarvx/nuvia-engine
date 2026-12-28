@@ -18,6 +18,7 @@ Texture :: struct {
 	problem:   string,    // of a missing one: "is not there"
 	tried:     time.Tick, // when it was last looked for
 	stamp:     i64,       // when the file was written
+	white:     ^Texture,  // the same one all in white, with its holes: what `fill` paints with. Made on first use
 	image3:    ^Image3,   // its pixels for 3D surfaces, made on first use (model3d.odin)
 	no_image3: bool,
 }
@@ -49,11 +50,10 @@ texture_look_again :: proc(t: ^Texture) {
 // Reads the file for the current language. When it cannot, the texture keeps what it had.
 texture_fill :: proc(t: ^Texture) -> bool {
 	t.tried = time.tick_now()
+	texture_drop(t.white) // it is made again from what there is now
+	t.white = nil
 	file := localized_path(t.path)
-	w, h, channels: i32
-	pixels: [^]u8
-	data, found := vfs_read_temp(file)
-	if found { pixels = stbi.load_from_memory(raw_data(data), i32(len(data)), &w, &h, &channels, 4) }
+	pixels, w, h, found := picture_read(file)
 	defer stbi.image_free(pixels)
 	if pixels == nil {
 		t.problem = found ? "is not a picture that can be read (PNG and JPEG work)" : "is not there"
@@ -72,6 +72,36 @@ texture_fill :: proc(t: ^Texture) -> bool {
 	image3_free(t.image3)
 	t.image3, t.no_image3 = nil, false
 	return true
+}
+
+// Red, green, blue and alpha of each of its points. nil = it cannot be read, or it is not even there. Whoever asks for them lets them go.
+@(private = "file")
+picture_read :: proc(file: string) -> (pixels: [^]u8, w, h: i32, found: bool) {
+	channels: i32
+	data: []byte
+	data, found = vfs_read_temp(file)
+	if found { pixels = stbi.load_from_memory(raw_data(data), i32(len(data)), &w, &h, &channels, 4) }
+	return
+}
+
+// The same picture all in white. Of one that is missing, a white square.
+texture_white :: proc(t: ^Texture) -> ^Texture {
+	if t.white != nil { return t.white }
+	t.white = new(Texture)
+	t.white.path, t.white.size = t.path, t.size // the text is of the other one
+	pixels, w, h, _ := picture_read(t.missing ? "" : t.file)
+	defer stbi.image_free(pixels)
+	for i in 0 ..< int(w) * int(h) { pixels[i * 4], pixels[i * 4 + 1], pixels[i * 4 + 2] = 255, 255, 255 }
+	if pixels != nil { texture_upload(t.white, pixels, w, h) }
+	return t.white
+}
+
+// One that nobody else has.
+@(private = "file")
+texture_drop :: proc(t: ^Texture) {
+	if t == nil { return }
+	if t.handle != nil { SDL.DestroyTexture(t.handle) }
+	free(t)
 }
 
 @(private)

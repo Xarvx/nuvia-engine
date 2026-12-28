@@ -257,6 +257,7 @@ pose_make :: proc(n: ^Node) -> ^Pose {
 	for v in n.morph_values { if i := morph_find(n.model, v.name); i >= 0 { p.extra[i] = v.value } }
 	p.clip, p.shown_clip, p.back = -1, -2, -1
 	n.pose = p
+	ks.gc_grew(size_of(Pose) + len(rig.pos) * 2 * size_of(Vec3) + len(rig.nodes) * 2 * size_of(Local3))
 	return p
 }
 

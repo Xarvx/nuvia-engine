@@ -23,6 +23,8 @@ Está hecho y probado con lo que hay a mano (docs/EXPORT.md, "Estado verificado"
 - Círculos y polígonos 2D con los bordes suaves, y modelos con colores por vértice.
 - Que `Locale` escriba los números y las fechas como en cada país.
 - Un medidor en el editor: qué nodos y qué funciones cuestan más.
+- Juntar solas las imágenes pequeñas en láminas, para dibujar en menos veces. En un ordenador casi no se gana nada (`examples/lamplighter`, con 165 órdenes por
+  imagen: 0,15 ms); antes hay que medirlo en un móvil modesto.
 - Atajos de teclado que se puedan cambiar.
 - Proyectos de partida además del vacío: plataformas, 3D, táctil.
 - Un archivo con lo que ha dicho un juego publicado, para saber qué falló en el ordenador de otro.

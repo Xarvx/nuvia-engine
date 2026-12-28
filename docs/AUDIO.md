@@ -27,10 +27,12 @@ Audio.play_music("boss.ogg", 0.8, true, 2)   # entra en dos segundos mientras la
   sigue desaparece, el sonido termina donde estaba, y uno que se repite se apaga.
 - **Muchos a la vez.** Suenan hasta 32; uno más hace sitio callando al más antiguo que no se repita. Si entre todos pasan de lo que admite la tarjeta, baja el conjunto
   en vez de saturar.
+- **Muchos iguales.** Si el mismo archivo se pide treinta veces en el mismo instante (treinta golpes de una explosión), suenan tres: más solo sería más fuerte.
+  Los demás dan el número del último que sí suena.
 - **Sin chasquidos.** Parar, cambiar de volumen o moverse de lado se hace siempre en unas milésimas, no de golpe.
 - **Memoria.** Cada archivo se lee una vez, y las muestras se guardan como vienen. Un `.ogg` de más de 8 segundos no se descomprime entero: se hace mientras
   suena, así que una canción ocupa lo que su archivo y empieza al momento (un juego con una de 4 minutos: 44 MB de memoria en total, contra 122 descomprimiéndola). La
-  música larga, en `.ogg`; los efectos cortos, en `.wav` u `.ogg`.
+  música larga, en `.ogg`; los efectos cortos, en `.wav` u `.ogg`. Para que la primera vez que suenan no se lean en mitad de la partida: `Game.preload("sounds")`.
 - **Lo que falta.** Un archivo que no está o no se entiende se avisa una vez, con la línea que lo pidió, y `play` da -1; mientras desarrollas se vuelve a buscar, y
   suena en cuanto aparece. De uno cortado o dañado se oye lo que esté bien.
 - **Sin tarjeta de sonido** todo va igual, en silencio: los números valen y cada sonido dura lo suyo, así que un script que espere a que alguien termine de hablar no se

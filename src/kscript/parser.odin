@@ -53,6 +53,10 @@ parse_script :: proc(src: string, path: string, said: ^[dynamic]Said = nil) -> (
 }
 @(private) expect :: proc(p: ^Parser, k: Token_Kind, what := "") -> ^Token {
 	if check(p, k) { return advance(p) }
+	if last := p.toks[max(p.pos - 1, 0)]; peek(p).kind == .String && last.kind == .Ident && (last.text == "f" || last.text == "r") { // f"..."
+		fail(p, "nothing goes before the quotes of a text. Texts are joined with +: \"Points: \" + str(points)")
+		return peek(p)
+	}
 	fail(p, fmt.tprintf("expected %s, found %s", what != "" ? what : token_text(k), token_text(peek(p).kind)))
 	return peek(p)
 }
@@ -341,41 +345,6 @@ has_call :: proc(e: Expr) -> bool {
 	case ^Ternary:    return has_call(x.cond) || has_call(x.then_) || has_call(x.else_)
 	}
 	return false
-}
-
-// What somebody who comes from another language may write where it means nothing, and how it is said here. "" = nothing is known of it.
-@(private)
-word_hint :: proc(word: string) -> string {
-	switch word {
-	case "let", "local", "auto", "dim", "int", "float", "bool", "str", "string", "String", "double", "char", "val", "mut": return "variables are written: var name = value"
-	case "def", "function", "fn", "fun", "sub", "void", "proc", "public", "private", "protected", "static", "override", "virtual": return "functions are written: func name(a, b):"
-	case "elseif", "elsif", "elif": return "write elif, in line with its if"
-	case "switch", "case", "default", "when", "select": return "to choose between several values, write match x: and inside, in a line for each, 1: or 2, 3: or _: for the rest"
-	case "foreach", "repeat", "loop", "until", "do", "forever": return "loops are written: for x in list:, for i in 10: or while a < b:"
-	case "try", "except", "catch", "finally", "raise", "throw": return "there is nothing to catch: what goes wrong is told, and the game goes on"
-	case "await", "yield", "async": return "a function cannot stop and wait: connect the signal to another function, or use Flux.new().wait(2).call(self.name)"
-	case "import", "include", "using", "require", "class", "class_name", "namespace", "package", "struct", "interface": return "each file is one class. The others are used through their scenes: Game.instantiate(\"enemy.nscn\")"
-	case "enum": return "write each one: const WALK = 0. Or use texts, \"walk\""
-	case "new": return "a node is made with Node2D.new(), and a whole scene with Game.instantiate(\"enemy.nscn\")"
-	case "delete", "del", "destroy": return "a node goes away with node.queue_free(), and what is in a list with list.erase(x)"
-	case "global", "nonlocal": return "the variables written outside the functions are already seen from all of them"
-	case "end", "endif", "begin", "then", "fi", "done": return "a block begins with ':' and ends where its indentation does"
-	case "echo", "puts", "printf", "println", "console", "Debug": return "to write something: print(\"text\", x)"
-	case "onready": return "write @ready var x = $Child"
-	case "export":  return "write @export var speed = 5.0"
-	case "None", "nil", "NULL", "undefined", "nullptr": return "write null"
-	case "True":    return "write true"
-	case "False":   return "write false"
-	case "this":    return "write self"
-	case "elapsed", "Time", "OS": return "the seconds since the game began are Game.time"
-	case "Vector2", "Vector2i", "vec2": return "write Vec2"
-	case "Vector3", "Vector3i", "vec3": return "write Vec3"
-	case "get_tree", "SceneTree": return "the game is called Game: Game.change_scene(\"menu.nscn\"), Game.paused, Game.quit()"
-	case "preload", "load", "instance", "Instantiate", "PackedScene": return "a scene is brought with Game.instantiate(\"enemy.nscn\"), and a picture is only its path: texture = \"hero.png\""
-	case "Timer", "sleep", "delay": return "to do something later: Flux.new().wait(2).call(self.name)"
-	case "GetComponent": return "a node is taken with $Child or get_node(\"path\")"
-	}
-	return ""
 }
 
 // += gives .Plus and so on; .Assign = nothing to work out first; .EOF = not an assignment.

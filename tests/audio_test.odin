@@ -4,6 +4,7 @@ import "core:math"
 import "core:os"
 import "core:strings"
 import "core:testing"
+import "core:time"
 import "../src/engine"
 import ks "../src/kscript"
 
@@ -192,7 +193,7 @@ many_sounds_at_once :: proc(t: ^testing.T) {
 		// more than there is room for: the oldest leaves, and all of them together are not cut
 		first := engine.audio_play(one, 1, 1, false, false)
 		ids: [engine.VOICES]int
-		for &x in ids { x = engine.audio_play(loud, 1, 1, false, false) }
+		for &x in ids { x = engine.audio_play(loud, 1, 1, true, false) }
 		testing.expect(t, !engine.audio_is_playing(first))
 		for x in ids { testing.expect(t, engine.audio_is_playing(x)) }
 		for s in hear(0.2) { testing.expect(t, abs(s.x) <= 1) }
@@ -204,6 +205,16 @@ many_sounds_at_once :: proc(t: ^testing.T) {
 		for x in ids { testing.expect(t, engine.audio_is_playing(x)) }
 		silence()
 		for _ in 0 ..< 500 { engine.audio_stop(engine.audio_play(one, 1, 1, false, false), 1) } // many leaving at the same time
+		silence()
+
+		// thirty blows in the same instant are not thirty sounds: a few, and the rest have the number of the last one
+		quiet := engine.load_sound("one.wav")
+		for &x in ids { x = engine.audio_play(quiet, 0.2, 1, false, false) }
+		testing.expect(t, ids[0] != ids[1] && ids[1] != ids[2] && ids[2] == ids[3] && ids[3] == ids[engine.VOICES - 1])
+		testing.expect(t, near(loudness(hear(0.1)).x, 0.05 * engine.TOGETHER))
+		time.sleep(engine.AT_ONCE + 5 * time.Millisecond)
+		id = engine.audio_play(quiet, 0.2, 1, false, false)
+		testing.expect(t, id != ids[2] && engine.audio_is_playing(id))
 		silence()
 
 		// the music: one at a time. Another comes in while the old one leaves, and asking for the same one leaves it as it is

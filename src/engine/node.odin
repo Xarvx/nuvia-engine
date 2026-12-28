@@ -7,7 +7,7 @@ import "core:strconv"
 import "core:strings"
 import ks "../kscript"
 
-Node_Kind :: enum {
+Node_Kind :: enum u8 {
 	Node,
 	Node2D,
 	Sprite2D,
@@ -88,7 +88,12 @@ Node :: struct {
 	in_tree:  bool,
 	while_paused: bool,       // goes on (its children too) while Game.paused
 	centered: bool,           // Sprite2D
+	flip:     bool,           // sprites: it looks the other way
+	y_sort:   bool,           // 2D: what is inside it is drawn by how low on the screen it is (draw2d.odin)
+	body:     Body_Mode,      // what is solid: none | static | dynamic | kinematic
 	parent:   ^Node,
+	native:   ks.Native,      // bridge to KScript (native.instance = attached script)
+	children: [dynamic]^Node,
 	position: Vec2,           // 2D nodes
 	rotation: f32,            // degrees
 	scale:    Vec2,
@@ -98,8 +103,6 @@ Node :: struct {
 	texture:  ^Texture,
 
 	name:     string,
-	children: [dynamic]^Node,
-	native:   ks.Native,      // bridge to KScript (native.instance = attached script)
 	ready:    bool,
 	script_path: string,      // attached .ks (kept even in edit mode, where it is not instantiated)
 	script_vars: map[string]string, // @export values set in the scene: variable name -> KScript expression text
@@ -118,6 +121,9 @@ Node :: struct {
 	font_path: string,  // "" = built-in font
 	font_size: int,
 	align:     Text_Align,
+	wrap:      bool,    // Label: a line that does not fit in its box goes on in the next one
+	edge:      f32,     // also TouchButton: how wide the line around its letters is
+	edge_color: Color,
 	written:   ^Written, // runtime: its letters in their places (font.odin)
 
 	// Walker2D (runtime only, not serialised)
@@ -189,17 +195,16 @@ Node :: struct {
 	bone_turn: Mat4,           // runtime: undoes the turn the bone has at rest
 	play_speed, blend: f32,    // Mesh3D: animation speed (1 = normal) / seconds to change from one to another
 	texture_repeat: Vec2,      // Mesh3D: how many times the picture repeats
-	glow:      f32,            // Mesh3D: light of its own (it does not light other things). Particles: how much of them is light
+	glow:      f32,            // Mesh3D: light of its own (it does not light other things). Sprites and particles: how much of them is light
 	fov:       f32,            // Camera3D: vertical field of view
 	near_clip, far_clip: f32,  // Camera3D
-	color2:    Color,          // Sky3D: horizon colour (colour = zenith). TouchButton: the one of its text
+	color2:    Color,          // Sky3D: horizon colour (colour = zenith). TouchButton: the one of its text. Sprites: what fills them
 	energy:    f32,            // Sun3D / Lamp3D: light strength (Lamp3D range = `radius`). Sky3D: ambient strength
 	fog:       f32,            // Sky3D: fog density towards the horizon colour
 	shadow, shadow_range: f32, // Sun3D, Lamp3D: how dark shadows are (0 = none). Sun3D: how far from the camera they reach
 	bands:     int,            // Sun3D: 0 = smooth light, N = N soft toon steps
 
 	// Physics3D (physics3d.odin)
-	body:      Body_Mode,      // Mesh3D: none | static | dynamic | kinematic
 	mass, friction, bounce, gravity_scale: f32, // Mesh3D bodies
 	height, gravity, max_slope: f32, // Walker2D / Walker3D (radius = `radius`; origin at the feet)
 	lock_rotation: bool,       // bodies: never rotate
@@ -233,7 +238,7 @@ is_3d :: proc(n: ^Node) -> bool { return n.kind in KINDS_3D }
 // All the nodes there can be, in the tree or not. The next one is not made: that is some 250 MB already, and a fifth of a second for each frame.
 MAX_NODES :: 100_000
 TOO_MANY_NODES :: "there are 100000 nodes already. Are the ones that are over freed with queue_free()?"
-nodes_full :: proc() -> bool { return len(ks.gc.tracked) >= MAX_NODES }
+nodes_full :: proc() -> bool { return ks.gc_tracked_count() >= MAX_NODES }
 
 node_new :: proc(kind: Node_Kind, name := "") -> ^Node {
 	n := new(Node)
@@ -251,8 +256,9 @@ node_init_defaults :: proc(n: ^Node, kind: Node_Kind) {
 	n.color = {1, 1, 1, 1}
 	n.zoom = 1
 	n.centered = true
-	n.font_size = 16
+	n.font_size, n.edge_color = 16, {0, 0, 0, 1}
 	if kind == .Shape2D || kind == .Zone2D { n.size = {32, 32} }
+	if kind in KINDS_SPRITE { n.color2 = {1, 1, 1, 0} } // white, but none of it: on its way to another one it never gets dark
 	if kind == .TouchButton || kind == .Joystick { n.enabled = true }
 	if kind == .TouchButton { n.size, n.color2 = {48, 48}, {1, 1, 1, 1} }
 	if kind == .Menu { n.columns, n.gap, n.color = 1, 12, {1, 0.69, 0.25, 1} }
@@ -338,6 +344,19 @@ tree_changed :: proc() {
 	if g != nil { last += 1; g.tree_rev = last }
 }
 
+// There is something solid that was not there. The physics has to know it before anybody asks what is around or on the way; the ones
+// that leave can wait until the next step: they are not told to anybody (node_gone).
+solid_came :: proc() { if g != nil { g.solid_rev = g.tree_rev } }
+
+@(private = "file")
+node_solid :: proc(n: ^Node) -> bool { return n.body != .None || n.kind == .Walker2D || n.kind == .Walker3D || (n.kind == .TileMap && len(n.solid_ids) > 0) }
+
+// Was it freed, or something above it? They are still in the tree until the frame ends.
+node_gone :: proc "contextless" (n: ^Node) -> bool {
+	for p := n; p != nil; p = p.parent { if p.freed { return true } }
+	return false
+}
+
 @(private = "file")
 children_now :: proc(n: ^Node) -> []^Node { return slice.clone(n.children[:], context.temp_allocator) }
 
@@ -373,6 +392,7 @@ node_add_child :: proc(parent, child: ^Node) -> (problem: string) {
 	for p := parent; p != nil; p = p.parent { depth += 1 }
 	if child.levels == 0 || depth + child.levels > MAX_LEVELS { child.levels = levels_below(child, MAX_LEVELS) }
 	if depth + child.levels > MAX_LEVELS { return fmt.tprintf("there would be more than %d nodes one inside another", MAX_LEVELS) }
+	if endless(parent, child) { return fmt.tprintf("%s is put inside itself again and again, and that has no end. To begin a scene again: Game.change_scene(\"%s\")", child.scene_path, child.scene_path) }
 
 	if child.parent == parent {
 		if i, found := slice.linear_search(parent.children[:], child); found { ordered_remove(&parent.children, i); append(&parent.children, child) }
@@ -391,11 +411,22 @@ node_add_child :: proc(parent, child: ^Node) -> (problem: string) {
 	return
 }
 
+// A scene can be inside itself: a tree whose branches are trees. But one that adds itself in each frame does it twice in the next one, and
+// then four times, and in a quarter of a second there are more nodes than anybody can play with.
+@(private = "file")
+endless :: proc(parent, child: ^Node) -> bool {
+	MOST :: 64 // one inside another
+	if child.scene_path == "" { return false }
+	times := 0
+	for p := parent; p != nil; p = p.parent { if p.scene_path == child.scene_path { times += 1 } }
+	return times > MOST || (times > 0 && g != nil && g.placed >= MANY_NODES)
+}
+
 node_remove_child :: proc(parent, child: ^Node) {
 	if child.parent != parent { return }
 	if i, found := slice.linear_search(parent.children[:], child); found { ordered_remove(&parent.children, i) }
 	child.parent = nil
-	tree_changed()
+	if !child.freed { tree_changed() } // of a freed one it is known since then, and no list has it
 	node_exit_tree(child)
 }
 
@@ -403,6 +434,7 @@ node_enter_tree :: proc(n: ^Node) {
 	if n.in_tree || n.freed { return }
 	n.in_tree = true
 	n.entered = g.between.step
+	if node_solid(n) { solid_came() }
 	g.placed += 1
 	if g.placed == MANY_NODES && len(g.interp.frames) > 0 { warn("there are already %d nodes in the game. Free the ones that are over with queue_free(); and for a big map, a TileMap is a single node", MANY_NODES) }
 	for c in children_now(n) { if c.parent == n { node_enter_tree(c) } }
@@ -451,18 +483,17 @@ flush_freed :: proc() {
 // and there it is like null: `freed` for the engine, `native.dead` for KScript. Then the GC calls node_finalize.
 node_destroy :: proc(n: ^Node) {
 	if n.native.dead { return }
-	n.freed = true
+	if !n.freed { n.freed = true; tree_changed() }
 	if n.parent != nil { node_remove_child(n.parent, n) } else { node_exit_tree(n) }
 	node_let_go(n)
 	n.native.dead = true
 	n.native.instance = nil // the GC takes it: whoever still has the node must not have a pointer to nothing
 	inside := n.children
 	n.children = nil
-	for c in inside { c.parent = nil; node_destroy(c) }
+	for c in inside { c.parent, c.freed = nil, true; node_destroy(c) }
 	delete(inside)
 	pose_free(n)
 	cloud_free(n)
-	tree_changed()
 }
 
 // ---------------- names and paths ----------------

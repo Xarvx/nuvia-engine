@@ -61,6 +61,7 @@ SETTINGS := []Setting{
 
 	{section = 1, kind = .Title, label = "WINDOW / GAME SIZE"},
 	{section = 1, kind = .Whole, label = "Width x Height", at = offset_of(engine.Project, width), count = 2, step = 1, least = 16, most = engine.MAX_VIEW, format = "%.0f"},
+	{section = 1, kind = .Switch, label = "Full screen", at = offset_of(engine.Project, fullscreen), words = {"off", "on"}},
 	{section = 1, kind = .Choice, label = "Orientation", at = offset_of(engine.Project, orientation), words = {"auto", "landscape", "portrait"}},
 	{section = 1, kind = .Text, label = "Background", at = offset_of(engine.Project, background), hint = "#181a21"},
 	{section = 1, kind = .Title, label = "Y AXIS"},

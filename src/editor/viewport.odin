@@ -97,13 +97,19 @@ hit_test :: proc(n: ^Node, world: Vec2) -> bool {
 	return abs(local.x) <= 10 / ed.cam_zoom && abs(local.y) <= 10 / ed.cam_zoom
 }
 
-// The node that is on top at a place. What is hidden is not there, with all it holds; a scene that is locked, neither.
-pick :: proc(n: ^Node, world: Vec2, best: ^^Node, best_z: ^int, on_screen := false) {
+// The node that is on top at a place. What is hidden is not there, with all it holds; a scene that is locked, neither. `alone`: only it.
+pick :: proc(n: ^Node, world: Vec2, best: ^^Node, best_z: ^int, on_screen := false, alone := false) {
 	if !n.visible || (n.locked && n.scene_path != "") { return }
 	still := on_screen || n.overlay || n.kind in engine.KINDS_CONTROL
 	z := n.z_index + (still ? 1 << 40 : 0) // what stays on the screen is over the world
 	if engine.is_2d(n) && !n.locked && z >= best_z^ && hit_test(n, world) { best^ = n; best_z^ = z }
-	for c in n.children { pick(c, world, best, best_z, still) }
+	if alone { return }
+	if !n.y_sort { for c in n.children { pick(c, world, best, best_z, still) }; return }
+	for it in engine.in_order(n) { // it may be in a group of that one
+		fixed, out := still, false
+		for p := it.node.parent; p != n; p = p.parent { fixed ||= p.overlay; out ||= p.locked && p.scene_path != "" }
+		if !out { pick(it.node, world, best, best_z, fixed, it.alone) }
+	}
 }
 
 // What a click on a node chooses. When another scene brought it, the whole of that scene; from there, each double click goes one

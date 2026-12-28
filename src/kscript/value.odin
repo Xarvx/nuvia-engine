@@ -35,6 +35,7 @@ Native_VTable :: struct {
 	call:  proc(it: ^Interp, self: ^Native, name: string, args: []Value) -> (Value, bool),
 	use:   proc(self: ^Native, name: string) -> string, // how a method is called: "rotate(angle: float)"; "" = there is no such method
 	names: proc(self: ^Native, out: ^[dynamic]string),  // of all it has, to tell what a wrong one may have wanted to be
+	who:   proc(self: ^Native, name: string) -> string, // "Sprite2D and TileMap have it", when it does not but others do. nil = nobody knows
 	// GC: mark every script Value this native keeps alive (children, signals...) with gc_mark_value
 	trace: proc(self: ^Native),
 	class: ^Host_Class, // host.odin
@@ -392,11 +393,19 @@ same_callable :: proc(a, b: ^Callable) -> bool {
 new_array :: proc(count := 0) -> ^Array {
 	a := new(Array)
 	if count > 0 { reserve(&a.items, count) }
+	a.gc_epoch = gc.epoch
 	append(&gc.arrays, a)
-	gc.since += 1 + count
+	gc.since += ARRAY_UNITS + count
 	return a
 }
-new_dict :: proc() -> ^Dict { d := new(Dict); d.items = make(map[string]Value); append(&gc.dicts, d); gc.since += 1; return d }
+new_dict :: proc() -> ^Dict {
+	d := new(Dict)
+	d.items = make(map[string]Value)
+	d.gc_epoch = gc.epoch
+	append(&gc.dicts, d)
+	gc.since += DICT_UNITS
+	return d
+}
 
 // The key is copied.
 dict_set :: proc(d: ^Dict, k: string, v: Value) {
@@ -404,9 +413,8 @@ dict_set :: proc(d: ^Dict, k: string, v: Value) {
 	ck := strings.clone(k)
 	append(&d.order, ck)
 	d.items[ck] = v
-	gc.since += DICT_ENTRY
+	gc.since += len(d.items) == 1 ? FIRST_ENTRY + ENTRY_UNITS : ENTRY_UNITS
 }
-@(private) DICT_ENTRY :: 3 // units
 
 dict_erase :: proc(d: ^Dict, k: string) -> bool {
 	if k not_in d.items { return false }

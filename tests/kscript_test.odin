@@ -224,6 +224,73 @@ func read():
 	testing.expectf(t, strings.to_string(captured) == "ab2 zzy 1\nhit ab2\n", "got %q", strings.to_string(captured))
 }
 
+// What a game does: the garbage of a frame is freed in the next ones, while the scripts go on making things in the place it leaves.
+@(test) gc_frees_little_by_little :: proc(t: ^testing.T) {
+	it, inst := gc_setup(`
+var keep = {}
+var list = []
+
+func _ready():
+    pass
+
+func frame(i: int, much: int):
+    for k in much:
+        var a = [str(i) + ":" + str(k), {"k": [i, k]}]
+        if k == 0:
+            keep["n" + str(i % 50)] = a
+            list.append("x" + str(i))
+    if len(list) > 40:
+        list.remove_at(0)
+
+func wrong(last: int) -> int:
+    var bad = 0
+    for i in range(last - 49, last + 1):
+        var a = keep["n" + str(i % 50)]
+        if a[0] != str(i) + ":0" or a[1]["k"] != [i, 0]:
+            bad += 1
+    for i in 40:
+        if list[i] != "x" + str(last - 39 + i):
+            bad += 1
+    return bad
+`)
+	testing.expect(t, inst != nil, last_error)
+	ks.gc_collect(it)
+	marks, most, busy := 0, 0, 0
+	was := ks.gc.sweep.on
+	for i in 0 ..< 1500 {
+		ks.call_method(it, inst, "frame", i64(i), i64(i % 300 == 299 ? 9000 : 60)) // now and then there is so much that the last one has not ended
+		before := ks.gc.freed_total
+		on := ks.gc.sweep.on
+		over := ks.gc_step(it)
+		if ks.gc.sweep.on && (!on || over) { marks += 1 } else { most = max(most, ks.gc.freed_total - before) }
+		busy += int(ks.gc.sweep.on)
+		if i % 100 == 99 {
+			bad, _ := ks.call_method(it, inst, "wrong", i64(i))
+			testing.expectf(t, bad == ks.Value(i64(0)), "%v are not what they were", bad)
+		}
+		free_all(context.temp_allocator)
+	}
+	testing.expect_value(t, last_error, "")
+	testing.expect(t, !was && marks > 5 && busy > marks * 5, "it is not little by little")
+	testing.expectf(t, most <= ks.gc.sweep.pace * 8, "%d in one frame", most)
+
+	// a whole one in the middle of another
+	for !ks.gc.sweep.on { ks.call_method(it, inst, "frame", i64(1499), i64(500)); ks.gc_step(it) }
+	ks.gc_step(it)
+	ks.gc_collect(it)
+	testing.expect(t, !ks.gc.sweep.on)
+	alive := ks.gc_object_count()
+	testing.expectf(t, alive > 240 && alive < 400, "%d alive", alive)
+	ks.gc_collect(it)
+	testing.expect_value(t, ks.gc_object_count(), alive)
+
+	// asked for by a script: all of it, when the frame ends
+	ks.call_method(it, inst, "frame", i64(1499), i64(3000))
+	ks.gc_request()
+	testing.expect(t, ks.gc_step(it) && !ks.gc.sweep.on)
+	testing.expect_value(t, ks.gc_object_count(), alive)
+}
+
 @(test) gc_skips_unsafe_points :: proc(t: ^testing.T) {
 	it, _ := gc_setup("func _ready():\n    pass\n")
 	it.depth = 1 // pretend a script call is in flight

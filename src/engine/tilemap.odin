@@ -61,6 +61,7 @@ tile_put :: proc(t: ^Tiles, x, y, id: int) {
 		for &row in b.ids { for &cell in row { cell = -1 } }
 		t.blocks[b.at] = b
 		t.last, t.sorted = b, false
+		ks.gc_grew(size_of(Tile_Block))
 	}
 	cell := &b.ids[y & 15][x & 15]
 	more := int(id >= 0) - int(cell^ >= 0)
@@ -248,6 +249,7 @@ tm_set_solid :: proc(n: ^Node, v: ks.Value) -> string {
 	}
 	n.tm_rev += 1
 	tree_changed() // with solid tiles it has a body
+	solid_came()
 	return ""
 }
 

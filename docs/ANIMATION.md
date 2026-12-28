@@ -23,7 +23,7 @@ Hoja de sprites (`hframes` x `vframes` celdas, por filas) con animaciones por ra
 | `loop` | `true` por defecto; con `false` se detiene en el último fotograma. |
 | `animations` / `animation` | Rangos con nombre / animación actual (asignar `animation` la arranca). |
 | `playing` | Si avanza. |
-| `centered`, `modulate`, `scale`... | Como `Sprite2D`. |
+| `centered`, `flip`, `modulate`, `fill`, `glow`... | Como `Sprite2D` (docs/2D.md). |
 
 Métodos: `play(nombre)` (sin argumento continúa la actual), `stop()`.
 Señal: `animation_finished` (sólo con `loop = false`).
