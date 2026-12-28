@@ -10,7 +10,7 @@ import "../engine"
 
 Ctx_Kind :: enum { None, Node, File, Folder, Files_Blank, Script, Text, Language }
 
-Dlg_Op :: enum { None, New_Folder, New_Script, New_Scene, Scene_From, Save_Branch, Rename_File, Rename_Node, Attach_Script, New_Lang, New_Text, New_Language, Language_Name }
+Dlg_Op :: enum { None, New_Folder, New_Script, New_Scene, Scene_From, Save_Branch, Rename_File, Rename_Node, Rename_Name, Attach_Script, New_Lang, New_Text, New_Language, Language_Name }
 
 Dlg_Info :: struct { title, hint, ext: string }
 
@@ -24,6 +24,7 @@ DIALOGS := [Dlg_Op]Dlg_Info{
 	.Save_Branch   = {"Save as a scene", "Scene name (.nscn is added)", ".nscn"},
 	.Rename_File   = {"Rename", "New name", ""},
 	.Rename_Node   = {"Rename node", "Node name", ""},
+	.Rename_Name   = {"Rename it everywhere", "New name", ""},
 	.Attach_Script = {"New script for this node", "Script name (.ks is added)", ".ks"},
 	.New_Lang      = {"New language file", "File name (.nlf is added)", ".nlf"},
 	.New_Text      = {"New text", "Its key: menu.start, or what it says", ""},
@@ -31,15 +32,18 @@ DIALOGS := [Dlg_Op]Dlg_Info{
 	.Language_Name = {"Name of the language", "As those who speak it write it", ""},
 }
 
-Question :: enum { None, Delete, Unsaved, Delete_Project }
+Question :: enum { None, Delete, Delete_Used, Unsaved, Delete_Project, Replace, Rename }
 
 // Enter gives the first answer, and Esc the last one.
 @(private = "file", rodata)
 QUESTIONS := [Question]struct { title: string, answers: []string }{
 	.None    = {},
 	.Delete  = {"Delete", {"Delete", "Cancel"}},
+	.Delete_Used = {"Delete", {"Delete", "Who uses it", "Cancel"}},
 	.Unsaved = {"Unsaved changes", {"Save", "Discard", "Cancel"}},
 	.Delete_Project = {"Delete", {"Delete", "Cancel"}},
+	.Replace = {"Replace", {"Replace", "Keep both", "Cancel"}},
+	.Rename = {"Rename it everywhere", {"Only those", "All of them", "See them", "Cancel"}},
 }
 
 Menus :: struct {
@@ -102,7 +106,10 @@ answered :: proc(q: Question, answer: int) {
 	if answer == len(QUESTIONS[q].answers) - 1 { ed.to_list = false; return }
 	switch q {
 	case .Delete: delete_path(mn.ask_path)
+	case .Delete_Used: if answer == 0 { delete_path(mn.ask_path) } else { uses_open(mn.ask_path, !file_there(mn.ask_path)) }
 	case .Delete_Project: project_throw_away(strings.clone(mn.ask_path, context.temp_allocator))
+	case .Replace: bring_now(both = answer == 1)
+	case .Rename: rename_answered(answer)
 	case .Unsaved:
 		if answer == 0 && !save_all() { return } // it is not lost because it could not be saved
 		if mn.ask_path == "" { ed.quit = true; return }
@@ -168,13 +175,13 @@ name_dialog :: proc(ctx: ^mu.Context, w: i32, opened: bool) -> (cnt: ^mu.Contain
 
 @(private = "file")
 question_dialog :: proc(ctx: ^mu.Context, w: i32, opened: bool) -> (cnt: ^mu.Container) {
-	WIDTH :: 440
 	q := mn.ask
 	title := T(QUESTIONS[q].title)
-	lines := wrap_text(&ed.ui, .Sans, mn.ask_text, WIDTH - 30)
+	wide := max(440, buttons_wide(ctx, QUESTIONS[q].answers) + 2 * ctx.style.padding)
+	lines := wrap_text(&ed.ui, .Sans, mn.ask_text, wide - 30)
 	cnt = mu.get_container(ctx, title)
 	if cnt.rect.w == 0 || !cnt.open || opened {
-		cnt.rect = {(w - WIDTH) / 2, 150, WIDTH, 92 + i32(len(lines)) * 22}
+		cnt.rect = {(w - wide) / 2, 150, wide, 92 + i32(len(lines)) * 22}
 		cnt.open = true
 		mu.bring_to_front(ctx, cnt)
 	}
@@ -236,6 +243,7 @@ dialog_apply :: proc(text: string) -> bool {
 	case .New_Language: return tr.table == nil || texts_add_language(text)
 	case .Language_Name: if tr.table != nil { texts_name_language(mn.dlg_path, text) }
 	case .Rename_Node: return n == nil || rename_node(n, text)
+	case .Rename_Name: return rename_to(text)
 	case .Attach_Script:
 		if n == nil { return true }
 		rel := make_script(mn.dlg_dir, text, engine.NODE_KIND_NAMES[n.kind]) or_return
@@ -303,6 +311,7 @@ file_menu :: proc(ctx: ^mu.Context) {
 	p, dir := mn.path, parent_dir(mn.path)
 	sort := file_sort(p)
 	if sort != .Other && sort != .Sound && menu_item(ctx, IC_FILE, file_prop(ed.selected, sort) != "" && sort != .Script ? fmt.tprintf(T("Give it to '%s'"), ed.selected.name) : T("Open")) { file_clicked(p) }
+	if sort == .Sound && menu_item(ctx, sound_is_on(p) ? IC_STOP : IC_PLAY, sound_is_on(p) ? T("Stop it") : T("Hear it")) { sound_click(p) }
 	if sort == .Scene {
 		if menu_item(ctx, IC_INSTANCE, T("Add to the open scene"), "", p != ed.scene_path) { add_scene(p) }
 		if menu_item(ctx, IC_SCENE, T("New scene based on this one...")) { open_name_dialog(.Scene_From, dir = dir, path = p) }
@@ -310,6 +319,7 @@ file_menu :: proc(ctx: ^mu.Context) {
 	if menu_item(ctx, IC_EXPORT, T("Open with another program")) { open_external(p) }
 	if menu_item(ctx, IC_FOLDER_OPEN, T("Show in the system")) { show_in_system(p) }
 	if menu_item(ctx, IC_COPY_PATH, T("Copy its path")) { clipboard_put(p); set_status("Copied: %s", p) }
+	if sort != .Texts && p != "project.nuvia" && menu_item(ctx, IC_SEARCH, T("Who uses it")) { uses_open(p) } // the game takes its texts by itself
 	menu_sep(ctx)
 	if menu_item(ctx, IC_RENAME, T("Rename")) { open_name_dialog(.Rename_File, path = p, initial = base_name(p)) }
 	if menu_item(ctx, IC_TRASH, T("Delete")) { ask_delete(p, false) }
@@ -341,6 +351,7 @@ folder_menu :: proc(ctx: ^mu.Context) {
 	if p != "" {
 		if menu_item(ctx, IC_RENAME, T("Rename")) { open_name_dialog(.Rename_File, path = p, initial = base_name(p)) }
 		if menu_item(ctx, IC_TRASH, T("Delete folder")) { ask_delete(p, true) }
+		if menu_item(ctx, IC_SEARCH, T("Who uses what it has")) { uses_open(p, true) }
 		skip_item(ctx, p)
 	}
 	if menu_item(ctx, IC_FOLDER_OPEN, T("Show in the system")) { if p != "" { show_in_system(p) } else { open_external("") } }
@@ -358,6 +369,8 @@ code_menu :: proc(ctx: ^mu.Context) {
 	if menu_item(ctx, IC_RECT, T("Select all"), "Ctrl+A") { choose(d, {}, doc_end(d)) }
 	menu_sep(ctx)
 	if menu_item(ctx, IC_EXTERNAL_LINK, T("Go to where it is declared"), "F12") { if !go_to(d, d.cy, d.cx) { set_status("There is nothing to go to here") } }
+	if menu_item(ctx, IC_LINK, T("Who uses it"), "Shift+F12") { name_uses_open(d) }
+	if menu_item(ctx, IC_RENAME, T("Rename it everywhere..."), "F2") { rename_open(d) }
 	if menu_item(ctx, IC_SEARCH, T("Find..."), "Ctrl+F") { find_open(d, false) }
 	if menu_item(ctx, IC_REFRESH, T("Find and replace..."), "Ctrl+H") { find_open(d, true) }
 	if menu_item(ctx, IC_CURSOR, T("Go to line..."), "Ctrl+P :") { search_open(":") }

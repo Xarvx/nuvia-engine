@@ -126,7 +126,7 @@ vfs_read_string :: proc(path: string) -> (string, bool) {
 
 vfs_exists :: proc(path: string) -> bool {
 	p := normalize_path(path)
-	if p == "" { return false }
+	if p == "" || p == ".." || strings.has_prefix(p, "../") { return false }
 	if vfs.pack != nil { _, ok := vfs_entry(p); return ok }
 	return file_mtime(fmt.tprintf("%s/%s", vfs.root, p)) != 0
 }

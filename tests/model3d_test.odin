@@ -199,6 +199,9 @@ model_files_beside :: proc(t: ^testing.T) {
 			{"wall.obj", "mtllib my colours.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nusemtl Red wall\nf 1 2 3\nusemtl Red roof\nf 1 2 3\nusemtl Painted\nf 1 2 3\nusemtl Far\nf 1 2 3\n"},
 			{"my colours.mtl", "newmtl Red wall\nKd 1 0 0\nnewmtl Red roof\nKd 0.5 0 0\nnewmtl Painted\nmap_Kd -s 1 1 1 red.png\nnewmtl Far\nmap_Kd C:\\Users\\somebody\\my pictures\\blue sky.png\n"},
 			{"red.png", string(engine.png_of(red[:], 1, 1))}, {"blue sky.png", string(engine.png_of(blue[:], 1, 1))},
+			{"kit/door.obj", "mtllib paint/door.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nusemtl A\nf 1 2 3\n"},
+			{"kit/paint/door.mtl", "newmtl A\nmap_Kd -clamp on -o 0.5 0 -mm 0 1 my red 2.png\n"}, {"kit/paint/my red 2.png", string(engine.png_of(red[:], 1, 1))},
+			{"kit/gate.obj", "mtllib paint/gate.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nusemtl A\nf 1 2 3\n"}, {"kit/paint/gate.mtl", "newmtl A\nmap_Kd wood.png\n"}, {"kit/wood.png", string(engine.png_of(blue[:], 1, 1))},
 			{"m/niño 1.bin", string((cast([^]u8)raw_data(numbers))[:36])},
 			{"m/x.gltf", `{"asset":{"version":"2.0"},"nodes":[{"mesh":0}],"meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}],"accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"}],
 				"bufferViews":[{"buffer":0,"byteLength":36}],"buffers":[{"byteLength":36,"uri":"ni%C3%B1o%201.bin"}]}`},
@@ -210,6 +213,19 @@ model_files_beside :: proc(t: ^testing.T) {
 		testing.expect(t, m.parts[2].image != nil && m.parts[2].image.levels[0].px[0] == 0xFF0000FF)
 		testing.expect(t, m.parts[3].image != nil && m.parts[3].image.levels[0].px[0] == 0xFFFF0000, "the picture with the path of another computer is not found")
 		testing.expect(t, engine.load_model("m/x.gltf") != nil, "a name with %C3%B1 is not found")
+		// options, and a picture that is next to the materials and not to the model
+		m = engine.load_model("kit/door.obj")
+		testing.expect(t, m != nil && len(m.parts) == 1 && m.parts[0].image != nil)
+		m = engine.load_model("kit/gate.obj") // ... or the other way round
+		testing.expect(t, m != nil && len(m.parts) == 1 && m.parts[0].image != nil)
+		names :: proc(path: string) -> string {
+			data, _ := engine.vfs_read_temp(path)
+			return strings.join(engine.model_names(path, data), "|", context.temp_allocator)
+		}
+		testing.expect_value(t, names("kit/paint/door.mtl"), "my red 2.png")
+		testing.expect_value(t, names("wall.obj"), "my colours.mtl")
+		testing.expect_value(t, names("my colours.mtl"), "red.png|C:\\Users\\somebody\\my pictures\\blue sky.png")
+		testing.expect_value(t, names("m/x.gltf"), "niño 1.bin")
 	})
 }
 

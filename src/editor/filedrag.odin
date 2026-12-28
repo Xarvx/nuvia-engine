@@ -55,15 +55,22 @@ file_drag_begin :: proc(path: string, mx, my: i32) {
 	fd.on, fd.active, fd.start, fd.plan = true, false, {mx, my}, {}
 }
 
+// The folder that is at that place of the list of files. false = it is not on the list.
+files_folder_at :: proc(mx, my: i32) -> (dir: string, on_list: bool) {
+	if !point_in(ed.files_body, mx, my) { return }
+	if i := long_at(ed.files_list, mx, my, len(ed.files_shown)); i >= 0 { row := ed.files_shown[i]; dir = row.folder ? row.path : parent_dir(row.path) }
+	return dir, true
+}
+
 // What dropping the file there would do.
 drop_plan :: proc(path: string, mx, my: i32) -> (p: Plan) {
 	root := scene_root()
 	sort := file_sort(path)
 	p.path, p.place = path, -1
 	if ed.tab == .Script && ed.doc != nil && point_in(code_rect(), mx, my) { p.act = .Say; return }
-	if point_in(ed.files_body, mx, my) { // another folder
-		if i := long_at(ed.files_list, mx, my, len(ed.files_shown)); i >= 0 { row := ed.files_shown[i]; p.prop = row.folder ? row.path : parent_dir(row.path) }
-		if p.prop != parent_dir(path) { p.act = .Move }
+	if dir, on_list := files_folder_at(mx, my); on_list { // another folder
+		p.prop = dir
+		if dir != parent_dir(path) { p.act = .Move }
 		return
 	}
 	if root == nil { p.why = T("No scene open"); return }

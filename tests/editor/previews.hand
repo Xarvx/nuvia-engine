@@ -1,0 +1,46 @@
+# examples/sparks: what the files have inside, without opening them
+wait 5
+size 1440 1900
+# a picture under the pointer
+move file:logo.png
+until screen px,
+expect screen KB
+move file:heart.png
+until screen 48 x 48 px
+# one that cannot be read says it, and another program puts it right
+write bad.png "this is no picture"
+back
+move file:bad.png
+until screen It cannot be read
+copyfile heart.png bad.png
+back
+move file:logo.png
+move file:bad.png
+until screen 48 x 48 px
+# to choose one, they are seen too
+key ctrl+p
+text heart
+wait 3
+expect screen heart_empty.png
+key Escape
+# a sound is heard with a click, and stops with another
+click file:sounds/night.wav
+expect status Audio.play("sounds/night.wav")
+rclick file:sounds/night.wav
+expect screen Stop it
+click "Stop it"
+wait 5
+rclick file:sounds/night.wav
+expect screen Hear it
+key Escape
+# it ends by itself
+click file:sounds/click.wav
+wait 1s
+rclick file:sounds/click.wav
+expect screen Hear it
+key Escape
+# one that cannot be read says why
+write bad.wav "ID3 xxxxxxxxxxxx"
+back
+click file:bad.wav
+expect status is an MP3

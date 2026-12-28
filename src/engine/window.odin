@@ -15,7 +15,10 @@ window_open :: proc(editor: bool) -> bool {
 	SDL.SetHint(SDL.HINT_RENDER_SCALE_QUALITY, "0") // nearest: crisp pixel art
 	// Touch is handled by the engine itself (input_finger: finger 0 also drives the mouse), so SDL must not
 	// synthesize mouse events from fingers as well (that would double every tap).
-	if !editor { SDL.SetHint(SDL.HINT_TOUCH_MOUSE_EVENTS, "0") }
+	if !editor {
+		SDL.SetHint(SDL.HINT_TOUCH_MOUSE_EVENTS, "0")
+		for e in ([]SDL.EventType{.DROPFILE, .DROPTEXT}) { SDL.EventState(e, SDL.DISABLE) } // there is nothing to do with files that are dropped on a game
+	}
 	// the GPU 3D backend draws with OpenGL on the window's own context: SDL_Renderer must use its GL driver (not in the editor)
 	if g.backend == .GL && !editor {
 		when ODIN_PLATFORM_SUBTARGET == .Android { SDL.SetHint(SDL.HINT_RENDER_DRIVER, "opengles2") } else { SDL.SetHint(SDL.HINT_RENDER_DRIVER, "opengl") }

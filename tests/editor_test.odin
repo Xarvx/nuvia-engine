@@ -36,6 +36,7 @@ close_project :: proc() {
 	editor.search_close(back = false)
 	editor.ed, editor.tr, editor.places, editor.dbg = {}, {}, {}, {}
 	editor.sr, editor.inside, editor.np = {}, {}, {}
+	editor.mn, editor.rn = {}, {}
 	editor.grip = {}
 }
 
@@ -317,7 +318,11 @@ a_file_with_another_name :: proc(t: ^testing.T) {
 		testing.expect(t, editor.open_scene("main.nscn"))
 		testing.expect_value(t, len(editor.ed.files), 7)
 		testing.expect(t, editor.file_there("art/logo.es.png") && !editor.file_there("art/logo.fr.png"))
-		testing.expect_value(t, editor.path_uses("slime.nscn", false), 2)
+		uses := editor.path_used("slime.nscn")
+		if testing.expect_value(t, len(uses), 2) {
+			testing.expect(t, uses[0].file == "main.nscn" && uses[0].line == 2 && uses[0].text == "[slime.nscn] Slime1")
+			testing.expect(t, uses[1].file == "notes.ks" && uses[1].line == 1 && uses[1].text == "var s = \"slime.nscn\"")
+		}
 		editor.open_script("notes.ks")
 		testing.expect(t, editor.move_path("slime.nscn", "enemies/slime.nscn"))
 		testing.expect(t, strings.contains(disk("main.nscn"), "[enemies/slime.nscn] Slime1") && disk("notes.ks") == "var s = \"enemies/slime.nscn\"\n")
@@ -335,6 +340,46 @@ a_file_with_another_name :: proc(t: ^testing.T) {
 		testing.expect(t, !editor.rename_path("garden.nscn", "a/b") && !editor.rename_path("notes.ks", "slime.ks") && !editor.move_path("art", "art/inside"))
 		_, made := editor.make_script("", "slime")
 		testing.expect(t, !made && !editor.make_folder("", "nul") && editor.make_folder("", "new/deep"))
+		close_project()
+	})
+}
+
+// The files that a model names go with it, but for those that another one needs.
+@(test)
+a_model_goes_with_what_it_needs :: proc(t: ^testing.T) {
+	with_game(t, proc(t: ^testing.T) {
+		OBJ :: "mtllib %s\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n"
+		open_project({"main.nscn", "[Node3D] Main\n    [Mesh3D] House\n        model = \"house.obj\"\n    [Sprite2D] Wall\n        texture = \"skins/red wall.png\"\n"},
+			{"house.obj", fmt.tprintf(OBJ, "mats/house.mtl")}, {"mats/house.mtl", "newmtl a\nmap_Kd -s 1 1 1 ../skins/red wall.png\nnewmtl b\nmap_Kd door.png\n"}, {"mats/door.png", "x"}, {"skins/red wall.png", "x"},
+			{"tree.gltf", "{\"buffers\":[{\"uri\":\"tree%20one.bin\",\"byteLength\":1},{\"uri\":\"data:application/octet-stream;base64,AAAA\"}],\"images\":[{\"uri\":\"leaf.png\"},{\"uri\":\"C:/art/not here.png\"}]}"},
+			{"tree one.bin", "x"}, {"leaf.png", "x"}, {"bush.gltf", "{\"images\":[{\"uri\":\"leaf.png\"}]}"})
+		testing.expect(t, editor.open_scene("main.nscn"))
+		names :: proc(uses: []editor.Use) -> string {
+			sb := strings.builder_make(context.temp_allocator)
+			for u in uses { fmt.sbprintf(&sb, "%s:%d ", u.file, u.line) }
+			return strings.to_string(sb)
+		}
+		testing.expect_value(t, names(editor.path_used("house.obj")), "main.nscn:3 ")
+		testing.expect_value(t, names(editor.path_used("mats/house.mtl")), "house.obj:0 ")
+		testing.expect_value(t, names(editor.path_used("skins/red wall.png")), "mats/house.mtl:0 main.nscn:5 ")
+		testing.expect_value(t, names(editor.path_used("leaf.png")), "bush.gltf:0 tree.gltf:0 ")
+		testing.expect_value(t, names(editor.path_used("mats", true)), "house.obj:0 ")
+		what_it_said()
+
+		testing.expect(t, editor.move_path("house.obj", "models/house.obj"))
+		for f in ([]string{"models/house.obj", "models/mats/house.mtl", "models/mats/door.png", "models/skins/red wall.png"}) { testing.expect(t, editor.file_there(f), f) }
+		testing.expect_value(t, len(editor.ed.files), 9)
+		testing.expect(t, strings.contains(disk("main.nscn"), "\"models/house.obj\"") && strings.contains(disk("main.nscn"), "\"models/skins/red wall.png\""))
+		testing.expect(t, strings.contains(editor.ed.status, "2 places"), editor.ed.status)
+		// only what no other one needs, and it says who does not find something
+		testing.expect(t, editor.move_path("tree.gltf", "models/tree.gltf"))
+		testing.expect(t, editor.file_there("models/tree one.bin") && editor.file_there("leaf.png") && !editor.file_there("models/leaf.png"))
+		testing.expect(t, strings.contains(editor.ed.status, "but models/tree.gltf does not find"), editor.ed.status)
+		testing.expect(t, editor.move_path("leaf.png", "models/leaf.png"))
+		testing.expect(t, strings.contains(editor.ed.status, "but bush.gltf does not find"), editor.ed.status)
+		// with a folder goes all it has; another name in the same folder takes nothing
+		testing.expect(t, editor.move_path("models", "art/3d") && editor.file_there("art/3d/skins/red wall.png") && !strings.contains(editor.ed.status, "does not find"), editor.ed.status)
+		testing.expect(t, editor.rename_path("art/3d/house.obj", "home") && editor.file_there("art/3d/home.obj") && editor.file_there("art/3d/mats/house.mtl"))
 		close_project()
 	})
 }

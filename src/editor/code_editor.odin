@@ -248,7 +248,8 @@ doc_key :: proc(d: ^Doc, e: ^SDL.Event) {
 		case has_sel(d): cursor_to(d, cursor(d))
 		}
 	case .F3:  find_next(d, back = shift)
-	case .F12: go_to(d, d.cy, d.cx)
+	case .F12: if shift { name_uses_open(d) } else { go_to(d, d.cy, d.cx) }
+	case .F2:  rename_open(d)
 	case:
 		if !ctrl { return }
 		#partial switch sym {
@@ -322,7 +323,7 @@ code_mouse :: proc(d: ^Doc, over: bool, mx, my: i32) {
 	}
 	switch {
 	case !(pressed || pressed_middle): if d.drag != .None { if !left { d.drag = .None } else if d.drag == .Bar { bar_to(d, my) } else { drag_to(d, mx, my) } }
-	case !over: ed.code_focus = false
+	case !over: if !ed.click_front { ed.code_focus = false } // whoever answers a question goes on writing after it
 	case my < r.y: // the tabs
 		for c in doc_tab_cells() {
 			if !point_in(c.r, mx, my) { continue }

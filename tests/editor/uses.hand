@@ -1,0 +1,44 @@
+# examples/scenes: who names a file of the project
+wait 5
+rclick file:flowers/flower.nscn
+click "Who uses it"
+expect screen Who uses flower.nscn
+expect screen [flowers/flower.nscn] Left
+expect screen bed.nscn:
+expect screen flowers/rose.nscn:1
+# one of them, and there
+text rose.nscn
+key Return
+until screen rose.nscn
+until scene sway = 2.0
+# a script says where
+rclick file:flowers/flower.ks
+click "Who uses it"
+expect screen script = "flowers/flower.ks"
+key Escape
+write notes.ks "extends Node\n# more\nvar bed = \"bed.nscn\"\n"
+back
+rclick file:bed.nscn
+click "Who uses it"
+text notes
+key Return
+until doc var bed
+# nobody
+rclick file:garden.ks
+click "Who uses it"
+key Escape
+rclick file:notes.ks
+click "Who uses it"
+expect status Nothing names notes.ks
+# before it is deleted
+rclick file:bed.nscn
+click Delete
+expect screen The project names it in
+click "Who uses it"
+expect screen Who uses bed.nscn
+key Escape
+rclick file:notes.ks
+click Delete
+expect not screen The project names it in
+key Escape
+expect file:notes.ks var bed

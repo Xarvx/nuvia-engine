@@ -1,12 +1,13 @@
 package kscript
 
 import "core:fmt"
+import "core:slice"
 
 // After parsing: works out what every name of a script is (a variable of the function and its place in the frame, a field, a
 // function, or something from outside) and finds the mistakes that can be seen without running it.
 
 @(private = "file")
-Known :: struct { name: string, index: int, type: Type, is_const: bool, info, line: int }
+Known :: struct { name: string, index: int, type: Type, is_const: bool, info, line, at: int }
 
 @(private)
 Resolver :: struct {
@@ -17,28 +18,53 @@ Resolver :: struct {
 	next:   int,            // first free place in the frame
 	loops:  int,            // loops around this point
 	member: ^Var_Decl,      // working on the initial value of this variable of the script
+	said:   ^[dynamic]Said, // nil = nobody wants them
 	err:    string,
 }
 
+// A name written in a script, and what it is there.
+Said :: struct {
+	name: string,
+	at:   int,  // the byte of the text where it begins
+	of:   int,  // where what it names is declared, there too: its own place when it is this one. -1 = it is not of this script
+	own:  bool, // it is a variable of a function, or what came in its parentheses
+	dot:  bool, // it is of what is before a dot
+	set:  bool, // it gets a value
+}
+
+// All the names of a script, as they come in its text. err = it has a mistake, and then there are none.
+names_said :: proc(src, path: string, allocator := context.allocator) -> (said: []Said, err: string) {
+	context.allocator = allocator
+	list: [dynamic]Said
+	if _, err = parse_script(src, path, &list); err != "" { return nil, err }
+	slice.sort_by(list[:], proc(a, b: Said) -> bool { return a.at < b.at })
+	return list[:], ""
+}
+
+@(private = "file")
+says :: proc(r: ^Resolver, name: string, at, of: int, own := false, dot := false) { if r.said != nil && at > 0 { append(r.said, Said{name = name, at = at, of = of, own = own, dot = dot}) } }
+
 @(private)
-resolve_script :: proc(s: ^Script) -> string {
-	r := Resolver{script = s}
+resolve_script :: proc(s: ^Script, said: ^[dynamic]Said = nil) -> string {
+	r := Resolver{script = s, said = said}
 	r.names = make([dynamic]Known, context.temp_allocator)
 	s.lookup = make(map[string]int)
 	field :: proc(r: ^Resolver, f: Field_Info) {
 		if i, taken := r.script.lookup[f.name]; taken { wrong(r, f.line, "'%s' is already declared in line %d", f.name, r.script.fields[i].line); return }
 		r.script.lookup[f.name] = len(r.script.fields)
 		append(&r.script.fields, f)
+		says(r, f.name, f.at, f.at)
 	}
-	for sd in s.signals { field(&r, {name = sd.name, type_name = "Signal", type = .Signal, is_const = true, line = sd.line}) }
+	for sd in s.signals { field(&r, {name = sd.name, type_name = "Signal", type = .Signal, is_const = true, line = sd.line, at = sd.at}) }
 	for m in s.members {
 		m.index = len(s.fields)
-		field(&r, {name = m.name, type_name = m.type_name, type = m.type, is_const = m.is_const, decl = m, line = m.line})
+		field(&r, {name = m.name, type_name = m.type_name, type = m.type, is_const = m.is_const, decl = m, line = m.line, at = m.at})
 	}
 	for f in s.order {
 		if i, taken := s.lookup[f.name]; taken { wrong(&r, f.line, "'%s' is already declared in line %d", f.name, s.fields[i].line) }
 		if old, twice := s.funcs[f.name]; twice { wrong(&r, f.line, "the function '%s' is already written in line %d", f.name, old.line) }
 		s.funcs[f.name] = f
+		says(&r, f.name, f.at, f.at)
 	}
 	for m in s.members { r.member = m; expr(&r, m.init) }
 	r.member = nil
@@ -68,16 +94,17 @@ function :: proc(r: ^Resolver, f: ^Func_Decl) {
 		if prm.default != nil || prm.type != .Any { f.plain = false }
 		if i < f.required && prm.default != nil { wrong(r, f.line, "in '%s', the parameters with a value of their own ('%s') go last", f.name, prm.name) }
 		expr(r, prm.default) // it can use the ones before it
-		declare(r, prm.name, prm.type, prm.type_name, false, f.line)
+		declare(r, prm.name, prm.type, prm.type_name, false, f.line, prm.at)
 	}
 	block(r, f.body)
 	forget(r, 0, last_line(f.body))
 }
 
 @(private = "file")
-declare :: proc(r: ^Resolver, name: string, type: Type, type_name: string, is_const: bool, line: int) -> int {
+declare :: proc(r: ^Resolver, name: string, type: Type, type_name: string, is_const: bool, line, at: int) -> int {
 	for k in r.names[r.first:] { if k.name == name { wrong(r, line, "'%s' is already declared here, in line %d", name, k.line); break } }
-	k := Known{name, r.next, type, is_const, len(r.fn.locals), line}
+	says(r, name, at, at, own = true)
+	k := Known{name, r.next, type, is_const, len(r.fn.locals), line, at}
 	append(&r.names, k)
 	append(&r.fn.locals, Local_Info{name = name, type_name = type_name, index = k.index, from = line})
 	r.next += 1
@@ -106,10 +133,15 @@ stmt :: proc(r: ^Resolver, s: Stmt) {
 	switch x in s {
 	case ^Var_Decl:
 		expr(r, x.init)
-		x.index = declare(r, x.name, x.type, x.type_name, x.is_const, x.line)
+		x.index = declare(r, x.name, x.type, x.type_name, x.is_const, x.line, x.at)
 	case ^Assign:
 		expr(r, x.value)
 		expr(r, x.target)
+		if r.said != nil && len(r.said) > 0 { // the last name of what is before the "="
+			#partial switch _ in x.target {
+			case ^Ident_Expr, ^Member: r.said[len(r.said) - 1].set = true
+			}
+		}
 		#partial switch t in x.target {
 		case ^Ident_Expr:
 			#partial switch t.kind {
@@ -133,7 +165,7 @@ stmt :: proc(r: ^Resolver, s: Stmt) {
 		if c, ok := x.iter.(^Call); ok && c.kind == .Name && len(c.args) >= 1 && len(c.args) <= 3 && c.callee.(^Ident_Expr).name == "range" { x.range = c }
 		first, next, keep := r.first, r.next, len(r.names)
 		r.first = keep
-		x.index = declare(r, x.var_name, .Any, "", false, x.line)
+		x.index = declare(r, x.var_name, .Any, "", false, x.line, x.at)
 		r.loops += 1
 		block(r, x.body)
 		r.loops -= 1
@@ -184,7 +216,12 @@ expr :: proc(r: ^Resolver, e: Expr) {
 		expr(r, x.object)
 		x.index = -1
 		x.method = method_named(x.name)
-		if _, is_self := x.object.(^Self_Expr); is_self { if i, ok := r.script.lookup[x.name]; ok { x.own, x.index = true, i; too_soon(r, i, x.line) } }
+		of := -1
+		if _, is_self := x.object.(^Self_Expr); is_self {
+			if i, ok := r.script.lookup[x.name]; ok { x.own, x.index, of = true, i, r.script.fields[i].at; too_soon(r, i, x.line) }
+			if fn, ok := r.script.funcs[x.name]; ok { of = fn.at }
+		}
+		says(r, x.name, x.at, of, dot = true)
 	case ^Index_Expr: expr(r, x.object); expr(r, x.index)
 	case ^Array_Lit:  for i in x.items { expr(r, i) }
 	case ^Dict_Lit:   for k, i in x.keys { expr(r, k); expr(r, x.values[i]) }
@@ -194,9 +231,11 @@ expr :: proc(r: ^Resolver, e: Expr) {
 
 @(private = "file")
 name :: proc(r: ^Resolver, x: ^Ident_Expr) {
-	#reverse for k in r.names { if k.name == x.name { x.kind, x.index, x.type = .Local, k.index, k.type; return } }
-	if i, ok := r.script.lookup[x.name]; ok { x.kind, x.index = .Field, i; too_soon(r, i, x.line); return }
-	if fn, ok := r.script.funcs[x.name]; ok { x.kind, x.fn = .Func, fn; return }
+	of := -1
+	defer says(r, x.name, x.at, of, own = x.kind == .Local)
+	#reverse for k in r.names { if k.name == x.name { x.kind, x.index, x.type, of = .Local, k.index, k.type, k.at; return } }
+	if i, ok := r.script.lookup[x.name]; ok { x.kind, x.index, of = .Field, i, r.script.fields[i].at; too_soon(r, i, x.line); return }
+	if fn, ok := r.script.funcs[x.name]; ok { x.kind, x.fn, of = .Func, fn, fn.at; return }
 	x.kind = .Other
 }
 

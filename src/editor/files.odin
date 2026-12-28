@@ -142,7 +142,6 @@ name_order :: proc(a, b: string) -> int {
 }
 
 // "dir/logo.es.png" is how "dir/logo.png" is in Spanish, if that one is there (engine/assets_i18n.odin).
-@(private = "file")
 version_of :: proc(path: string) -> (base, code: string, ok: bool) {
 	slash, dot := strings.last_index_byte(path, '/'), strings.last_index_byte(path, '.')
 	if dot <= slash + 1 { return }
@@ -215,6 +214,10 @@ files_panel :: proc(ctx: ^mu.Context) {
 	mu.layout_row(ctx, {-1}, -1)
 	l := long_begin(ctx, "files", len(ed.files_shown), 24)
 	ed.files_list, ed.files_body = l, mu.get_current_container(ctx).body
+	if ed.file_look {
+		ed.file_look = false
+		for row, i in ed.files_shown { if row.path == ed.file_lit { long_show(ctx, l, i) } }
+	}
 	for i in l.first ..< l.last { file_row(ctx, ed.files_shown[i], long_row(l, i)) }
 	long_end(ctx)
 	blank_right_click(ctx, .Files_Blank, ed.files_body)
@@ -231,6 +234,17 @@ files_show :: proc() {
 	}
 }
 
+// Opens the folders it is in, and marks it until something is pressed.
+file_find :: proc(path: string) {
+	for c, i in path { if c == '/' { fold_folder(path[:i], false) } }
+	if base, _, ok := version_of(path); ok && file_there(base) { versions_open(base, true) }
+	engine.set_text(&ed.file_lit, path)
+	ed.file_look = true
+}
+
+@(private = "file")
+versions_open :: proc(path: string, open: bool) { if path in var_open { var_open[path] = open } else { var_open[strings.clone(path)] = open } }
+
 fold_folder :: proc(path: string, shut: bool) {
 	if path in ed.collapsed { ed.collapsed[path] = shut } else if shut { ed.collapsed[strings.clone(path)] = true }
 }
@@ -245,13 +259,15 @@ file_row :: proc(ctx: ^mu.Context, row: ^File_Row, r: mu.Rect) {
 	current := !row.folder && (row.path == ed.scene_path || (ed.doc != nil && ed.doc.path == row.path && ed.tab == .Script))
 	if current { mu_fill_round(ctx, r, 5, mu_col(C_ACCENT_BG)) } else if hovered { mu_fill_round(ctx, r, 5, mu_col(C_OVER)) }
 	if row.folder && fd.active && fd.plan.act == .Move && fd.plan.prop == row.path { mu.draw_box(ctx, r, {255, 200, 80, 255}) }
+	if row.path == ed.file_lit { mu.draw_box(ctx, r, mu_col(C_ACCENT)) }
 	ind := i32(row.depth) * 16
 	for k in 1 ..= row.depth { mu.draw_rect(ctx, {r.x + 14 + i32(k - 1) * 16, r.y, 1, r.h}, mu_col(C_BORDER)) }
 	text_y := r.y + (r.h - ctx.text_height(ctx.style.font)) / 2
 	x := r.x + 6 + ind
 	out := engine.left_out(engine.g.project.export_skip, row.path) != ""
 	name_col := out ? C_TEXT_DIM : C_TEXT
-	if out { ui_tip(&ed.ui, id, r, hovered, T("Out of the exported game")) }
+	sort := row.folder ? File_Sort.Other : file_sort(row.path)
+	if out || sort == .Picture { ui_tip(&ed.ui, id, r, hovered && !fd.active, T("Out of the exported game"), sort == .Picture ? row.path : "") }
 	if row.folder {
 		shut := ed.collapsed[row.path]
 		mu.draw_icon(ctx, shut ? IC_CHEVRON_R : IC_CHEVRON_D, {x, r.y + 4, 16, 16}, mu_col(C_TEXT_DIM))
@@ -261,8 +277,9 @@ file_row :: proc(ctx: ^mu.Context, row: ^File_Row, r: mu.Rect) {
 		return
 	}
 	ic, col := file_icon(row.path)
+	if sort == .Sound && sound_is_on(row.path) { ic = IC_STOP } else if sort == .Sound && hovered { ic = IC_PLAY }
 	if out { col.a /= 2 }
-	mu.draw_icon(ctx, ic, {x + 18, r.y + 4, 16, 16}, mu_col(col))
+	if sort != .Picture || !picture_small(ctx, row.path, {x + 16, r.y + 2, SMALL, SMALL}, col.a) { mu.draw_icon(ctx, ic, {x + 18, r.y + 4, 16, 16}, mu_col(col)) }
 	mu.draw_text(ctx, ctx.style.font, row.name, {x + 40, text_y}, mu_col(name_col))
 	if row.codes != "" { // the languages it has a version for; the arrow shows them
 		w := ctx.text_width(ctx.style.font, row.name)
@@ -271,11 +288,11 @@ file_row :: proc(ctx: ^mu.Context, row: ^File_Row, r: mu.Rect) {
 	}
 	if !pressed { return }
 	if row.codes != "" && ctx.mouse_pos.x < x + 18 {
-		if row.path in var_open { var_open[row.path] = !var_open[row.path] } else { var_open[strings.clone(row.path)] = true }
+		versions_open(row.path, !var_open[row.path])
 	} else { file_drag_begin(row.path, ctx.mouse_pos.x, ctx.mouse_pos.y) } // the click is when the button goes up (filedrag.odin)
 }
 
-// What a click on a file does: a scene or a script opens, a picture goes to the node that is chosen.
+// What a click on a file does: a scene or a script opens, a picture goes to the node that is chosen, a sound is heard.
 file_clicked :: proc(path: string) {
 	sort := file_sort(path)
 	switch sort {
@@ -286,7 +303,8 @@ file_clicked :: proc(path: string) {
 	case .Picture, .Model, .Font:
 		if prop := file_prop(ed.selected, sort); prop != "" { give_file(ed.selected, prop, path); return }
 		set_status("Drag %s to the scene, or choose first the node that is going to have it", path)
-	case .Sound: set_status("Sounds are played from a script: %s", fmt.tprintf("Audio.play(\"%s\")", path))
+		file_find(path)
+	case .Sound: sound_click(path)
 	case .Other:
 	}
 }
@@ -356,6 +374,7 @@ make_folder :: proc(dir, name: string) -> bool {
 	if os.make_directory_all(project_path(rel)) != nil { set_status("ERROR: cannot create %s", rel); return false }
 	log_event(.Info, "Created folder %s", rel)
 	scan_files()
+	file_find(rel)
 	return true
 }
 
@@ -385,7 +404,6 @@ move_path :: proc(rel, dst: string) -> bool {
 	if !save_all_docs() || !texts_save() { return false }
 	commit_if_idle_now()
 
-	Move :: struct { old, new: string }
 	moves := make([dynamic]Move, context.temp_allocator)
 	append(&moves, Move{strings.clone(rel, context.temp_allocator), strings.clone(dst, context.temp_allocator)})
 	for row in ed.file_rows { // how it is in other languages
@@ -394,11 +412,26 @@ move_path :: proc(rel, dst: string) -> bool {
 		dot := strings.last_index_byte(dst, '.')
 		if dot > 0 { append(&moves, Move{strings.clone(row.path, context.temp_allocator), fmt.tprintf("%s.%s%s", dst[:dot], code, dst[dot:])}) }
 	}
-	os.make_directory_all(project_path(parent_dir(dst)))
-	for m, i in moves { if os.rename(project_path(m.old), project_path(m.new)) != nil { set_status("ERROR: cannot rename %s", m.old); if i == 0 { return false } } }
+	Model :: struct { path: string, needs: int }
+	models := make([dynamic]Model, context.temp_allocator)
+	#partial switch file_sort(rel) {
+	case .Scene, .Script, .Sound, .Font, .Texts: // no model needs one of these
+	case:
+		if !folder && parent_dir(rel) != parent_dir(dst) { move_needs(&moves) }
+		for f in ed.files { if n := len(model_needs(whole_path(project_path(f)))); n > 0 { append(&models, Model{strings.clone(f, context.temp_allocator), n}) } }
+	}
+	for m, i in moves {
+		os.make_directory_all(project_path(parent_dir(m.new)))
+		if os.rename(project_path(m.old), project_path(m.new)) != nil { set_status("ERROR: cannot rename %s", m.old); if i == 0 { return false } }
+	}
 
 	// what the editor has open
 	now :: proc(path, rel, dst: string) -> string { return path == rel ? dst : (under(path, rel) ? fmt.tprintf("%s%s", dst, path[len(rel):]) : path) }
+	all_renamed :: proc(text: string, moves: []Move, folder: bool, sort: File_Sort) -> (out: string, count: int) {
+		out = text
+		for m, i in moves { n: int; out, n = path_renamed(out, m.old, m.new, folder && i == 0, sort); count += n }
+		return
+	}
 	engine.set_text(&ed.scene_path, now(ed.scene_path, rel, dst))
 	for &s in ed.scene_tabs { engine.set_text(&s, now(s, rel, dst)) }
 	for d in ed.docs { engine.set_text(&d.path, now(d.path, rel, dst)) }
@@ -412,22 +445,38 @@ move_path :: proc(rel, dst: string) -> bool {
 		if sort != .Scene && sort != .Script && !strings.has_suffix(f, ".nuvia") { continue }
 		data, ok := engine.read_file(project_path(f), context.temp_allocator)
 		if !ok { continue }
-		text, count := path_renamed(string(data), rel, dst, folder, sort)
+		text, count := all_renamed(string(data), moves[:], folder, sort)
 		if count == 0 { continue }
-		if !engine.write_file_whole(project_path(f), transmute([]byte)text) { set_status("ERROR: could not save %s", f); continue }
-		places += count
-		if d := find_doc(f); d != nil { doc_set_again(d, text) }
+		if file_set_text(f, text) { places += count }
 	}
 	project_reread()
-	if text, count := path_renamed(ed.history.now, rel, dst, folder, .Scene); count > 0 {
-		saved := !ed.dirty
-		history_step(&ed.history, text)
-		engine.scenes_refresh()
-		restore_scene(ed.history.now)
-		if saved { scene_is_saved() }
+	if text, count := all_renamed(ed.history.now, moves[:], folder, .Scene); count > 0 { scene_set_text(text) }
+	for m in models { // they are not changed: the program that made them would write the old name again
+		path := m.path
+		for x in moves { path = now(path, x.old, x.new) }
+		if len(model_needs(whole_path(project_path(path)))) < m.needs { set_status("%s is now %s, but %s does not find there all that it needs", rel, dst, path); return true }
 	}
 	if places > 0 { set_status("%s is now %s, also in the %d places that name it", rel, dst, places) } else { set_status("%s is now %s", rel, dst) }
 	return true
+}
+
+@(private = "file")
+Move :: struct { old, new: string }
+
+// What a model needs goes with it, when it is below its folder and no other one needs it.
+@(private = "file")
+move_needs :: proc(moves: ^[dynamic]Move) {
+	moves_it :: proc(moves: []Move, path: string) -> bool { for m in moves { if m.old == path { return true } }; return false }
+	from, to := parent_dir(moves[0].old), parent_dir(moves[0].new)
+	for i := 0; i < len(moves); i += 1 { // an .obj needs an .mtl, and this one its pictures
+		next: for n in model_needs(whole_path(project_path(moves[i].old))) {
+			rel, ok := own_path(n.file)
+			if !ok || (from != "" && !under(rel, from)) || moves_it(moves[:], rel) { continue }
+			for u in path_used(rel) { if u.line == 0 && !moves_it(moves[:], u.file) { continue next } }
+			new := join_rel(to, from == "" ? rel : rel[len(from) + 1:])
+			if !os.exists(project_path(new)) { append(moves, Move{strings.clone(rel, context.temp_allocator), new}) }
+		}
+	}
 }
 
 // Leaves a file or a folder out of the exported game, or puts it back in: `export_skip`, in the settings of the project.
@@ -449,81 +498,6 @@ skips_only :: proc(rule, rel: string) -> bool {
 	return strings.index_byte(r, '/') >= 0 && strings.equal_fold(strings.trim_left(r, "/"), rel)
 }
 
-// A text of the project where a path has changed, and how many times it was there. A path is written between quotes, in the
-// line of a node that is another scene, or in the settings.
-path_renamed :: proc(text, old, new: string, folder: bool, sort: File_Sort) -> (out: string, count: int) {
-	if old == "" || !strings.contains(text, old) { return text, 0 }
-	if sort != .Scene && sort != .Script { return settings_renamed(text, old, new, folder) }
-	sb := strings.builder_make(context.temp_allocator)
-	from := 0
-	for at := 0; at < len(text); {
-		i := strings.index(text[at:], old)
-		if i < 0 { break }
-		i += at
-		end := i + len(old)
-		at = end
-		before := i > 0 ? text[i - 1] : '\n'
-		after := end < len(text) ? text[end] : '\n'
-		opens, closes: bool
-		switch {
-		case before == '"' || before == '\'': opens, closes = true, after == before
-		case sort == .Scene:                  opens, closes = before == '[', after == ']'
-		}
-		if !opens || !(folder ? after == '/' : closes) { continue }
-		strings.write_string(&sb, text[from:i])
-		strings.write_string(&sb, new)
-		from = end
-		count += 1
-	}
-	if count == 0 { return text, 0 }
-	strings.write_string(&sb, text[from:])
-	return strings.to_string(sb), count
-}
-
-// The settings: `a = b, c`, sometimes with quotes around it all. A folder is only named by export_skip.
-@(private = "file")
-settings_renamed :: proc(text, old, new: string, folder: bool) -> (out: string, count: int) {
-	sb := strings.builder_make(context.temp_allocator)
-	rest := text
-	for line in strings.split_lines_after_iterator(&rest) {
-		eq := strings.index_byte(line, '=')
-		key := eq < 0 ? "" : strings.trim_space(line[:eq])
-		if key == "" || key[0] == '#' || key[0] == ';' || key == "name" { strings.write_string(&sb, line); continue }
-		strings.write_string(&sb, line[:eq + 1])
-		list := line[eq + 1:]
-		for {
-			comma := strings.index_byte(list, ',')
-			part := comma < 0 ? list : list[:comma]
-			path := strings.trim(part, " \t\r\n\"/")
-			if (path == old && (!folder || key == "export_skip")) || (folder && under(path, old)) {
-				at := strings.index(part, path)
-				strings.write_string(&sb, part[:at])
-				strings.write_string(&sb, new)
-				strings.write_string(&sb, part[at + len(old):])
-				count += 1
-			} else { strings.write_string(&sb, part) }
-			if comma < 0 { break }
-			strings.write_byte(&sb, ',')
-			list = list[comma + 1:]
-		}
-	}
-	return count == 0 ? text : strings.to_string(sb), count
-}
-
-// In how many places of the project is a file named?
-path_uses :: proc(rel: string, folder: bool) -> (places: int) {
-	for f in ed.files {
-		sort := file_sort(f)
-		if sort != .Scene && sort != .Script && !strings.has_suffix(f, ".nuvia") { continue }
-		if f == rel || (folder && under(f, rel)) { continue }
-		if data, ok := engine.read_file(project_path(f), context.temp_allocator); ok {
-			_, count := path_renamed(string(data), rel, rel, folder, sort)
-			places += count
-		}
-	}
-	return
-}
-
 ask_delete :: proc(rel: string, folder: bool) {
 	if ed.scene_path == rel || under(ed.scene_path, rel) { set_status("The open scene cannot be deleted"); return }
 	inside := 0
@@ -532,8 +506,9 @@ ask_delete :: proc(rel: string, folder: bool) {
 	if folder { fmt.sbprintf(&sb, T("Delete folder %s and its %d files?"), rel, inside) } else { fmt.sbprintf(&sb, T("Delete %s?"), rel) }
 	strings.write_byte(&sb, ' ')
 	strings.write_string(&sb, HAS_BIN ? T("It goes to the recycle bin.") : T("This cannot be undone."))
-	if uses := path_uses(rel, folder); uses > 0 { strings.write_byte(&sb, ' '); fmt.sbprintf(&sb, T("The project names it in %d places."), uses) }
-	ask(.Delete, strings.to_string(sb), rel)
+	uses := len(path_used(rel, folder))
+	if uses > 0 { strings.write_byte(&sb, ' '); fmt.sbprintf(&sb, T("The project names it in %d places."), uses) }
+	ask(uses > 0 ? .Delete_Used : .Delete, strings.to_string(sb), rel)
 }
 
 // To the bin, a file or a folder with all it has.

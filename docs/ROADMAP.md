@@ -17,8 +17,6 @@ Está hecho y probado con lo que hay a mano (docs/EXPORT.md, "Estado verificado"
 1. **Las próximas plantillas**, cuando se junten bastantes cambios. Antes hay que subir `ENGINE_VERSION`: un Nuvia anterior no sabe exportar con ellas
    (docs/EXPORT.md, "Cómo está hecho").
 2. **3D con la GPU** en la vista 3D del editor y en macOS, que hoy van por software (docs/RENDER.md).
-3. **El editor**: soltar archivos desde el explorador del sistema, ver en pequeño las imágenes y oír los sonidos en la lista de archivos, saber quién usa un
-   archivo, y cambiar el nombre de una función o una variable en todos los sitios.
 
 ## Ideas sin decidir
 

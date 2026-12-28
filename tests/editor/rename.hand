@@ -1,0 +1,81 @@
+# examples/scenes: another name for something of a script, in all the places that say it
+wait 5
+write flowers/wind.ks "extends Node2D\nfunc blow(who):\n    who.sway += 1\n"
+back
+dclick file:bed.nscn
+until scene sway = 12.0
+dclick file:flowers/flower.ks
+until doc How far it leans
+key ctrl+p
+text :13
+key Return
+key End
+key shift+F12
+expect screen Who uses sway
+expect screen flowers/rose.nscn:2
+expect screen bed.nscn:12
+expect screen flowers/wind.ks:3
+key Escape
+# names that it cannot have
+key F2
+expect screen New name
+shot rename_ask.png
+key ctrl+a
+text time
+key Return
+expect status 'time' already means something else in flowers/flower.ks:
+key ctrl+a
+text position
+key Return
+expect status 'position' is already something of Node2D
+key ctrl+a
+text lean
+key Return
+# one place of which nothing is known
+expect screen 4 places name it for sure
+expect screen 1 more say .sway
+shot rename_doubt.png
+click "See them"
+expect screen flowers/wind.ks:3
+expect not screen flowers/rose.nscn:2
+key Escape
+expect file:flowers/flower.ks var sway
+key F2
+key ctrl+a
+text lean
+key Return
+click "Only those"
+expect status sway is now lean, in 4 places
+expect doc @export var lean: float = 5.0
+expect doc sin(time * 2.0) * lean
+expect file:flowers/flower.ks var lean
+expect file:flowers/rose.nscn lean = 2.0
+expect file:bed.nscn lean = 12.0
+expect scene lean = 12.0
+expect file:flowers/wind.ks who.sway
+# the script can go back, and it is not saved
+key ctrl+z
+expect doc var sway
+expect file:flowers/flower.ks var lean
+key ctrl+y
+expect doc var lean
+# what the engine calls has its name
+key ctrl+p
+text :11
+key Return
+key ctrl+Right
+key ctrl+Right
+key F2
+expect status The engine calls _process by that name
+expect not screen New name
+# from the menu, and what is written next is for the script
+key ctrl+p
+text :6
+key Return
+key End
+rclick 640,200
+click "Select all"
+text x
+expect doc x
+key ctrl+z
+expect doc var lean

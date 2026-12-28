@@ -432,7 +432,7 @@ hit_draw :: proc(ctx: ^mu.Context, r: mu.Rect, h: Hit, chosen, over: bool) {
 		for from > 0 && ctx.text_width(font, text[from:lit.x]) < room / 3 { _, size := utf8.decode_last_rune_in_string(text[:from]); from -= size }
 		text, lit = strings.concatenate({"...", text[from:]}, context.temp_allocator), lit - from + 3
 	}
-	row_draw(ctx, r, h.icon, h.tint, text, hint, chosen, over, lit = lit)
+	row_draw(ctx, r, h.icon, h.tint, text, hint, chosen, over, lit = lit, file = h.kind == .File ? h.path : "")
 }
 
 // The keyboard is for this window while it is open. false = that key is for what is being written.

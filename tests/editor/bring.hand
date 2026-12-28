@@ -1,0 +1,72 @@
+# examples/scenes: files that come from the folders of the system
+wait 5
+write ~/more/notes.txt "one"
+write ~/more/deep/list.txt "two"
+write ~/more/.hidden "three"
+write ~/bee.ks "extends Node2D\n"
+write ~/tall.nscn "[Node2D] Tall\n"
+write ~/song.mp3 "x"
+# in the folder they are dropped on
+drop file:flowers ~/bee.ks ~/tall.nscn
+expect status 2 files are now in flowers
+expect file:flowers/bee.ks extends Node2D
+expect screen tall.nscn
+expect file:~/bee.ks extends Node2D
+# a folder with all it has, but for what is hidden
+drop file:main.nscn ~/more
+expect status 2 files are now in the project
+expect file:more/deep/list.txt two
+expect not file:more/.hidden three
+# on the view it is as a file of the project: a scene goes where it is dropped, and it is kept where there are more scenes
+drop 640,300 ~/tall.nscn
+expect scene [flowers/tall.nscn] Tall\n
+expect selected Tall
+key ctrl+z
+expect not scene ] Tall
+# the same file again is nothing new, and another one with its name asks
+drop file:flowers ~/bee.ks
+expect not screen Keep both
+write ~/bee.ks "extends Label\n"
+drop file:flowers ~/bee.ks
+expect screen flowers/bee.ks is already in the project.
+click "Keep both"
+expect status flowers/bee2.ks is now in the project
+expect file:flowers/bee.ks extends Node2D
+expect file:flowers/bee2.ks extends Label
+drop file:flowers ~/bee.ks
+click Cancel
+expect file:flowers/bee.ks extends Node2D
+drop file:flowers ~/bee.ks
+key Return
+expect file:flowers/bee.ks extends Label
+expect file:~/bin/bee.ks extends Node2D
+# a script on a node is its script
+drop tree:Hint ~/bee.ks
+expect scene script = "flowers/bee.ks"
+# what the engine cannot read says what to do
+drop file:flowers ~/song.mp3
+expect status Nuvia cannot use song.mp3: save it as .ogg
+expect not screen song.mp3\n
+# files of the project that come from the folders of the system only change their place
+drop file:flowers garden.ks
+expect file:main.nscn script = "flowers/garden.ks"
+# another project opens in its own window
+write ~/other/project.nuvia "name = other\n"
+drop 640,300 ~/other
+expect status other
+# a model comes with what it names
+write ~/house/house.obj "mtllib house.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nusemtl wall\nf 1 2 3\n"
+write ~/house/house.mtl "newmtl wall\nKd 1 0 0\nmap_Kd -s 1 1 1 pictures/brick.png\n"
+write ~/house/pictures/brick.png "not really"
+write ~/house/other.txt "no"
+drop file:more ~/house/house.obj
+expect status more/house.obj is now in the project
+expect file:more/house.mtl newmtl wall
+expect file:more/pictures/brick.png not really
+expect not file:more/other.txt no
+write ~/house/house.mtl "newmtl wall\nKd 0 1 0\n"
+drop file:more ~/house/house.obj
+click "Keep both"
+expect status more/house/house.obj is now in the project
+expect file:more/house/house.mtl Kd 0 1 0
+expect file:more/house.mtl Kd 1 0 0

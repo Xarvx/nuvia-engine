@@ -309,8 +309,13 @@ what_a_script_declares :: proc(t: ^testing.T) {
 		for x in editor.doc_decls(d) { strings.write_string(&sb, x.inside ? "- " : ""); strings.write_string(&sb, x.text); strings.write_string(&sb, "\n") }
 		testing.expect_value(t, strings.to_string(sb), "@export var speed: float\nvar título\nvar body: Node2D\n@ready var bar\nconst START\nsignal hurt(damage: int, by)\nfunc hit(damage: int, by = null) -> bool\n- var left\n- for i\n- var step\n- var eye\nfunc _process(delta)\n- var dir\n")
 		names :: proc(list: []editor.Decl) -> string { out := make([dynamic]string, context.temp_allocator); for x in list { append(&out, x.name) }; return strings.join(out[:], " ", context.temp_allocator) }
-		testing.expect_value(t, names(editor.locals_at(d, at(d, "var eye").y)), "eye step i left damage by")
+		testing.expect_value(t, names(editor.locals_at(d, at(d, "var eye").y)), "eye left damage by")
 		testing.expect_value(t, names(editor.locals_at(d, at(d, "velocity").y)), "dir delta")
+		b := editor.doc_new("b.ks", "func a(x):\n    var one = 1\n    if x:\n        var two = 2\n        for i in 3:\n            var three = 3\n# far to the left\n\n            print(i)\n        print(two)\n    \n    var four = 4\n    for j in 2: print(j)\n    print(four)\n")
+		defer editor.doc_free(b)
+		LOCALS := [?][2]string{{"var one", "one x"}, {"var two", "two one x"}, {"for i", "i two one x"}, {"var three", "three i two one x"}, {"print(i)", "three i two one x"}, {"print(two)", "two one x"}, {"var four", "four one x"}, {"print(j)", "j four one x"}, {"print(four)", "four one x"}}
+		for l in LOCALS { testing.expectf(t, names(editor.locals_at(b, at(b, l[0]).y)) == l[1], "%s: %s", l[0], names(editor.locals_at(b, at(b, l[0]).y))) }
+		testing.expect_value(t, names(editor.locals_at(b, 10)), "one x") // where something is going to be written
 		testing.expect_value(t, names(editor.locals_at(d, at(d, "signal").y)), "")
 		f, inside := editor.func_at(d, at(d, "return").y)
 		testing.expect(t, inside && f.name == "hit" && f.type == "bool" && len(editor.args_of(f)) == 2 && editor.args_of(f)[0].type == "int")
@@ -336,16 +341,18 @@ what_is_known_of_a_value :: proc(t: ^testing.T) {
 		s := editor.scope_of(d, at(d, "return").y)
 		VALUES := [?][2]string{
 			{"3", "int"}, {"3.5", "float"}, {"-3.5", "float"}, {"'a'", "String"}, {"[1, 2]", "Array"}, {"{'a': 1}", "Dict"}, {"true", "bool"}, {"null", ""},
-			{"speed", "float"}, {"título", "String"}, {"START", "Vec2"}, {"START.x", "float"}, {"PI", "float"}, {"hurt", "Signal"}, {"left", "int"}, {"i", "int"}, {"step", "int"},
+			{"speed", "float"}, {"título", "String"}, {"START", "Vec2"}, {"START.x", "float"}, {"PI", "float"}, {"hurt", "Signal"}, {"left", "int"}, {"i", ""}, {"step", ""},
 			{"self", "Walker2D"}, {"position", "Vec2"}, {"velocity.length()", "float"}, {"velocity.normalized()", "Vec2"}, {"position.x", "float"}, {"3 * velocity", "Vec2"}, {"a + 1", ""},
 			{"body", "Sprite2D"}, {"body.position", "Vec2"}, {"$Body", "Sprite2D"}, {"$Body/Eye", "Label"}, {"$Body.text", ""}, {"$Body/Eye.text", "String"}, {"$Body/Eye.text.to_upper()", "String"},
 			{"bar", "ColorRect"}, {"bar.color", "Array"}, {"$\"Health Bar\"", "ColorRect"}, {"eye", "Label"}, {"get_node('Body/Eye')", "Label"}, {"$Nobody", "Node"},
 			{"get_parent()", "Node2D"}, {"parent", "Node2D"}, {"$'../Eyes'", "Camera2D"}, {"$../Eyes.far", "int"}, {"get_parent().get_node(\"Eyes\").far", "int"},
 			{"Points", "Node"}, {"Points.total", "int"}, {"Input", "Input"}, {"Input.mouse_position", "Vec2"}, {"Input.mouse_position.x", "float"}, {"Input.get_vector('a', 'b', 'c', 'd')", "Vec2"},
 			{"Sprite2D.new()", "Sprite2D"}, {"Sprite2D.new().texture", "String"}, {"Vec3(1, 2, 3)", "Vec3"}, {"Vec3(1, 2, 3).normalized()", "Vec3"}, {"(START + START).x", "float"}, {"speed > 3", "bool"},
-			{"START if left else 3", "Vec2"}, {"str(3)", "String"}, {"'a b'.split(' ')", "Array"}, {"[1][0]", ""}, {"hit(3)", "bool"}, {"Game.paused", "bool"}, {"Game.tween(self, 'x', 1, 2)", "Flux"},
+			{"START if left else 3", "Vec2"}, {"str(3)", "String"}, {"'a b'.split(' ')", "Array"}, {"[1][0]", ""}, {"hit(3)", "bool"}, {"Game.instantiate('main.nscn')", "Node2D"}, {"Game.instantiate('main.nscn').get_node('Eyes').far", "int"}, {"Game.instantiate(x)", "Node"}, {"Game.paused", "bool"}, {"Game.tween(self, 'x', 1, 2)", "Flux"},
 		}
 		for v in VALUES { testing.expectf(t, editor.known_name(editor.known_value(s, v[0])) == v[1], "%s: %q, and not %q", v[0], editor.known_name(editor.known_value(s, v[0])), v[1]) }
+		s = editor.scope_of(d, at(d, "pass").y)
+		testing.expect(t, editor.known_value(s, "i").type == .Int && editor.known_value(s, "step").type == .Int)
 		BEFORE := [?][2]string{
 			{"x = body", "Sprite2D"}, {"print($Body/Eye", "Label"}, {"if get_node('Body')", "Sprite2D"}, {"a[i + START", "Vec2"}, {"x = (START + START)", "Vec2"}, {"foo(1, body.get_node(\"Eye\")", "Label"},
 			{"return self", "Walker2D"}, {"x = 3 + START.normalized()", "Vec2"}, {"x = [1, 2]", "Array"}, {"x = 'a'", "String"}, {"", ""}, {"+", ""}, {")", ""}, {"a.", ""}, {"'a", "String"},
@@ -383,6 +390,155 @@ going_to_where_it_is_declared :: proc(t: ^testing.T) {
 		testing.expect_value(t, path, "eyes.ks")
 		testing.expect(t, go(d, "$Body", 2) && editor.ed.selected.name == "Body" && editor.ed.tab == .Scene)
 		testing.expect(t, !go(d, "print", 1) && !go(d, "# it's", 3) && !go(d, "3 - damage"))
+	})
+}
+
+// Another name for something, in all the places that say it and in no other.
+@(test)
+another_name_everywhere :: proc(t: ^testing.T) {
+	PLAYER :: `extends Walker2D
+signal hurt_by(who)
+## The speed: speed in pixels.
+@export var speed: float = 100.0
+var lives = 3
+
+func hurt(amount: int):
+    lives -= amount
+    self.lives = max(self.lives, 0)
+    hurt_by.emit(self)
+
+func _process(delta):
+    var speed_now = speed * 2 # speed
+    for lives in 3:
+        print(lives, "speed", {"speed": speed})
+    Game.tween(self, "speed", 3.0, 1.0)
+    Points.total += 1
+`
+	ENEMY :: `extends Node2D
+@ready var player = $"../Player"
+var other = null
+
+func _process(delta):
+    player.hurt(1)
+    $"../Player".speed = 3
+    $Sword.speed = 4
+    other.lives = 2
+    Game.tween(player, "speed", 1.0, 2.0)
+    Game.tween($Sword, "speed", 1.0, 2.0)
+    Flux.new().go(
+        player, # not the "speed" of others
+        "speed", 1.0, 2.0)
+    var made = Game.instantiate("unit.nscn")
+    made.speed = 5
+
+func meet(who):
+    who.hurt(2)
+    who.speed += 1
+    $Sword.hurt(3)
+    Game.tween(who, "speed", 1.0, 2.0)
+`
+	MAIN :: `[Node2D] Main
+    [Walker2D] Player
+        script = "player.ks"
+        speed = 50.0
+        lives = 5
+    [Node2D] Enemy
+        script = "enemy.ks"
+        [Node2D] Sword
+            script = "sword.ks"
+            speed = 2.0
+    [unit.nscn] Unit
+        speed = 3.0
+        $Blade.speed = 9.0
+    [room.nscn] Room
+`
+	FOE :: `extends Node2D
+func _ready():
+    $"../../Player".speed = 2
+    print(Points.total, $"../Table".speed)
+`
+	with_game(t, proc(t: ^testing.T) {
+		open_project({"project.nuvia", "name = \"T\"\nmain_scene = \"main.nscn\"\nautoload.Points = points.ks\n"}, {"main.nscn", MAIN},
+			{"room.nscn", "[Node2D] Room\n    [Node2D] Table\n        script = \"sword.ks\"\n    [foe.nscn] Foe\n"}, {"foe.nscn", "[Node2D] Foe\n    script = \"foe.ks\"\n"}, {"foe.ks", FOE}, {"points.ks", "extends Node\nvar total = 0\n"}, {"unit.nscn", "[Walker2D] Unit\n    script = \"player.ks\"\n    [Node2D] Blade\n        script = \"sword.ks\"\n        speed = 7.0\n"},
+			{"player.ks", PLAYER}, {"enemy.ks", ENEMY}, {"sword.ks", "extends Node2D\nvar speed = 1.0\nfunc hurt(n):\n    speed = n\n"})
+		defer close_project()
+		testing.expect(t, editor.open_scene("main.nscn"))
+		file :: proc(path: string) -> string { data, _ := engine.read_file(editor.project_path(path), context.temp_allocator); return string(data) }
+		at :: proc(path, line, word: string) -> ^editor.Doc { // the cursor is on that word
+			editor.open_script(path)
+			d := editor.ed.doc
+			for l, y in d.lines { if i := strings.index(string(l[:]), line); i >= 0 { editor.cursor_to(d, {y, i + strings.index(line, word)}); return d } }
+			return d
+		}
+		// Changes a text as it is expected to be. The places are written with a mark before the name.
+		as :: proc(text, old, new: string, lines: ..string) -> string {
+			out := text
+			for l in lines {
+				now, _ := strings.replace_all(l, old, new, context.temp_allocator)
+				out, _ = strings.replace(out, l, now, 1, context.temp_allocator)
+			}
+			return out
+		}
+
+		// the variable of a function is of nobody else
+		editor.rename_open(at("player.ks", "print(lives", "lives"))
+		testing.expect(t, editor.mn.dlg_op == .Rename_Name && editor.rn.name == "lives")
+		testing.expect(t, editor.rename_to("turn"), editor.ed.status)
+		one := as(PLAYER, "lives", "turn", "for lives in 3", "print(lives,")
+		testing.expect_value(t, file("player.ks"), one)
+		testing.expect(t, file("enemy.ks") == ENEMY && file("main.nscn") == MAIN)
+
+		// names that cannot be
+		editor.rename_open(at("player.ks", "var speed:", "speed"))
+		for bad in ([]string{"", "2fast", "a b", "for", "velocity", "lives", "hurt", "hurt_by"}) { testing.expectf(t, !editor.rename_to(bad), "%s: %s", bad, editor.ed.status) }
+		testing.expect(t, !editor.rename_to("speed_now"), "it is a variable of a function that uses speed")
+		testing.expect(t, strings.contains(editor.ed.status, "player.ks:15"), editor.ed.status)
+		testing.expect(t, file("player.ks") == one && file("enemy.ks") == ENEMY)
+
+		// a variable of the script: what is not known is asked about
+		testing.expect(t, editor.rename_to("pace") && editor.mn.ask == .Rename, editor.ed.status)
+		testing.expect(t, strings.contains(editor.mn.ask_text, "13 places") && strings.contains(editor.mn.ask_text, "2 more say .speed"), editor.mn.ask_text)
+		testing.expect(t, file("player.ks") == one && file("enemy.ks") == ENEMY)
+		editor.rename_answered(0)
+		one = as(one, "speed", "pace", "## The speed: speed in pixels.", "var speed: float", "= speed * 2", "{\"speed\": speed})", "tween(self, \"speed\"")
+		one = as(one, "\"pace\": pace", "\"speed\": pace", "\"pace\": pace") // the key of a dictionary is another thing
+		testing.expect_value(t, file("player.ks"), one)
+		two := as(ENEMY, "speed", "pace", "$\"../Player\".speed", "tween(player, \"speed\"", "        \"speed\", 1.0, 2.0)", "made.speed = 5")
+		testing.expect_value(t, file("enemy.ks"), two)
+		testing.expect_value(t, file("foe.ks"), as(FOE, "speed", "pace", "Player\".speed"))
+		testing.expect_value(t, file("main.nscn"), as(MAIN, "speed", "pace", "speed = 50.0", "speed = 3.0"))
+		testing.expect(t, strings.contains(file("sword.ks"), "var speed = 1.0") && strings.contains(file("unit.nscn"), "speed = 7.0"))
+		testing.expect(t, engine.scene_to_string(editor.scene_root(), context.temp_allocator) == file("main.nscn") && !editor.ed.dirty)
+		testing.expect(t, editor.doc_text(editor.find_doc("player.ks")) == one && !editor.doc_dirty(editor.find_doc("player.ks")))
+		editor.doc_undo(editor.find_doc("player.ks"))
+		testing.expect(t, strings.contains(editor.doc_text(editor.find_doc("player.ks")), "var speed: float"))
+		editor.doc_redo(editor.find_doc("player.ks"))
+
+		// a function, from where another script calls it; and all of them
+		editor.rename_open(at("enemy.ks", "player.hurt(1)", "hurt"))
+		testing.expect(t, editor.rn.path == "player.ks" && editor.rn.name == "hurt")
+		testing.expect(t, editor.rename_to("damage") && editor.mn.ask == .Rename, editor.ed.status)
+		editor.rename_answered(1)
+		testing.expect_value(t, file("enemy.ks"), as(two, "hurt", "damage", "player.hurt(1)", "who.hurt(2)"))
+		testing.expect_value(t, file("player.ks"), as(one, "hurt(", "damage(", "func hurt("))
+		testing.expect(t, strings.contains(file("sword.ks"), "func hurt(n)"))
+
+		// of a script that is one for the whole project
+		editor.rename_open(at("foe.ks", "Points.total", "total"))
+		testing.expect(t, editor.rn.path == "points.ks" && editor.rename_to("score"), editor.ed.status)
+		testing.expect(t, strings.contains(file("points.ks"), "var score = 0") && strings.contains(file("foe.ks"), "print(Points.score, ") && strings.contains(file("player.ks"), "Points.score += 1"))
+
+		// what the engine calls, what is not of a script, and a script with a mistake
+		editor.mn.dlg_op = .None
+		editor.rename_open(at("player.ks", "func _process", "_process"))
+		editor.rename_open(at("player.ks", "float = 100.0", "float"))
+		editor.rename_open(at("player.ks", "print(", "print"))
+		testing.expect(t, editor.mn.dlg_op == .None)
+		editor.rename_open(at("player.ks", "signal hurt_by", "hurt_by"))
+		testing.expect(t, engine.write_file_whole(editor.project_path("bad.ks"), transmute([]u8)string("func a():\n    hurt_by(\n")))
+		editor.scan_files()
+		testing.expect(t, !editor.rename_to("hit") && strings.contains(editor.ed.status, "bad.ks:"), editor.ed.status)
+		testing.expect(t, strings.contains(file("player.ks"), "signal hurt_by"))
 	})
 }
 

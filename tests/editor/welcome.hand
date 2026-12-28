@@ -58,3 +58,12 @@ expect not screen First one
 expect screen 'one' is in the recycle bin
 expect file:../welcome.user/bin/one/project.nuvia First one
 shot welcome_end.png
+# a folder that is dropped here opens, when it is the one of a project
+write ~/theirs/project.nuvia "name = Theirs\n"
+write ~/photos/list.txt "nothing"
+drop 640,300 ~/photos
+expect screen That folder has no project.nuvia
+drop 640,300 ~/theirs
+expect status theirs
+drop 640,300 ~/theirs/project.nuvia
+expect status theirs

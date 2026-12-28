@@ -21,11 +21,14 @@ import "../engine"
 //   until ...                                          the same, but it may take a while: up to 20 s
 //   back              the window is in front again, after having been in another program
 //   copy <text>       it has been copied in another program
+//   drop <where> <file> ...      files that are dragged from a folder of the system
+//   copyfile <file> <file>       makes a copy
 //   size <w> <h>      the window has these pixels
 //   say               the status, the selected node and the scene, to see what happened
 //   shot <png>        quit
 //
 // A click takes more words: ctrl, shift, alt.
+// A file is of the project; "~/a.png" is out of it, in the folder of NUVIA_EDITOR_USER.
 // <where>: 120,300 | tree:Slime1/Body | file:main.nscn | a text that is written there: "Play scene". With +x,+y at the end, that
 // far from its middle. In a text, \n, \t and \" as in KScript. When something is not as expected the editor ends with an error.
 
@@ -49,7 +52,7 @@ Hand :: struct {
 
 @(private = "file")
 Motion :: struct {
-	kind:   enum { Wait, Move, Down, Up, Key, Text, Compose, Wheel },
+	kind:   enum { Wait, Move, Down, Up, Key, Text, Compose, Wheel, Drop },
 	at:     [2]i32,
 	button: u8,
 	clicks: u8,
@@ -91,6 +94,7 @@ hand_ignores :: proc(e: ^SDL.Event) -> bool {
 	case .KEYDOWN, .KEYUP:                   return e.key.windowID != HAND_ID
 	case .TEXTINPUT:                         return e.text.windowID != HAND_ID
 	case .TEXTEDITING:                       return e.edit.windowID != HAND_ID
+	case .DROPFILE, .DROPTEXT, .DROPCOMPLETE: return e.drop.windowID != HAND_ID
 	case .WINDOWEVENT:                       return e.window.windowID != HAND_ID && (e.window.event == .FOCUS_GAINED || e.window.event == .FOCUS_LOST)
 	}
 	return false
@@ -162,6 +166,16 @@ hand_does :: proc(m: Motion) {
 	case .Compose:
 		e.edit.type, e.edit.windowID = .TEXTEDITING, HAND_ID
 		copy(e.edit.text[:len(e.edit.text) - 1], m.text)
+	case .Drop:
+		rest := m.text
+		for path in strings.split_lines_iterator(&rest) {
+			theirs := ([^]u8)(SDL.malloc(len(path) + 1)) // whoever gets it frees it
+			copy(theirs[:len(path)], path)
+			theirs[len(path)] = 0
+			e.drop = {type = .DROPFILE, windowID = HAND_ID, file = cstring(theirs)}
+			SDL.PushEvent(&e)
+		}
+		e.drop = {type = .DROPCOMPLETE, windowID = HAND_ID}
 	}
 	SDL.PushEvent(&e)
 }
@@ -261,6 +275,18 @@ hand_step :: proc(line: string) -> (problem: string) {
 		SDL.PushEvent(&e)
 		settle()
 	case "copy": hand_copies(hand_text(rest))
+	case "drop":
+		if len(words) < 3 { return "where, and which files?" }
+		at, why := hand_where(words[1])
+		if why != "" { return why }
+		paths := make([dynamic]string, context.temp_allocator)
+		for w in words[2:] { append(&paths, whole_path(hand_path(w))) }
+		append(&hand.todo, Motion{kind = .Move, at = at}, Motion{kind = .Drop, text = strings.join(paths[:], "\n")})
+		settle()
+	case "copyfile":
+		if len(words) < 3 { return "which file, and where to?" }
+		os.make_directory_all(parent_dir(hand_path(words[2])))
+		if !engine.copy_file_whole(hand_path(words[1]), hand_path(words[2])) { return fmt.tprintf("cannot copy %s", words[1]) }
 	case "size":
 		if len(words) < 3 { return "how wide, and how high?" }
 		SDL.SetWindowSize(engine.g.window, i32(strconv.parse_int(words[1]) or_else 1440), i32(strconv.parse_int(words[2]) or_else 860))
@@ -268,10 +294,10 @@ hand_step :: proc(line: string) -> (problem: string) {
 	case "shot": save_shot(rest)
 	case "write":
 		if len(words) < 2 { return "which file?" }
-		path := project_path(words[1])
+		path := hand_path(words[1])
 		os.make_directory_all(parent_dir(path))
 		if !engine.write_file_whole(path, transmute([]u8)hand_text(after[1])) { return fmt.tprintf("cannot write %s", words[1]) }
-	case "remove": os.remove(project_path(rest))
+	case "remove": os.remove(hand_path(rest))
 	case "quit": hand.at = len(hand.steps)
 	case "say":
 		fmt.printfln("status: %s\nselected: %s\nscene %s%s:\n%s", ed.status, hand_selected(), ed.scene_path, ed.dirty ? " (not saved)" : "", hand_scene())
@@ -297,7 +323,7 @@ hand_step :: proc(line: string) -> (problem: string) {
 		case what == "doc":      is = ed.doc != nil ? doc_text(ed.doc) : ""
 		case what == "copied":   is = hand.copied
 		case strings.has_prefix(what, "file:"):
-			data, _ := engine.read_file(project_path(what[5:]), context.temp_allocator)
+			data, _ := engine.read_file(hand_path(what[5:]), context.temp_allocator)
 			is = string(data)
 		case: return fmt.tprintf("there is no %s", what)
 		}
@@ -307,6 +333,9 @@ hand_step :: proc(line: string) -> (problem: string) {
 	}
 	return ""
 }
+
+@(private = "file")
+hand_path :: proc(word: string) -> string { return strings.has_prefix(word, "~/") ? fmt.tprintf("%s/%s", selftest_user(), word[2:]) : project_path(word) }
 
 // The words of a step, and what comes after each one. A word between quotes may have spaces.
 @(private = "file")

@@ -36,6 +36,28 @@ expect_out :: proc(t: ^testing.T, src, want: string, loc := #caller_location) {
 	testing.expectf(t, out == want, "got %q want %q", out, want, loc = loc)
 }
 
+// Each name of a script, and where what it names is declared.
+@(test)
+names_of_a_script :: proc(t: ^testing.T) {
+	src := "extends Node2D\nsignal hit(a)\nvar speed = 3\nvar twice = speed * 2\n\nfunc go(speed: float, n = twice):\n    self.speed = speed + n\n    for i in 3: speed -= i\n    for i in range(4):\n        print(i, Ñu.speed, self.go, self.position)\n    if speed > 1:\n        var twice = twice * 2\n        twice += 1\n    twice = hit\n    $Body.go(go, {speed: \"speed\"})\n"
+	context.allocator = context.temp_allocator
+	said, err := ks.names_said(src, "a.ks")
+	testing.expect_value(t, err, "")
+	sb := strings.builder_make()
+	for s, i in said {
+		testing.expect(t, src[s.at:][:len(s.name)] == s.name && (i == 0 || s.at > said[i - 1].at))
+		if i > 0 { strings.write_byte(&sb, ' ') }
+		if s.dot { strings.write_byte(&sb, '.') }
+		strings.write_string(&sb, s.name)
+		if s.of == s.at { strings.write_byte(&sb, '!') } else if s.of >= 0 { line := strings.count(src[:s.of], "\n") + 1; strings.write_byte(&sb, ':'); strings.write_int(&sb, line) }
+		if s.set { strings.write_byte(&sb, '=') }
+	}
+	testing.expect_value(t, strings.to_string(sb), "hit! speed! twice! speed:3 go! speed! n! twice:4 .speed:3= speed:6 n:6 i! speed:6= i:8 i! range print i:9 Ñu .speed .go:6 .position " +
+		"speed:6 twice! twice:4 twice:12= twice:4= hit:2 .go go:6 speed:6")
+	_, err = ks.names_said("func a():\n    var x = 1\n    var x = 2\n", "a.ks")
+	testing.expect(t, strings.contains(err, "a.ks:3") && strings.contains(err, "already declared"), err)
+}
+
 @(test) arithmetic :: proc(t: ^testing.T) {
 	expect_out(t, "func _ready():\n    print(1 + 2 * 3, 7 / 2, 7 % 3, 2 ** 10, 7.0 / 2)\n", "7 3 1 1024 3.5\n")
 }

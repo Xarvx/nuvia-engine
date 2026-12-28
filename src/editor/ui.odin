@@ -30,6 +30,7 @@ UI :: struct {
 	tip_id:    mu.Id,
 	tip_since: u64,
 	tip_text:  string,
+	tip_file:  string, // a picture of the project, that is seen instead (preview.odin)
 	tip_rect:  mu.Rect,
 	tip_seen:  bool,
 	told:      proc(text: string, r: mu.Rect), // what is written, and where: for the tests (hand.odin)
@@ -40,9 +41,9 @@ UI :: struct {
 @(private = "file") PICTURES :: 1 << 16
 Picture :: struct { handle: ^SDL.Texture, part: SDL.Rect }
 
-ui_picture :: proc(ctx: ^mu.Context, handle: ^SDL.Texture, part: SDL.Rect, r: mu.Rect) {
+ui_picture :: proc(ctx: ^mu.Context, handle: ^SDL.Texture, part: SDL.Rect, r: mu.Rect, alpha: u8 = 255) {
 	append(&ed.ui.pictures, Picture{handle, part})
-	mu.draw_icon(ctx, mu.Icon(PICTURES + len(ed.ui.pictures) - 1), r, {255, 255, 255, 255})
+	mu.draw_icon(ctx, mu.Icon(PICTURES + len(ed.ui.pictures) - 1), r, {255, 255, 255, alpha})
 }
 
 ui_font :: proc(ui: ^UI, id: Font_Id) -> ^UI_Font { return &ui.fonts[id] }
@@ -352,15 +353,16 @@ long_show :: proc(ctx: ^mu.Context, l: Long_List, i: int) {
 	c.scroll.y = min(max(c.scroll.y, top + l.at.h + 2 * ctx.style.padding - c.body.h), top)
 }
 
-// What most rows have: a picture, a name and, at the right and smaller, something more. lit = a part of the name to be seen first.
-row_draw :: proc(ctx: ^mu.Context, r: mu.Rect, icon: mu.Icon, tint: [4]u8, name: string, more := "", chosen := false, over := false, indent: i32 = 0, lit := [2]int{}) {
+// What most rows have: an icon, a name and, at the right and smaller, something more. lit = a part of the name to be seen first.
+// file = when it is a picture of the project, it is seen instead of the icon.
+row_draw :: proc(ctx: ^mu.Context, r: mu.Rect, icon: mu.Icon, tint: [4]u8, name: string, more := "", chosen := false, over := false, indent: i32 = 0, lit := [2]int{}, file := "") {
 	if chosen { mu_fill_round(ctx, r, 5, mu_col(C_ACCENT_BG)) } else if over { mu_fill_round(ctx, r, 5, mu_col(C_OVER)) }
 	if over { ed.cursor = .Hand }
 	font, small := ctx.style.font, mu.Font(&ed.ui.fonts[.Small])
 	x, y := r.x + 30 + indent, r.y + (r.h - ctx.text_height(font)) / 2
 	extra := fit_text(small, more, r.w * 3 / 5)
 	extra_w := extra == "" ? 0 : ctx.text_width(small, extra) + 10
-	mu.draw_icon(ctx, icon, {x - 24, r.y + (r.h - 16) / 2, 16, 16}, mu_col(tint))
+	if !is_picture(file) || !picture_small(ctx, file, {x - 26, r.y + (r.h - SMALL) / 2, SMALL, SMALL}) { mu.draw_icon(ctx, icon, {x - 24, r.y + (r.h - 16) / 2, 16, 16}, mu_col(tint)) }
 	if lit.y > lit.x { mu_fill_round(ctx, {x + ctx.text_width(font, name[:lit.x]) - 1, r.y + 3, ctx.text_width(font, name[lit.x:lit.y]) + 2, r.h - 6}, 3, {110, 92, 40, 255}) }
 	mu.draw_text(ctx, font, fit_text(font, name, r.x + r.w - extra_w - 8 - x), {x, y}, mu_col(C_TEXT))
 	mu.draw_text(ctx, small, extra, {r.x + r.w - extra_w, r.y + (r.h - ctx.text_height(small)) / 2}, mu_col(C_TEXT_DIM))
@@ -474,7 +476,9 @@ ui_render :: proc(ui: ^UI) {
 		case ^mu.Command_Icon:
 			if i := int(v.id) - PICTURES; i >= 0 {
 				p, to := &ui.pictures[i], SDL.Rect{v.rect.x, v.rect.y, v.rect.w, v.rect.h}
+				SDL.SetTextureAlphaMod(p.handle, v.color.a)
 				SDL.RenderCopy(r, p.handle, &p.part, &to)
+				SDL.SetTextureAlphaMod(p.handle, 255) // it may be one of the scene
 				continue
 			}
 			draw_icon(r, v.id, v.rect, {v.color.r, v.color.g, v.color.b, v.color.a})
@@ -487,11 +491,11 @@ ui_render :: proc(ui: ^UI) {
 
 // ---------------- tooltips ----------------
 
-// Call right after a widget with its id / rect / hover state; shows `text` after the pointer rests on it.
-ui_tip :: proc(ui: ^UI, id: mu.Id, rect: mu.Rect, hovered: bool, text: string) {
+// Call right after a widget with its id / rect / hover state; shows `text`, or a picture, after the pointer rests on it.
+ui_tip :: proc(ui: ^UI, id: mu.Id, rect: mu.Rect, hovered: bool, text: string, picture := "") {
 	if !hovered { return }
 	if ui.tip_id != id { ui.tip_id, ui.tip_since = id, SDL.GetTicks64() }
-	ui.tip_text, ui.tip_rect, ui.tip_seen = text, rect, true
+	ui.tip_text, ui.tip_file, ui.tip_rect, ui.tip_seen = text, picture, rect, true
 }
 
 // Frame start: forget the tooltip unless a widget re-requests it this frame.
@@ -499,7 +503,9 @@ ui_tip_begin :: proc(ui: ^UI) { ui.tip_seen = false }
 
 ui_tip_end :: proc(ui: ^UI, win_w, win_h: i32) {
 	if !ui.tip_seen { ui.tip_id = 0; return }
-	if SDL.GetTicks64() - ui.tip_since < 450 || ui.tip_text == "" { return }
+	if SDL.GetTicks64() - ui.tip_since < 450 { return }
+	if ui.tip_file != "" { picture_tip(ui, ui.tip_file, ui.tip_rect, win_w, win_h); return }
+	if ui.tip_text == "" { return }
 	lines := wrap_text(ui, .Sans, ui.tip_text, win_w * 2 / 3)
 	lines = lines[:min(len(lines), 12)]
 	w: i32

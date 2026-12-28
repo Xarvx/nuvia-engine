@@ -34,12 +34,17 @@ load_sound :: proc(path: string) -> ^Sound {
 		audio.sounds[s.path] = s
 	}
 	s.tried = time.tick_now()
-	s.problem = "is not there"
-	if data, found := vfs_read(p); found {
-		s.problem = sound_fill(s, data)
-		if s.data == nil { vfs_release(data) }
-	}
+	s.problem = sound_read(s, p)
 	return s
+}
+
+// Reads a file of the game in a Sound that has nothing. problem = why it cannot be.
+sound_read :: proc(s: ^Sound, path: string) -> (problem: string) {
+	data, found := vfs_read(path)
+	if !found { return "is not there" }
+	problem = sound_fill(s, data)
+	if s.data == nil { vfs_release(data) }
+	return
 }
 
 // Whatever its name ends in, the first bytes say what a file is.
@@ -55,9 +60,10 @@ sound_fill :: proc(s: ^Sound, data: []byte) -> (problem: string) {
 	return "is not a sound that can be read (.wav and .ogg work)"
 }
 
-// Frees what sound_fill() put in it.
+// Gives back what sound_read() put in it. No voice may be using it: audio_uses().
 sound_empty :: proc(s: ^Sound) {
 	delete(s.samples)
+	vfs_release(s.data)
 	s.samples, s.data, s.frames = nil, nil, 0
 }
 

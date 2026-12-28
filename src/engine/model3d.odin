@@ -289,22 +289,59 @@ read_uri :: proc(dir, uri: string) -> ([]u8, bool) {
 		data, err := base64.decode(uri[i + 8:], allocator = context.temp_allocator)
 		return data, err == nil
 	}
+	return read_beside(dir, uri_name(uri))
+}
+
+@(private = "file")
+uri_name :: proc(uri: string) -> string {
 	name := make([dynamic]u8, 0, len(uri), context.temp_allocator)
 	for i := 0; i < len(uri); i += 1 {
 		if uri[i] == '%' && i + 2 < len(uri) { if v, ok := strconv.parse_uint(uri[i + 1:i + 3], 16); ok { append(&name, u8(v)); i += 2; continue } }
 		append(&name, uri[i])
 	}
-	return read_beside(dir, string(name[:]))
+	return string(name[:])
+}
+
+// The other files that a .gltf, an .obj or an .mtl needs, as they are written there: from its own folder. (In the temp allocator.)
+model_names :: proc(path: string, data: []u8) -> []string {
+	names := make([dynamic]string, context.temp_allocator)
+	if strings.has_suffix(strings.to_lower(path, context.temp_allocator), ".gltf") {
+		root, _ := json_object(data, true)
+		for list in ([]string{"buffers", "images"}) {
+			for i in 0 ..< len(arr(root, list)) {
+				it, _ := at(arr(root, list), i)
+				if uri := str(it, "uri"); uri != "" && !strings.has_prefix(uri, "data:") { append(&names, uri_name(uri)) }
+			}
+		}
+		return names[:]
+	}
+	rest := string(data)
+	for line in strings.split_lines_iterator(&rest) {
+		line := line
+		switch next_word(&line) {
+		case "mtllib": append(&names, strings.trim_space(line))
+		case "map_Kd": append(&names, map_name(line))
+		}
+	}
+	return names[:]
 }
 
 // A file that a model names, from its own folder. Some programs write where it was in the computer of who made it: then the file
 // of that name that is next to the model.
 @(private = "file")
 read_beside :: proc(dir, name: string) -> ([]u8, bool) {
+	path := model_beside(dir, name)
+	if path == "" { return nil, false }
+	return vfs_read_temp(path)
+}
+
+// Where the file that a model names is: where it says, from the folder of the model, or next to it. "" = in neither.
+model_beside :: proc(dir, name: string, there: proc(path: string) -> bool = vfs_exists) -> string {
 	path := normalize_path(slashpath.join({dir, name}, context.temp_allocator))
-	if vfs_exists(path) { return vfs_read_temp(path) }
+	if there(path) { return path }
 	path = normalize_path(name)
-	return vfs_read_temp(slashpath.join({dir, path[strings.last_index_byte(path, '/') + 1:]}, context.temp_allocator))
+	path = normalize_path(slashpath.join({dir, path[strings.last_index_byte(path, '/') + 1:]}, context.temp_allocator))
+	return there(path) ? path : ""
 }
 
 @(private)
@@ -957,8 +994,10 @@ parse_obj :: proc(m: ^Mesh, path, text: string) -> string {
 @(private = "file")
 obj_materials :: proc(m: ^Mesh, path, file: string, mats: ^map[string]Obj_Material) {
 	dir := slashpath.dir(path, context.temp_allocator)
-	data, ok := read_beside(dir, file)
+	there := model_beside(dir, file)
+	data, ok := vfs_read_temp(there)
 	if !ok { warn("%s: material file not found: %s", path, file); return }
+	if there != "" { dir = slashpath.dir(there, context.temp_allocator) } // its pictures are named from its own folder
 	rest := string(data)
 	now: ^Obj_Material
 	for line in strings.split_lines_iterator(&rest) {
@@ -973,13 +1012,37 @@ obj_materials :: proc(m: ^Mesh, path, file: string, mats: ^map[string]Obj_Materi
 			c: Vec3
 			if next_numbers(line, c[:]) { now.color = c }
 		case what == "map_Kd":
-			bytes, found := read_beside(dir, line)
-			if !found { bytes, found = read_beside(dir, line[strings.last_index_any(line, " \t") + 1:]) } // its options go before the name
+			name := map_name(line)
+			bytes, found := read_beside(dir, name)
+			if !found { bytes, found = read_beside(slashpath.dir(path, context.temp_allocator), name) } // some programs name them from the folder of the model
 			img := found ? image3_from_bytes(bytes) : nil
-			if img == nil { warn("%s: cannot read picture %s", path, line); continue }
+			if img == nil { warn("%s: cannot read picture %s", path, name); continue }
 			append(&m.images, img)
 			now.image = img
 		}
+	}
+}
+
+// The name of a picture, that goes after its options and may have spaces: "-s 1 1 1 -clamp on red wall.png".
+@(private = "file")
+map_name :: proc(line: string) -> string {
+	name := strings.trim_space(line)
+	for {
+		rest := name
+		most := 1 // the words of the option
+		switch next_word(&rest) {
+		case "-o", "-s", "-t": most = 3 // from one number to three
+		case "-mm":            most = 2
+		case "-blendu", "-blendv", "-boost", "-texres", "-clamp", "-bm", "-imfchan", "-type", "-cc":
+		case: return name
+		}
+		for i in 0 ..< most {
+			after := rest
+			word := next_word(&after)
+			if _, is_number := strconv.parse_f64(word); i > 0 && !is_number { break }
+			rest = after
+		}
+		name = strings.trim_space(rest)
 	}
 }
 

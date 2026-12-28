@@ -59,6 +59,7 @@ Editor :: struct {
 	files_shown: [dynamic]^File_Row, // those that are not in a closed folder, as they were drawn the last time
 	files_list:  Long_List,
 	files_body:  mu.Rect,            // where they are seen
+	file_lit:    string, file_look: bool, // the one that is marked, and it has to be seen (file_find)
 	later:      [dynamic]Cmd, // for the end of the frame (scene_edit.odin), and the scene to open then
 	want_open:  string,
 	want_node:  string, // the one to choose in it
@@ -125,6 +126,7 @@ Editor :: struct {
 	lmb_latch: bool,
 	alt_down: bool,   // what is held, in the order of the events: a fast Alt+click would otherwise look like a plain one
 	click_alt: bool,  // Alt state at the last mouse press
+	click_front: bool, // it was on a menu, or there was a dialog
 	ctrl_down, shift_down: bool,
 	click_ctrl, click_shift: bool,
 	open_node_menu: bool, // the scene panel's + button asks the toolbar to open the Add Node popup
@@ -164,6 +166,7 @@ run :: proc(exe_path, project_dir: string) {
 		frame()
 		selftest_after_frame()
 	}
+	sound_stop()
 	if ed.playing { stop_play() }
 	if ed.to_list { spawn_editor(ed.exe_path, "") }
 }
@@ -177,6 +180,7 @@ wait_for_something :: proc(settle: int) -> int {
 	if ed.tab == .Script { wait = 100 } // caret blink + hover documentation timer
 	if ed.ui.tip_seen && now - ed.ui.tip_since < 800 { wait = min(wait, 30) } // tooltip delay
 	if anim3_moving() { wait = min(wait, 16) }
+	if sounds_go_on() { wait = min(wait, 50) }
 	if ed.status_until > now { wait = min(wait, 200) }
 	for { // a game that is running, or something that is being exported, only wakes it up when it says something
 		if poll_outside() { return 2 }
@@ -220,10 +224,14 @@ frame :: proc() {
 		#partial switch e.type {
 		case .MOUSEBUTTONDOWN:
 			ed.click_alt, ed.click_ctrl, ed.click_shift = ed.alt_down, ed.ctrl_down, ed.shift_down
+			engine.set_text(&ed.file_lit, "")
 			compose("")
-			if e.button.button == SDL.BUTTON_RIGHT { ed.rclick, ed.rclick_pos = true, {i32(f32(e.button.x) / ed.ui.scale), i32(f32(e.button.y) / ed.ui.scale)} } // fast clicks never show in the polled state
+			at := [2]i32{i32(f32(e.button.x) / ed.ui.scale), i32(f32(e.button.y) / ed.ui.scale)}
+			if e.button.button == SDL.BUTTON_RIGHT { ed.rclick, ed.rclick_pos = true, at } // fast clicks never show in the polled state
+			ed.click_front = dialog_is_open() || pk.mode != .None || menu_at(at.x, at.y)
 		case .QUIT: request_quit()
 		case .WINDOWEVENT: if e.window.event == .FOCUS_GAINED { disk_back() } else if e.window.event == .FOCUS_LOST { compose("") }
+		case .AUDIODEVICEREMOVED: if e.adevice.iscapture == 0 && engine.audio.ok { engine.audio_device_changed(false, e.adevice.which) } // the headphones
 		case .CONTROLLERDEVICEADDED: engine.pad_added(e.cdevice.which)
 		case .CONTROLLERDEVICEREMOVED: engine.pad_removed(e.cdevice.which)
 		case .TEXTEDITING: compose(string(cstring(&e.edit.text[0])))
@@ -233,6 +241,7 @@ frame :: proc() {
 				if ed.tab == .Text && tr.moving { break events } // what comes next is for the other cell
 				continue
 			}
+		case .DROPFILE, .DROPTEXT, .DROPCOMPLETE: if paths, at, all := dropped(&e); all { bring(paths, at) }
 		}
 		if layout_event(&e, w, h) { continue }
 		ui_event(&ed.ui, &e, over_vp)
@@ -258,7 +267,9 @@ frame :: proc() {
 	file_dnd()
 	commit_if_idle()
 	do_later()
+	uses_go()
 	disk_watch()
+	sounds_go_on()
 
 	SDL.SetRenderDrawColor(engine.g.renderer, 30, 30, 36, 255)
 	SDL.RenderClear(engine.g.renderer)

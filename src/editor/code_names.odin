@@ -274,14 +274,29 @@ func_at :: proc(d: ^Doc, y: int) -> (f: Decl, ok: bool) {
 	return
 }
 
-// The variables that a line of a function sees of it, the nearest first, and what came in its parentheses.
+// The variables that a line of a function sees of it, the nearest first, and what came in its parentheses. Each one is of its block.
 locals_at :: proc(d: ^Doc, y: int) -> []Decl {
 	out := make([dynamic]Decl, context.temp_allocator)
 	f, inside := func_at(d, y)
 	if !inside { return nil }
-	#reverse for x in doc_decls(d) { if x.inside && x.line <= y && x.line > f.line { append(&out, x) } }
+	last, left := y, max(int) // how far to the left the lines from `last` to that one go
+	#reverse for x in doc_decls(d) {
+		if !x.inside || x.line > y { continue }
+		if x.line <= f.line { break }
+		for ; last > x.line; last -= 1 { if deep, says := line_deep(d, last); says || (last == y && deep > 0) { left = min(left, deep) } }
+		deep, _ := line_deep(d, x.line)
+		if x.line == y || deep < left || (deep == left && !x.each) { append(&out, x) }
+	}
 	append(&out, ..args_of(f))
 	return out[:]
+}
+
+// How far to the right a line begins, and whether it says anything.
+@(private = "file")
+line_deep :: proc(d: ^Doc, y: int) -> (deep: int, says: bool) {
+	line := d.lines[y][:]
+	for deep < len(line) && (line[deep] == ' ' || line[deep] == '\t') { deep += 1 }
+	return deep, deep < len(line) && line[deep] != '#'
 }
 
 // Its name and what follows: "speed: float", "jump(high: float) -> bool"
@@ -413,9 +428,12 @@ known_prop :: proc(kind: engine.Node_Kind, name: string) -> (k: Known, ok: bool)
 
 find_decl :: proc(s: Scope, name: string) -> (d: Decl, ok: bool) {
 	if s.doc != nil && s.y >= 0 { for x in locals_at(s.doc, s.y) { if x.name == name { return x, true } } }
-	for x in script_decls(s.path) { if x.name == name && !x.inside { return x, true } }
+	for x in scope_decls(s) { if x.name == name && !x.inside { return x, true } }
 	return
 }
+
+@(private = "file")
+scope_decls :: proc(s: Scope) -> []Decl { return s.doc != nil ? doc_decls(s.doc) : script_decls(s.path) }
 
 known_decl :: proc(s: Scope, d: Decl, depth: int) -> Known {
 	switch d.kind {
@@ -459,7 +477,7 @@ known_word :: proc(s: Scope, name: string, depth: int) -> Known {
 // name(args), when it is not of anybody.
 @(private = "file")
 known_call :: proc(s: Scope, name, args: string) -> Known {
-	for d in script_decls(s.path) { if d.kind == .Func && d.name == name { return known_type(d.type) } }
+	for d in scope_decls(s) { if d.kind == .Func && d.name == name { return known_type(d.type) } }
 	if m := engine.find_node_method(s.kind, name); m != nil { return known_method({is_node = true, kind = s.kind, node = s.node}, m, args) }
 	if t := ks.type_from_name(name); t != .Object { return known_type(name) } // Vec2(1, 2)
 	e, _ := doc_lookup(name, "")
@@ -497,6 +515,9 @@ known_member :: proc(k: Known, name: string, called: bool, args: string, depth: 
 		p, _ := known_prop(k.kind, name)
 		return p
 	case k.vt != nil:
+		if text := strings.trim_space(args); called && k.name == "Game" && name == "instantiate" && len(text) > 1 && text_end(text, 0) == len(text) && file_there(text[1:len(text) - 1]) {
+			return known_node(engine.scene_whole(text[1:len(text) - 1]))
+		}
 		if use := object_use(k, name); use != "" { return called ? known_use(use) : {type = .Callable} }
 		e, _ := doc_lookup(name, k.name)
 		if i := strings.index(e.sig, "= "); i >= 0 { return known_value({}, e.sig[i + 2:], depth + 1) } // Game.paused = true
@@ -614,6 +635,14 @@ path_text :: proc(written: string) -> string {
 // What is known of what is written just before a dot, or a parenthesis.
 known_before :: proc(s: Scope, text: string) -> Known {
 	pieces := pieces_of(text)
+	from := value_from(text, pieces)
+	if from < 0 { return {} }
+	r := Reader{s = s, text = text, pieces = pieces[from:]}
+	return read_value(&r)
+}
+
+// The first piece of the value that a text ends with: in "print(a, b.c(1)" it is b. -1 = it does not end with one.
+value_from :: proc(text: string, pieces: []Piece) -> int {
 	from := len(pieces)
 	for from > 0 {
 		from -= 1
@@ -630,7 +659,7 @@ known_before :: proc(s: Scope, text: string) -> Known {
 				if depth <= 0 || from == 0 { break }
 				from -= 1
 			}
-			if depth != 0 || !strings.contains_rune("([{", rune(text[pieces[from].from])) { return {} }
+			if depth != 0 || !strings.contains_rune("([{", rune(text[pieces[from].from])) { return -1 }
 			if from > 0 && !is_sign(text, pieces[from], '{') {
 				q := pieces[from - 1]
 				_, keyword := ks.keyword_kind(text[q.from:q.to])
@@ -640,9 +669,7 @@ known_before :: proc(s: Scope, text: string) -> Known {
 		if from == 0 || !is_sign(text, pieces[from - 1], '.') { break }
 		from -= 1
 	}
-	if from >= len(pieces) { return {} }
-	r := Reader{s = s, text = text, pieces = pieces[from:]}
-	return read_value(&r)
+	return from < len(pieces) ? from : -1
 }
 
 // ---------------- cards, and going there ----------------
@@ -785,7 +812,7 @@ call_at :: proc(d: ^Doc) -> (use: string, arg: int, ok: bool) {
 	return
 }
 
-@(private = "file")
+// How name(...) is called, after those pieces of its line.
 use_of :: proc(s: Scope, line: string, before: []Piece, name: string) -> string {
 	if n := len(before); n > 0 {
 		last := before[n - 1]
@@ -803,7 +830,7 @@ use_of :: proc(s: Scope, line: string, before: []Piece, name: string) -> string 
 		}
 	}
 	if _, keyword := ks.keyword_kind(name); keyword { return "" }
-	for d in script_decls(s.path) { if d.kind == .Func && d.name == name { return d.text[5:] } }
+	for d in scope_decls(s) { if d.kind == .Func && d.name == name { return d.text[5:] } }
 	if m := engine.find_node_method(s.kind, name); m != nil { return m.use }
 	e, _ := doc_lookup(name, "")
 	return e.sig

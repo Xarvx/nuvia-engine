@@ -73,7 +73,6 @@ recents_save :: proc() {
 
 now_secs :: proc() -> i64 { return time.time_to_unix(time.now()) }
 
-@(private = "file")
 whole_path :: proc(dir: string) -> string {
 	abs, err := filepath.abs(dir, context.temp_allocator)
 	return engine.normalize_path(err == nil ? abs : dir)
@@ -155,6 +154,9 @@ welcome_frame :: proc() {
 		if e.type == .QUIT { wl.done = true }
 		if e.type == .WINDOWEVENT && e.window.event == .FOCUS_GAINED { list_again() } // another window may have opened one, or thrown it away
 		if e.type == .KEYDOWN && welcome_key(e.key.keysym.sym) { continue }
+		if paths, _, all := dropped(&e); all && !dialog_is_open() && pk.mode == .None { // the folder of a project
+			if dir, is_one := project_at(paths[0]); is_one { open_project(dir) } else { say_there("That folder has no project.nuvia") }
+		}
 		ui_event(&ed.ui, &e, false)
 	}
 	ed.cursor = .Arrow

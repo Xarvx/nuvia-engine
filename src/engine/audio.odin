@@ -248,6 +248,12 @@ audio_music :: proc() -> int {
 
 audio_is_playing :: proc(id: int) -> bool { return audio_find(id) != nil }
 
+// Is any voice still reading it? The ones that have just been stopped do, until the next audio_update().
+audio_uses :: proc(snd: ^Sound) -> bool {
+	for v in audio.voices { if v.id != 0 && v.snd == snd { return true } }
+	return false
+}
+
 audio_set_volume :: proc(id: int, volume, seconds: f32) {
 	audio_guard()
 	v := audio_find(id)

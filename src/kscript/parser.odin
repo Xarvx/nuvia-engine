@@ -14,7 +14,8 @@ Parser :: struct {
 	nesting: int,
 }
 
-parse_script :: proc(src: string, path: string) -> (script: ^Script, err: string) {
+// said = where all its names are left, for who wants to know them (names_said).
+parse_script :: proc(src: string, path: string, said: ^[dynamic]Said = nil) -> (script: ^Script, err: string) {
 	toks, lerr, line := tokenize(src)
 	defer delete(toks) // the texts stay: the tree uses them
 	if lerr != "" { return nil, fmt.aprintf("%s:%d: %s", path, line, lerr) }
@@ -30,7 +31,7 @@ parse_script :: proc(src: string, path: string) -> (script: ^Script, err: string
 		skip_newlines(&p)
 	}
 	if p.err != "" { return nil, p.err }
-	if bad := resolve_script(script); bad != "" { return nil, bad }
+	if bad := resolve_script(script, said); bad != "" { return nil, bad }
 	return script, ""
 }
 
@@ -56,6 +57,7 @@ parse_script :: proc(src: string, path: string) -> (script: ^Script, err: string
 }
 @(private) skip_newlines :: proc(p: ^Parser) { for check(p, .Newline) { advance(p) } }
 @(private) expect_ident :: proc(p: ^Parser, what: string) -> string { return expect(p, .Ident, what).text }
+@(private) expect_name :: proc(p: ^Parser, what: string) -> (name: string, at: int) { t := expect(p, .Ident, what); return t.text, t.at }
 
 // One level deeper (a block, a parenthesis...). Without a limit, a file with thousands of '(' would run out of stack.
 @(private) deeper :: proc(p: ^Parser) -> bool {
@@ -73,7 +75,8 @@ parse_top_level :: proc(p: ^Parser) {
 		expect(p, .Newline)
 	case .KW_Signal:
 		advance(p)
-		sd := Signal_Decl{name = expect_ident(p, "signal name"), line = t.line}
+		sd := Signal_Decl{line = t.line}
+		sd.name, sd.at = expect_name(p, "signal name")
 		if match(p, .LParen) {
 			for !check(p, .RParen) && p.err == "" {
 				append(&sd.params, expect_ident(p, "parameter"))
@@ -124,7 +127,7 @@ parse_var_decl :: proc(p: ^Parser) -> ^Var_Decl {
 	d := new(Var_Decl)
 	d.is_const = kw.kind == .KW_Const
 	d.line = kw.line
-	d.name = expect_ident(p, "variable name")
+	d.name, d.at = expect_name(p, "variable name")
 	if match(p, .ColonAssign) {
 		d.init = parse_expr(p)
 	} else {
@@ -141,10 +144,11 @@ parse_func :: proc(p: ^Parser) -> ^Func_Decl {
 	f := new(Func_Decl)
 	f.line = kw.line
 	f.script = p.script
-	f.name = expect_ident(p, "function name")
+	f.name, f.at = expect_name(p, "function name")
 	expect(p, .LParen)
 	for !check(p, .RParen) && p.err == "" {
-		prm := Param{name = expect_ident(p, "parameter name")}
+		prm: Param
+		prm.name, prm.at = expect_name(p, "parameter name")
 		if match(p, .Colon) { prm.type_name = expect_ident(p, "type name"); prm.type = type_from_name(prm.type_name) }
 		if match(p, .Assign) { prm.default = parse_expr(p) } else { f.required = len(f.params) + 1 }
 		append(&f.params, prm)
@@ -208,7 +212,7 @@ parse_stmt :: proc(p: ^Parser) -> Stmt {
 		advance(p)
 		s := new(For_Stmt)
 		s.line = t.line
-		s.var_name = expect_ident(p, "loop variable")
+		s.var_name, s.at = expect_name(p, "loop variable")
 		expect(p, .KW_In, "'in'")
 		s.iter = parse_expr(p)
 		s.body = parse_block(p)
@@ -421,7 +425,7 @@ parse_postfix :: proc(p: ^Parser) -> Expr {
 			m := new(Member)
 			m.line = advance(p).line
 			m.object = e
-			m.name = expect_ident(p, "member name")
+			m.name, m.at = expect_name(p, "member name")
 			e = m
 			continue
 		case .LBracket:
@@ -449,7 +453,7 @@ parse_primary :: proc(p: ^Parser) -> Expr {
 	case .KW_False: return literal(false, t.line)
 	case .KW_Null:  return literal(nil, t.line)
 	case .KW_Self:  s := new(Self_Expr); s.line = t.line; return s
-	case .Ident:    i := new(Ident_Expr); i.name, i.line = t.text, t.line; return i
+	case .Ident:    i := new(Ident_Expr); i.name, i.line, i.at = t.text, t.line, t.at; return i
 	case .Dollar: // $Child, $Child/Sub, $"path with spaces", $../Sibling  ==  get_node("...")
 		sb := strings.builder_make()
 		for p.err == "" {

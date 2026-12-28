@@ -27,6 +27,7 @@ Ident_Expr :: struct {
 	fn:     ^Func_Decl,
 	global: ^Global, // Other: found in the globals the first time, and kept
 	lacks:  string,  // Other: class of a node known to have no such property (so the global is the right one)
+	at:     int,     // the byte of the text where it begins; 0 = it is not written there. The same in all that have a name
 }
 Self_Expr :: struct { line: int }
 Unary :: struct { op: Token_Kind, operand: Expr, line: int }
@@ -51,6 +52,7 @@ Member :: struct {
 	seen:   ^Script,
 	index:  int, // field, or -1
 	fn:     ^Func_Decl,
+	at:     int,
 }
 Index_Expr :: struct { object, index: Expr, line: int }
 Array_Lit :: struct { items: [dynamic]Expr, line: int }
@@ -73,7 +75,7 @@ Var_Decl :: struct {
 	deferred:  bool, // @ready: the initialiser runs when the node is ready (children exist), not when the script is attached
 	exported:  bool, // @export: the value can be set per node in the scene (inspector / .nscn)
 	index:     int,  // its place: in the frame (inside a function) or in Script.fields
-	line:      int,
+	line, at:  int,
 }
 Assign :: struct { target: Expr, op: Token_Kind, value: Expr, line: int } // op: .Assign, or the operator of += -= *= /= %=
 Expr_Stmt :: struct { expr: Expr, line: int }
@@ -91,7 +93,7 @@ For_Stmt :: struct {
 	body:     Block,
 	index:    int,   // place of the variable in the frame
 	range:    ^Call, // `for i in range(...)`: counts without making the list
-	line:     int,
+	line, at: int,
 }
 Return_Stmt :: struct { value: Expr, line: int }
 Break_Stmt :: struct { line: int }
@@ -100,7 +102,7 @@ Pass_Stmt :: struct { line: int }
 Match_Arm :: struct { patterns: [dynamic]Expr, any: bool, block: Block } // any = `_`
 Match_Stmt :: struct { subject: Expr, arms: [dynamic]Match_Arm, line: int }
 
-Param :: struct { name: string, type_name: string, type: Type, default: Expr }
+Param :: struct { name: string, type_name: string, type: Type, default: Expr, at: int }
 
 // A variable of a function, for the debugger: which place it uses and between which lines it exists.
 Local_Info :: struct { name, type_name: string, index: int, from, to: int }
@@ -112,21 +114,21 @@ Func_Decl :: struct {
 	ret_type: string,
 	ret:      Type,
 	body:     Block,
-	line:     int,
+	line, at: int,
 	script:   ^Script,
 	slots:    int, // places its variables need
 	plain:    bool, // no declared types nor values of their own in its parameters: they need nothing done
 	locals:   [dynamic]Local_Info,
 }
 
-Signal_Decl :: struct { name: string, params: [dynamic]string, line: int }
+Signal_Decl :: struct { name: string, params: [dynamic]string, line, at: int }
 
 Field_Info :: struct {
 	name, type_name: string,
 	type:            Type,
 	is_const:        bool,
 	decl:            ^Var_Decl, // nil = a signal
-	line:            int,
+	line, at:        int,
 }
 
 // One .ks file == one class (like GDScript).

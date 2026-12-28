@@ -80,9 +80,17 @@ Ver [3D.md](3D.md).
 ## Los archivos
 
 - Un clic abre una escena o un script, y una imagen, un modelo o una letra se los da al nodo elegido.
+- Las imágenes se ven en pequeño en la lista y, con el puntero encima, en grande, con sus píxeles y lo que ocupan. Los sonidos tienen un botón
+  para oírlos.
+- **Soltar archivos del explorador del sistema** los copia en el proyecto: en la carpeta donde caen o, si caen en la vista, en el inspector o en
+  el código, donde ya estén los de su clase, y además hacen lo mismo que los de la lista. Una carpeta viene entera, y un modelo con las texturas
+  que nombra. Si ya hay otro con ese nombre, pregunta si reemplazarlo (el de antes va a la papelera) o conservar los dos. De un formato que
+  Nuvia no lee, dice en cuál guardarlo. Una carpeta con su `project.nuvia` se abre en otra ventana.
 - Arrastrados a la vista crean su nodo: una imagen, un `Sprite2D`; un modelo, un `Mesh3D`; una escena, una copia suya. Soltados en un nodo o
   en el inspector, se le dan. Soltados en el código, escriben su ruta.
-- Renombrar o mover un archivo o una carpeta corrige también las escenas, los scripts y los ajustes que lo nombran.
+- Renombrar o mover un archivo o una carpeta corrige también las escenas, los scripts y los ajustes que lo nombran. Un modelo se lleva sus
+  texturas, salvo que otro también las use.
+- *Quién lo usa*, con el clic derecho, enseña cada línea que lo nombra y lleva a ella. En una carpeta, las que nombran algo de lo que tiene.
 - Borrar pregunta antes y dice en cuántos sitios se nombra. Lo borrado va a la papelera del sistema.
 - Lo que solo sirve para hacer el juego se puede **dejar fuera** de él con el clic derecho, y se ve apagado ([cómo funciona](EXPORT.md#dejar-archivos-fuera-del-juego)).
 - **Cambios desde fuera**: si otro programa cambia una imagen, un modelo, un script, una escena o `project.nuvia`, el editor lo ve. Si aquí
@@ -94,6 +102,10 @@ Ver [3D.md](3D.md).
   Detrás de un punto sale lo que tiene lo de antes: el editor sabe qué es `$Player/Body`, `velocity.normalized()` o un global del proyecto.
 - Al escribir una llamada se ve encima qué recibe, y qué toca ahora.
 - `F12` o `Ctrl+clic` llevan a donde se declara un nombre, en este script o en otro; a un nodo, en su escena; o a un archivo.
+- `F2` le cambia el nombre a una variable, una función o una señal **en todos los sitios**: su script, los demás y las escenas que le dan valor.
+  Mira qué es cada nombre, no solo cómo se escribe: otra variable que se llame igual se queda como está, y si el nombre nuevo ya significa otra
+  cosa en algún sitio, dice dónde y no toca nada. De `algo.vida` puede no saberse antes de jugar qué es `algo`: entonces pregunta. Con
+  `Shift+F12` se ven todos esos sitios sin cambiar nada.
 - Con el puntero sobre un nombre sale su ficha. Las funciones propias también tienen: basta escribir comentarios `##` encima.
 
   ```
@@ -119,6 +131,8 @@ Ver [3D.md](3D.md).
 | `Alt+clic`, `Ctrl+Alt+↑/↓` | Un cursor más |
 | `Ctrl+Shift+D` | Elegir la palabra, y luego un cursor más en la siguiente que sea igual |
 | `F12`, `Ctrl+clic` | Ir a donde se declara |
+| `Shift+F12` | Ver quién lo usa |
+| `F2` | Cambiar el nombre en todos los sitios |
 | `Ctrl+C`, `Ctrl+X` sin nada elegido | Copiar, cortar la línea |
 | `Ctrl+↑/↓` | Mover la vista sin mover el cursor |
 | `Ctrl+Tab`, `Ctrl+W` | Otro script, cerrar |
@@ -175,6 +189,10 @@ OFL): `nuvia fonts install ja|zh|tc|ko|all`.
 - El código: `code_text.odin` es el texto y sus cursores (todo cambio pasa por `change()`, que apunta cómo deshacerlo y se lleva consigo los
   otros cursores, los avisos y los puntos de parada), `code_names.odin` sabe qué es cada nombre (sin listas propias: pregunta al motor y a los
   scripts), y de ahí salen los colores, lo que se ofrece (`code_complete.odin`), las fichas y `F12`.
+- `code_rename.odin` cambia un nombre en todos los sitios. Qué es cada uno y dónde se declara se lo dice el propio lenguaje (`ks.names_said`); de
+  quién es lo que va detrás de un punto lo busca en los nodos que tienen ese script en las escenas.
+- Los archivos: `files.odin` los renombra, mueve y borra, `uses.odin` sabe quién nombra a cada uno, `bring.odin` trae los que se sueltan y
+  `preview.odin` tiene las imágenes en pequeño, que lee otro hilo, y los sonidos de la lista.
 - Cada letra se dibuja la primera vez que hace falta (`letters.odin`). Las listas largas solo dibujan lo que se ve (`Long_List` en `ui.odin`).
 - En reposo no dibuja: duerme hasta que pasa algo, y gasta cerca del 0 % del procesador.
 - Exportar es otro proceso (`play.odin`). Para Google Play, `shop.odin` pide la clave y su contraseña, que solo pasa por el entorno de ese proceso: nunca se guarda ni va

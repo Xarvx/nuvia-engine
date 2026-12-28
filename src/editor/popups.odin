@@ -33,6 +33,8 @@ menu_is_open :: proc(name := "") -> bool {
 	return menu.cnt != nil && (name == "" || menu.name == name)
 }
 
+menu_at :: proc(x, y: i32) -> bool { return menu_is_open() && point_in(menu.cnt.rect, x, y) }
+
 // false = there was none.
 menu_close :: proc() -> bool {
 	if !menu_is_open() { return false }

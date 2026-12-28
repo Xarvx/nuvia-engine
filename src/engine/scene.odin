@@ -236,8 +236,17 @@ scenes_forget :: proc() {
 // ---------------- making the nodes ----------------
 
 // What is being loaded, for the messages; the scene that brought it, in `up`.
-Loading :: struct { path: string, line: int, up: ^Loading, frames: int, read: map[string]bool }
+Loading :: struct { path: string, line: int, up: ^Loading, frames: int, read: ^map[string]bool }
 @(private) loading: ^Loading
+
+@(private = "file")
+once: struct { on: bool, read: map[string]bool }
+
+// Editor: between scripts_once(true) and scripts_once(false) several scenes are loaded, and each script is read once for all of them.
+scripts_once :: proc(on: bool) {
+	once = {on, {}}
+	once.read.allocator = context.temp_allocator
+}
 @(private = "file") scene_nodes: int // made so far
 
 // Reads a scene and makes its nodes. Nothing of it runs yet: `_ready` comes when they enter the tree.
@@ -314,8 +323,9 @@ mark_from :: proc(n, root: ^Node) {
 @(private = "file")
 scene_make :: proc(f: ^Scene_File) -> (root: ^Node, err: string) {
 	if f.error != "" { return nil, f.error }
-	here := Loading{path = f.path, up = loading, frames = len(g.interp.frames)}
-	here.read.allocator = context.temp_allocator
+	read: map[string]bool // the scripts that have been read for this scene and for the ones inside
+	read.allocator = context.temp_allocator
+	here := Loading{path = f.path, up = loading, frames = len(g.interp.frames), read = loading != nil ? loading.read : once.on ? &once.read : &read}
 	levels := 0
 	for l := loading; l != nil; l = l.up {
 		levels += 1
@@ -470,7 +480,7 @@ attach_script :: proc(n: ^Node, path: string) -> (problem: string) {
 	return ""
 }
 
-// The script of that path, ready to use. The editor reads it again each time (once for each scene it loads): it may have changed.
+// The script of that path, ready to use. The editor reads it again for each scene it loads: it may have changed.
 read_script :: proc(path: string) -> (script: ^ks.Script, problem: string) {
 	known: bool
 	script, known = g.interp.scripts[path]
@@ -567,8 +577,8 @@ save_scene :: proc(root: ^Node, path: string) -> bool {
 
 // A scene as its own file has it, for the editor to compare. nil = that file cannot be used.
 scene_whole :: proc(path: string) -> ^Node {
-	f := g.scenes[path]
-	if f == nil || f.error != "" { return nil }
+	f := scene_file(path)
+	if f.error != "" { return nil }
 	if f.whole == nil || f.whole_rev != g.scenes_rev {
 		was := loading
 		loading = nil
@@ -732,22 +742,28 @@ node_own_path :: proc(top, n: ^Node) -> string {
 
 // The node that a line of the text of a scene speaks about, as its root would find it. "" = the root, or that text is not a scene.
 scene_node_at :: proc(text: string, num: int) -> string {
+	at := ""
+	for l in scene_nodes_at(text) { if l.num > num { break }; at = l.node }
+	return at
+}
+
+// The same of all the lines that say something. (In the temp allocator.)
+scene_nodes_at :: proc(text: string) -> []struct { num: int, node: string } {
 	context.allocator = context.temp_allocator
+	out: [dynamic]struct { num: int, node: string }
 	lines, nodes, _ := scene_read(text, "")
 	paths := make([]string, nodes)
 	times := make(map[string]int) // the second one with the same name is Coin#2
 	inside :: proc(up, path: string) -> string { return up == "" || path == "" ? strings.concatenate({up, path}) : strings.concatenate({up, "/", path}) }
-	at := ""
 	for l in lines {
-		if l.num > num { break }
 		if l.is_node && l.node > 0 {
 			path := inside(paths[l.parent], inside(l.path, l.name))
 			times[path] += 1
 			paths[l.node] = times[path] > 1 ? fmt.aprintf("%s#%d", path, times[path]) : path
 		}
-		at = l.is_node ? paths[l.node] : inside(paths[l.node], l.path)
+		append(&out, struct { num: int, node: string }{l.num, l.is_node ? paths[l.node] : inside(paths[l.node], l.path)})
 	}
-	return at
+	return out[:]
 }
 
 // "Coin#2" -> the second child called "Coin"

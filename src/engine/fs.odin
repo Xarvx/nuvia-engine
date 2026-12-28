@@ -62,6 +62,14 @@ file_out_close :: proc(o: ^File_Out) -> bool {
 	return !o.failed
 }
 
+// A copy of a file, that is there when all of it is.
+copy_file_whole :: proc(from, to: string) -> bool {
+	aside := strings.concatenate({to, ".new"}, context.temp_allocator)
+	if os.copy_file(aside, from) == nil && os.rename(aside, to) == nil { return true }
+	os.remove(aside)
+	return false
+}
+
 remove_file :: proc(path: string) -> bool { return os.remove(path) == nil }
 
 // A whole file as memory that the system reads when it is used: a big game does not have to fit in memory to start.

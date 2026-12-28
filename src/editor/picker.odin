@@ -1,5 +1,6 @@
 package editor
 
+import "core:fmt"
 import "core:os"
 import "core:slice"
 import "core:strings"
@@ -80,6 +81,17 @@ pick_name :: proc(token, title: string, names: []string, current := "") {
 pick_named :: proc(token, title: string, values, names: []string) {
 	pick_begin(.List, token, title, "", false)
 	for v, i in values { pick_add(v, names[i], v, v == "" ? IC_PLUS : IC_GLOBE, v == "" ? C_TEXT_DIM : C_ACCENT, seek = strings.concatenate({names[i], " ", v}, context.temp_allocator)) }
+	pick_start("")
+}
+
+// One of the places where something is used. The answer is "file:line".
+pick_uses :: proc(token, title: string, uses: []Use) {
+	pick_begin(.List, token, title, "", false)
+	for u in uses {
+		icon, tint := file_icon(u.file)
+		at := u.line > 0 ? fmt.tprintf("%s:%d", u.file, u.line) : u.file
+		pick_add(at, u.text != "" ? u.text : base_name(u.file), at, icon, tint, seek = strings.concatenate({u.text, " ", at}, context.temp_allocator))
+	}
 	pick_start("")
 }
 
@@ -270,7 +282,8 @@ picker_window :: proc(ctx: ^mu.Context, w, h: i32) {
 	l := long_begin(ctx, "picker_list", len(pk.shown), 28)
 	for i in l.first ..< l.last {
 		r := pk.rows[pk.shown[i]]
-		row_draw(ctx, long_row(l, i), r.icon, r.tint, r.label, r.more, i == pk.sel, i == l.over, pk.filter_len == 0 ? r.indent : 0)
+		row_draw(ctx, long_row(l, i), r.icon, r.tint, r.label, r.more, i == pk.sel, i == l.over, pk.filter_len == 0 ? r.indent : 0, file = pk.mode == .List ? r.value : "")
+		if pk.mode == .List && is_picture(r.value) { ui_tip(&ed.ui, mu.get_id(ctx, r.value), long_row(l, i), i == l.over, "", r.value) }
 	}
 	if pk.look && pk.sel >= 0 { long_show(ctx, l, pk.sel) }
 	pk.look = false

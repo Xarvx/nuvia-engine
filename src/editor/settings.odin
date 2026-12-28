@@ -493,11 +493,20 @@ password_rows :: proc(ctx: ^mu.Context) {
 	if buttons(ctx, {"Remove password"}) == 0 { engine.set_text(&s.p.konsole_pass, "") }
 }
 
+@(private = "file")
+button_wide :: proc(ctx: ^mu.Context, name: string) -> i32 { return max(ctx.text_width(ctx.style.font, T(name)) + 36, 110) }
+
+// How wide a row of them is.
+buttons_wide :: proc(ctx: ^mu.Context, names: []string) -> (wide: i32) {
+	for n in names { wide += button_wide(ctx, n) + ctx.style.spacing }
+	return wide - ctx.style.spacing
+}
+
 // Buttons in a row, each one as wide as its text. Gives which one was pressed, or -1.
 buttons :: proc(ctx: ^mu.Context, names: []string, from: i32 = 0) -> (pressed: int) {
 	widths := make([dynamic]i32, context.temp_allocator)
 	if from > 0 { append(&widths, from) }
-	for n in names { append(&widths, max(ctx.text_width(ctx.style.font, T(n)) + 36, 110)) }
+	for n in names { append(&widths, button_wide(ctx, n)) }
 	mu.layout_row(ctx, widths[:], 28)
 	if from > 0 { mu.layout_next(ctx) }
 	pressed = -1

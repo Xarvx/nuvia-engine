@@ -57,6 +57,7 @@ Token :: struct {
 	i:    i64,
 	f:    f64,
 	line: int,
+	at:   int, // an Ident: the byte of the text where it begins
 }
 
 keyword_kind :: proc(word: string) -> (Token_Kind, bool) {
@@ -156,7 +157,7 @@ tokenize :: proc(src: string, allocator := context.allocator) -> (tokens: [dynam
 			from := i
 			for i < n { w := name_char(src[i:]); if w == 0 && !is_digit(src[i]) { break }; i += max(w, 1) }
 			word := src[from:i]
-			if k, found := keyword_kind(word); found { emit(&tokens, k, line) } else { append(&tokens, Token{kind = .Ident, text = strings.clone(word), line = line}) }
+			if k, found := keyword_kind(word); found { emit(&tokens, k, line) } else { append(&tokens, Token{kind = .Ident, text = strings.clone(word), line = line, at = from}) }
 		case c >= 0x80:
 			r, w := utf8.decode_rune_in_string(src[i:])
 			switch r {

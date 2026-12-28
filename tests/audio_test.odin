@@ -144,11 +144,12 @@ func go():
 
 		// damaged anywhere: it is never read out of place, and it ends
 		for i in 0 ..< 200 {
-			bad := strings.clone(string(ogg), context.temp_allocator)
-			for k in 0 ..< 1 + i % 5 { (transmute([]u8)bad)[(i * 7919 + k * 104729) % len(bad)] ~= u8(1 + i % 255) }
+			bad := transmute([]u8)strings.clone(string(ogg))
+			for k in 0 ..< 1 + i % 5 { bad[(i * 7919 + k * 104729) % len(bad)] ~= u8(1 + i % 255) }
 			x := engine.Sound{path = "x.ogg"}
-			if engine.sound_fill(&x, transmute([]u8)bad) == "" { engine.audio_play(&x, 1, 1, false, false); hear(0.6) }
+			if engine.sound_fill(&x, bad) == "" { engine.audio_play(&x, 1, 1, false, false); hear(0.6) }
 			engine.audio_update(0)
+			if x.data == nil { delete(bad) }
 			engine.sound_empty(&x)
 		}
 		what_it_said()

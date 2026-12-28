@@ -22,6 +22,7 @@ disk_watch :: proc() { // every frame
 disk_back :: proc() {
 	scan_files()
 	engine.textures_refresh()
+	pictures_refresh()
 	if engine.models_refresh() && scene_root() != nil {
 		commit_if_idle_now()
 		restore_scene(ed.history.now)

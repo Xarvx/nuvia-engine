@@ -35,6 +35,7 @@ log_open :: proc(path: string) -> (f: ^os.File, ok: bool) {
 play :: proc(scene := "", main := false) {
 	if !save_all() { return } // it would not be what is seen here
 	if ed.playing { stop_play() }
+	sound_stop()
 	target := scene != "" ? scene : ed.scene_path
 	f, opened := log_open(own_file("play.log"))
 	if !opened { set_status("cannot create log file"); return }

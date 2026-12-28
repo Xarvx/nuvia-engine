@@ -8240,3 +8240,333 @@ ja = 「%s」は色ではありません。#2a3050 のように書いてくだ�
 zh = “%s”不是颜色：请写成 #2a3050 这样
 zh-TW = 「%s」不是顏色：請寫成 #2a3050 這樣
 ko = '%s'은(는) 색이 아닙니다. #2a3050처럼 적으세요
+
+[%s opens in another window]
+es = %s se abre en otra ventana
+pt = %s abre em outra janela
+fr = %s s'ouvre dans une autre fenêtre
+de = %s öffnet sich in einem anderen Fenster
+ru = %s открывается в другом окне
+ja = %s を別のウィンドウで開きます
+zh = %s 在另一个窗口中打开
+zh-TW = %s 在另一個視窗中開啟
+ko = %s을(를) 다른 창에서 엽니다
+
+[%s has too much inside to bring it from here: copy it with the system]
+es = %s tiene demasiado dentro para traerlo desde aquí: cópialo con el sistema
+pt = %s tem coisa demais dentro para trazer daqui: copie com o sistema
+fr = %s contient trop de choses pour être apporté d'ici : copiez-le avec le système
+de = %s enthält zu viel, um es von hier zu holen: Kopier es mit dem System
+ru = %s: внутри слишком много, чтобы перенести отсюда — скопируйте средствами системы
+ja = %s は中身が多すぎてここからは取り込めません。システムの機能でコピーしてください
+zh = %s 里面的内容太多，无法从这里带入：请用系统复制
+zh-TW = %s 裡面的內容太多，無法從這裡帶入：請用系統複製
+ko = %s 안에 든 것이 너무 많아 여기서 가져올 수 없습니다. 시스템에서 복사하세요
+
+[Nuvia cannot use %s: save it as %s]
+es = Nuvia no puede usar %s: guárdalo como %s
+pt = O Nuvia não consegue usar %s: salve como %s
+fr = Nuvia ne peut pas utiliser %s : enregistrez-le en %s
+de = Nuvia kann %s nicht verwenden: Speichere es als %s
+ru = Nuvia не умеет работать с %s: сохраните как %s
+ja = Nuvia では %s を使えません。%s で保存してください
+zh = Nuvia 无法使用 %s：请另存为 %s
+zh-TW = Nuvia 無法使用 %s：請另存為 %s
+ko = Nuvia는 %s을(를) 사용할 수 없습니다. %s(으)로 저장하세요
+
+[%s is already in the project. Replace it with this one? The old one goes to the recycle bin.]
+es = %s ya está en el proyecto. ¿Lo reemplazo por este? El anterior irá a la papelera.
+pt = %s já está no projeto. Substituir por este? O antigo vai para a lixeira.
+fr = %s est déjà dans le projet. Le remplacer par celui-ci ? L'ancien ira dans la corbeille.
+de = %s ist schon im Projekt. Durch dieses ersetzen? Das alte kommt in den Papierkorb.
+ru = %s уже есть в проекте. Заменить этим? Старый попадёт в корзину.
+ja = %s はすでにプロジェクトにあります。これで置き換えますか？古いほうはごみ箱に移動します。
+zh = 项目中已有 %s。要用这个替换吗？旧的会被移到回收站。
+zh-TW = 專案中已有 %s。要用這個取代嗎？舊的會被移到資源回收筒。
+ko = %s이(가) 이미 프로젝트에 있습니다. 이것으로 바꿀까요? 이전 것은 휴지통으로 이동합니다.
+
+[%d of these files are already in the project: %s. Replace them? The old ones go to the recycle bin.]
+es = %d de estos archivos ya están en el proyecto: %s. ¿Los reemplazo? Los anteriores irán a la papelera.
+pt = %d destes arquivos já estão no projeto: %s. Substituir? Os antigos vão para a lixeira.
+fr = %d de ces fichiers sont déjà dans le projet : %s. Les remplacer ? Les anciens iront dans la corbeille.
+de = %d dieser Dateien sind schon im Projekt: %s. Ersetzen? Die alten kommen in den Papierkorb.
+ru = Уже есть в проекте (%d): %s. Заменить? Старые попадут в корзину.
+ja = %d 個のファイルはすでにプロジェクトにあります: %s。置き換えますか？古いほうはごみ箱に移動します。
+zh = 其中 %d 个文件已在项目中：%s。要替换吗？旧的会被移到回收站。
+zh-TW = 其中 %d 個檔案已在專案中：%s。要取代嗎？舊的會被移到資源回收筒。
+ko = 이 중 %d개 파일이 이미 프로젝트에 있습니다: %s. 바꿀까요? 이전 것은 휴지통으로 이동합니다.
+
+[%s is now in the project]
+es = %s se ha añadido al proyecto
+pt = %s foi adicionado ao projeto
+fr = %s a été ajouté au projet
+de = %s ist jetzt im Projekt
+ru = %s теперь в проекте
+ja = %s をプロジェクトに追加しました
+zh = %s 已加入项目
+zh-TW = %s 已加入專案
+ko = %s을(를) 프로젝트에 추가했습니다
+
+[%d files are now in %s]
+es = %d archivos añadidos en %s
+pt = %d arquivos adicionados em %s
+fr = %d fichiers ajoutés dans %s
+de = %d Dateien sind jetzt in %s
+ru = Файлов добавлено: %d, в %s
+ja = %d 個のファイルを %s に追加しました
+zh = 已将 %d 个文件加入 %s
+zh-TW = 已將 %d 個檔案加入 %s
+ko = 파일 %d개를 %s에 추가했습니다
+
+[%d files are now in the project]
+es = %d archivos añadidos al proyecto
+pt = %d arquivos adicionados ao projeto
+fr = %d fichiers ajoutés au projet
+de = %d Dateien sind jetzt im Projekt
+ru = Файлов добавлено в проект: %d
+ja = %d 個のファイルをプロジェクトに追加しました
+zh = 已将 %d 个文件加入项目
+zh-TW = 已將 %d 個檔案加入專案
+ko = 파일 %d개를 프로젝트에 추가했습니다
+
+[This has to be put right first: %s]
+es = Antes hay que arreglar esto: %s
+pt = Antes é preciso corrigir isto: %s
+fr = Il faut d'abord corriger ceci : %s
+de = Das muss zuerst behoben werden: %s
+ru = Сначала нужно исправить это: %s
+ja = 先にこれを直してください: %s
+zh = 请先修正这个问题：%s
+zh-TW = 請先修正這個問題：%s
+ko = 먼저 이것을 고쳐야 합니다: %s
+
+[The engine calls %s by that name]
+es = El motor llama a %s por ese nombre
+pt = O motor chama %s por esse nome
+fr = Le moteur appelle %s par ce nom
+de = Der Motor ruft %s unter diesem Namen auf
+ru = Движок вызывает %s по этому имени
+ja = %s はエンジンがその名前で呼び出します
+zh = 引擎按这个名字调用 %s
+zh-TW = 引擎以這個名稱呼叫 %s
+ko = 엔진이 %s을(를) 그 이름으로 호출합니다
+
+[There is no name of a script here: put the cursor on a variable, a function or a signal]
+es = Aquí no hay ningún nombre de un script: pon el cursor en una variable, una función o una señal
+pt = Aqui não há nenhum nome de um script: coloque o cursor em uma variável, uma função ou um sinal
+fr = Il n'y a pas de nom de script ici : placez le curseur sur une variable, une fonction ou un signal
+de = Hier steht kein Name eines Skripts: Setz den Cursor auf eine Variable, eine Funktion oder ein Signal
+ru = Здесь нет имени из скрипта: поставьте курсор на переменную, функцию или сигнал
+ja = ここにはスクリプトの名前がありません。変数、関数、シグナルのどれかにカーソルを置いてください
+zh = 这里没有脚本里的名称：请把光标放在变量、函数或信号上
+zh-TW = 這裡沒有腳本裡的名稱：請把游標放在變數、函式或訊號上
+ko = 여기에는 스크립트의 이름이 없습니다. 변수, 함수, 시그널 중 하나에 커서를 두세요
+
+[Who uses %s]
+es = Quién usa %s
+pt = Quem usa %s
+fr = Qui utilise %s
+de = Wer %s verwendet
+ru = Кто использует %s
+ja = %s を使っている場所
+zh = 谁在使用 %s
+zh-TW = 誰在使用 %s
+ko = %s을(를) 사용하는 곳
+
+['%s' cannot be a name in a script]
+es = '%s' no puede ser un nombre en un script
+pt = '%s' não pode ser um nome em um script
+fr = « %s » ne peut pas être un nom dans un script
+de = '%s' kann in einem Skript kein Name sein
+ru = «%s» не может быть именем в скрипте
+ja = 「%s」はスクリプトの名前に使えません
+zh = “%s”不能作为脚本里的名称
+zh-TW = 「%s」不能作為腳本裡的名稱
+ko = '%s'은(는) 스크립트에서 이름으로 쓸 수 없습니다
+
+['%s' is already something of %s]
+es = '%s' ya es algo de %s
+pt = '%s' já é algo de %s
+fr = « %s » existe déjà dans %s
+de = '%s' gehört schon zu %s
+ru = «%s» уже есть у %s
+ja = 「%s」はすでに %s にあります
+zh = “%s”已经是 %s 的成员
+zh-TW = 「%s」已經是 %s 的成員
+ko = '%s'은(는) 이미 %s에 있습니다
+
+['%s' already means something else in %s]
+es = '%s' ya significa otra cosa en %s
+pt = '%s' já significa outra coisa em %s
+fr = « %s » désigne déjà autre chose dans %s
+de = '%s' bedeutet schon etwas anderes in %s
+ru = «%s» уже означает другое в %s
+ja = 「%s」は %s ではすでに別のものを指しています
+zh = “%s”在 %s 中已有别的含义
+zh-TW = 「%s」在 %s 中已有別的意義
+ko = '%s'은(는) %s에서 이미 다른 것을 뜻합니다
+
+[%d places name it for sure. %d more say .%s of something that is not known before playing.]
+es = %d sitios lo nombran seguro. Otros %d dicen .%s de algo que no se sabe hasta jugar.
+pt = %d lugares o citam com certeza. Outros %d dizem .%s de algo que só se sabe ao jogar.
+fr = %d endroits le citent à coup sûr. %d autres disent .%s de quelque chose qu'on ne connaît pas avant de jouer.
+de = %d Stellen nennen es sicher. %d weitere sagen .%s von etwas, das vor dem Spielen nicht bekannt ist.
+ru = Точно упоминают: %d. Ещё %d пишут .%s у чего-то, что до запуска неизвестно.
+ja = 確実に使っているのは %d か所です。ほかに %d か所に .%s がありますが、何を指すかは実行するまでわかりません。
+zh = 有 %d 处确定引用了它。另有 %d 处写着 .%s，但运行之前无法知道指的是什么。
+zh-TW = 有 %d 處確定引用了它。另有 %d 處寫著 .%s，但執行之前無法知道指的是什麼。
+ko = %d곳에서 확실히 사용합니다. 다른 %d곳에도 .%s이(가) 있지만 무엇의 것인지 실행하기 전에는 알 수 없습니다.
+
+[%s is now %s, in %d places]
+es = %s ahora es %s, en %d sitios
+pt = %s agora é %s, em %d lugares
+fr = %s s'appelle maintenant %s, à %d endroits
+de = %s heißt jetzt %s, an %d Stellen
+ru = %s теперь %s, изменено мест: %d
+ja = %s は %s になりました（%d か所）
+zh = %s 现在是 %s，共 %d 处
+zh-TW = %s 現在是 %s，共 %d 處
+ko = %s은(는) 이제 %s입니다(%d곳)
+
+[%s is now %s, but %s does not find there all that it needs]
+es = %s ahora es %s, pero %s no encuentra ahí todo lo que necesita
+pt = %s agora é %s, mas %s não encontra ali tudo de que precisa
+fr = %s s'appelle maintenant %s, mais %s n'y trouve pas tout ce qu'il lui faut
+de = %s heißt jetzt %s, aber %s findet dort nicht alles, was es braucht
+ru = %s теперь %s, но %s не находит там всего, что ему нужно
+ja = %s は %s になりましたが、%s に必要なものがそろっていません
+zh = %s 现在是 %s，但 %s 在那里找不到所需的全部文件
+zh-TW = %s 現在是 %s，但 %s 在那裡找不到所需的全部檔案
+ko = %s은(는) 이제 %s이지만, %s에 필요한 것이 그곳에 다 있지 않습니다
+
+[Rename it everywhere]
+es = Cambiar el nombre en todos los sitios
+pt = Renomear em todos os lugares
+fr = Renommer partout
+de = Überall umbenennen
+ru = Переименовать везде
+ja = すべての場所で名前を変更
+zh = 在所有位置重命名
+zh-TW = 在所有位置重新命名
+ko = 모든 곳에서 이름 바꾸기
+
+[Rename it everywhere...]
+es = Cambiar el nombre en todos los sitios...
+pt = Renomear em todos os lugares...
+fr = Renommer partout...
+de = Überall umbenennen...
+ru = Переименовать везде...
+ja = すべての場所で名前を変更...
+zh = 在所有位置重命名...
+zh-TW = 在所有位置重新命名...
+ko = 모든 곳에서 이름 바꾸기...
+
+[Who uses it]
+es = Quién lo usa
+pt = Quem o usa
+fr = Qui l'utilise
+de = Wer es verwendet
+ru = Кто это использует
+ja = 使っている場所
+zh = 谁在使用它
+zh-TW = 誰在使用它
+ko = 사용하는 곳
+
+[Who uses what it has]
+es = Quién usa lo que tiene dentro
+pt = Quem usa o que há dentro
+fr = Qui utilise ce qu'il contient
+de = Wer den Inhalt verwendet
+ru = Кто использует её содержимое
+ja = 中身を使っている場所
+zh = 谁在使用里面的内容
+zh-TW = 誰在使用裡面的內容
+ko = 안에 든 것을 사용하는 곳
+
+[Keep both]
+es = Conservar los dos
+pt = Manter os dois
+fr = Garder les deux
+de = Beide behalten
+ru = Оставить оба
+ja = 両方残す
+zh = 两个都保留
+zh-TW = 兩個都保留
+ko = 둘 다 유지
+
+[Only those]
+es = Solo esos
+pt = Só esses
+fr = Seulement ceux-là
+de = Nur diese
+ru = Только их
+ja = 確実な場所だけ
+zh = 只改这些
+zh-TW = 只改這些
+ko = 확실한 곳만
+
+[All of them]
+es = Todos
+pt = Todos
+fr = Tous
+de = Alle
+ru = Все
+ja = すべて
+zh = 全部
+zh-TW = 全部
+ko = 모두
+
+[See them]
+es = Verlos
+pt = Ver quais são
+fr = Les voir
+de = Ansehen
+ru = Показать
+ja = 見る
+zh = 查看
+zh-TW = 檢視
+ko = 보기
+
+[Hear it]
+es = Escuchar
+pt = Ouvir
+fr = Écouter
+de = Anhören
+ru = Послушать
+ja = 聞く
+zh = 试听
+zh-TW = 試聽
+ko = 들어 보기
+
+[Stop it]
+es = Parar
+pt = Parar
+fr = Arrêter
+de = Anhalten
+ru = Остановить
+ja = 止める
+zh = 停止
+zh-TW = 停止
+ko = 멈추기
+
+[It cannot be read: PNG and JPEG work]
+es = No se puede leer: funcionan PNG y JPEG
+pt = Não é possível ler: PNG e JPEG funcionam
+fr = Impossible de la lire : PNG et JPEG fonctionnent
+de = Kann nicht gelesen werden: PNG und JPEG gehen
+ru = Не удаётся прочитать: подходят PNG и JPEG
+ja = 読み込めません。使えるのは PNG と JPEG です
+zh = 无法读取：可以使用 PNG 和 JPEG
+zh-TW = 無法讀取：可以使用 PNG 和 JPEG
+ko = 읽을 수 없습니다. PNG와 JPEG를 사용할 수 있습니다
+
+[Nothing names %s. A script may still put its name together from pieces]
+es = Nada nombra %s. Aun así, un script puede formar su nombre a trozos
+pt = Nada cita %s. Ainda assim, um script pode montar o nome aos pedaços
+fr = Rien ne cite %s. Un script peut tout de même composer son nom par morceaux
+de = Nichts nennt %s. Ein Skript kann den Namen trotzdem aus Teilen zusammensetzen
+ru = %s нигде не упоминается. Но скрипт может собирать имя из частей
+ja = %s を使っている場所はありません。ただし、スクリプトが名前を組み立てている場合があります
+zh = 没有任何地方引用 %s。但脚本仍可能用片段拼出它的名称
+zh-TW = 沒有任何地方引用 %s。但腳本仍可能用片段拼出它的名稱
+ko = %s을(를) 가리키는 곳이 없습니다. 하지만 스크립트가 이름을 조각으로 만들 수도 있습니다
