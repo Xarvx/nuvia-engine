@@ -329,3 +329,14 @@ names_that_need_care_in_a_scene :: proc(t: ^testing.T) {
 		engine.scenes_forget()
 	})
 }
+
+@(test)
+the_node_of_a_line :: proc(t: ^testing.T) {
+	TEXT :: "# notes\n[Node2D] Main\n    speed = 1\n\n    [ColorRect] Coin\n        size = Vec2(1, 2)\n        [Label] Name\n    [ColorRect] Coin\n        color = \"#fff\"\n        [Label] Name\n            text = \"x\"\n    [slime.nscn] Slime\n        $Body.color = \"#000\"\n        [Label] Body/Extra\n"
+	for path, i in ([?]string{"", "", "", "", "Coin", "Coin", "Coin/Name", "Coin#2", "Coin#2", "Coin#2/Name", "Coin#2/Name", "Slime", "Slime/Body"}) {
+		testing.expectf(t, engine.scene_node_at(TEXT, i + 1) == path, "line %d: %q, not %q", i + 1, engine.scene_node_at(TEXT, i + 1), path)
+	}
+	testing.expect_value(t, engine.scene_node_at(TEXT, 1000), engine.scene_node_at(TEXT, 14))
+	testing.expect_value(t, engine.scene_node_at("nothing of a scene", 1), "")
+	testing.expect_value(t, engine.scene_node_at("", 0), "")
+}

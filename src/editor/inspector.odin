@@ -423,7 +423,7 @@ name_cell :: proc(ctx: ^mu.Context, label, name: string, changed, inside: bool) 
 	mu.update_control(ctx, id, b, {})
 	if mu.mouse_over(ctx, r) && ctx.mouse_down_bits == {} {
 		on := ctx.hover_id == id
-		mu_fill_round(ctx, b, 4, mu_col(on ? C_ACCENT_BG : [4]u8{36, 40, 51, 255}))
+		mu_fill_round(ctx, b, 4, mu_col(on ? C_ACCENT_BG : C_OVER))
 		mu.draw_icon(ctx, IC_UNDO, {b.x + 3, b.y + 3, 14, 14}, mu_col(on ? C_TEXT : C_TEXT_DIM))
 		if on { ed.cursor = .Hand }
 		ui_tip(&ed.ui, id, b, on, T("Put it back as it was"))
@@ -861,7 +861,7 @@ link :: proc(ctx: ^mu.Context, text, tip: string) -> bool {
 	id := mu.get_id(ctx, text)
 	mu.update_control(ctx, id, r, {})
 	on := ctx.hover_id == id
-	if on { ed.cursor = .Hand; mu_fill_round(ctx, r, 4, mu_col({40, 45, 58, 255})) }
+	if on { ed.cursor = .Hand; mu_fill_round(ctx, r, 4, mu_col(C_OVER)) }
 	mu.push_clip_rect(ctx, r)
 	mu.draw_icon(ctx, IC_SCENE, {r.x + 4, r.y + (r.h - 16) / 2, 16, 16}, mu_col(C_ACCENT))
 	mu.draw_text(ctx, ctx.style.font, text, {r.x + 26, r.y + (r.h - ctx.text_height(ctx.style.font)) / 2}, mu_col({130, 180, 255, 255}))

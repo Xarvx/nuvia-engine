@@ -239,7 +239,7 @@ ball_in_face :: proc(f: ^Cube_Face, c: Vec3, r, reach: f32) -> bool {
 @(private) lamp_maps: []f32 // six faces per lamp, one after another: 1 / distance along the axis of the face; 0 = nothing
 
 @(private = "file")
-Lamp_Caster :: struct { pts: []Vec3, idx: []u32, c: Vec3, r: f32 }
+Lamp_Caster :: struct { pts: []Vec3, idx: []u32, c: Vec3, r: f32, mirrored: bool }
 @(private = "file")
 Lamp_Job :: struct { casters: [dynamic]Lamp_Caster, lamps: [MAX_SHADOW_LAMPS]Render_Lamp }
 
@@ -257,7 +257,7 @@ draw_lamp_maps :: proc(scene: ^Render_Scene, count: int) {
 		x, y, z, o := mat_col(m.world, 0) * m.size.x, mat_col(m.world, 1) * m.size.y, mat_col(m.world, 2) * m.size.z, mat_col(m.world, 3)
 		pts := make([]Vec3, len(m.mesh.pos), context.temp_allocator)
 		for p, i in m.mesh.pos { pts[i] = o + x * p.x + y * p.y + z * p.z }
-		append(&job.casters, Lamp_Caster{pts, m.mesh.idx[:], c, r})
+		append(&job.casters, Lamp_Caster{pts, m.mesh.idx[:], c, r, m.mirrored})
 	}
 	in_parallel(count * 6, rawptr(&job), draw_lamp_faces, 1)
 }
@@ -280,6 +280,7 @@ draw_lamp_faces :: proc(data: rawptr, f0, f1: int) {
 				if -v[0].x > v[0].z && -v[1].x > v[1].z && -v[2].x > v[2].z { continue }
 				if v[0].y > v[0].z && v[1].y > v[1].z && v[2].y > v[2].z { continue }
 				if -v[0].y > v[0].z && -v[1].y > v[1].z && -v[2].y > v[2].z { continue }
+				if c.mirrored { v[1], v[2] = v[2], v[1] }
 				poly: [4]Vec3 // cut at LAMP_NEAR
 				n := 0
 				for k in 0 ..< 3 {
@@ -345,7 +346,7 @@ lamp_rect :: proc(lamp: ^Render_Lamp, view: ^View) {
 
 @(private)
 draw_shadow_map :: proc(scene: ^Render_Scene, s: ^Shadow_View) {
-	Piece :: struct { mesh: ^Mesh, x, y, z, o: Vec3, from, to, first, count, y0, y1: int } // some triangles of a mesh, its axes in the map, and as in raster3d.odin
+	Piece :: struct { mesh: ^Mesh, mirrored: bool, x, y, z, o: Vec3, from, to, first, count, y0, y1: int } // some triangles of a mesh, its axes in the map, and as in raster3d.odin
 	Job :: struct { n: int, pieces: [dynamic]Piece }
 	job := Job{n = int(s.size), pieces = make([dynamic]Piece, 0, len(scene.meshes) + 16, context.temp_allocator)}
 	if len(shadow_map) != job.n * job.n { delete(shadow_map); shadow_map = make([]f32, job.n * job.n) }
@@ -353,7 +354,7 @@ draw_shadow_map :: proc(scene: ^Render_Scene, s: ^Shadow_View) {
 	for &m in scene.meshes {
 		if !m.casts { continue }
 		turn :: proc(s: ^Shadow_View, v: Vec3) -> Vec3 { return {vdot(v, s.right) / s.tu, vdot(v, s.up) / s.tv, vdot(v, s.dir)} }
-		p := Piece{mesh = m.mesh, x = turn(s, mat_col(m.world, 0) * m.size.x), y = turn(s, mat_col(m.world, 1) * m.size.y), z = turn(s, mat_col(m.world, 2) * m.size.z), o = shadow_coord(s, mat_col(m.world, 3)), y0 = job.n}
+		p := Piece{mesh = m.mesh, mirrored = m.mirrored, x = turn(s, mat_col(m.world, 0) * m.size.x), y = turn(s, mat_col(m.world, 1) * m.size.y), z = turn(s, mat_col(m.world, 2) * m.size.z), o = shadow_coord(s, mat_col(m.world, 3)), y0 = job.n}
 		count := len(m.mesh.idx) / 3
 		for i := 0; i < count; i += 512 {
 			p.from, p.to, p.first = i, min(i + 512, count), triangles + i
@@ -368,6 +369,7 @@ draw_shadow_map :: proc(scene: ^Render_Scene, s: ^Shadow_View) {
 			for i in p.from ..< p.to {
 				v: [3]Vec3
 				for &c, k in v { at := p.mesh.pos[p.mesh.idx[i * 3 + k]]; c = p.o + p.x * at.x + p.y * at.y + p.z * at.z }
+				if p.mirrored { v[1], v[2] = v[2], v[1] }
 				t := shadow_tri(job.n, v[0], v[1], v[2]) or_continue
 				shadow_tris[p.first + p.count] = t
 				p.count += 1

@@ -64,7 +64,7 @@ console_tab :: proc(ctx: ^mu.Context, label: string, active: bool) -> bool {
 	r := mu.layout_next(ctx)
 	mu.update_control(ctx, id, r, {})
 	hovered := ctx.hover_id == id
-	if active { mu_fill_round(ctx, r, 5, mu_col(C_ACCENT_BG)) } else if hovered { mu_fill_round(ctx, r, 5, mu_col({36, 40, 51, 255})) }
+	if active { mu_fill_round(ctx, r, 5, mu_col(C_ACCENT_BG)) } else if hovered { mu_fill_round(ctx, r, 5, mu_col(C_OVER)) }
 	mu.draw_control_text(ctx, label, r, .TEXT, {})
 	return ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id
 }
@@ -82,7 +82,7 @@ problems_panel :: proc(ctx: ^mu.Context) {
 		id := mu.get_id(ctx, "diag")
 		mu.update_control(ctx, id, r, {})
 		hovered := ctx.hover_id == id
-		if hovered { mu_fill_round(ctx, r, 4, mu_col({36, 40, 51, 255})) }
+		if hovered { mu_fill_round(ctx, r, 4, mu_col(C_OVER)) }
 		ic := dg.sev == .Error ? IC_ERROR : (dg.sev == .Warning ? IC_WARNING : IC_INFO)
 		col := dg.sev == .Error ? C_ERR : (dg.sev == .Warning ? C_WARN : C_ACCENT)
 		mu.draw_icon(ctx, ic, {r.x + 6, r.y + 3, 16, 16}, mu_col(col))
@@ -239,10 +239,10 @@ output_panel :: proc(ctx: ^mu.Context) {
 		if i == l.over {
 			path, y, somewhere := line_place(row.text)
 			if somewhere {
-				mu_fill_round(ctx, r, 4, mu_col({36, 40, 51, 255}))
+				mu_fill_round(ctx, r, 4, mu_col(C_OVER))
 				ed.cursor = .Hand
 				ui_tip(&ed.ui, l.id + mu.Id(i), r, true, fmt.tprintf(T("Open %s"), path))
-				if long_pressed(ctx, l) { file_clicked(path); if d := ed.doc; d != nil && d.path == path { goto_line(d, y) } }
+				if long_pressed(ctx, l) { open_line(path, y) }
 			} else if ctx.text_width(ctx.style.font, row.text) > r.w - 26 { ui_tip(&ed.ui, l.id + mu.Id(i), r, true, row.text) }
 		}
 		if row.level > .Plain { mu.draw_icon(ctx, row.level == .Error ? IC_ERROR : IC_WARNING, {r.x + 2, r.y + 2, 16, 16}, mu_col(col)) }

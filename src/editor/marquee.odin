@@ -52,18 +52,11 @@ marquee_finish_2d :: proc() {
 	walk :: proc(n: ^Node, root: ^Node, lo, hi: Vec2, out: ^[dynamic]^Node) {
 		if !n.visible || (n.locked && n.scene_path != "") { return } // see pick
 		if n != root && engine.is_2d(n) && !n.locked {
-			t := engine.node_global_transform(n)
-			off, size, area := node_bounds(n)
-			if area {
-				cs := [4]Vec2{off, off + {size.x, 0}, off + size, off + {0, size.y}}
-				mn_, mx_ := Vec2{1e18, 1e18}, Vec2{-1e18, -1e18}
-				for c in cs {
-					w := engine.transform_xform(t, c)
-					mn_ = {min(mn_.x, w.x), min(mn_.y, w.y)}
-					mx_ = {max(mx_.x, w.x), max(mx_.y, w.y)}
-				}
-				if mx_.x >= lo.x && mn_.x <= hi.x && mx_.y >= lo.y && mn_.y <= hi.y { append(out, n) }
-			} else if t.o.x >= lo.x && t.o.x <= hi.x && t.o.y >= lo.y && t.o.y <= hi.y { append(out, n) }
+			corners, area := node_corners(n)
+			if !area { corners = engine.node_global_transform(n).o }
+			a, b := corners[0], corners[0]
+			for p in corners { a, b = {min(a.x, p.x), min(a.y, p.y)}, {max(b.x, p.x), max(b.y, p.y)} }
+			if b.x >= lo.x && a.x <= hi.x && b.y >= lo.y && a.y <= hi.y { append(out, n) }
 		}
 		for c in n.children { walk(c, root, lo, hi, out) }
 	}
@@ -71,41 +64,26 @@ marquee_finish_2d :: proc() {
 	marquee_apply(found[:])
 }
 
+// What it takes up has to be touched by the rectangle; of what has no edges, its place.
 marquee_finish_3d :: proc() {
 	if !marquee_big_enough() { return }
-	r := marquee_rect()
-	vp := ed.viewport
-	rx0, ry0, rx1, ry1 := f32(r.x - vp.x), f32(r.y - vp.y), f32(r.x + r.w - vp.x), f32(r.y + r.h - vp.y)
-	cam: Node
-	cam3_fill(&cam)
-	w, h := f32(vp.w), f32(vp.h)
-	found := make([dynamic]^Node, context.temp_allocator)
-	root := scene_root()
-	walk :: proc(n: ^Node, root, cam: ^Node, w, h, rx0, ry0, rx1, ry1: f32, out: ^[dynamic]^Node) {
-		if !n.visible || (n.locked && n.scene_path != "") { return }
-		if n != root && engine.is_3d(n) && !n.locked {
-			m := engine.node_global_matrix3(n)
-			hit := false
-			if n.kind == .Mesh3D { // the 8 corners of its box: touching the rectangle is enough
-				mn_, mx_ := Vec2{1e18, 1e18}, Vec2{-1e18, -1e18}
-				any := false
-				for i in 0 ..< 8 {
-					p := engine.node_box_corner(n, m, i)
-					if sp, ok := engine.project_point(cam, w, h, p); ok {
-						any = true
-						mn_ = {min(mn_.x, sp.x), min(mn_.y, sp.y)}
-						mx_ = {max(mx_.x, sp.x), max(mx_.y, sp.y)}
-					}
-				}
-				hit = any && mx_.x >= rx0 && mn_.x <= rx1 && mx_.y >= ry0 && mn_.y <= ry1
-			} else if sp, ok := engine.project_point(cam, w, h, engine.mat_col(m, 3)); ok {
-				hit = sp.x >= rx0 && sp.x <= rx1 && sp.y >= ry0 && sp.y <= ry1
-			}
-			if hit { append(out, n) }
+	walk :: proc(v: ^engine.View, n, root: ^Node, lo, hi: Vec2, out: ^[dynamic]^Node) {
+		if n.freed || !n.visible || (n.locked && n.scene_path != "") { return }
+		if n != root && engine.is_3d(n) && !n.locked && n.kind != .Sky3D {
+			a, b := Vec2{1e18, 1e18}, Vec2{-1e18, -1e18}
+			add :: proc(p: Vec2, a, b: ^Vec2) { a^ = {min(a.x, p.x), min(a.y, p.y)}; b^ = {max(b.x, p.x), max(b.y, p.y)} }
+			edges := edges3(n)
+			for e in edges { if p, q, ok := engine.view_line(v, e[0], e[1]); ok { add(p, &a, &b); add(q, &a, &b) } }
+			if len(edges) == 0 { if p, ok := engine.view_point(v, node_place3(n)); ok { add(p, &a, &b) } }
+			if a.x <= hi.x && b.x >= lo.x && a.y <= hi.y && b.y >= lo.y { append(out, n) }
 		}
-		for c in n.children { walk(c, root, cam, w, h, rx0, ry0, rx1, ry1, out) }
+		for c in n.children { walk(v, c, root, lo, hi, out) }
 	}
-	if root != nil { walk(root, root, &cam, w, h, rx0, ry0, rx1, ry1, &found) }
+	r := marquee_rect()
+	lo := Vec2{f32(r.x - ed.viewport.x), f32(r.y - ed.viewport.y)}
+	found := make([dynamic]^Node, context.temp_allocator)
+	v := view3()
+	if root := scene_root(); root != nil { walk(&v, root, root, lo, lo + {f32(r.w), f32(r.h)}, &found) }
 	marquee_apply(found[:])
 }
 

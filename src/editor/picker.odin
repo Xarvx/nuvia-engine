@@ -27,14 +27,15 @@ Picker :: struct {
 	mode:   Pick_Mode,
 	token, title, nothing: string,
 	rows:   [dynamic]Choice,
-	sel:    int,    // of `rows`; -1 = none
+	shown:  [dynamic]int, // those that have what is written
+	sel:    int,    // of `shown`; -1 = none
 	dir:    string, // .Folder: the one that is open; "" = the computer
 	filter: [64]u8, filter_len: int,
 	result: string,
 	ready:  bool,   // the answer waits for who asked
 	focus:  bool,
 	look:   bool,   // the chosen row has to be seen
-	take:   int,    // the row to take once all of them are drawn, plus one; 0 = none
+	take:   bool,   // ... and it is what was wanted
 }
 
 pk: Picker
@@ -116,8 +117,22 @@ pick_begin :: proc(mode: Pick_Mode, token, title, nothing: string, none: bool) {
 @(private = "file")
 rows_clear :: proc() {
 	for r in pk.rows { delete(r.value); delete(r.label); delete(r.more); delete(r.seek) }
-	clear(&pk.rows)
+	clear(&pk.rows); clear(&pk.shown)
 	pk.sel = -1
+}
+
+// The rows that have what is written. The chosen one still is if it is there, and if not, the first one.
+@(private = "file")
+rows_sift :: proc() {
+	query, before := string(pk.filter[:pk.filter_len]), pk.sel >= 0 ? pk.shown[pk.sel] : -1
+	clear(&pk.shown)
+	pk.sel, pk.look = -1, true
+	for r, i in pk.rows {
+		if !uni.has(r.seek, query) { continue }
+		if i == before { pk.sel = len(pk.shown) }
+		append(&pk.shown, i)
+	}
+	if pk.sel < 0 && query != "" && len(pk.shown) > 0 { pk.sel = 0 }
 }
 
 @(private = "file")
@@ -128,8 +143,8 @@ pick_add :: proc(value, label, more: string, icon: mu.Icon, tint: [4]u8, indent:
 // The one there is now is the chosen one.
 @(private = "file")
 pick_start :: proc(current: string) {
+	rows_sift()
 	for r, i in pk.rows { if r.value == current { pk.sel = i; break } }
-	pk.look = true
 }
 
 @(private = "file")
@@ -164,8 +179,9 @@ node_rel_path :: proc(from, to: ^Node) -> string {
 @(private = "file")
 folder_open :: proc(dir: string) {
 	engine.set_text(&pk.dir, engine.normalize_path(dir))
-	pk.filter_len, pk.look = 0, true
+	pk.filter_len = 0
 	rows_clear()
+	defer rows_sift()
 	if pk.dir == "" {
 		when ODIN_OS == .Windows {
 			for c in u8('A') ..= 'Z' { p := string([]u8{c, ':', '/'}); if os.is_dir(p) { pick_add(p, p, "", IC_FOLDER, C_ACCENT) } }
@@ -188,17 +204,12 @@ folder_open :: proc(dir: string) {
 
 // ---------------- the window ----------------
 
+// The chosen row is what was wanted; of the computer, it is a folder to go into.
 @(private = "file")
-matches :: proc(r: Choice) -> bool {
-	return uni.has(r.seek, string(pk.filter[:pk.filter_len]))
-}
-
-// The row is what was wanted; in a folder, to go in.
-@(private = "file")
-pick_accept :: proc(i: int) {
-	if i < 0 || i >= len(pk.rows) { return }
-	if pk.mode == .Folder { folder_open(strings.clone(pk.rows[i].value, context.temp_allocator)); return }
-	pick_answer(pk.rows[i].value)
+pick_accept :: proc() {
+	if pk.sel < 0 { return }
+	value := pk.rows[pk.shown[pk.sel]].value
+	if pk.mode == .Folder { folder_open(strings.clone(value, context.temp_allocator)) } else { pick_answer(value) }
 }
 
 @(private = "file")
@@ -207,51 +218,19 @@ pick_answer :: proc(value: string) {
 	pk.ready, pk.mode = true, .None
 }
 
-@(private = "file")
-pick_move :: proc(by: int) {
-	step, left := by < 0 ? -1 : 1, abs(by)
-	for i := pk.sel + step; i >= 0 && i < len(pk.rows) && left > 0; i += step {
-		if matches(pk.rows[i]) { pk.sel = i; left -= 1 }
-	}
-	pk.look = true
-}
-
 // The keyboard is for this window while it is open. false = that key is for what is being written.
 pick_key :: proc(sym: SDL.Keycode) -> bool {
+	move :: proc(by: int) { if len(pk.shown) > 0 { pk.sel, pk.look = clamp(pk.sel + by, 0, len(pk.shown) - 1), true } }
 	#partial switch sym {
-	case .UP:       pick_move(-1)
-	case .DOWN:     pick_move(1)
-	case .PAGEUP:   pick_move(-12)
-	case .PAGEDOWN: pick_move(12)
+	case .UP:       move(-1)
+	case .DOWN:     move(1)
+	case .PAGEUP:   move(-12)
+	case .PAGEDOWN: move(12)
 	case .ESCAPE:   pick_close()
-	case .RETURN, .KP_ENTER: if pk.mode == .Folder && pk.sel < 0 { pick_answer(pk.dir) } else { pick_accept(pk.sel) }
+	case .RETURN, .KP_ENTER: if pk.mode == .Folder && pk.sel < 0 && pk.dir != "" { pick_answer(pk.dir) } else { pk.take = true }
 	case: return false
 	}
 	return true
-}
-
-@(private = "file")
-choice_draw :: proc(ctx: ^mu.Context, i: int, r: Choice) {
-	mu.push_id(ctx, uintptr(i))
-	defer mu.pop_id(ctx)
-	mu.layout_row(ctx, {-1}, ROW_H)
-	c := mu.layout_next(ctx)
-	id := mu.get_id(ctx, "row")
-	mu.update_control(ctx, id, c, {})
-	hov := ctx.hover_id == id
-	if i == pk.sel { mu_fill_round(ctx, c, 4, mu_col(C_ACCENT_BG)) } else if hov { mu_fill_round(ctx, c, 4, mu_col({40, 45, 58, 255})) }
-	if hov { ed.cursor = .Hand }
-	indent := pk.filter_len == 0 ? r.indent : 0
-	small := &ed.ui.fonts[.Small]
-	w := r.more == "" ? 0 : text_width(&ed.ui, small, r.more)
-	mu.draw_icon(ctx, r.icon, {c.x + 8 + indent, c.y + 6, 16, 16}, mu_col(r.tint))
-	mu.push_clip_rect(ctx, {c.x, c.y, c.w - w - 20, c.h})
-	mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Sans]), r.label, {c.x + 32 + indent, c.y + 5}, mu_col(C_TEXT))
-	mu.pop_clip_rect(ctx)
-	mu.draw_text(ctx, mu.Font(small), r.more, {c.x + c.w - w - 10, c.y + 7}, mu_col(C_TEXT_DIM))
-	if ctx.mouse_pressed_bits != {.LEFT} || ctx.focus_id != id { return }
-	pk.sel = i
-	if clicked_twice(uintptr(id)) || pk.mode == .Folder { pk.take = i + 1 }
 }
 
 picker_window :: proc(ctx: ^mu.Context, w, h: i32) {
@@ -267,37 +246,36 @@ picker_window :: proc(ctx: ^mu.Context, w, h: i32) {
 	c = mu.layout_next(ctx)
 	mu.draw_icon(ctx, IC_SEARCH, {c.x + 4, c.y + 6, 16, 16}, mu_col(C_TEXT_DIM))
 	if pk.focus && ctx.mouse_pressed_bits == {} { mu.set_focus(ctx, mu.get_id(ctx, uintptr(raw_data(pk.filter[:])))); pk.focus = false } // not in the frame of the click: it would lose it at once
-	if .CHANGE in tbox(ctx, pk.filter[:], &pk.filter_len) && (pk.sel < 0 || !matches(pk.rows[pk.sel])) { pk.sel = -1; pick_move(1) }
+	if .CHANGE in tbox(ctx, pk.filter[:], &pk.filter_len) { rows_sift() }
+	if pk.take { pk.take = false; pick_accept() } // now that what was written is in the box
+	if pk.mode == .None { return }
 	if pk.mode == .Folder {
 		mu.layout_row(ctx, {-1}, 24)
 		mu.label(ctx, pk.dir == "" ? T("This computer") : pk.dir)
 	}
 
 	mu.layout_row(ctx, {-1}, -44)
-	mu.begin_panel(ctx, "picker_list")
-	list := mu.get_current_container(ctx)
-	y, seen: i32
-	for r, i in pk.rows {
-		if !matches(r) { continue }
-		if i == pk.sel && pk.look { // where it can be seen, when it was not
-			pk.look = false
-			if y < list.scroll.y { list.scroll.y = y } else if y + ROW_H > list.scroll.y + list.body.h - 10 { list.scroll.y = y + ROW_H - list.body.h + 10 }
-		}
-		choice_draw(ctx, i, r)
-		y += ROW_H + ctx.style.spacing
-		seen += 1
+	l := long_begin(ctx, "picker_list", len(pk.shown), 28)
+	for i in l.first ..< l.last {
+		r := pk.rows[pk.shown[i]]
+		row_draw(ctx, long_row(l, i), r.icon, r.tint, r.label, r.more, i == pk.sel, i == l.over, pk.filter_len == 0 ? r.indent : 0)
 	}
-	if (seen == 0 || (seen == 1 && len(pk.rows) == 1 && pk.rows[0].value == "")) && pk.nothing != "" { mu.layout_row(ctx, {-1}, 60); mu.label(ctx, pk.nothing) }
-	mu.end_panel(ctx)
+	if pk.look && pk.sel >= 0 { long_show(ctx, l, pk.sel) }
+	pk.look = false
+	empty := len(pk.rows) == 0 || (len(pk.rows) == 1 && pk.rows[0].value == "") // there is nothing to choose
+	if say := empty && pk.nothing != "" ? pk.nothing : len(pk.shown) == 0 ? T("No results.") : ""; say != "" { mu.layout_row(ctx, {-1}, 40); mu.label(ctx, say) }
+	if long_pressed(ctx, l) {
+		pk.sel = l.over
+		pk.take = clicked_twice(uintptr(l.id) + uintptr(l.over)) || pk.mode == .Folder // in the next frame: those rows are still being drawn
+	}
+	long_end(ctx)
 
 	mu.layout_row(ctx, {-190, 90, 90}, 32)
 	c = mu.layout_next(ctx)
-	hint := pk.mode == .Folder ? T("Open a folder, then press Choose to use it.") : pk.sel >= 0 && pk.rows[pk.sel].value != "" ? pk.rows[pk.sel].value : T("Double-click one, or select it and press Choose.")
-	mu.push_clip_rect(ctx, c)
-	mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Small]), hint, {c.x + 4, c.y + 9}, mu_col(C_TEXT_DIM))
-	mu.pop_clip_rect(ctx)
-	if .SUBMIT in mu.button(ctx, T("Choose")) { if pk.mode == .Folder { if pk.dir != "" { pick_answer(pk.dir) } } else { pick_accept(pk.sel) } }
+	chosen := pk.sel >= 0 ? pk.rows[pk.shown[pk.sel]].value : ""
+	hint := pk.mode == .Folder ? T("Open a folder, then press Choose to use it.") : chosen != "" ? chosen : T("Double-click one, or select it and press Choose.")
+	small := mu.Font(&ed.ui.fonts[.Small])
+	mu.draw_text(ctx, small, fit_text(small, hint, c.w - 8), {c.x + 4, c.y + 9}, mu_col(C_TEXT_DIM))
+	if .SUBMIT in mu.button(ctx, T("Choose")) { if pk.mode != .Folder { pick_accept() } else if pk.dir != "" { pick_answer(pk.dir) } }
 	if .SUBMIT in mu.button(ctx, T("Cancel")) { pick_close() }
-	if pk.take > 0 { pick_accept(pk.take - 1) }
-	pk.take = 0
 }

@@ -232,7 +232,7 @@ debug_panel :: proc(ctx: ^mu.Context) {
 		r := mu.layout_next(ctx)
 		id := mu.get_id(ctx, "frame")
 		mu.update_control(ctx, id, r, {})
-		if ctx.hover_id == id { mu_fill_round(ctx, r, 4, mu_col({36, 40, 51, 255})); ed.cursor = .Hand }
+		if ctx.hover_id == id { mu_fill_round(ctx, r, 4, mu_col(C_OVER)); ed.cursor = .Hand }
 		th := ctx.text_height(ctx.style.font)
 		mu.draw_text(ctx, ctx.style.font, fmt.tprintf("%s%s    %s:%d", i == 0 ? "> " : "  ", f.fn, f.path, f.line + 1), {r.x + 6, r.y + (r.h - th) / 2}, mu_col(i == 0 ? C_WARN : C_TEXT))
 		if ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id { dbg_show(f.path, f.line) }
@@ -278,7 +278,7 @@ places_panel :: proc(ctx: ^mu.Context) {
 	for i in l.first ..< l.last {
 		p, r := places[i], long_row(l, i)
 		over := i == l.over
-		if over { mu_fill_round(ctx, r, 4, mu_col({36, 40, 51, 255})); ed.cursor = .Hand }
+		if over { mu_fill_round(ctx, r, 4, mu_col(C_OVER)); ed.cursor = .Hand }
 		mu_fill_round(ctx, {r.x + 8, r.y + 7, 10, 10}, 5, {226, 70, 70, 255})
 		mu.draw_text(ctx, ctx.style.font, fmt.tprintf("%s:%d", p.path, p.line + 1), {r.x + 26, r.y + (r.h - th) / 2}, mu_col(C_TEXT))
 		if !over { continue }

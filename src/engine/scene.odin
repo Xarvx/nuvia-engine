@@ -729,6 +729,26 @@ node_own_path :: proc(top, n: ^Node) -> string {
 	return strings.join(parts[:], "/", context.temp_allocator)
 }
 
+// The node that a line of the text of a scene speaks about, as its root would find it. "" = the root, or that text is not a scene.
+scene_node_at :: proc(text: string, num: int) -> string {
+	context.allocator = context.temp_allocator
+	lines, nodes, _ := scene_read(text, "")
+	paths := make([]string, nodes)
+	times := make(map[string]int) // the second one with the same name is Coin#2
+	inside :: proc(up, path: string) -> string { return up == "" || path == "" ? strings.concatenate({up, path}) : strings.concatenate({up, "/", path}) }
+	at := ""
+	for l in lines {
+		if l.num > num { break }
+		if l.is_node && l.node > 0 {
+			path := inside(paths[l.parent], inside(l.path, l.name))
+			times[path] += 1
+			paths[l.node] = times[path] > 1 ? fmt.aprintf("%s#%d", path, times[path]) : path
+		}
+		at = l.is_node ? paths[l.node] : inside(paths[l.node], l.path)
+	}
+	return at
+}
+
 // "Coin#2" -> the second child called "Coin"
 @(private)
 node_find_repeated :: proc(parent: ^Node, name: string) -> ^Node {

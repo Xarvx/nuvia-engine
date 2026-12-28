@@ -29,8 +29,9 @@ Las barras finas entre los paneles se arrastran. En el menú *Ver* están el tam
 - Arrastrar una fila la pone antes, después o dentro de otra. El nodo se queda en su sitio de la pantalla aunque cambie de padre.
 - `Ctrl+D` duplica, `Supr` borra, `Ctrl+C` / `Ctrl+X` / `Ctrl+V` copian, cortan y pegan, también en otra escena u otro proyecto.
 - Cada fila tiene un **ojo** (ocultar) y un **candado** (que no se elija ni se mueva sin querer desde la vista), y un botón si tiene script.
-- El clic derecho ofrece todo lo que se puede hacer con el nodo. Arriba se puede filtrar por el nombre.
-- **Añadir un nodo**: `+` o `Ctrl+A`. Se busca por nombre o por lo que hace; la estrella lo guarda entre los favoritos.
+- El clic derecho ofrece todo lo que se puede hacer con el nodo. Arriba se puede filtrar por el nombre. Lo que se elige en una vista o en el
+  buscador se enseña también aquí.
+- **Añadir un nodo**: `+` o `Ctrl+A`. Se busca por nombre o por lo que hace, con las flechas y `Enter`; la estrella lo guarda entre los favoritos.
 - Un nodo en azul es otra escena, con todo lo que tiene dentro: ver [SCENES.md](SCENES.md).
 
 ## La vista 2D
@@ -43,15 +44,24 @@ Las barras finas entre los paneles se arrastran. En el menú *Ver* están el tam
 | `R` | Escalar | |
 | `B` | Pintar en un `TileMap` ([TILEMAP.md](TILEMAP.md)) | borra |
 
-- La rueda acerca; el botón central, el derecho o `Espacio` y arrastrar mueven la vista. `F` encuadra lo elegido.
-- Arrastrar en un sitio vacío elige todo lo que toca el rectángulo. Las flechas empujan el nodo.
+- La rueda acerca; el botón central, el derecho o `Espacio` y arrastrar mueven la vista. `F` encuadra lo elegido con todo lo que tiene
+  dentro, y sin nada elegido, lo que enseña el juego.
+- Arrastrar en un sitio vacío elige todo lo que toca el rectángulo. `Shift+clic` o `Ctrl+clic` suman uno, o lo quitan.
+- Con **varios elegidos** se mueven juntos, y giran y crecen a la vez, cada uno en su sitio. `Esc` antes de soltar deja todo como estaba.
+- Las flechas empujan lo elegido un píxel, o un paso del imán si está puesto; con `Shift`, más.
 - El **imán**, abajo a la izquierda, ajusta a una cuadrícula de 4 a 64 px. `Ctrl` lo invierte mientras se arrastra.
 - Los puntos de un `Shape2D` de tipo polígono se arrastran; `Ctrl+clic` en un borde añade uno y en un punto lo quita.
 
 ## La vista 3D
 
-Botón derecho = girar alrededor, botón central o `Shift` = desplazar, rueda = acercar. Mover, girar y escalar tienen tiradores en los ejes;
-`Ctrl` ajusta a pasos fijos. Ver [3D.md](3D.md).
+- Arrastrar con el botón derecho gira alrededor, con el central desplaza, y la rueda acerca. Con la Mano (`Q`) se hace con el izquierdo, y
+  `Shift` para desplazar. `F` mira lo elegido, o toda la escena.
+- Mover, girar y escalar tienen tiradores en los ejes. `Ctrl` ajusta a pasos fijos, y al girar `Shift` va de 15° en 15°. Con varios
+  elegidos, como en la 2D.
+- Lo que no tiene dibujo se ve por sus líneas, y por ellas se elige: una zona con su forma, un personaje con su cápsula; las cámaras, las
+  luces y las juntas tienen una marca. Desde lejos, cada cuadro del suelo vale 5 unidades, o 25.
+
+Ver [3D.md](3D.md).
 
 ## El inspector
 
@@ -93,7 +103,7 @@ Botón derecho = girar alrededor, botón central o `Shift` = desplazar, rueda = 
 - Dos segundos después de escribir se revisa: rojo = error, amarillo = aviso, azul = nota. La lista está en *Problemas*, y un clic en la barra
   de debajo del código lleva al siguiente.
 - Al buscar, `Aa` distingue mayúsculas y acentos, y `[ab]` busca solo palabras enteras.
-- La lista de la izquierda tiene los scripts del proyecto y lo que hay dentro del abierto.
+- La lista de la izquierda tiene los scripts del proyecto (el clic derecho ofrece lo mismo que en *Archivos*) y lo que hay dentro del abierto.
 
 | Teclas | |
 |---|---|
@@ -126,12 +136,13 @@ Botón derecho = girar alrededor, botón central o `Shift` = desplazar, rueda = 
 
 | Teclas | |
 |---|---|
-| `Ctrl+P` | Archivos y nodos, aunque falten letras: `plks` encuentra `player.ks` |
+| `Ctrl+P` | Archivos, nodos y órdenes, aunque falten letras: `plks` encuentra `player.ks`. Sin escribir nada, lo último que se abrió |
 | `Ctrl+Shift+P` | Órdenes: guardar, exportar, tamaño de la interfaz... |
-| `Ctrl+Shift+F` | Un texto en todos los archivos |
+| `Ctrl+Shift+F` | Un texto en todos los archivos, con lo que aún no se ha guardado. Si hay algo elegido en el código, eso |
 
-En el mismo cuadro, `>` busca órdenes, `@` nodos, `#` textos y `:12` va a esa línea. Aquí y en los demás buscadores del editor dan igual las
-mayúsculas y los acentos: `camara` encuentra `Cámara`.
+En el mismo cuadro, `>` busca órdenes, `@` nodos, `#` textos y `:12` va a esa línea. Un texto encontrado lleva a su sitio: en un script, a la
+línea; en una escena, al nodo; en un idioma, a la fila de la tabla. Aquí y en los demás buscadores del editor dan igual las mayúsculas y los
+acentos (`camara` encuentra `Cámara`), y sirven las flechas, `RePág`, `AvPág` y `Enter`.
 
 ## Los ajustes del proyecto
 

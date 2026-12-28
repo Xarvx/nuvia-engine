@@ -64,14 +64,17 @@ scan_files :: proc() {
 	memory := &list_memory[list_now]
 	virtual.arena_destroy(memory)
 	if virtual.arena_init_growing(memory, 64 << 10) != nil { return }
-	context.allocator = virtual.arena_allocator(memory)
-	files := make([dynamic]string)
-	empty := make([dynamic]string, context.temp_allocator)
-	walk("", 0, &files, &empty)
-	slice.sort_by(files[:], path_less)
-	ed.files = files[:]
-	ed.files_rev += 1
-	ed.file_rows = file_rows(files[:], empty[:])
+	{
+		context.allocator = virtual.arena_allocator(memory)
+		files := make([dynamic]string)
+		empty := make([dynamic]string, context.temp_allocator)
+		walk("", 0, &files, &empty)
+		slice.sort_by(files[:], path_less)
+		ed.files = files[:]
+		ed.files_rev += 1
+		ed.file_rows = file_rows(files[:], empty[:])
+	}
+	files_show()
 	return
 
 	// The same files the exporter puts in the game.
@@ -201,7 +204,6 @@ file_rows :: proc(files, empty: []string) -> []File_Row {
 // ---------------- the panel ----------------
 
 var_open: map[string]bool // files whose versions for other languages are shown
-File_Rect :: struct { r: mu.Rect, folder, path: string } // `folder`: where a file that is dropped there goes
 
 files_panel :: proc(ctx: ^mu.Context) {
 	mu.layout_row(ctx, {28, 28, 28, -1}, 26)
@@ -209,19 +211,24 @@ files_panel :: proc(ctx: ^mu.Context) {
 	if icon_button(ctx, IC_REFRESH, T("Refresh file list")) { later(.Refresh) }
 	if icon_button(ctx, IC_UP, T("Collapse all folders")) { for row in ed.file_rows { if row.folder { fold_folder(row.path, true) } } }
 	mu.label(ctx, fmt.tprintf(T("%d files"), len(ed.files)))
-	ed.files_body = mu.get_current_container(ctx).body
-	ed.file_rects, ed.file_rects_prev = ed.file_rects_prev, ed.file_rects
-	clear(&ed.file_rects)
-	mu.layout_row(ctx, {-1}, 24)
+	files_show()
+	mu.layout_row(ctx, {-1}, -1)
+	l := long_begin(ctx, "files", len(ed.files_shown), 24)
+	ed.files_list, ed.files_body = l, mu.get_current_container(ctx).body
+	for i in l.first ..< l.last { file_row(ctx, ed.files_shown[i], long_row(l, i)) }
+	long_end(ctx)
+	blank_right_click(ctx, .Files_Blank, ed.files_body)
+}
+
+// The rows of the list: what is inside a closed folder has none, nor the versions of a file until somebody asks for them.
+files_show :: proc() {
+	clear(&ed.files_shown)
 	shut := max(int) // the depth of the closed folder everything is inside of
 	for &row in ed.file_rows {
 		if row.depth > shut { continue }
-		shut = max(int)
-		if row.base != "" && !var_open[row.base] { continue }
-		file_row(ctx, &row)
-		if row.folder && ed.collapsed[row.path] { shut = row.depth }
+		shut = row.folder && ed.collapsed[row.path] ? row.depth : max(int)
+		if row.base == "" || var_open[row.base] { append(&ed.files_shown, &row) }
 	}
-	blank_right_click(ctx, .Files_Blank)
 }
 
 fold_folder :: proc(path: string, shut: bool) {
@@ -229,17 +236,14 @@ fold_folder :: proc(path: string, shut: bool) {
 }
 
 @(private = "file")
-file_row :: proc(ctx: ^mu.Context, row: ^File_Row) {
-	r := mu.layout_next(ctx)
-	append(&ed.file_rects, File_Rect{r, row.folder ? row.path : parent_dir(row.path), row.path})
-	if mu.check_clip(ctx, r) == .ALL { return }
+file_row :: proc(ctx: ^mu.Context, row: ^File_Row, r: mu.Rect) {
 	id := mu.get_id(ctx, row.path)
 	mu.update_control(ctx, id, r, {})
 	hovered := ctx.hover_id == id
 	pressed := ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id
 	if right_clicked(ctx, id) { open_ctx(row.folder ? .Folder : .File, nil, row.path) }
 	current := !row.folder && (row.path == ed.scene_path || (ed.doc != nil && ed.doc.path == row.path && ed.tab == .Script))
-	if current { mu_fill_round(ctx, r, 5, mu_col(C_ACCENT_BG)) } else if hovered { mu_fill_round(ctx, r, 5, mu_col({36, 40, 51, 255})) }
+	if current { mu_fill_round(ctx, r, 5, mu_col(C_ACCENT_BG)) } else if hovered { mu_fill_round(ctx, r, 5, mu_col(C_OVER)) }
 	if row.folder && fd.active && fd.plan.act == .Move && fd.plan.prop == row.path { mu.draw_box(ctx, r, {255, 200, 80, 255}) }
 	ind := i32(row.depth) * 16
 	for k in 1 ..= row.depth { mu.draw_rect(ctx, {r.x + 14 + i32(k - 1) * 16, r.y, 1, r.h}, mu_col(C_BORDER)) }

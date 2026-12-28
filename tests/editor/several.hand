@@ -1,0 +1,94 @@
+# examples/scenes: several nodes at once in the views: chosen with a rectangle, and moved, turned and made bigger together
+wait 5
+write few.nscn [Node2D] Few\n    [ColorRect] A\n        position = Vec2(100, 100)\n        size = Vec2(100, 100)\n    [ColorRect] B\n        position = Vec2(300, 100)\n        size = Vec2(100, 100)\n        [ColorRect] In\n            position = Vec2(10, 10)\n            size = Vec2(20, 20)\n            color = "#ff0000"\n    [ColorRect] Far\n        position = Vec2(700, 400)\n        size = Vec2(50, 50)\n
+key ctrl+shift+p
+text rescan
+key Return
+until screen few.nscn
+dclick file:few.nscn
+until status Opened few.nscn
+drag 400,230 650,340
+expect selected A, B, B/In
+# a hand that trembles does not move anything
+drag 460,290 462,291
+expect scene [ColorRect] A\n        position = Vec2(100, 100)
+expect selected A
+# one of them takes the others along; what is inside another one goes with it
+click "Snap off (Ctrl = 8)"
+click "Snap 4 px"
+expect screen Snap 8 px
+drag 400,230 650,340
+drag 460,290 532,290
+expect scene [ColorRect] A\n        position = Vec2(200, 104)
+expect scene [ColorRect] B\n        position = Vec2(400, 104)
+expect scene [ColorRect] In\n            position = Vec2(10, 10)
+expect scene [ColorRect] Far\n        position = Vec2(700, 400)
+click Events
+expect screen Moved ColorRect 'A' and 1 more to (200, 104)
+key ctrl+z
+expect scene [ColorRect] A\n        position = Vec2(100, 100)
+expect scene [ColorRect] B\n        position = Vec2(300, 100)
+expect not scene Vec2(200, 104)
+# the arrows
+key Right
+key Down
+expect scene [ColorRect] A\n        position = Vec2(108, 108)
+expect scene [ColorRect] B\n        position = Vec2(308, 108)
+key ctrl+z
+# turning, each one around its own place
+key E
+drag 460,290 392,290
+expect scene [ColorRect] A\n        position = Vec2(100, 100)\n        rotation = 90
+expect scene [ColorRect] B\n        position = Vec2(300, 100)\n        rotation = 90
+key ctrl+z
+expect not scene rotation
+key R
+drag 460,290 494,324
+expect scene [ColorRect] A\n        position = Vec2(100, 100)\n        scale = Vec2(2, 2)
+expect scene [ColorRect] B\n        position = Vec2(300, 100)\n        scale = Vec2(2, 2)
+key ctrl+z
+expect not scene scale
+key W
+# with a handle, only along its axis: the other one stays where it was, whatever the grid says
+drag 440,256 512,280
+expect scene [ColorRect] A\n        position = Vec2(200, 100)
+expect scene [ColorRect] B\n        position = Vec2(400, 100)
+key ctrl+z
+# one more with Shift, and one less
+click 460,290
+expect selected A
+click 600,290 shift
+expect selected A, B
+click 460,290 shift
+expect selected B
+# tiles: a mouse that goes fast does not leave holes, and only the lines that are seen are there
+write map.nscn [Node2D] Map\n    [TileMap] Level\n        tile_size = Vec2(32, 32)\n        map = "0"\n
+key ctrl+shift+p
+text rescan
+key Return
+until screen map.nscn
+dclick file:map.nscn
+until status Opened map.nscn
+click tree:Level
+key B
+drag 420,300 900,300
+expect scene |-1,-1,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+key ctrl+z
+expect not scene 0,0
+key W
+# in 3D: zones and characters have no picture, but their lines are there to be taken
+write solids.nscn [Node3D] Solids\n    [Mesh3D] A\n        position = Vec3(-3, 0.5, 0)\n    [Zone3D] Ball\n        position = Vec3(1, 1, 0)\n        shape = "sphere"\n        size = Vec3(2, 2, 2)\n    [Zone3D] Tube\n        position = Vec3(4, 1, 0)\n        shape = "cylinder"\n        size = Vec3(1, 2, 1)\n    [Walker3D] Hero\n        position = Vec3(-3, 0, 3)\n    [Sky3D] Sky\n
+key ctrl+shift+p
+text rescan
+key Return
+until screen solids.nscn
+dclick file:solids.nscn
+until status Opened solids.nscn
+wait 10
+shot several1.png
+drag 330,200 1070,640
+expect selected A, Ball, Tube, Hero
+click tree:Ball
+expect selected Ball
+wait 10
+shot several2.png

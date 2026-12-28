@@ -5,7 +5,6 @@ import "core:math"
 import SDL "vendor:sdl2"
 import mu "vendor:microui"
 import "../engine"
-import ks "../kscript"
 
 sdl_ticks :: proc() -> u64 { return SDL.GetTicks64() }
 
@@ -67,6 +66,15 @@ node_bounds :: proc(n: ^Node) -> (off, size: Vec2, area: bool) {
 	return {}, {}, false
 }
 
+// The corners of what a node takes up, in the world, one after the other. ok = false: it is only a mark in its place.
+node_corners :: proc(n: ^Node) -> (corners: [4]Vec2, ok: bool) {
+	off, size := node_bounds(n) or_return
+	t := engine.node_global_transform(n)
+	if n.kind == .Walker2D { t.x, t.y = {1, 0}, {0, 1} } // upright and unscaled, like its capsule
+	for p, i in ([4]Vec2{off, off + {size.x, 0}, off + size, off + {0, size.y}}) { corners[i] = engine.transform_xform(t, p) }
+	return corners, true
+}
+
 hit_test :: proc(n: ^Node, world: Vec2) -> bool {
 	t := engine.node_global_transform(n)
 	local := engine.transform_xform(transform_inverse(t), world)
@@ -107,24 +115,21 @@ view_at :: proc(mx, my: i32) -> (under: ^Node, world: Vec2) {
 viewport_input :: proc(over_vp: bool, mx, my: i32) {
 	@(static) prev_mouse: Vec2
 	@(static) prev_left: bool
-	ctx := &ed.ui.ctx
+	mouse := Vec2{f32(mx), f32(my)}
 	buttons := mouse_state(nil, nil)
 	left := buttons & u32(SDL.BUTTON_LMASK) != 0
+	pressed := left && !prev_left
+	defer prev_mouse, prev_left = mouse, left
 	pan := buttons & (u32(SDL.BUTTON_MMASK) | u32(SDL.BUTTON_RMASK)) != 0
 	if ed.tool == .Hand && left { pan = true }
 	if left && over_vp && SDL.GetKeyboardState(nil)[SDL.Scancode.SPACE] != 0 { pan = true } // Space + drag pans, like most editors
-	chip := snap_chip_rect()
-	if left && !prev_left && ed.drag == .None && point_in(chip, mx, my) { // the snap chip cycles the grid step
-		ed.snap_idx = (ed.snap_idx + 1) % len(SNAP_VALUES)
-		prev_left = true
+	if ed.drag == .None && over_vp && point_in(snap_chip_rect(), mx, my) { // each click, the next step of the grid
+		ed.cursor = .Hand
+		if pressed { ed.snap_idx = (ed.snap_idx + 1) % len(SNAP_VALUES) }
 		return
 	}
-	if ed.drag == .None && point_in(chip, mx, my) { ed.cursor = .Hand; return }
-	mouse := Vec2{f32(mx), f32(my)}
 	world := screen_to_world(mouse)
-
-	if ed.drag == .None && over_vp && !pan { ed.gizmo_hover = gizmo_hit(mouse) } else if ed.drag == .None { ed.gizmo_hover = .None }
-	if ed.tool == .Hand { ed.gizmo_hover = .None }
+	if ed.drag == .None { ed.gizmo_hover = over_vp && !pan && ed.tool != .Hand ? gizmo_hit(mouse) : .None }
 	if over_vp {
 		switch {
 		case ed.drag == .Pan: ed.cursor = .SizeAll
@@ -132,118 +137,99 @@ viewport_input :: proc(over_vp: bool, mx, my: i32) {
 		case ed.gizmo_hover != .None || ed.drag != .None: ed.cursor = .SizeAll
 		}
 	}
-	if ed.tool == .Paint && over_vp && left && !pan && ed.drag == .None {
-		if tm := ed.selected; tm != nil && tm.kind == .TileMap {
-			local := engine.transform_xform(transform_inverse(engine.node_global_transform(tm)), world)
-			c := engine.tm_local_to_map(tm, local)
-			id := ed.shift_down ? -1 : ed.paint_tile
-			if engine.tm_get(tm, c.x, c.y) != id { engine.tm_set(tm, c.x, c.y, id); mark_changed() }
-		}
+	if tm := ed.selected; ed.tool == .Paint && over_vp && left && !pan && ed.drag == .None && tm != nil && tm.kind == .TileMap && !tm.locked {
+		cell :: proc(tm: ^Node, screen: Vec2) -> [2]int { return engine.tm_local_to_map(tm, engine.transform_xform(transform_inverse(engine.node_global_transform(tm)), screen_to_world(screen))) }
+		paint_line(tm, cell(tm, pressed ? mouse : prev_mouse), cell(tm, mouse), ed.shift_down ? -1 : ed.paint_tile)
 	}
 	if ed.drag == .None && over_vp {
-		if pan {
-			ed.drag = .Pan
-		} else if left && !prev_left && ed.tool != .Paint && editable_outline(ed.selected) && outline_press(ed.selected, mouse, ed.click_ctrl) {
-			// a corner or an edge of the selected polygon took the press
-		} else if left && !prev_left && ed.tool != .Paint && ed.gizmo_hover != .None && ed.selected != nil && engine.is_2d(ed.selected) && !ed.selected.locked {
-			sel := ed.selected
-			origin := engine.node_global_transform(sel).o
-			switch ed.gizmo_hover {
-			case .AxisX:  ed.drag = .MoveX; ed.grab_off = origin - world
-			case .AxisY:  ed.drag = .MoveY; ed.grab_off = origin - world
-			case .Center: ed.drag = .Move;  ed.grab_off = origin - world
-			case .Ring:
-				ed.drag = .Rotate
-				d := world - origin
-				ed.tool_a = math.atan2(d.y, d.x)
-				ed.tool_b = sel.rotation
-			case .Corner:
-				ed.drag = .Scale
-				ed.tool_a = max(linalg_length(world - origin), 1)
-				ed.tool_scale = sel.scale
-			case .None:
-			}
-		} else if left && !prev_left && ed.tool != .Paint {
+		sel := ed.selected
+		switch {
+		case pan: ed.drag = .Pan
+		case !pressed || ed.tool == .Paint:
+		case editable_outline(sel) && outline_press(sel, mouse, ed.click_ctrl): // a corner or an edge of the chosen polygon
+		case ed.gizmo_hover != .None && sel != nil && engine.is_2d(sel) && !sel.locked: drag_start(HANDLES[ed.gizmo_hover], world)
+		case:
 			hit: ^Node
 			z := min(int)
 			if root := scene_root(); root != nil { pick(root, world, &hit, &z) }
 			hit = pick_level(hit, ed.clicks == 2)
-			if hit == nil && over_vp {
-				marquee_begin(mx, my, ed.click_ctrl || ed.click_shift)
-			} else if hit != nil && (ed.click_ctrl || ed.click_shift) { // Ctrl / Shift + click adds or removes one node
-				sel_click(hit, ed.click_ctrl, false)
-				hit = nil
-			} else {
+			switch {
+			case hit == nil: marquee_begin(mx, my, ed.click_ctrl || ed.click_shift)
+			case ed.click_ctrl || ed.click_shift: sel_click(hit, true, false) // one more, or one less
+			case:
 				if !in_multi(hit) { clear(&sel_multi) }
 				ed.selected = hit
-			}
-			if hit != nil && ed.drag == .None {
-				origin := engine.node_global_transform(hit).o
-				switch ed.tool {
-				case .Move:
-					ed.drag = .Move
-					ed.grab_off = origin - world
-				case .Rotate:
-					ed.drag = .Rotate
-					d := world - origin
-					ed.tool_a = math.atan2(d.y, d.x)
-					ed.tool_b = hit.rotation
-				case .Scale:
-					ed.drag = .Scale
-					ed.tool_a = max(linalg_length(world - origin), 1)
-					ed.tool_scale = hit.scale
-				case .Paint, .Hand:
+				#partial switch ed.tool {
+				case .Move:   drag_start(.Move, world)
+				case .Rotate: drag_start(.Rotate, world)
+				case .Scale:  drag_start(.Scale, world)
 				}
+				grip.still, grip.press = true, mouse
 			}
 		}
 	}
 	switch ed.drag {
-	case .Pan:
-		if pan { ed.cam_pos -= (mouse - prev_mouse) / ed.cam_zoom } else { ed.drag = .None }
-	case .Move, .MoveX, .MoveY:
-		if left && ed.selected != nil {
-			target := world + ed.grab_off
-			cur0 := engine.node_global_transform(ed.selected).o
-			if ed.drag == .MoveX { target.y = cur0.y } else if ed.drag == .MoveY { target.x = cur0.x }
-			if st := snap_step(); st > 0 { target = {math.round(target.x / st) * st, math.round(target.y / st) * st} }
-			cur := engine.node_global_transform(ed.selected).o
-			if cur != target && ed.selected.kind != .Node {
-				engine.node_set_prop(&ed.selected.native, "global_position", ks.Vec2(engine.world_flip(target))) // the property is in the user's axis
-				mark_changed()
-			}
-		} else { ed.drag = .None }
-	case .Rotate:
-		if left && ed.selected != nil && engine.is_2d(ed.selected) {
-			d := world - engine.node_global_transform(ed.selected).o
-			rot := ed.tool_b + engine.angle_flip(math.atan2(d.y, d.x) - ed.tool_a) / engine.DEG // upward axis: counterclockwise is positive
-			if ed.shift_down || snap_step() > 0 { step := f32(15); rot = math.round(rot / step) * step }
-			if rot != ed.selected.rotation { ed.selected.rotation = rot; mark_changed() }
-		} else { ed.drag = .None }
-	case .Scale:
-		if left && ed.selected != nil && engine.is_2d(ed.selected) {
-			dist := max(linalg_length(world - engine.node_global_transform(ed.selected).o), 1)
-			sc := ed.tool_scale * (dist / ed.tool_a)
-			if snap_step() > 0 { sc = {math.round(sc.x * 10) / 10, math.round(sc.y * 10) / 10} } // 0.1 steps
-			if sc != ed.selected.scale { ed.selected.scale = sc; mark_changed() }
-		} else { ed.drag = .None }
-	case .Corner:
-		if left && editable_outline(ed.selected) { corner_move(ed.selected, ed.corner, mouse) } else { ed.drag = .None }
-	case .Marquee:
-		if left { ed.marq_b = {mx, my} } else { marquee_finish_2d(); ed.drag = .None }
+	case .Pan: if pan { ed.cam_pos -= (mouse - prev_mouse) / ed.cam_zoom } else { ed.drag = .None }
+	case .Move, .MoveX, .MoveY, .Rotate, .Scale:
+		if far := mouse - grip.press; grip.still && max(abs(far.x), abs(far.y)) >= 4 { grip.still = false }
+		if !left || ed.selected != grip.chosen.node { drag_end() } else if !grip.still { drag_go(world) }
+	case .Corner: if left && editable_outline(ed.selected) { corner_move(ed.selected, ed.corner, mouse) } else { ed.drag = .None }
+	case .Marquee: if left { ed.marq_b = {mx, my} } else { marquee_finish_2d(); ed.drag = .None }
 	case .None:
 	}
-	_ = ctx
-	if ed.drag_prev != ed.drag && ed.drag == .None && ed.selected != nil {
-		sel := ed.selected
-		#partial switch ed.drag_prev {
-		case .Move, .MoveX, .MoveY: log_event(.Move, "Moved %s to (%.0f, %.0f)", node_label(sel), sel.position.x, sel.position.y)
-		case .Rotate: log_event(.Change, "Rotated %s to %.1f deg", node_label(sel), sel.rotation)
-		case .Scale: log_event(.Change, "Scaled %s to (%.2f, %.2f)", node_label(sel), sel.scale.x, sel.scale.y)
-		}
+}
+
+// All the tiles from one to another: a mouse that goes fast is not seen in most of them.
+paint_line :: proc(tm: ^Node, from, to: [2]int, id: int) {
+	way := to - from
+	steps := max(abs(way.x), abs(way.y), 1)
+	for i in 0 ..= steps {
+		at := from + {int(math.round(f32(way.x) * f32(i) / f32(steps))), int(math.round(f32(way.y) * f32(i) / f32(steps)))}
+		if engine.tm_get(tm, at.x, at.y) == id { continue }
+		engine.tm_set(tm, at.x, at.y, id)
+		mark_changed()
 	}
-	ed.drag_prev = ed.drag
-	prev_mouse = mouse
-	prev_left = left
+}
+
+@(private = "file")
+HANDLES := [Gizmo_Part]Drag_Mode{.None = .None, .AxisX = .MoveX, .AxisY = .MoveY, .Center = .Move, .Ring = .Rotate, .Corner = .Scale}
+
+@(private = "file")
+drag_start :: proc(mode: Drag_Mode, world: Vec2) {
+	grip_take()
+	ed.drag, grip.from = mode, world - grip.chosen.place.xy
+}
+
+@(private = "file")
+drag_go :: proc(world: Vec2) {
+	c := &grip.chosen
+	at, st := world - c.place.xy, snap_step()
+	#partial switch ed.drag {
+	case .Move, .MoveX, .MoveY:
+		by := at - grip.from
+		if st > 0 { by = {math.round((c.place.x + by.x) / st) * st - c.place.x, math.round((c.place.y + by.y) / st) * st - c.place.y} }
+		grip_move({ed.drag == .MoveY ? 0 : by.x, ed.drag == .MoveX ? 0 : by.y, 0})
+	case .Rotate:
+		by := engine.angle_flip(math.atan2(at.y, at.x) - math.atan2(grip.from.y, grip.from.x)) / engine.DEG // upward axis: counterclockwise is positive
+		by += math.round((grip.turned - by) / 360) * 360
+		grip.turned = by
+		if ed.shift_down || st > 0 { by = math.round((c.own[1].x + by) / 15) * 15 - c.own[1].x }
+		grip_turn(by)
+	case .Scale: grip_scale(max(linalg_length(at), 1) / max(linalg_length(grip.from), 1), {0, 1}, st > 0)
+	}
+}
+
+@(private = "file")
+drag_end :: proc() {
+	if n := ed.selected; grip.done && n != nil && n == grip.chosen.node {
+		#partial switch ed.drag {
+		case .Move, .MoveX, .MoveY: log_event(.Move, "Moved %s to (%.0f, %.0f)", grip_label(), n.position.x, n.position.y)
+		case .Rotate: log_event(.Change, "Rotated %s to %.1f deg", grip_label(), n.rotation)
+		case .Scale:  log_event(.Change, "Scaled %s to (%.2f, %.2f)", grip_label(), n.scale.x, n.scale.y)
+		}
+	} else if grip.still { clear(&sel_multi) } // it was a click on one of the chosen ones: only that one is
+	ed.drag = .None
+	grip_drop()
 }
 
 line :: proc(a, b: Vec2) { SDL.RenderDrawLineF(engine.g.renderer, a.x, a.y, b.x, b.y) }
@@ -321,18 +307,48 @@ draw_hud :: proc() {
 	}
 }
 
-// F: frames the selected node (its bounds), or the whole game window when nothing useful is selected.
+// Chooses a node, in the view where it is seen. If it is out of sight the view goes to it.
+node_show :: proc(n: ^Node) {
+	clear(&sel_multi)
+	ed.selected, ed.tab = n, .Scene
+	switch {
+	case engine.is_3d(n):
+		ed.view3d = true
+		v := view3()
+		p, ok := engine.view_point(&v, node_place3(n))
+		if !ok || p.x < 0 || p.y < 0 || p.x > v.w || p.y > v.h { fit_selection() }
+	case engine.is_2d(n):
+		ed.view3d = false
+		at := engine.node_global_transform(n).o
+		p := world_to_screen(at)
+		if !point_in(ed.viewport, i32(p.x), i32(p.y)) { ed.cam_pos = at }
+	}
+}
+
+// F: what is chosen, with all it has inside, in the middle of the view. Without anything, what the game shows; in 3D, the whole scene.
 fit_selection :: proc() {
-	n := ed.selected
+	Area :: struct { lo, hi: Vec2, marks: bool }
+	grow :: proc(n: ^Node, a: ^Area) {
+		add :: proc(p: Vec2, a: ^Area) { a.lo = {min(a.lo.x, p.x), min(a.lo.y, p.y)}; a.hi = {max(a.hi.x, p.x), max(a.hi.y, p.y)} }
+		if engine.is_2d(n) {
+			corners, ok := node_corners(n)
+			if ok { for p in corners { add(p, a) } } else if a.marks { add(engine.node_global_transform(n).o, a) }
+		}
+		for c in n.children { if !c.freed && c.visible { grow(c, a) } }
+	}
 	if ed.tab != .Scene { return }
-	if ed.is3d || n == nil || !engine.is_2d(n) || n.parent == engine.g.root || n.parent == nil { fit_view(); return }
-	t := engine.node_global_transform(n)
-	off, size, area := node_bounds(n)
-	if !area { ed.cam_pos = t.o; return }
-	centre := engine.transform_xform(t, off + size * 0.5)
-	ext := Vec2{abs(size.x * t.x.x) + abs(size.y * t.y.x), abs(size.x * t.x.y) + abs(size.y * t.y.y)}
-	ed.cam_pos = centre
-	if ext.x > 1 && ext.y > 1 { ed.cam_zoom = clamp(min(f32(ed.viewport.w) / ext.x, f32(ed.viewport.h) / ext.y) * 0.5, 0.05, 8) }
+	chosen := sel_all()
+	if ed.view3d { cam3_fit(chosen); return }
+	for marks in ([2]bool{false, true}) { // the place of what is only a mark matters when there is nothing else
+		a := Area{{max(f32), max(f32)}, {min(f32), min(f32)}, marks}
+		for n in chosen { if !is_scene_root(n) { grow(n, &a) } }
+		if a.lo.x > a.hi.x { continue }
+		size := a.hi - a.lo
+		ed.cam_pos = (a.lo + a.hi) / 2
+		if max(size.x, size.y) > 1 { ed.cam_zoom = clamp(min(f32(ed.viewport.w) / max(size.x, 1), f32(ed.viewport.h) / max(size.y, 1)) * 0.5, 0.05, 8) }
+		return
+	}
+	fit_view()
 }
 
 frame_rect :: proc(a, b: Vec2) {
@@ -346,11 +362,9 @@ draw_overlays :: proc(n: ^Node, inside_hidden := false) {
 	hidden := inside_hidden || !n.visible
 	if engine.is_2d(n) && (!hidden || selected) {
 		t := engine.node_global_transform(n)
-		off, size, area := node_bounds(n)
+		s, area := node_corners(n)
 		if area {
-			c := [4]Vec2{off, off + {size.x, 0}, off + size, off + {0, size.y}}
-			s: [4]Vec2
-			for i in 0 ..< 4 { s[i] = world_to_screen(engine.transform_xform(t, c[i])) }
+			for &p in s { p = world_to_screen(p) }
 			if selected { SDL.SetRenderDrawColor(r, 255, 170, 60, 255) } else if n.kind == .Shape2D || n.kind == .Zone2D || n.kind == .Walker2D { SDL.SetRenderDrawColor(r, 80, 220, 140, 230) } else { SDL.SetRenderDrawColor(r, 255, 255, 255, 40) }
 			#partial switch n.kind {
 			case .Shape2D, .Zone2D: draw_outline_overlay(n, t, selected)
@@ -361,10 +375,9 @@ draw_overlays :: proc(n: ^Node, inside_hidden := false) {
 		if n.kind == .Camera2D {
 			half := engine.g.view_size * 0.5 / max(n.zoom, 0.05)
 			SDL.SetRenderDrawColor(r, 200, 120, 255, selected ? 255 : 120)
-			c := [4]Vec2{-half, {half.x, -half.y}, half, {-half.x, half.y}}
-			s: [4]Vec2
-			for i in 0 ..< 4 { s[i] = world_to_screen(engine.transform_xform(t, c[i])) }
-			for i in 0 ..< 4 { line(s[i], s[(i + 1) % 4]) }
+			seen := [4]Vec2{-half, {half.x, -half.y}, half, {-half.x, half.y}}
+			for &p in seen { p = world_to_screen(engine.transform_xform(t, p)) }
+			for i in 0 ..< 4 { line(seen[i], seen[(i + 1) % 4]) }
 		}
 		if n.kind == .Joint2D { draw_joint_links(n, t, selected) }
 		if selected && n.kind == .TileMap && ed.tool == .Paint { draw_tile_grid(n) }

@@ -1,9 +1,12 @@
 package editor
 
-// Global search ("go to anything"): Ctrl+P opens files and nodes, a leading ">" switches to commands
-// (Ctrl+Shift+P), "@" to nodes only and ":" to "go to line" in the open script.
+// Looking for anything (Ctrl+P): the files and the nodes whose name has those letters, and the orders of the editor. The first
+// letter may say where: ">" among the orders (Ctrl+Shift+P), "@" the nodes, ":" a line of the open script, and "#" the text of all
+// the files (Ctrl+Shift+F).
 
 import "core:fmt"
+import "core:mem/virtual"
+import "core:strconv"
 import "core:strings"
 import "core:unicode/utf8"
 import SDL "vendor:sdl2"
@@ -37,170 +40,307 @@ Hit_Kind :: enum { File, Node, Command, Line }
 Hit :: struct {
 	kind:  Hit_Kind,
 	score: int,
-	text:  string, // main label
-	hint:  string, // right-aligned dim text (folder, shortcut, node type)
-	path:  string,
-	node:  ^engine.Node,
+	text:  string, // what is read,
+	lit:   [2]int, // the part of it that was looked for,
+	hint:  string, // and what is read at the right, smaller: its folder, its keys, its type
+	path:  string, // of a file. Of a line: "" = the open script
+	line:  int,    // from 0
+	node:  ^Node,
 	cmd:   Cmd,
-	line:  int,
 	icon:  mu.Icon,
-	color: [4]u8,
+	tint:  [4]u8,
 }
+
+HITS_MOST :: 60
 
 Search :: struct {
 	open, focus: bool,
-	from_code: bool,    // somebody was writing a script: the keyboard goes back there
-	buf:  [128]u8,
-	len:  int,
-	sel:  int,
-	nav:  int,
-	hits: [dynamic]Hit, // rebuilt every frame (temp allocator)
-	pick: bool,         // Enter / click pressed this frame
-	recent: [dynamic]string, // recently opened files, newest first
-	moved: bool,        // the selection changed by keyboard this frame
+	from_code: bool,         // somebody was writing a script: the keyboard goes back there
+	mark:   bool,            // what is after the first letter has to be chosen: what is written takes its place
+	buf:    [256]u8,
+	len:    int,
+	hits:   [dynamic]Hit,    // the best ones, the first the best. They are found in each frame, and last as long
+	sel:    int,
+	look:   bool,            // the chosen one has to be seen
+	take:   bool,            // ... and it is what was wanted
+	recent: [dynamic]string, // the last files that were opened, the newest first
 }
 sr: Search
 
 search_open :: proc(prefix := "") {
-	sr.open, sr.focus, sr.sel, sr.nav = true, true, 0, 0
-	copy(sr.buf[:], prefix)
-	sr.len = len(prefix)
-	sr.from_code = ed.code_focus
+	if !sr.open { sr.from_code = ed.code_focus }
+	sr.open, sr.focus, sr.look, sr.take, sr.sel = true, true, true, false, 0
+	set_buf(sr.buf[:], &sr.len, prefix)
+	if d := ed.doc; prefix == "#" && ed.code_focus && d != nil { // what is chosen in the script
+		a, b := chosen(d)
+		if a.y == b.y && b.x > a.x && b.x - a.x < 100 {
+			set_buf(sr.buf[:], &sr.len, strings.concatenate({"#", string(d.lines[a.y][a.x:b.x])}, context.temp_allocator))
+			sr.mark = true
+		}
+	}
 	ed.code_focus = false
 	menu_close()
 }
 
-search_close :: proc() {
-	sr.open = false
-	if sr.from_code && ed.tab == .Script { ed.code_focus = true }
-	mu.get_container(&ed.ui.ctx, T("Search")).open = false
+// back = whoever had the keyboard has it again.
+search_close :: proc(back := true) {
+	sr.open, sr.mark = false, false
+	inside_forget()
+	if back && sr.from_code && ed.tab == .Script { ed.code_focus = true }
 }
 
-// Remembers an opened file for the empty-query list.
+// Remembers an opened file for when nothing is written yet.
 search_note_file :: proc(path: string) {
-	for r, i in sr.recent { if r == path { ordered_remove(&sr.recent, i); break } }
+	for r, i in sr.recent { if r == path { ordered_remove(&sr.recent, i); inject_at(&sr.recent, 0, r); return } }
 	inject_at(&sr.recent, 0, strings.clone(path))
-	if len(sr.recent) > 12 { pop(&sr.recent) }
+	if len(sr.recent) > 12 { delete(pop(&sr.recent)) }
 }
 
-// Fuzzy subsequence score: higher is better, -1 = no match. Rewards consecutive letters,
-// word starts and matches in the file name over the folder.
-fuzzy :: proc(q, s: string) -> int {
-	if q == "" { return 0 }
-	base := strings.last_index_byte(s, '/') + 1
-	score, run := 0, 0
-	left, before := q, rune('/')
+// How well a name goes with some letters, which have to be in it in that order: -1 = they are not. It is better when they are
+// together, when they begin a word, and in the name of a file than in its folder. Between two alike, the shortest name.
+fuzzy :: proc(query, s: string) -> int {
+	q := strings.trim_space(query)
+	first, size := utf8.decode_rune_in_string(q)
+	if size == 0 { return 0 }
+	first = uni.fold(first)
+	best, before, tries := -1, rune('/'), 0
 	for r, i in s {
+		starts := starts_word(before, r)
+		before = r
+		if uni.fold(r) != first || (tries > 0 && !starts) { continue }
+		points := fuzzy_from(q, s, i)
+		if points < 0 { break } // nor from any other place after it
+		best = max(best, points)
+		tries += 1
+		if tries == 8 { break }
+	}
+	return best < 0 ? -1 : max(best * 4 - len(s), 0)
+}
+
+@(private = "file")
+starts_word :: proc(before, r: rune) -> bool {
+	if before == '/' || before == '_' || before == '.' || before == ' ' || before == '-' { return true }
+	return before >= 'a' && before <= 'z' && r >= 'A' && r <= 'Z' // PlayerBody
+}
+
+@(private = "file")
+fuzzy_from :: proc(q, s: string, from: int) -> int {
+	base := strings.last_index_byte(s, '/') + 1
+	points, run := 0, 0
+	left := q
+	before := from == 0 ? rune('/') : rune(s[from - 1])
+	for r, i in s[from:] {
+		left = strings.trim_left(left, " ") // it only separates: "player ks"
 		want, size := utf8.decode_rune_in_string(left)
 		if size == 0 { break }
 		if uni.fold(r) == uni.fold(want) {
-			score += 1 + run * 3
-			if strings.contains_rune("/_. ", before) { score += 8 }
-			if i >= base { score += 3 }
+			points += 1 + run * 3
+			if starts_word(before, r) { points += 8 }
+			if from + i >= base { points += 3 }
 			run += 1
 			left = left[size:]
 		} else { run = 0 }
 		before = r
 	}
-	return left == "" ? score * 4 - len(s) : -1 // shorter paths first on ties
+	return strings.trim_left(left, " ") == "" ? points : -1
 }
 
-collect_nodes :: proc(n: ^engine.Node, out: ^[dynamic]^engine.Node) {
-	append(out, n)
-	for c in n.children { collect_nodes(c, out) }
+// ---------------- what is found ----------------
+
+// Has it a place among the best ones?
+@(private = "file")
+hit_fits :: proc(score: int) -> bool { return score >= 0 && (len(sr.hits) < HITS_MOST || sr.hits[HITS_MOST - 1].score < score) }
+
+@(private = "file")
+hit_add :: proc(h: Hit) {
+	if !hit_fits(h.score) { return }
+	if len(sr.hits) == HITS_MOST { pop(&sr.hits) }
+	at := len(sr.hits)
+	for at > 0 && sr.hits[at - 1].score < h.score { at -= 1 }
+	inject_at(&sr.hits, at, h)
 }
 
-search_build :: proc(raw: string) {
+search_find :: proc(written: string) -> []Hit {
 	clear(&sr.hits)
-	q := strings.trim_space(raw)
-	mode := '*'
-	if len(q) > 0 && (q[0] == '>' || q[0] == '@' || q[0] == ':' || q[0] == '#') { mode = rune(q[0]); q = strings.trim_space(q[1:]) }
-
-	if mode == '#' {
-		text_hits(q)
-		return
-	}
-	if mode == ':' {
-		n := 0
-		for ch in q { if ch >= '0' && ch <= '9' { n = n * 10 + int(ch - '0') } }
-		if ed.doc != nil && n > 0 {
-			n = min(n, len(ed.doc.lines))
-			append(&sr.hits, Hit{kind = .Line, text = fmt.tprintf(T("Go to line %d"), n), hint = ed.doc.path, line = n - 1, icon = IC_SCRIPT, color = {240, 200, 110, 255}})
+	q, where_ := strings.trim_space(written), u8(0)
+	if q != "" && strings.index_byte(">@#:", q[0]) >= 0 { where_, q = q[0], strings.trim_space(q[1:]) }
+	switch where_ {
+	case '>': find_commands(q)
+	case '@': find_nodes(q)
+	case '#': return find_inside(q)
+	case ':':
+		n := strconv.parse_int(q) or_else 0
+		if d := ed.doc; d != nil && n > 0 {
+			n = min(n, len(d.lines))
+			hit_add({kind = .Line, text = fmt.tprintf(T("Go to line %d"), n), hint = d.path, line = n - 1, icon = IC_SCRIPT, tint = {240, 200, 110, 255}})
 		}
-		return
+	case:
+		if q == "" { find_recent(); break }
+		find_files(q)
+		find_nodes(q)
+		find_commands(q, plain = true)
 	}
-	if mode == '*' || mode == '>' {
-		for c in COMMANDS {
-			label := T(c.label)
-			sc := max(fuzzy(q, label), fuzzy(q, c.label)) // match the translated and the English name
-			if sc < 0 || (mode == '*' && q == "") { continue }
-			if mode == '*' { // the mixed list only takes clear matches, ranked below files and nodes
-				if !strings.contains(strings.to_lower(label, context.temp_allocator), strings.to_lower(q, context.temp_allocator)) && !strings.contains(strings.to_lower(c.label, context.temp_allocator), strings.to_lower(q, context.temp_allocator)) { continue }
-				sc -= 30
-			}
-			append(&sr.hits, Hit{kind = .Command, score = sc, text = label, hint = c.keys, cmd = c.cmd, icon = c.icon, color = C_TEXT_DIM})
-		}
-	}
-	if mode == '*' {
-		if q == "" { // nothing typed: open scripts, then recent files
-			for d in ed.docs { append(&sr.hits, Hit{kind = .File, score = 1000, text = d.path, hint = T("open"), path = d.path, icon = IC_SCRIPT, color = {240, 200, 110, 255}}) }
-			for r in sr.recent {
-				dup := false
-				for h in sr.hits { if h.path == r { dup = true; break } }
-				if !dup && file_there(r) { append(&sr.hits, Hit{kind = .File, score = 500, text = r, hint = T("recent"), path = r, icon = file_ic(r), color = file_col(r)}) }
-			}
-		} else {
-			for f in ed.files {
-				if sc := fuzzy(q, f); sc >= 0 {
-					base := f[strings.last_index_byte(f, '/') + 1:]
-					dir := base == f ? "" : f[:len(f) - len(base) - 1]
-					append(&sr.hits, Hit{kind = .File, score = sc + 5, text = base, hint = dir, path = f, icon = file_ic(f), color = file_col(f)})
-				}
-			}
-		}
-	}
-	if (mode == '*' && q != "") || mode == '@' {
-		if root := scene_root(); root != nil {
-			all := make([dynamic]^engine.Node, context.temp_allocator)
-			collect_nodes(root, &all)
-			for n in all {
-				if sc := fuzzy(q, n.name); sc >= 0 {
-					ic, col := kind_icon(n.kind)
-					append(&sr.hits, Hit{kind = .Node, score = sc + (mode == '@' ? 5 : 0), text = n.name, hint = engine.NODE_KIND_NAMES[n.kind], node = n, icon = ic, color = col})
-				}
-			}
-		}
-	}
-	// stable sort by score (insertion sort: lists are short after the cap below)
-	{
-		for i in 1 ..< len(sr.hits) {
-			h := sr.hits[i]
-			j := i - 1
-			for j >= 0 && sr.hits[j].score < h.score { sr.hits[j + 1] = sr.hits[j]; j -= 1 }
-			sr.hits[j + 1] = h
-		}
-	}
-	if len(sr.hits) > 60 { resize(&sr.hits, 60) }
+	return sr.hits[:]
 }
 
-search_run :: proc(h: Hit) {
+// Nothing is written yet: the open scripts, and the last files.
+@(private = "file")
+find_recent :: proc() {
+	add :: proc(path, hint: string, score: int) {
+		icon, tint := file_icon(path)
+		hit_add({kind = .File, score = score, text = path, hint = hint, path = path, icon = icon, tint = tint})
+	}
+	for d in ed.docs { add(d.path, T("open"), 1) }
+	for path in sr.recent { if find_doc(path) == nil && file_there(path) { add(path, T("recent"), 0) } }
+}
+
+@(private = "file")
+find_files :: proc(q: string) {
+	for f in ed.files {
+		score := fuzzy(q, f)
+		if score < 0 || !hit_fits(score + 5) { continue }
+		icon, tint := file_icon(f)
+		hit_add({kind = .File, score = score + 5, text = base_name(f), hint = parent_dir(f), path = f, icon = icon, tint = tint})
+	}
+}
+
+@(private = "file")
+find_nodes :: proc(q: string) {
+	visit :: proc(n, root: ^Node, q: string) {
+		if score := fuzzy(q, n.name); score >= 0 && hit_fits(score) {
+			icon, tint := kind_icon(n.kind)
+			hint := engine.NODE_KIND_NAMES[n.kind]
+			if n != root && n.parent != root { hint = fmt.tprintf("%s   %s", engine.node_own_path(root, n.parent), hint) }
+			hit_add({kind = .Node, score = score, text = n.name, hint = hint, node = n, icon = icon, tint = tint})
+		}
+		for c in n.children { if !c.freed { visit(c, root, q) } }
+	}
+	if root := scene_root(); root != nil { visit(root, root, q) }
+}
+
+// plain = only those that say it as it is written, and after the files and the nodes: they are not what is most looked for.
+@(private = "file")
+find_commands :: proc(q: string, plain := false) {
+	for c in COMMANDS {
+		label := T(c.label) // it is found in English too
+		if plain && !uni.has(label, q) && !uni.has(c.label, q) { continue }
+		score := max(fuzzy(q, label), fuzzy(q, c.label))
+		if score < 0 { continue }
+		hit_add({kind = .Command, score = plain ? max(score - 30, 0) : score, text = label, hint = c.keys, cmd = c.cmd, icon = c.icon, tint = C_TEXT_DIM})
+	}
+}
+
+// ---------------- a text inside the files ----------------
+
+TEXT_FILES := []string{".ks", ".nscn", ".nlf", ".nuvia", ".md", ".txt", ".json", ".csv", ".xml", ".ini", ".cfg", ".toml", ".yaml", ".yml"}
+
+// What the files say is read when something is looked for in them, and stays until the window closes.
+Inside :: struct {
+	memory: virtual.Arena,
+	files:  [dynamic][2]string, // path and text
+	read:   int,                // the `files_rev` there was; 0 = nothing has been read
+	asked:  string,
+	hits:   [dynamic]Hit,       // their texts are parts of those
+	more:   bool,               // ... and there are others
+}
+inside: Inside
+
+INSIDE_MOST :: 500
+INSIDE_FILE :: 4 << 20 // nobody writes one so long
+
+@(private = "file")
+inside_forget :: proc() {
+	clear(&inside.files); clear(&inside.hits)
+	virtual.arena_destroy(&inside.memory)
+	inside.read, inside.more = 0, false
+	engine.set_text(&inside.asked, "")
+}
+
+// What a file says now, with what is not saved yet.
+file_says :: proc(path: string) -> (text: string, ok: bool) {
+	if d := find_doc(path); d != nil { return doc_text(d), true }
+	if path == ed.scene_path { return ed.history.now, true }
+	if tr.table != nil && path == tr.path { return tr.history.now, true }
+	data := engine.read_file(project_path(path), context.temp_allocator) or_return
+	return string(data), true
+}
+
+@(private = "file")
+inside_read :: proc() {
+	inside_forget()
+	if virtual.arena_init_growing(&inside.memory, 1 << 20) != nil { return }
+	inside.read = ed.files_rev
+	for path in ed.files {
+		if !is_text(path) { continue }
+		if text, ok := file_says(path); ok && len(text) < INSIDE_FILE { append(&inside.files, [2]string{path, strings.clone(text, virtual.arena_allocator(&inside.memory))}) }
+	}
+}
+
+is_text :: proc(path: string) -> bool {
+	low := strings.to_lower(path, context.temp_allocator)
+	for end in TEXT_FILES { if strings.has_suffix(low, end) { return true } }
+	return false
+}
+
+@(private = "file")
+find_inside :: proc(q: string) -> []Hit {
+	if inside.read != ed.files_rev { inside_read() }
+	if inside.asked == q { return inside.hits[:] }
+	engine.set_text(&inside.asked, q)
+	clear(&inside.hits)
+	inside.more = false
+	if q == "" { return nil }
+	for f in inside.files {
+		text := f[1]
+		icon, tint := file_icon(f[0])
+		for from, y := 0, 0; from < len(text); { // from the start of a line, which is the number y
+			at, size := uni.find(text[from:], q)
+			if at < 0 { break }
+			at += from
+			y += strings.count(text[from:at], "\n")
+			start := strings.last_index_byte(text[:at], '\n') + 1
+			end := strings.index_byte(text[at:], '\n')
+			end = end < 0 ? len(text) : at + end
+			for start < at && (text[start] == ' ' || text[start] == '\t') { start += 1 }
+			if len(inside.hits) == INSIDE_MOST { inside.more = true; return inside.hits[:] }
+			append(&inside.hits, Hit{kind = .Line, text = strings.trim_right(text[start:end], "\r"), lit = {at - start, min(at + size, end) - start}, path = f[0], line = y, icon = icon, tint = tint})
+			from = end + 1
+			y += 1
+		}
+	}
+	return inside.hits[:]
+}
+
+// ---------------- going there ----------------
+
+@(private = "file")
+search_go :: proc(h: Hit) {
+	path := strings.clone(h.path, context.temp_allocator)
 	search_close()
 	switch h.kind {
-	case .File:
-		file_clicked(h.path)
-		search_note_file(h.path)
-	case .Node:
-		if h.node != nil && !h.node.freed { ed.selected = h.node; ed.tab = .Scene }
-	case .Line:
-		if h.path != "" { // a text hit in some file
-			file_clicked(h.path)
-			search_note_file(h.path)
-			if d := ed.doc; d != nil && d.path == h.path { goto_line(d, h.line) }
-			return
-		}
-		if ed.doc != nil { goto_line(ed.doc, h.line) }
+	case .File: file_clicked(path)
+	case .Node: if !h.node.freed { node_show(h.node) }
+	case .Line: if path != "" { open_line(path, h.line) } else if ed.doc != nil { ed.tab = .Script; goto_line(ed.doc, h.line) }
 	case .Command: later(h.cmd)
 	}
+}
+
+// Shows a line of a file, from 0: a script opens there; of a scene, the node that it speaks about; and of the texts of the game, the text.
+open_line :: proc(path: string, y: int) {
+	text, _ := file_says(path)
+	#partial switch file_sort(path) {
+	case .Script: use_open({file = path, line = y + 1})
+	case .Scene:  use_open({file = path, node = engine.scene_node_at(text, y + 1)})
+	case .Texts:
+		if !texts_open(path) { return }
+		ed.tab = .Text
+		texts_go(engine.nlf_key_at(text, y + 1))
+	case:
+		if path == "project.nuvia" { settings_open(); return }
+		if is_text(path) { open_external(path) } else { file_clicked(path) }
+		return
+	}
+	search_note_file(path)
 }
 
 run_command :: proc(c: Cmd) {
@@ -235,117 +375,73 @@ run_command :: proc(c: Cmd) {
 	}
 }
 
+// ---------------- the window ----------------
+
 search_window :: proc(ctx: ^mu.Context, w, h: i32) {
 	if !sr.open { return }
-	title := T("Search")
-	cnt := mu.get_container(ctx, title)
-	if cnt.rect.w == 0 || sr.focus { cnt.rect = {(w - 620) / 2, max(h / 8, 30), 620, 420}; cnt.open = true }
-	if mu.begin_window(ctx, title, cnt.rect, {.NO_RESIZE, .NO_SCROLL, .NO_TITLE}) {
-		mu.layout_row(ctx, {-1}, 30)
-		if sr.focus && ctx.mouse_pressed_bits == {} { mu.set_focus(ctx, mu.get_id(ctx, uintptr(raw_data(sr.buf[:])))); sr.focus = false }
-		tbox(ctx, sr.buf[:], &sr.len, T("File, node, > command, @ node, : line, # text"), whole = false) // the "#" it may start with stays
-		search_build(string(sr.buf[:sr.len]))
-		n := len(sr.hits)
-		if sr.nav != 0 && n > 0 { sr.sel = clamp(sr.sel + sr.nav, 0, n - 1) }
-		sr.moved = sr.nav != 0
-		sr.nav = 0
-		sr.sel = clamp(sr.sel, 0, max(0, n - 1))
-		if sr.pick && n > 0 { sr.pick = false; search_run(sr.hits[sr.sel]); mu.end_window(ctx); return }
-		sr.pick = false
+	cnt := mu.get_container(ctx, "Search")
+	if sr.focus {
+		size := [2]i32{min(620, w - 40), min(420, h - 60)}
+		cnt.rect = {(w - size.x) / 2, clamp((h - size.y) / 3, 20, 120), size.x, size.y}
+		cnt.open = true
+		mu.bring_to_front(ctx, cnt)
+	} else if ctx.mouse_pressed_bits != {} && !point_in(cnt.rect, ctx.mouse_pos.x, ctx.mouse_pos.y) { search_close(back = false); return }
+	if !mu.begin_window(ctx, "Search", cnt.rect, {.NO_RESIZE, .NO_SCROLL, .NO_TITLE}) { return }
+	defer mu.end_window(ctx)
+	mu.layout_row(ctx, {-1}, 30)
+	box := mu.get_id(ctx, uintptr(raw_data(sr.buf[:])))
+	if sr.focus && ctx.mouse_pressed_bits == {} { mu.set_focus(ctx, box); sr.focus = false }
+	if .CHANGE in tbox(ctx, sr.buf[:], &sr.len, T("File, node, > command, @ node, : line, # text"), whole = false) { sr.sel, sr.look = 0, true }
+	if sr.mark && ctx.focus_id == box { ctx.textbox_state.selection = {sr.len, 1}; sr.mark = false }
 
-		mu.layout_row(ctx, {-1}, 340)
-		mu.begin_panel(ctx, "sr_list")
-		if n == 0 { mu.layout_row(ctx, {-1}, 26); mu.label(ctx, T("No results.")) }
-		for hit, i in sr.hits {
-			mu.push_id(ctx, uintptr(i))
-			mu.layout_row(ctx, {-1}, 26)
-			r := mu.layout_next(ctx)
-			id := mu.get_id(ctx, "row")
-			mu.update_control(ctx, id, r, {})
-			hov := ctx.hover_id == id
-			if i == sr.sel { mu_fill_round(ctx, r, 5, mu_col(C_ACCENT_BG)) } else if hov { mu_fill_round(ctx, r, 5, mu_col({36, 40, 51, 255})) }
-			mu.draw_icon(ctx, hit.icon, {r.x + 6, r.y + 5, 16, 16}, mu_col(hit.color))
-			th := ctx.text_height(ctx.style.font)
-			mu.draw_text(ctx, ctx.style.font, hit.text, {r.x + 30, r.y + (r.h - th) / 2}, mu_col(C_TEXT))
-			if hit.hint != "" {
-				sf := mu.Font(&ed.ui.fonts[.Small])
-				hw := ctx.text_width(sf, hit.hint)
-				mu.draw_text(ctx, sf, hit.hint, {r.x + r.w - hw - 10, r.y + (r.h - ctx.text_height(sf)) / 2}, mu_col(C_TEXT_DIM))
-			}
-			if ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id {
-				sr.sel, sr.pick = i, true // a single click opens, like a menu
-			}
-			if i == sr.sel && sr.moved { // keep the selection visible while arrowing
-				pc := mu.get_current_container(ctx)
-				if r.y < pc.body.y { pc.scroll.y -= pc.body.y - r.y } else if r.y + r.h > pc.body.y + pc.body.h { pc.scroll.y += r.y + r.h - pc.body.y - pc.body.h }
-			}
-			mu.pop_id(ctx)
-		}
-		mu.end_panel(ctx)
-		mu.end_window(ctx)
+	hits := search_find(string(sr.buf[:sr.len]))
+	sr.sel = clamp(sr.sel, 0, max(len(hits) - 1, 0))
+	if sr.take {
+		sr.take = false
+		if len(hits) > 0 { search_go(hits[sr.sel]); return }
 	}
-	if !cnt.open { sr.open = false }
+	if len(hits) == 0 {
+		mu.layout_row(ctx, {-1}, 26)
+		mu.label(ctx, sr.len > 1 ? T("No results.") : "")
+		return
+	}
+	more := inside.more && raw_data(hits) == raw_data(inside.hits)
+	mu.layout_row(ctx, {-1}, more ? -26 : -1)
+	l := long_begin(ctx, "hits", len(hits), 26)
+	for i in l.first ..< l.last { hit_draw(ctx, long_row(l, i), hits[i], i == sr.sel, i == l.over) }
+	if sr.look { long_show(ctx, l, sr.sel); sr.look = false }
+	pressed := long_pressed(ctx, l) ? l.over : -1
+	long_end(ctx)
+	if more { note(ctx, T("There are more: write a longer text.")) }
+	if pressed >= 0 { search_go(hits[pressed]) }
 }
 
-// Keyboard for the search window; called first from shortcut().
+@(private = "file")
+hit_draw :: proc(ctx: ^mu.Context, r: mu.Rect, h: Hit, chosen, over: bool) {
+	text, lit, hint := h.text, h.lit, h.hint
+	if h.kind == .Line && h.path != "" { hint = fmt.tprintf("%s:%d", h.path, h.line + 1) }
+	font := ctx.style.font
+	room := r.w - ctx.text_width(mu.Font(&ed.ui.fonts[.Small]), hint) - 60
+	if lit.y > 0 && ctx.text_width(font, text[:lit.y]) > room { // the line is long: from a little before what was looked for
+		from := lit.x
+		for from > 0 && ctx.text_width(font, text[from:lit.x]) < room / 3 { _, size := utf8.decode_last_rune_in_string(text[:from]); from -= size }
+		text, lit = strings.concatenate({"...", text[from:]}, context.temp_allocator), lit - from + 3
+	}
+	row_draw(ctx, r, h.icon, h.tint, text, hint, chosen, over, lit = lit)
+}
+
+// The keyboard is for this window while it is open. false = that key is for what is being written.
 search_key :: proc(sym: SDL.Keycode) -> bool {
 	if !sr.open { return false }
+	move :: proc(by: int) { sr.sel, sr.look = max(sr.sel + by, 0), true }
 	#partial switch sym {
-	case .ESCAPE: search_close(); return true
-	case .DOWN: sr.nav = 1; return true
-	case .UP: sr.nav = -1; return true
-	case .RETURN, .KP_ENTER: sr.pick = true; return true
-	case .TAB: sr.nav = 1; return true
+	case .ESCAPE:           search_close()
+	case .UP:               move(-1)
+	case .DOWN, .TAB:       move(1)
+	case .PAGEUP:           move(-12)
+	case .PAGEDOWN:         move(12)
+	case .RETURN, .KP_ENTER: sr.take = true
+	case: return false
 	}
-	return false
-}
-
-file_ic :: proc(f: string) -> mu.Icon { ic, _ := file_icon(f); return ic }
-file_col :: proc(f: string) -> [4]u8 { _, c := file_icon(f); return c }
-
-// ---------------- "# text": looks for text inside the project's files ----------------
-
-TEXT_EXTS :: [?]string{".ks", ".nscn", ".nlf", ".nuvia", ".md", ".txt"}
-MAX_TEXT_HITS :: 200
-
-Text_Cache :: struct { query: string, hits: [dynamic]Hit, files_rev: int }
-tc: Text_Cache
-
-// Case-insensitive search of `q` (at least 2 characters) in every text file; open scripts are read from their buffer
-// so unsaved edits count. The result is cached until the query or the file list changes.
-text_hits :: proc(q: string) {
-	if len(q) < 2 { return }
-	if tc.query != q || tc.files_rev != ed.files_rev {
-		for h in tc.hits { delete(h.text); delete(h.hint) }
-		clear(&tc.hits)
-		delete(tc.query)
-		tc.query, tc.files_rev = strings.clone(q), ed.files_rev
-		lq := strings.to_lower(q, context.temp_allocator)
-		files: for f in ed.files {
-			ok := false
-			for e in TEXT_EXTS { if strings.has_suffix(f, e) { ok = true } }
-			if !ok { continue }
-			lines := make([dynamic]string, context.temp_allocator)
-			opened := false
-			for d in ed.docs {
-				if d.path == f {
-					opened = true
-					for l in d.lines { append(&lines, string(l[:])) }
-				}
-			}
-			if !opened {
-				data, rok := engine.vfs_read(f)
-				if !rok || len(data) > 1 << 20 { continue }
-				for l in strings.split_lines(string(data), context.temp_allocator) { append(&lines, l) }
-			}
-			for l, i in lines {
-				if !strings.contains(strings.to_lower(l, context.temp_allocator), lq) { continue }
-				t := strings.trim_space(l)
-				if len(t) > 90 { t = t[:90] }
-				append(&tc.hits, Hit{kind = .Line, score = 1000 - len(tc.hits), text = strings.clone(t), hint = strings.clone(fmt.tprintf("%s:%d", f, i + 1)), path = f, line = i, icon = file_ic(f), color = file_col(f)})
-				if len(tc.hits) >= MAX_TEXT_HITS { break files }
-			}
-		}
-	}
-	append(&sr.hits, ..tc.hits[:])
+	return true
 }

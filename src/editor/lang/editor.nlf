@@ -2004,17 +2004,6 @@ zh = 沿轴缩放 (R)
 zh-TW = 沿軸縮放 (R)
 ko = 축 방향으로 크기 조절 (R)
 
-[Reset camera (F)]
-es = Restablecer cámara (F)
-pt = Restaurar câmera (F)
-fr = Réinitialiser la caméra (F)
-de = Kamera zurücksetzen (F)
-ru = Сбросить камеру (F)
-ja = カメラをリセット (F)
-zh = 重置相机 (F)
-zh-TW = 重設相機 (F)
-ko = 카메라 초기화 (F)
-
 [Project settings saved (project.nuvia)]
 es = Ajustes del proyecto guardados (project.nuvia)
 pt = Configurações do projeto salvas (project.nuvia)
@@ -2432,17 +2421,6 @@ ja = 場所:
 zh = 位于
 zh-TW = 位于
 ko = 위치:
-
-[Search]
-es = Buscar
-pt = Buscar
-fr = Rechercher
-de = Suchen
-ru = Поиск
-ja = 検索
-zh = 搜索
-zh-TW = 搜尋
-ko = 검색
 
 [No project matches the search.]
 es = Ningún proyecto coincide con la búsqueda.
@@ -7745,3 +7723,47 @@ ja = ブレークポイントをすべて削除
 zh = 移除所有断点
 zh-TW = 移除所有中斷點
 ko = 중단점 모두 제거
+
+[not in use]
+es = sin usar
+pt = sem uso
+fr = non utilisé
+de = nicht benutzt
+ru = не используется
+ja = 未使用
+zh = 未使用
+zh-TW = 未使用
+ko = 사용 안 함
+
+[There are more: write a longer text.]
+es = Hay más: escribe un texto más largo.
+pt = Há mais: escreva um texto mais longo.
+fr = Il y en a d'autres : écrivez un texte plus long.
+de = Es gibt noch mehr: Schreibe einen längeren Text.
+ru = Есть ещё: введите текст подлиннее.
+ja = ほかにもあります。もっと長い文字を入力してください。
+zh = 还有更多：请输入更长的文字。
+zh-TW = 還有更多：請輸入更長的文字。
+ko = 더 있습니다. 더 긴 텍스트를 입력하세요.
+
+[%s and %d more]
+es = %s y %d más
+pt = %s e mais %d
+fr = %s et %d de plus
+de = %s und %d weitere
+ru = %s и ещё %d
+ja = %s ほか%d個
+zh = %s 及另外 %d 个
+zh-TW = %s 及另外 %d 個
+ko = %s 외 %d개
+
+[Look at the selection or at the whole scene (F)]
+es = Mirar la selección o toda la escena (F)
+pt = Olhar a seleção ou a cena inteira (F)
+fr = Regarder la sélection ou toute la scène (F)
+de = Auswahl oder ganze Szene ansehen (F)
+ru = Показать выделенное или всю сцену (F)
+ja = 選択またはシーン全体を表示 (F)
+zh = 查看所选内容或整个场景 (F)
+zh-TW = 檢視所選內容或整個場景 (F)
+ko = 선택 항목 또는 씬 전체 보기 (F)

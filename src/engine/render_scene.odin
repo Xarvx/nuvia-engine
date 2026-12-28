@@ -28,7 +28,8 @@ Render_Mesh :: struct {
 	image: ^Image3, // instead of the pictures of the mesh; nil = those
 	repeat: Vec2,  // how many times pictures repeat
 	world: Mat4,   // node-to-world (scale included)
-	size:  Vec3,   // multiplies the mesh on top of `world`
+	size:  Vec3,   // multiplies the mesh on top of `world`. It is never less than nothing
+	mirrored: bool, // its triangles turn the other way
 	color: Vec3,
 	glow:  f32,    // light of its own
 	casts: bool,   // its shadow of the sun may be seen (fit_shadow)
@@ -84,10 +85,13 @@ scene_lighting :: proc() -> Lighting {
 	return l
 }
 
+@(private)
+camera_of :: proc(cam: ^Node) -> Render_Camera { return {world = node_global_matrix3(cam), fov = cam.fov, near = cam.near_clip, far = cam.far_clip} }
+
 // Reduces the tree to what a renderer needs, as seen by `cam`. Allocated on the temp allocator (one frame).
 extract_render_scene :: proc(cam: ^Node) -> Render_Scene {
 	s := Render_Scene{
-		camera = {world = node_global_matrix3(cam), fov = cam.fov, near = cam.near_clip, far = cam.far_clip},
+		camera = camera_of(cam),
 		light = scene_lighting(),
 		meshes = make([dynamic]Render_Mesh, context.temp_allocator),
 		lamps = make([dynamic]Render_Lamp, context.temp_allocator),
@@ -109,7 +113,10 @@ extract_render_scene :: proc(cam: ^Node) -> Render_Scene {
 		}
 		#partial switch n.kind {
 		case .Mesh3D:
-			append(&s.meshes, Render_Mesh{mesh = node_mesh(n), flat = n.model == nil && n.shape == .Plane, image = texture_image3(n.texture), repeat = n.texture_repeat, world = spot.m, size = n.size3, color = {n.color.r, n.color.g, n.color.b}, glow = n.glow})
+			m := Render_Mesh{mesh = node_mesh(n), flat = n.model == nil && n.shape == .Plane, image = texture_image3(n.texture), repeat = n.texture_repeat, world = spot.m, size = n.size3, color = {n.color.r, n.color.g, n.color.b}, glow = n.glow}
+			for &size, axis in m.size { if size < 0 { size = -size; for k in 0 ..< 3 { m.world[k, axis] = -m.world[k, axis] } } } // it mirrors, as a scale does
+			m.mirrored = mat_volume(m.world) < 0
+			append(&s.meshes, m)
 		case .Lamp3D:
 			if n.energy <= 0 || n.radius <= 0 { continue }
 			append(&s.lamps, Render_Lamp{pos = mat_col(spot.m, 3), color = Vec3{n.color.r, n.color.g, n.color.b} * n.energy, reach = n.radius, shadow = n.shadow, slot = -1})

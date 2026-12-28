@@ -29,51 +29,60 @@ scene_panel :: proc(ctx: ^mu.Context) {
 	if icon_button(ctx, IC_SCENE, T("Make this the game's first scene")) { set_main_scene() }
 	mu.layout_row(ctx, {-1}, 26)
 	tbox(ctx, ed.tree_filter[:], &ed.tree_filter_len, T("Filter nodes..."))
-	if ed.tree_sel_seen != ed.selected { // chosen somewhere else: its row is shown
+	elsewhere := ed.tree_sel_seen != ed.selected // it was not chosen here: its row is shown
+	if elsewhere {
 		ed.tree_sel_seen = ed.selected
 		for p := ed.selected != nil ? ed.selected.parent : nil; p != nil; p = p.parent { if is_folded(p) { ed.tree_folded[p] = false } }
 	}
 	sel_clean()
-	ed.tree_query = string(ed.tree_filter[:ed.tree_filter_len])
-	mu.layout_row(ctx, {-1}, 0)
-	tree_row(ctx, root, 0)
-	ed.tree_body = mu.get_current_container(ctx).body
-	tree_dnd(ctx)
-	blank_right_click(ctx, .Node)
+	query := string(ed.tree_filter[:ed.tree_filter_len])
+	tree_show(query)
+
+	panel := mu.get_current_container(ctx)
+	mu.layout_row(ctx, {-1}, -1)
+	l := long_begin(ctx, "tree", len(ed.tree_rows), TREE_ROW)
+	ed.tree_list, ed.tree_body = l, mu.get_current_container(ctx).body
+	for i in l.first ..< l.last { draw_tree_row(ctx, ed.tree_rows[i].node, long_row(l, i), ed.tree_rows[i].depth, query == "" && is_folded(ed.tree_rows[i].node)) }
+	if elsewhere { for row, i in ed.tree_rows { if row.node == ed.selected { long_show(ctx, l, i); break } } }
+	tree_dnd(ctx, panel)
+	long_end(ctx)
+	blank_right_click(ctx, .Node, ed.tree_body)
 }
+
+TREE_ROW :: 24
 
 is_folded :: proc(n: ^Node) -> bool {
 	if folded, asked := ed.tree_folded[n]; asked { return folded }
 	return n.scene_path != "" && !is_scene_root(n)
 }
 
-tree_matches :: proc(n: ^Node) -> bool {
-	if uni.has(n.name, ed.tree_query) { return true }
-	for c in n.children { if tree_matches(c) { return true } }
-	return false
-}
-
-tree_row :: proc(ctx: ^mu.Context, n: ^Node, depth: int) {
-	if !tree_matches(n) { return }
-	mu.push_id(ctx, uintptr(n))
-	mu.layout_row(ctx, {-1}, 24)
-	r := mu.layout_next(ctx)
-	append(&ed.tree_rects, Tree_Rect{n, r})
-	folded := ed.tree_query == "" && is_folded(n)
-	if mu.check_clip(ctx, r) != .ALL { draw_tree_row(ctx, n, r, depth, folded) }
-	mu.pop_id(ctx)
-	if !folded { for c in n.children { tree_row(ctx, c, depth + 1) } }
+// The rows of the tree: the nodes, but what is folded. With a filter, those whose name has it, and the ones they are inside of.
+tree_show :: proc(query: string) {
+	add :: proc(n: ^Node, depth: i32, query: string) -> (any: bool) {
+		if n.freed { return }
+		first := len(ed.tree_rows)
+		append(&ed.tree_rows, Tree_Row{n, depth})
+		any = uni.has(n.name, query)
+		if query == "" && is_folded(n) { return }
+		for c in n.children { any |= add(c, depth + 1, query) }
+		if !any { resize(&ed.tree_rows, first) }
+		return
+	}
+	clear(&ed.tree_rows)
+	if root := scene_root(); root != nil { add(root, 0, query) }
 }
 
 @(private = "file")
-draw_tree_row :: proc(ctx: ^mu.Context, n: ^Node, r: mu.Rect, depth: int, folded: bool) {
+draw_tree_row :: proc(ctx: ^mu.Context, n: ^Node, r: mu.Rect, depth: i32, folded: bool) {
+	mu.push_id(ctx, uintptr(n))
+	defer mu.pop_id(ctx)
 	id := mu.get_id(ctx, "row")
 	mu.update_control(ctx, id, r, {})
 	hovered := ctx.hover_id == id
 	selected := n == ed.selected || in_multi(n)
-	if selected { mu_fill_round(ctx, r, 5, mu_col(n == ed.selected ? C_ACCENT_BG : [4]u8{36, 52, 84, 255})) } else if hovered { mu_fill_round(ctx, r, 5, mu_col({36, 40, 51, 255})) }
-	ind := i32(depth) * 14
-	for k in 1 ..= depth { mu.draw_rect(ctx, {r.x + 13 + i32(k - 1) * 14, r.y, 1, r.h}, mu_col(C_BORDER)) }
+	if selected { mu_fill_round(ctx, r, 5, mu_col(n == ed.selected ? C_ACCENT_BG : [4]u8{36, 52, 84, 255})) } else if hovered { mu_fill_round(ctx, r, 5, mu_col(C_OVER)) }
+	ind := depth * 14
+	for k in 0 ..< depth { mu.draw_rect(ctx, {r.x + 13 + k * 14, r.y, 1, r.h}, mu_col(C_BORDER)) }
 	if len(n.children) > 0 {
 		cb := mu.Rect{r.x + 2 + ind, r.y + 2, 20, r.h - 4}
 		cid := mu.get_id(ctx, "fold")
@@ -146,12 +155,6 @@ ask_rename :: proc(n: ^Node) { if made_here(n) { open_name_dialog(.Rename_Node, 
 
 ask_script :: proc(n: ^Node) { if n != nil { open_name_dialog(.Attach_Script, dir = parent_dir(ed.scene_path), n = n, initial = strings.to_lower(n.name, context.temp_allocator)) } }
 
-swap_tree_rects :: proc() {
-	ed.tree_rects, ed.tree_rects_prev = ed.tree_rects_prev, ed.tree_rects
-	clear(&ed.tree_rects)
-	swap_prop_rects()
-}
-
 is_descendant :: proc(n, ancestor: ^Node) -> bool {
 	for p := n; p != nil; p = p.parent { if p == ancestor { return true } }
 	return false
@@ -160,22 +163,21 @@ is_descendant :: proc(n, ancestor: ^Node) -> bool {
 // ---------------- dragging a row ----------------
 
 // The row under the pointer. The ones that are scrolled out of sight do not count.
-tree_row_at :: proc(mx, my: i32) -> (row: Tree_Rect, ok: bool) {
-	if !point_in(ed.tree_body, mx, my) { return }
-	for tr in ed.tree_rects_prev { if point_in(tr.r, mx, my) && !tr.node.freed { return tr, true } }
-	return
+tree_row_at :: proc(mx, my: i32) -> (n: ^Node, r: mu.Rect, ok: bool) {
+	i := point_in(ed.tree_body, mx, my) ? long_at(ed.tree_list, mx, my, len(ed.tree_rows)) : -1
+	if i < 0 || ed.tree_rows[i].node.freed { return }
+	return ed.tree_rows[i].node, long_row(ed.tree_list, i), true
 }
 
 // Where something that is dropped there would go: before that row, after it or inside.
 drop_target :: proc(mx, my: i32) -> (target: ^Node, where_: Drop_Where, r: mu.Rect, ok: bool) {
-	row := tree_row_at(mx, my) or_return
-	n := row.node
+	target, r = tree_row_at(mx, my) or_return
 	where_ = .Inside
-	if !is_scene_root(n) {
-		part := f32(my - row.r.y) / f32(max(row.r.h, 1))
+	if n := target; !is_scene_root(n) {
+		part := f32(my - r.y) / f32(max(r.h, 1))
 		if part < 0.25 { where_ = .Before } else if part > 0.75 && (is_folded(n) || len(n.children) == 0) { where_ = .After } // under an open one is its first child
 	}
-	return n, where_, row.r, true
+	return target, where_, r, true
 }
 
 draw_drop_mark :: proc(ctx: ^mu.Context, r: mu.Rect, where_: Drop_Where) {
@@ -198,13 +200,13 @@ drag_over_tree :: proc(ctx: ^mu.Context, mx, my: i32) {
 	cnt := mu.get_current_container(ctx)
 	if my < b.y + EDGE { cnt.scroll.y = max(cnt.scroll.y - 6, 0) }
 	if my > b.y + b.h - EDGE { cnt.scroll.y = min(cnt.scroll.y + 6, max(cnt.content_size.y - b.h, 0)) }
-	row, _ := tree_row_at(mx, my)
-	if row.node != on { on, since = row.node, SDL.GetTicks64() }
+	if n, _, _ := tree_row_at(mx, my); n != on { on, since = n, SDL.GetTicks64() }
 	if on != nil && len(on.children) > 0 && is_folded(on) && SDL.GetTicks64() - since > 700 { ed.tree_folded[on] = false }
 }
 
-// Drag a row onto another to put it inside, before or after. Runs inside the Scene window (it draws where it would go).
-tree_dnd :: proc(ctx: ^mu.Context) {
+// Drag a row onto another to put it inside, before or after. It runs inside the list, where it draws where it would go.
+@(private = "file")
+tree_dnd :: proc(ctx: ^mu.Context, panel: ^mu.Container) {
 	@(static) prev_left: bool
 	mx, my: i32
 	left := mouse_state(&mx, &my) & u32(SDL.BUTTON_LMASK) != 0
@@ -215,8 +217,8 @@ tree_dnd :: proc(ctx: ^mu.Context) {
 		if fd.plan.act != .None && fd.plan.on_row { draw_drop_mark(ctx, fd.plan.row, fd.plan.where_) }
 		return
 	}
-	if left && !prev_left && ed.dnd_node == nil && ctx.hover_root == mu.get_current_container(ctx) {
-		if row, ok := tree_row_at(mx, my); ok && !is_scene_root(row.node) { ed.dnd_node, ed.dnd_start, ed.dnd_active = row.node, {mx, my}, false }
+	if left && !prev_left && ed.dnd_node == nil && ctx.hover_root == panel {
+		if n, _, ok := tree_row_at(mx, my); ok && !is_scene_root(n) { ed.dnd_node, ed.dnd_start, ed.dnd_active = n, {mx, my}, false }
 	}
 	n := ed.dnd_node
 	if n == nil { return }

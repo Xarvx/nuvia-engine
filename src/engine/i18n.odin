@@ -280,6 +280,17 @@ nlf_escape :: proc(s: string, sb: ^strings.Builder) {
 	}
 }
 
+// The key of the text that a line of the file is about, from 1.
+nlf_key_at :: proc(text: string, num: int) -> (key: string) {
+	rest := text
+	for i := 1; i <= num; i += 1 {
+		line := strings.split_lines_iterator(&rest) or_break
+		l := strings.trim_space(line)
+		if end := strings.last_index_byte(l, ']'); strings.has_prefix(l, "[") && end > 1 { key = nlf_unescape(l[1:end]) }
+	}
+	return
+}
+
 // Parses a .nlf. Problems are collected in `warnings` (file:line: message) but never abort: a half-written table is
 // still useful while a translator is typing.
 nlf_parse :: proc(src, path: string, warnings: ^[dynamic]string = nil) -> ^Nlf {

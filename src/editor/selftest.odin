@@ -65,7 +65,7 @@ selftest_before_frame :: proc() {
 		if env("NODEMENU") != "" { ed.open_node_menu = true }
 	case 8:
 		propdrop_selftest()
-		if v := env("TEXTSEL"); v != "" && ed.tab == .Text { texts_choose({v, "", tr.table.languages[0]}, false) } // the key of a text
+		if v := env("TEXTSEL"); v != "" && ed.tab == .Text { texts_go(v) } // the key of a text
 		if n := selftest_node("OUTLINE"); n != nil { outline_selftest(n) }
 	case 10:
 		if env("G3TEST") != "" { ed.tab = .Scene; ed.view3d = true; g3_selftest() }

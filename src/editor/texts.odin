@@ -383,6 +383,13 @@ texts_choose :: proc(c: Text_Cell, write: bool) {
 	tr.moving, tr.writes = true, write
 }
 
+// Chooses the text with that key, in the language there was.
+texts_go :: proc(key: string) {
+	e := engine.nlf_find(tr.table, key)
+	if e == nil || len(tr.table.languages) == 0 { return }
+	texts_choose({key, first_form(e), slice.contains(tr.table.languages[:], tr.at.lang) ? tr.at.lang : tr.table.languages[0]}, false)
+}
+
 texts_choose_now :: proc() {
 	tr.moving = false
 	put_cell(&tr.at, tr.next)

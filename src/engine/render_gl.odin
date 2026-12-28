@@ -470,6 +470,10 @@ gl_model_matrix :: proc(m: ^Render_Mesh) -> Mat4 {
 	}
 }
 
+// Which of its triangles look at the camera.
+@(private)
+gl_facing :: proc(m: ^Render_Mesh) { gl.FrontFace(m.mirrored ? gl.CW : gl.CCW) }
+
 // Something to draw a map into. False = this GPU cannot.
 @(private)
 gl_map_target :: proc(w, h: i32, fbo, tex, rb: ^u32) -> bool {
@@ -503,7 +507,7 @@ gl_map_begin :: proc(fbo, prog: u32) {
 	gl_clear_depth(); gl.ClearColor(0, 0, 0, 0)
 	gl.Clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
 	gl.Enable(gl.DEPTH_TEST); gl.DepthFunc(gl.LEQUAL)
-	gl.Enable(gl.CULL_FACE); gl.CullFace(gl.BACK); gl.FrontFace(gl.CCW)
+	gl.Enable(gl.CULL_FACE); gl.CullFace(gl.BACK)
 	gl.UseProgram(prog)
 	gl.EnableVertexAttribArray(0)
 }
@@ -538,6 +542,7 @@ gl_lamp_pass :: proc(scene: ^Render_Scene) -> bool {
 				if !ball_in_face(&f, c - p, ball, lamp.reach) { continue }
 				model := gl_model_matrix(&m)
 				gm := gl_mesh(m.mesh)
+				gl_facing(&m)
 				gl.UniformMatrix4fv(L.l_model, 1, false, &model[0, 0])
 				gl.VertexAttribPointer(0, 3, gl.FLOAT, false, 32, 0)
 				gl.DrawElements(gl.TRIANGLES, gm.count, gl.UNSIGNED_INT, nil)
@@ -567,6 +572,7 @@ gl_shadow_pass :: proc(scene: ^Render_Scene, s: ^Shadow_View) -> bool {
 		if !m.casts { continue }
 		model := gl_model_matrix(&m)
 		gm := gl_mesh(m.mesh)
+		gl_facing(&m)
 		gl.UniformMatrix4fv(L.d_model, 1, false, &model[0, 0])
 		gl.VertexAttribPointer(0, 3, gl.FLOAT, false, 32, 0)
 		gl.DrawElements(gl.TRIANGLES, gm.count, gl.UNSIGNED_INT, nil)
@@ -645,7 +651,7 @@ render_gl :: proc(scene: ^Render_Scene, dst: ^SDL.Rect, dst_w, dst_h: int, scale
 	vp := proj * view
 
 	gl.Enable(gl.DEPTH_TEST); gl.DepthFunc(gl.LEQUAL)
-	gl.Enable(gl.CULL_FACE); gl.CullFace(gl.BACK); gl.FrontFace(gl.CCW)
+	gl.Enable(gl.CULL_FACE); gl.CullFace(gl.BACK)
 	gl.UseProgram(glr.prog)
 	L := &glr.loc
 	gl.UniformMatrix4fv(L.vp, 1, false, &vp[0, 0])
@@ -699,6 +705,7 @@ render_gl :: proc(scene: ^Render_Scene, dst: ^SDL.Rect, dst_w, dst_h: int, scale
 			gl.VertexAttribPointer(1, 3, gl.FLOAT, false, 32, 12)
 			gl.VertexAttribPointer(2, 2, gl.FLOAT, false, 32, 24)
 		}
+		gl_facing(&m)
 		gmat := m.world
 		sz := m.size
 		model := gl_model_matrix(&m)
@@ -740,6 +747,7 @@ render_gl :: proc(scene: ^Render_Scene, dst: ^SDL.Rect, dst_w, dst_h: int, scale
 	gl.ActiveTexture(pic_unit)
 	gl.BindTexture(gl.TEXTURE_2D, u32(prev_pic))
 	gl.ActiveTexture(u32(unit))
+	gl.FrontFace(gl.CCW)
 	gl.DisableVertexAttribArray(0); gl.DisableVertexAttribArray(1); gl.DisableVertexAttribArray(2)
 
 	// resolve the multisampled image into the SDL texture

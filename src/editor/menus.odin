@@ -76,10 +76,10 @@ open_ctx :: proc(kind: Ctx_Kind, n: ^Node, path: string) {
 }
 
 // On the empty part of a panel, when no row took it.
-blank_right_click :: proc(ctx: ^mu.Context, kind: Ctx_Kind) {
+blank_right_click :: proc(ctx: ^mu.Context, kind: Ctx_Kind, body: mu.Rect) {
 	cnt := mu.get_current_container(ctx)
 	if mn.claimed || ctx.hover_root != cnt || .RIGHT not_in ctx.mouse_pressed_bits { return }
-	if point_in(cnt.body, ctx.mouse_pos.x, ctx.mouse_pos.y) { open_ctx(kind, nil, "") }
+	if point_in(body, ctx.mouse_pos.x, ctx.mouse_pos.y) { open_ctx(kind, nil, "") }
 }
 
 // ---------------- dialogs ----------------

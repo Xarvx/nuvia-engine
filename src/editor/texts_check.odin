@@ -166,9 +166,8 @@ use_open :: proc(u: Text_Use) {
 		if d := find_doc(file); d != nil { goto_line(d, u.line - 1) }
 		return
 	}
-	ed.tab = .Scene
-	if file != ed.scene_path { request_open(file, u.node); return }
-	if n := engine.node_get(scene_root(), u.node); n != nil { ed.selected = n }
+	if file != ed.scene_path { ed.tab = .Scene; request_open(file, u.node); return }
+	if n := engine.node_get(scene_root(), u.node); n != nil { node_show(n) }
 }
 
 // ---------------- what is wrong ----------------
@@ -370,7 +369,7 @@ check_window :: proc(ctx: ^mu.Context, w, h: i32) {
 				mu_fill_round(ctx, at, 4, mu_col(over ? {70, 79, 101, 255} : {45, 50, 63, 255}))
 				mu.draw_text(ctx, font, row.text, {at.x + 12, y}, mu_col(C_TEXT))
 			} else {
-				if over { mu_fill_round(ctx, r, 4, mu_col({40, 45, 58, 255})) }
+				if over { mu_fill_round(ctx, r, 4, mu_col(C_OVER)) }
 				more := fit_text(small, row.more, r.w / 2)
 				taken := ctx.text_width(small, more)
 				mu.draw_text(ctx, font, shown_line(fit_text(font, one_line(row.text), r.w - taken - 30)), {x, y}, mu_col(row.title || row.does == .Nothing ? C_TEXT_DIM : C_TEXT))

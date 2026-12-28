@@ -756,7 +756,7 @@ go_to :: proc(d: ^Doc, y, x: int) -> bool {
 		path := strings.clone(f.path, context.temp_allocator)
 		open_script(path)
 		if o := find_doc(path); o != nil { goto_line(o, f.decl.line); cursor_to(o, {f.decl.line, f.decl.at}) }
-	case f.node != nil: clear(&sel_multi); ed.selected = f.node; ed.tab = .Scene
+	case f.node != nil: node_show(f.node)
 	case f.file != "":  file_clicked(strings.clone(f.file, context.temp_allocator))
 	case f.known.is_node && f.known.script != "": open_script(strings.clone(f.known.script, context.temp_allocator)) // the name of an autoload
 	case: return false

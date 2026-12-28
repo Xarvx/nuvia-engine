@@ -1,0 +1,72 @@
+# examples/scenes: looking for files, nodes, orders and what the files say; and the lists, that move by themselves to what is chosen
+wait 5
+# a file, its folder at the right. What is written may have spaces
+key ctrl+p
+text rose n
+until screen rose.nscn
+key Return
+until status Opened flowers/rose.nscn
+# a node, with the arrows. The view and the tree go to it
+key ctrl+p
+text main.n
+key Return
+until status Opened main.nscn
+key ctrl+p
+text "@heart"
+expect screen Bed1/Left/Petals
+expect not screen Undo
+key Down
+key Down
+key Return
+expect selected Bed1/Right/Petals/Heart
+expect not screen "@heart"
+expect screen Petals
+# an order: only one that has what is written, wherever it is in its name
+key ctrl+shift+p
+text new node
+key Return
+until screen New node under: Heart
+key Escape
+expect not screen New node under
+# Esc leaves everything as it was, and so does a click outside
+key ctrl+p
+text zzz
+expect screen No results.
+key Escape
+expect not screen No results.
+key ctrl+p
+text zzz
+click 200,800
+expect not screen No results.
+expect selected Bed1/Right/Petals/Heart
+# what the files say: of a script, its line
+key ctrl+shift+f
+text plant(where
+until screen garden.ks:10
+key Return
+expect doc func plant
+expect screen Ln 10, Col 1
+# the list goes on with the keyboard
+key ctrl+shift+f
+text color
+until screen flowers/rose.nscn:6
+expect not screen main.nscn:30
+shot search1.png
+key PageDown
+key PageDown
+key PageDown
+expect screen main.nscn:30
+expect not screen flowers/rose.nscn:6
+key Escape
+# of a scene, its node: here, and when it is not the open one
+key ctrl+shift+f
+text Vec2(790, 420)
+until screen main.nscn:25
+key Return
+expect selected Rose
+key ctrl+shift+f
+text Vec2(6, 50)
+until screen flowers/rose.nscn:9
+key Return
+until status Opened flowers/rose.nscn
+expect selected Stem/Leaf

@@ -135,8 +135,8 @@ toolbar :: proc(ctx: ^mu.Context, w: i32) {
 	mu.layout_next(ctx)
 
 	// transport: play / pause / stop
-	if icon_button(ctx, IC_PLAY, T("Play the game from its main scene (F5)"), ed.playing && !ed.paused, C_OK, !ed.playing) { later(.Play_Main) }
-	if icon_button(ctx, IC_INSTANCE, T("Play only the open scene (F6)"), false, C_OK, !ed.playing) { later(.Play) }
+	if icon_button(ctx, IC_PLAY, T("Play the game from its main scene (F5)"), ed.playing && !ed.paused, C_OK) { later(.Play_Main) }
+	if icon_button(ctx, IC_INSTANCE, T("Play only the open scene (F6)"), false, C_OK) { later(.Play) }
 	{
 		r := mu.layout_next(ctx)
 		id := mu.get_id(ctx, "play_pick")
@@ -226,8 +226,8 @@ toolbar :: proc(ctx: ^mu.Context, w: i32) {
 		menu_end(ctx)
 	}
 	if menu_begin(ctx, "menu_run", 230) {
-		if menu_item(ctx, IC_PLAY, T("Play the game from its main scene"), "F5", !ed.playing) { later(.Play_Main) }
-		if menu_item(ctx, IC_INSTANCE, T("Play only the open scene"), "F6", !ed.playing) { later(.Play) }
+		if menu_item(ctx, IC_PLAY, T("Play the game from its main scene"), "F5") { later(.Play_Main) }
+		if menu_item(ctx, IC_INSTANCE, T("Play only the open scene"), "F6") { later(.Play) }
 		if menu_item(ctx, IC_PAUSE, ed.paused ? T("Resume") : T("Pause"), "", ed.playing) { toggle_pause() }
 		if menu_item(ctx, IC_STOP, T("Stop"), "F8", ed.playing) { stop_play() }
 		menu_end(ctx)
@@ -323,7 +323,7 @@ viewport_tools :: proc(ctx: ^mu.Context) {
 			tool_button(ctx, IC_MOVE, T("Move along an axis (W)"), .Move)
 			tool_button(ctx, IC_ROTATE, T("Rotate around an axis (E)"), .Rotate)
 			tool_button(ctx, IC_SCALE, T("Scale along an axis (R)"), .Scale)
-			if icon_button(ctx, IC_FIT, T("Reset camera (F)")) { cam3_reset() }
+			if icon_button(ctx, IC_FIT, T("Look at the selection or at the whole scene (F)")) { fit_selection() }
 		} else {
 			mu.layout_row(ctx, {30, 30, 30, 30, 30, 30}, 28)
 			tool_button(ctx, IC_HAND, T("Hand: only moves the view, never edits (Q)"), .Hand)

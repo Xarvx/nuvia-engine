@@ -62,7 +62,7 @@ drop_plan :: proc(path: string, mx, my: i32) -> (p: Plan) {
 	p.path, p.place = path, -1
 	if ed.tab == .Script && ed.doc != nil && point_in(code_rect(), mx, my) { p.act = .Say; return }
 	if point_in(ed.files_body, mx, my) { // another folder
-		for f in ed.file_rects_prev { if point_in(f.r, mx, my) { p.prop = f.folder } }
+		if i := long_at(ed.files_list, mx, my, len(ed.files_shown)); i >= 0 { row := ed.files_shown[i]; p.prop = row.folder ? row.path : parent_dir(row.path) }
 		if p.prop != parent_dir(path) { p.act = .Move }
 		return
 	}
@@ -119,7 +119,7 @@ drop_plan :: proc(path: string, mx, my: i32) -> (p: Plan) {
 }
 
 @(private = "file")
-drop_row_node :: proc(mx, my: i32) -> ^Node { row, _ := tree_row_at(mx, my); return row.node }
+drop_row_node :: proc(mx, my: i32) -> ^Node { n, _, _ := tree_row_at(mx, my); return n }
 
 plan_text :: proc(p: Plan) -> string {
 	switch p.act {

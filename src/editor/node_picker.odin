@@ -10,16 +10,19 @@ import "../uni"
 // "Add node": the list of the types there are, with a search, the favourites, the last ones and what each one is for.
 
 Node_Pick :: struct {
-	open:     bool,
-	focus:    bool,
-	buf:      [64]u8, len: int,
-	sel:      engine.Node_Kind,
-	nav:      int, // keyboard: +1 / -1 asked for this frame
+	open, focus: bool,
+	buf:       [64]u8, len: int,
+	sel:       Type_Row,
+	move:      int,  // how many rows the keyboard goes up or down in this frame
+	take:      bool, // the chosen one is what was wanted
 	favorites: [dynamic]engine.Node_Kind,
 	recents:   [dynamic]engine.Node_Kind,
 }
 
 np: Node_Pick
+
+// A type may be in more than one section. title = the row is the name of the section.
+Type_Row :: struct { section: string, kind: engine.Node_Kind, title: bool }
 
 NODE_INFO :: struct { desc: string, tags: string }
 
@@ -58,8 +61,8 @@ kind_category :: proc(k: engine.Node_Kind) -> string {
 }
 
 pick_open :: proc() {
-	np.open, np.focus, np.len = true, true, 0
-	np.sel = len(np.recents) > 0 ? np.recents[0] : .Sprite2D
+	np.open, np.focus, np.len, np.take = true, true, 0, false
+	np.sel = len(np.recents) > 0 ? {section = T("Recent"), kind = np.recents[0]} : {section = T("Visual"), kind = .Sprite2D}
 }
 
 pick_toggle_fav :: proc(k: engine.Node_Kind) {
@@ -82,11 +85,6 @@ pick_create :: proc(k: engine.Node_Kind) {
 	np.open = false
 }
 
-kind_from_name :: proc(s: string) -> (engine.Node_Kind, bool) {
-	for k in engine.Node_Kind { if engine.NODE_KIND_NAMES[k] == s { return k, true } }
-	return .Node, false
-}
-
 kinds_to_csv :: proc(list: []engine.Node_Kind) -> string {
 	b: strings.Builder
 	strings.builder_init(&b, context.temp_allocator)
@@ -97,7 +95,7 @@ kinds_to_csv :: proc(list: []engine.Node_Kind) -> string {
 kinds_from_csv :: proc(s: string, out: ^[dynamic]engine.Node_Kind) {
 	clear(out)
 	for part in strings.split(s, ",", context.temp_allocator) {
-		if k, ok := kind_from_name(strings.trim_space(part)); ok { append(out, k) }
+		if k, ok := engine.node_kind_from_name(strings.trim_space(part)); ok { append(out, k) }
 	}
 }
 
@@ -108,95 +106,89 @@ pick_matches :: proc(k: engine.Node_Kind, q: string) -> bool {
 	return true
 }
 
-pick_row :: proc(ctx: ^mu.Context, k: engine.Node_Kind, section: string, order: ^[dynamic]engine.Node_Kind) {
-	append(order, k)
-	mu.push_id(ctx, section)
-	mu.push_id(ctx, uintptr(k))
-	mu.layout_row(ctx, {-1}, 26)
-	r := mu.layout_next(ctx)
-	id := mu.get_id(ctx, "row")
-	mu.update_control(ctx, id, r, {})
-	hovered := ctx.hover_id == id
-	selected := np.sel == k
-	if selected { mu_fill_round(ctx, r, 5, mu_col(C_ACCENT_BG)) } else if hovered { mu_fill_round(ctx, r, 5, mu_col({36, 40, 51, 255})) }
-	ic, col := kind_icon(k)
-	mu.draw_icon(ctx, ic, {r.x + 6, r.y + 5, 16, 16}, mu_col(col))
-	th := ctx.text_height(ctx.style.font)
-	mu.draw_text(ctx, ctx.style.font, engine.NODE_KIND_NAMES[k], {r.x + 30, r.y + (r.h - th) / 2}, mu_col(C_TEXT))
-	// favourite star
-	sb := mu.Rect{r.x + r.w - 24, r.y + 2, 22, r.h - 4}
-	sid := mu.get_id(ctx, "star")
-	mu.update_control(ctx, sid, sb, {})
-	sh := ctx.hover_id == sid
-	fav := is_fav(k)
-	if fav || hovered || sh { mu.draw_icon(ctx, fav ? IC_STAR_FILLED : IC_STAR, {sb.x + 3, sb.y + 1, 16, 16}, mu_col(fav ? [4]u8{255, 205, 90, 255} : (sh ? C_TEXT : C_TEXT_DIM))) }
-	if sh { ui_tip(&ed.ui, sid, sb, true, fav ? T("Remove from favorites") : T("Add to favorites")) }
-	if ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == sid { pick_toggle_fav(k) }
-	else if ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id {
-		if clicked_twice(uintptr(id)) { pick_create(k) }
-		np.sel = k
+// The rows there are for what is written.
+type_rows :: proc(query: string) -> []Type_Row {
+	rows := make([dynamic]Type_Row, context.temp_allocator)
+	add :: proc(rows: ^[dynamic]Type_Row, section: string, kinds: []engine.Node_Kind) {
+		if len(kinds) == 0 { return }
+		append(rows, Type_Row{section = section, title = true})
+		for k in kinds { append(rows, Type_Row{section = section, kind = k}) }
 	}
-	mu.pop_id(ctx)
-	mu.pop_id(ctx)
+	if query != "" {
+		found := make([dynamic]engine.Node_Kind, context.temp_allocator)
+		for cat in NODE_MENU { for k in cat.kinds { if pick_matches(k, query) { append(&found, k) } } }
+		add(&rows, T("Results"), found[:])
+		return rows[:]
+	}
+	add(&rows, T("Favorites"), np.favorites[:])
+	add(&rows, T("Recent"), np.recents[:])
+	for cat in NODE_MENU { add(&rows, T(cat.title), cat.kinds) }
+	return rows[:]
 }
 
-pick_header :: proc(ctx: ^mu.Context, text: string) {
-	mu.layout_row(ctx, {-1}, 22)
-	r := mu.layout_next(ctx)
-	mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Small]), strings.to_upper(text, context.temp_allocator), {r.x + 6, r.y + 4}, mu_col(C_TEXT_DIM))
+// Where the chosen row is, after moving it as many rows as asked for: the titles do not count. -1 = there are none.
+type_at :: proc(rows: []Type_Row, move: int) -> int {
+	at := -1
+	for r, i in rows { if r == np.sel { at = i; break } }
+	if at < 0 { for r, i in rows { if !r.title && r.kind == np.sel.kind { at = i; break } } } // it is somewhere else now
+	if at < 0 { return len(rows) > 1 ? 1 : -1 }
+	step, left := move < 0 ? -1 : 1, abs(move)
+	for i := at + step; i > 0 && i < len(rows) && left > 0; i += step { if !rows[i].title { at = i; left -= 1 } }
+	return at
+}
+
+@(private = "file")
+type_draw :: proc(ctx: ^mu.Context, r: mu.Rect, row: Type_Row, chosen, over: bool) {
+	if row.title {
+		small := mu.Font(&ed.ui.fonts[.Small])
+		mu.draw_text(ctx, small, strings.to_upper(row.section, context.temp_allocator), {r.x + 6, r.y + 8}, mu_col(C_TEXT_DIM))
+		return
+	}
+	icon, tint := kind_icon(row.kind)
+	row_draw(ctx, r, icon, tint, engine.NODE_KIND_NAMES[row.kind], "", chosen, over)
+	fav, on := is_fav(row.kind), over && ctx.mouse_pos.x >= r.x + r.w - 26 // the star
+	if fav || over { mu.draw_icon(ctx, fav ? IC_STAR_FILLED : IC_STAR, {r.x + r.w - 21, r.y + 5, 16, 16}, mu_col(fav ? {255, 205, 90, 255} : on ? C_TEXT : C_TEXT_DIM)) }
+	if on { ui_tip(&ed.ui, mu.get_id(ctx, engine.NODE_KIND_NAMES[row.kind]), {r.x + r.w - 26, r.y, 26, r.h}, true, fav ? T("Remove from favorites") : T("Add to favorites")) }
 }
 
 node_picker :: proc(ctx: ^mu.Context, w, h: i32) {
 	if !np.open { return }
 	title := T("Add node")
 	cnt := mu.get_container(ctx, title)
-	if cnt.rect.w == 0 || np.focus { cnt.rect = {(w - 640) / 2, max((h - 460) / 2, 40), 640, 460}; cnt.open = true }
+	if cnt.rect.w == 0 || np.focus { cnt.rect = {(w - 640) / 2, max((h - 460) / 2, 40), 640, 460}; cnt.open = true; mu.bring_to_front(ctx, cnt) }
 	if mu.begin_window(ctx, title, cnt.rect, {.NO_RESIZE, .NO_SCROLL}) {
 		parent := ed.selected != nil ? ed.selected : scene_root()
 		mu.layout_row(ctx, {-1}, 20)
 		mu.label(ctx, fmt.tprintf(T("New node under: %s"), parent != nil ? parent.name : "-"))
 		mu.layout_row(ctx, {-1}, 28)
+		opened := np.focus
 		if np.focus && ctx.mouse_pressed_bits == {} { mu.set_focus(ctx, mu.get_id(ctx, uintptr(raw_data(np.buf[:])))); np.focus = false }
-		tbox(ctx, np.buf[:], &np.len, T("Search nodes..."))
-		q := strings.trim_space(string(np.buf[:np.len]))
+		written := .CHANGE in tbox(ctx, np.buf[:], &np.len, T("Search nodes..."))
+
+		rows := type_rows(strings.trim_space(string(np.buf[:np.len])))
+		if written && len(rows) > 1 { np.sel = rows[1] } // the first one after its title
+		at := type_at(rows, np.move)
+		if at >= 0 { np.sel = rows[at] }
+		if np.take && at >= 0 { pick_create(np.sel.kind) }
 
 		mu.layout_row(ctx, {260, -1}, 330)
-		order := make([dynamic]engine.Node_Kind, context.temp_allocator)
-		mu.begin_panel(ctx, "pick_list")
-		if q != "" {
-			any := false
-			for cat in NODE_MENU { for k in cat.kinds { if pick_matches(k, q) {
-				if !any { pick_header(ctx, T("Results")); any = true }
-				pick_row(ctx, k, "r", &order)
-			} } }
-			if !any { mu.layout_row(ctx, {-1}, 26); mu.label(ctx, T("No node matches.")) }
-		} else {
-			if len(np.favorites) > 0 {
-				pick_header(ctx, T("Favorites"))
-				for k in np.favorites { pick_row(ctx, k, "f", &order) }
-			}
-			if len(np.recents) > 0 {
-				pick_header(ctx, T("Recent"))
-				for k in np.recents { pick_row(ctx, k, "c", &order) }
-			}
-			for cat in NODE_MENU {
-				pick_header(ctx, T(cat.title))
-				for k in cat.kinds { pick_row(ctx, k, "a", &order) }
+		l := long_begin(ctx, "pick_list", len(rows), 26)
+		for i in l.first ..< l.last { type_draw(ctx, long_row(l, i), rows[i], i == at, i == l.over) }
+		if at < 0 { mu.layout_row(ctx, {-1}, 26); mu.label(ctx, T("No node matches.")) }
+		if at >= 0 && (opened || written || np.move != 0) { long_show(ctx, l, at) }
+		if long_pressed(ctx, l) && !rows[l.over].title {
+			k := rows[l.over].kind
+			if r := long_row(l, l.over); ctx.mouse_pos.x >= r.x + r.w - 26 { pick_toggle_fav(k) } else {
+				np.sel = rows[l.over]
+				if clicked_twice(uintptr(l.id) + uintptr(l.over)) { pick_create(k) }
 			}
 		}
-		mu.end_panel(ctx)
-
-		// keyboard: Up / Down move the selection, Enter creates
-		if len(order) > 0 {
-			cur := -1
-			for k, i in order { if k == np.sel { cur = i; break } }
-			if cur < 0 || (q != "" && cur >= len(order)) { cur = 0; np.sel = order[0] }
-			if np.nav != 0 { cur = clamp(cur + np.nav, 0, len(order) - 1); np.sel = order[cur]; np.nav = 0 }
-		}
+		long_end(ctx)
+		np.move, np.take = 0, false
 
 		// right: description
 		mu.begin_panel(ctx, "pick_info")
-		k := np.sel
+		k := np.sel.kind
 		ic, col := kind_icon(k)
 		mu.layout_row(ctx, {36, -1}, 36)
 		ir := mu.layout_next(ctx)
@@ -213,22 +205,26 @@ node_picker :: proc(ctx: ^mu.Context, w, h: i32) {
 		mu.end_panel(ctx)
 
 		mu.layout_row(ctx, {150, 120, -1}, 30)
-		if .SUBMIT in mu.button(ctx, T("Create node")) { pick_create(np.sel) }
-		if .SUBMIT in mu.button(ctx, T("Cancel")) { np.open = false; cnt.open = false }
+		if .SUBMIT in mu.button(ctx, T("Create node")) && at >= 0 { pick_create(k) }
+		if .SUBMIT in mu.button(ctx, T("Cancel")) { np.open = false }
 		mu.label(ctx, T("Enter = create, Esc = close, star = favorite"))
 		mu.end_window(ctx)
 	}
-	if !cnt.open { np.open = false }
+	np.open = np.open && bool(cnt.open)
+	cnt.open = b32(np.open)
 }
 
-// Keyboard for the picker, called first from shortcut(); returns true when the key was used.
+// The keyboard is for this window while it is open. false = that key is for what is being written.
 picker_key :: proc(sym: SDL.Keycode) -> bool {
 	if !np.open { return false }
 	#partial switch sym {
-	case .ESCAPE: np.open = false; mu.get_container(&ed.ui.ctx, T("Add node")).open = false; return true
-	case .DOWN:   np.nav = 1; return true
-	case .UP:     np.nav = -1; return true
-	case .RETURN, .KP_ENTER: pick_create(np.sel); mu.get_container(&ed.ui.ctx, T("Add node")).open = false; return true
+	case .ESCAPE:           np.open = false
+	case .UP:               np.move -= 1
+	case .DOWN:             np.move += 1
+	case .PAGEUP:           np.move -= 10
+	case .PAGEDOWN:         np.move += 10
+	case .RETURN, .KP_ENTER: np.take = true
+	case: return false
 	}
-	return false
+	return true
 }

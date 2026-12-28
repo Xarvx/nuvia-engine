@@ -22,6 +22,7 @@ open_project :: proc(files: ..[2]string) {
 	engine.g.edit_mode = true
 	clear(&editor.sel_multi)
 	editor.ed = editor.Editor{project_dir = dir, cam_zoom = 1}
+	editor.ed.ui.ctx.frame = 1 // as if something had been drawn
 	project, _ := engine.vfs_read_string("project.nuvia")
 	engine.g.project = engine.parse_project(project)
 	engine.g.on_report = editor.problem_heard
@@ -32,7 +33,10 @@ close_project :: proc() {
 	engine.g.on_report = nil
 	for len(engine.g.root.children) > 0 { engine.node_destroy(engine.g.root.children[0]) }
 	engine.scenes_forget()
+	editor.search_close(back = false)
 	editor.ed, editor.tr, editor.places, editor.dbg = {}, {}, {}, {}
+	editor.sr, editor.inside, editor.np = {}, {}, {}
+	editor.grip = {}
 }
 
 @(private = "file") get  :: proc(path: string) -> ^engine.Node { return engine.node_get(editor.scene_root(), path) }
@@ -381,27 +385,22 @@ what_a_dropped_file_does :: proc(t: ^testing.T) {
 		ed := &editor.ed
 		ed.tree_body, ed.viewport, ed.files_body, editor.insp_body = {0, 0, 200, 300}, {200, 0, 400, 400}, {0, 300, 200, 300}, {600, 0, 200, 400}
 		ed.cam_pos, ed.cam_zoom, ed.snap_idx = {0, 0}, 1, 0
-		rows :: proc() {
-			clear(&editor.ed.tree_rects_prev)
-			y: i32
-			add :: proc(n: ^engine.Node, y: ^i32) { append(&editor.ed.tree_rects_prev, editor.Tree_Rect{n, {0, y^, 200, 20}}); y^ += 20; for c in n.children { add(c, y) } }
-			add(editor.scene_root(), &y)
-		}
-		rows() // Main 0, Hero 20, Empty 40
+		ed.tree_list.at, ed.files_list.at = {0, 0, 200, 20}, {0, 300, 200, 20}
+		editor.tree_show("") // Main 0, Hero 20, Empty 40
 		plan := editor.drop_plan("slime.nscn", 50, 50) // in the middle of Empty
 		testing.expect(t, plan.act == .Add && plan.node == get("Empty") && plan.where_ == .Inside)
 		editor.plan_do(plan)
 		testing.expect(t, get("Empty/Slime") != nil && ed.selected == get("Empty/Slime"))
-		rows()
+		editor.tree_show("")
 		editor.plan_do(editor.drop_plan("slime.nscn", 50, 21)) // on the upper edge of Hero
 		testing.expect_value(t, editor.scene_root().children[0].name, "Slime")
-		rows()
+		editor.tree_show("")
 		editor.plan_do(editor.drop_plan("slime.nscn", 50, 290)) // below them all
 		testing.expect(t, get("Slime2") != nil && editor.scene_root().children[3] == get("Slime2"))
 		// the picture and the script of a node
-		rows()
+		editor.tree_show("")
 		hero: i32
-		for row in ed.tree_rects_prev { if row.node == get("Hero") { hero = row.r.y } }
+		for row, i in ed.tree_rows { if row.node == get("Hero") { hero = i32(i) * 20 } }
 		plan = editor.drop_plan("art/coin.png", 50, hero + 10)
 		testing.expect(t, plan.act == .Give && plan.prop == "texture" && plan.node == get("Hero"))
 		editor.plan_do(editor.drop_plan("slime.ks", 50, hero + 1))
@@ -419,9 +418,8 @@ what_a_dropped_file_does :: proc(t: ^testing.T) {
 		testing.expect(t, editor.drop_plan("art/coin.png", 700, 100).why != "")
 		plan = editor.drop_plan("slime.ks", 700, 100)
 		testing.expect(t, plan.act == .Give && plan.prop == "script" && plan.node == get("Empty"))
-		// another folder
-		append(&ed.file_rects_prev, editor.File_Rect{{0, 300, 200, 20}, "art", "art"}, editor.File_Rect{{0, 320, 200, 20}, "", "font.ttf"})
-		testing.expect(t, editor.drop_plan("notes.txt", 50, 330).act == .None)
+		// another folder: the row of art, and then those of what it has
+		testing.expect(t, editor.drop_plan("notes.txt", 50, 300 + 3 * 20).act == .None)
 		plan = editor.drop_plan("notes.txt", 50, 305)
 		testing.expect(t, plan.act == .Move && plan.prop == "art")
 		editor.plan_do(plan)
@@ -604,5 +602,349 @@ the_table_of_the_texts :: proc(t: ^testing.T) {
 		editor.scan_files()
 		testing.expect(t, editor.texts_ready() && tr.path == "lang/game.nlf") // it is no longer there
 		close_project()
+	})
+}
+
+@(test)
+the_best_name_is_the_first :: proc(t: ^testing.T) {
+	better :: proc(t: ^testing.T, q, a, b: string) {
+		x, y := editor.fuzzy(q, a), editor.fuzzy(q, b)
+		testing.expectf(t, x > y && y >= 0, "%q: %q has %d and %q has %d", q, a, x, b, y)
+	}
+	better(t, "player", "player.ks", "player/of/the/door.ks") // the name of a file counts more than its folder
+	better(t, "main", "main.ks", "domain.ks") // the beginning of a word, more than its middle
+	better(t, "pb", "PlayerBody", "superb")
+	better(t, "door", "door.ks", "door_of_the_castle.ks") // the shortest
+	better(t, "coin", "a_corner/coin.ks", "c/o/i/n.ks") // all together, though they begin after other ones that would do
+	better(t, "cámara", "Camara", "CamaraDos")
+	testing.expect(t, editor.fuzzy("player ks", "player.ks") >= 0 && editor.fuzzy(" ", "x") >= 0 && editor.fuzzy("", "x") == 0)
+	for pair in ([][2]string{{"ks player", "player.ks"}, {"playerss", "player.ks"}, {"a", ""}, {"ñ", "abc"}}) { testing.expectf(t, editor.fuzzy(pair[0], pair[1]) == -1, "%q in %q", pair[0], pair[1]) }
+}
+
+@(test)
+looking_for_anything :: proc(t: ^testing.T) {
+	with_game(t, proc(t: ^testing.T) {
+		coins := strings.repeat("a coin\r\n", 600, context.temp_allocator)
+		open_project({"main.nscn", MAIN}, {"slime.nscn", SLIME}, {"slime.ks", SLIME_KS}, {"enemies/slime_king.ks", "extends Node\nfunc f():\n\tprint(\"Rápido\")\n"}, {"notes.txt", coins}, {"art/slime.png", "speed"})
+		testing.expect(t, editor.open_scene("main.nscn"))
+		is :: proc(h: editor.Hit, kind: editor.Hit_Kind, text: string) -> bool { return h.kind == kind && h.text == text }
+		any :: proc(hits: []editor.Hit, kind: editor.Hit_Kind, text: string) -> bool { for h in hits { if is(h, kind, text) { return true } }; return false }
+
+		hits := editor.search_find("slime")
+		testing.expect(t, hits[0].kind == .File && strings.has_prefix(hits[0].text, "slime."))
+		testing.expect(t, any(hits, .File, "slime_king.ks") && any(hits, .Node, "Slime1") && !any(hits, .Node, "Box"))
+		for i in 1 ..< len(hits) { testing.expect(t, hits[i - 1].score >= hits[i].score) }
+		hits = editor.search_find("slime king")
+		testing.expect(t, len(hits) > 0 && hits[0].path == "enemies/slime_king.ks" && hits[0].hint == "enemies")
+		// the orders, first the others; and only them
+		testing.expect(t, any(editor.search_find("undo"), .Command, "Undo"))
+		hits = editor.search_find("> UND")
+		testing.expect(t, len(hits) > 0 && is(hits[0], .Command, "Undo") && hits[0].cmd == .Undo)
+		testing.expect(t, len(editor.search_find(">")) == editor.HITS_MOST || len(editor.search_find(">")) == len(editor.COMMANDS))
+		// the nodes, and where they are
+		hits = editor.search_find("@eye")
+		testing.expect(t, len(hits) == 1 && is(hits[0], .Node, "Eye") && strings.has_prefix(hits[0].hint, "Slime1 "))
+		testing.expect_value(t, len(editor.search_find("@")), 9)
+		// a line of the open script
+		testing.expect(t, len(editor.search_find(":3")) == 0)
+		editor.open_script("slime.ks")
+		testing.expect(t, editor.search_find(":3")[0].line == 2 && editor.search_find(":999")[0].line == len(editor.ed.doc.lines) - 1 && len(editor.search_find(":0")) == 0 && len(editor.search_find(":x")) == 0)
+		// nothing yet: what is open, and the last ones
+		editor.search_note_file("enemies/slime_king.ks"); editor.search_note_file("gone.ks"); editor.search_note_file("notes.txt")
+		hits = editor.search_find("")
+		testing.expect(t, len(hits) == 3 && hits[0].path == "slime.ks" && hits[1].path == "notes.txt" && hits[2].path == "enemies/slime_king.ks")
+		for i in 0 ..< 40 { editor.search_note_file(fmt.tprintf("f%d", i % 20)) }
+		testing.expect(t, len(editor.sr.recent) == 12 && editor.sr.recent[0] == "f19" && editor.sr.recent[11] == "f8")
+
+		// inside the files: with what is not saved yet, and without what is not text
+		editor.doc_insert(editor.ed.doc, "var fast_speed = 1\n")
+		hits = editor.search_find("#SPEED")
+		testing.expect_value(t, len(hits), 2)
+		testing.expect(t, hits[0].path == "slime.ks" && hits[0].line == 0 && hits[0].text == "var fast_speed = 1" && hits[1].line == 2)
+		testing.expect_value(t, hits[1].text[hits[1].lit.x:hits[1].lit.y], "speed")
+		hits = editor.search_find("# rapido")
+		testing.expect(t, len(hits) == 1 && hits[0].line == 2 && hits[0].text == "print(\"Rápido\")" && hits[0].text[hits[0].lit.x:hits[0].lit.y] == "Rápido")
+		testing.expect(t, len(editor.search_find("#")) == 0 && len(editor.search_find("#zzz")) == 0)
+		hits = editor.search_find("#coin")
+		testing.expect(t, len(hits) == editor.INSIDE_MOST && editor.inside.more && hits[499].line == 499 && hits[0].text == "a coin")
+		hits = editor.search_find("#position")
+		testing.expect(t, len(hits) == 2 && !editor.inside.more && hits[0].path == "main.nscn" && hits[0].line == 2)
+		close_project()
+	})
+}
+
+@(test)
+a_line_of_a_file :: proc(t: ^testing.T) {
+	with_game(t, proc(t: ^testing.T) {
+		open_project({"main.nscn", MAIN}, {"slime.nscn", SLIME}, {"slime.ks", SLIME_KS}, {"lang/texts.nlf", "languages = en, es\n\n[start]\nen = Start\nes = Empezar\n\n[stop]\nen = Stop\n"}, {"project.nuvia", "name = x\nmain_scene = main.nscn\ntranslations = lang/texts.nlf\n"})
+		testing.expect(t, editor.open_scene("main.nscn"))
+		ed := &editor.ed
+		editor.open_line("slime.ks", 2)
+		testing.expect(t, ed.doc != nil && ed.doc.path == "slime.ks" && ed.doc.cy == 2 && ed.tab == .Script)
+		editor.open_line("main.nscn", 5) // the position of Box
+		testing.expect(t, ed.selected == get("Box") && ed.tab == .Scene && !ed.view3d)
+		editor.open_line("main.nscn", 3)
+		testing.expect(t, ed.selected == get("Slime1/Extra"))
+		editor.open_line("slime.nscn", 3) // of a scene that is not open: the colour of Body
+		editor.do_later()
+		testing.expect(t, ed.scene_path == "slime.nscn" && ed.selected != nil && ed.selected == get("Body"))
+		editor.open_line("lang/texts.nlf", 7)
+		testing.expect(t, ed.tab == .Text && editor.tr.next.key == "stop" && editor.tr.next.lang == "en")
+		editor.open_line("project.nuvia", 1)
+		testing.expect(t, ed.settings.open)
+		editor.settings_close()
+		close_project()
+	})
+}
+
+@(test)
+the_rows_that_are_seen :: proc(t: ^testing.T) {
+	with_game(t, proc(t: ^testing.T) {
+		open_project({"main.nscn", MAIN}, {"slime.nscn", SLIME}, {"slime.ks", SLIME_KS}, {"art/big/a.png", "x"}, {"art/b.png", "x"}, {"art/b.es.png", "x"})
+		testing.expect(t, editor.open_scene("main.nscn"))
+		ed := &editor.ed
+		tree :: proc(filter: string) -> string {
+			editor.tree_show(filter)
+			s := ""
+			for r in editor.ed.tree_rows { s = fmt.tprintf("%s%d%s ", s, r.depth, r.node.name) }
+			return s
+		}
+		testing.expect_value(t, tree(""), "0Main 1Slime1 1Box 2Name 1Last ") // what another scene brought is folded
+		ed.tree_folded[get("Slime1")] = false
+		ed.tree_folded[get("Box")] = true
+		testing.expect_value(t, tree(""), "0Main 1Slime1 2Body 3Tag 2Eye 2Extra 1Box 1Last ")
+		ed.tree_folded[get("Slime1")] = true
+		testing.expect_value(t, tree("tag"), "0Main 1Slime1 2Body 3Tag ") // a filter looks also in what is folded
+		testing.expect_value(t, tree("box"), "0Main 1Box ")
+		testing.expect_value(t, tree("ma"), "0Main ")
+		testing.expect_value(t, tree("zzz"), "")
+
+		files :: proc() -> string {
+			editor.files_show()
+			s := ""
+			for r in editor.ed.files_shown { s = fmt.tprintf("%s%d%s ", s, r.depth, r.name) }
+			return s
+		}
+		testing.expect_value(t, files(), "0art 1big 2a.png 1b.png 0main.nscn 0slime.ks 0slime.nscn ")
+		editor.fold_folder("art/big", true)
+		testing.expect_value(t, files(), "0art 1big 1b.png 0main.nscn 0slime.ks 0slime.nscn ")
+		editor.fold_folder("art", true)
+		testing.expect_value(t, files(), "0art 0main.nscn 0slime.ks 0slime.nscn ")
+		editor.fold_folder("art", false)
+		editor.fold_folder("art/big", false)
+		close_project()
+	})
+}
+
+@(test)
+the_arrows_reach_every_type_of_node :: proc(t: ^testing.T) {
+	saved := editor.np
+	defer editor.np = saved
+	editor.np = {}
+	append(&editor.np.favorites, engine.Node_Kind.Sprite2D, engine.Node_Kind.Label)
+	append(&editor.np.recents, engine.Node_Kind.Label)
+	defer { delete(editor.np.favorites); delete(editor.np.recents) }
+	walk :: proc(rows: []editor.Type_Row, step: int) -> (n: int) {
+		for n = 1; n < 1000; n += 1 {
+			at := editor.type_at(rows, step)
+			if rows[at] == editor.np.sel { return }
+			editor.np.sel = rows[at]
+		}
+		return
+	}
+	rows, names := editor.type_rows(""), 0
+	for r in rows { if !r.title { names += 1 } }
+	testing.expect_value(t, names, len(engine.Node_Kind) + 3)
+	editor.np.sel = rows[1]
+	testing.expect_value(t, walk(rows, 1), names)
+	testing.expect(t, editor.np.sel == rows[len(rows) - 1])
+	testing.expect_value(t, walk(rows, -1), names)
+	testing.expect(t, editor.np.sel == rows[1])
+	// it stays in the same type when its section goes away
+	clear(&editor.np.favorites)
+	rows = editor.type_rows("")
+	testing.expect_value(t, rows[editor.type_at(rows, 0)].kind, engine.Node_Kind.Sprite2D)
+	rows = editor.type_rows("rope 3d")
+	testing.expect(t, len(rows) == 2 && rows[1].kind == .Joint3D)
+	testing.expect_value(t, editor.type_at(rows, 0), 1)
+	testing.expect_value(t, editor.type_at(editor.type_rows("zzz"), 1), -1)
+}
+
+@(test)
+several_nodes_go_together :: proc(t: ^testing.T) {
+	with_game(t, proc(t: ^testing.T) {
+		TWO :: "[Node2D] Main\n    [Node2D] Arm\n        position = Vec2(100, 50)\n        rotation = 90\n        scale = Vec2(2, 2)\n        [ColorRect] Hand\n            position = Vec2(10, 0)\n        [ColorRect] Ring\n            position = Vec2(0.1, 0.7)\n    [ColorRect] Out\n        position = Vec2(100, 70)\n    [ColorRect] Still\n        locked = true\n    [Node3D] Solid\n"
+		open_project({"main.nscn", TWO})
+		defer close_project()
+		editor.open_scene("main.nscn")
+		before := strings.clone(now(), context.temp_allocator)
+		place :: proc(path: string) -> engine.Vec2 { return engine.node_global_transform(get(path)).o }
+
+		// one goes as far in the world as the others, whatever it is in; what is inside another one goes with it
+		choose("Arm", "Arm/Hand", "Still", "Solid", "Out")
+		arm, hand, out := place("Arm"), place("Arm/Hand"), place("Out")
+		editor.grip_take()
+		testing.expect_value(t, len(editor.grip.all), 2)
+		editor.grip_move({30, -5, 0})
+		for m, i in ([3]string{"Arm", "Arm/Hand", "Out"}) {
+			was := [3]engine.Vec2{arm, hand, out}
+			gone := place(m) - was[i]
+			testing.expectf(t, abs(gone.x - 30) < 0.001 && abs(gone.y + 5) < 0.001, "%s went %v", m, gone)
+		}
+		testing.expect_value(t, get("Still").position, engine.Vec2{})
+		testing.expect_value(t, get("Solid").pos3, engine.Vec3{})
+		// back where it was, or with Esc: not one digit is different
+		editor.grip_move({})
+		testing.expect_value(t, now(), before)
+		editor.grip_move({1.3, 2.7, 0})
+		testing.expect(t, now() != before)
+		testing.expect(t, editor.grip_cancel(), "there was something to put back")
+		testing.expect_value(t, now(), before)
+		testing.expect(t, !editor.grip_cancel(), "and now there is not")
+
+		// inside something that is turned and twice as big
+		choose("Arm/Ring", "Arm/Hand")
+		hand = place("Arm/Hand")
+		ring := place("Arm/Ring")
+		editor.grip_take()
+		editor.grip_move({0, 20, 0})
+		testing.expect(t, abs(place("Arm/Hand").y - hand.y - 20) < 0.001 && abs(place("Arm/Ring").y - ring.y - 20) < 0.001)
+		testing.expect(t, abs(get("Arm/Hand").position.x - 20) < 0.001, "twenty of the world are ten of its own")
+		editor.grip_cancel()
+
+		// each one turns and grows around its own place
+		choose("Arm", "Out")
+		editor.grip_take()
+		editor.grip_turn(400)
+		testing.expect_value(t, get("Arm").rotation, 490)
+		testing.expect_value(t, get("Out").rotation, 400)
+		editor.grip_cancel()
+		editor.grip_take()
+		editor.grip_scale(1.52, {0, 1}, true)
+		testing.expect_value(t, get("Arm").scale, engine.Vec2{3, 3})
+		testing.expect_value(t, get("Out").scale, engine.Vec2{1.5, 1.5})
+		testing.expect_value(t, place("Out"), out)
+		editor.grip_scale(0, {0, 1}, true) // never to nothing
+		testing.expect_value(t, get("Out").scale, engine.Vec2{0.1, 0.1})
+		editor.grip_cancel()
+		testing.expect_value(t, now(), before)
+	})
+}
+
+@(test)
+solids_go_together :: proc(t: ^testing.T) {
+	with_game(t, proc(t: ^testing.T) {
+		open_project({"main.nscn", "[Node3D] Main\n    [Node3D] Turned\n        position = Vec3(5, 0, 0)\n        rotation = Vec3(0, 90, 0)\n        scale = Vec3(2, 2, 2)\n        [Mesh3D] In\n            position = Vec3(1, 0, 0)\n    [Mesh3D] Out\n        rotation = Vec3(30, 0, 0)\n"})
+		defer close_project()
+		editor.open_scene("main.nscn")
+		before := strings.clone(now(), context.temp_allocator)
+		choose("Out", "Turned/In")
+		in_at, out_at := editor.node_place3(get("Turned/In")), editor.node_place3(get("Out"))
+		editor.grip_take()
+		editor.grip_move({0, 3, 1})
+		testing.expect(t, engine.vlen(editor.node_place3(get("Turned/In")) - in_at - {0, 3, 1}) < 0.001)
+		testing.expect(t, engine.vlen(editor.node_place3(get("Out")) - out_at - {0, 3, 1}) < 0.001)
+		editor.grip_cancel()
+		testing.expect_value(t, now(), before)
+		// a quarter of a turn around the vertical of the world, for what is inside something turned as well
+		up_in, up_out := engine.mat_col(engine.node_global_matrix3(get("Turned/In")), 2), engine.mat_col(engine.node_global_matrix3(get("Out")), 2)
+		editor.grip_take()
+		editor.grip_turn_around({0, 1, 0}, 90 * engine.DEG)
+		for m, i in ([2]string{"Turned/In", "Out"}) {
+			was := [2]engine.Vec3{up_in, up_out}
+			is := engine.vnorm(engine.mat_col(engine.node_global_matrix3(get(m)), 2))
+			want := engine.vnorm(engine.Vec3{was[i].z, was[i].y, -was[i].x})
+			testing.expectf(t, engine.vlen(is - want) < 0.001, "%s looks to %v, not to %v", m, is, want)
+		}
+		editor.grip_scale(2, {1}, false)
+		testing.expect_value(t, get("Out").scale3, engine.Vec3{1, 2, 1})
+		editor.grip_cancel()
+		testing.expect_value(t, now(), before)
+	})
+}
+
+@(test)
+what_is_seen_of_a_solid :: proc(t: ^testing.T) {
+	with_game(t, proc(t: ^testing.T) {
+		open_project({"main.nscn", "[Node3D] Main\n    [Mesh3D] Box\n        position = Vec3(0, 1, 0)\n    [Zone3D] Ball\n        position = Vec3(4, 1, 0)\n        size = Vec3(2, 2, 2)\n        shape = \"sphere\"\n    [Walker3D] Hero\n        position = Vec3(-4, 0, 0)\n    [Lamp3D] Lamp\n        position = Vec3(0, 3, 0)\n    [Zone3D] Hidden\n        position = Vec3(0, 1, 3)\n        size = Vec3(0.4, 0.4, 0.4)\n        visible = false\n"})
+		defer close_project()
+		editor.open_scene("main.nscn")
+		editor.ed.viewport = {316, 100, 800, 600}
+		editor.ed.cam3_target, editor.ed.cam3_dist, editor.ed.cam3_yaw, editor.ed.cam3_pitch = {0, 1, 0}, 12, 0, 0 // from the front
+		v := editor.view3()
+
+		// from a place to the view, and back
+		for p in ([4]engine.Vec3{{0, 1, 0}, {4, 1, 0}, {-3, 2.5, -20}, {2, 0, 11}}) {
+			at, ok := engine.view_point(&v, p)
+			from, way := engine.view_ray(&v, at)
+			aside := engine.vlen(engine.vcross(p - from, way))
+			testing.expectf(t, ok && aside < 0.001, "%v is at %v, and what is seen there goes %v aside", p, at, aside)
+		}
+		middle, _ := engine.view_point(&v, {0, 1, 0})
+		testing.expect(t, abs(middle.x - 400) < 0.01 && abs(middle.y - 300) < 0.01)
+		_, behind := engine.view_point(&v, {0, 1, 13})
+		testing.expect(t, !behind)
+		// a line that ends behind the camera is cut there, and is not lost
+		a, b, seen := engine.view_line(&v, {1, 1, 0}, {1, 1, 100})
+		first, _ := engine.view_point(&v, {1, 1, 0})
+		testing.expect(t, seen && a == first && b.x > 800 && abs(b.y - 300) < 0.01)
+		_, _, seen = engine.view_line(&v, {1, 1, 13}, {5, 1, 100})
+		testing.expect(t, !seen)
+
+		pick :: proc(v: ^engine.View, p: engine.Vec3) -> string {
+			at, _ := engine.view_point(v, p)
+			n, _ := editor.pick3d(v, at)
+			return n == nil ? "" : n.name
+		}
+		testing.expect_value(t, pick(&v, {0.2, 1.2, 0}), "Box")
+		testing.expect_value(t, pick(&v, {5, 1, 0}), "Ball") // its edge
+		testing.expect_value(t, pick(&v, {4.65, 1.4, 0}), "") // one can go through it to what is behind
+		testing.expect_value(t, pick(&v, {-4 + get("Hero").radius, 0.8, 0}), "Hero")
+		testing.expect_value(t, pick(&v, {0, 3, 0}), "Lamp")
+		testing.expect_value(t, pick(&v, {0.2, 1.2, 3.2}), "Box") // what is hidden is not there
+		get("Hidden").visible = true
+		testing.expect_value(t, pick(&v, {0.2, 1.2, 3.2}), "Hidden") // and it was nearer
+		get("Hidden").visible = false
+
+		// a rectangle takes what it touches, with its real size
+		take :: proc(v: ^engine.View, a, b: engine.Vec3) -> string {
+			p, _ := engine.view_point(v, a)
+			q, _ := engine.view_point(v, b)
+			corner := [2]i32{editor.ed.viewport.x, editor.ed.viewport.y}
+			editor.marquee_begin(0, 0, false)
+			editor.ed.marq_a, editor.ed.marq_b = corner + {i32(p.x), i32(p.y)}, corner + {i32(q.x), i32(q.y)}
+			editor.marquee_finish_3d()
+			names := make([dynamic]string, context.temp_allocator)
+			for n in editor.sel_all() { append(&names, n.name) }
+			return strings.join(names[:], " ", context.temp_allocator)
+		}
+		testing.expect_value(t, take(&v, {4.7, 2.5, 0}, {6, 0, 0}), "Ball")
+		testing.expect_value(t, take(&v, {-5, 1.6, 0}, {1, 0.1, 0}), "Box Hero")
+		testing.expect_value(t, take(&v, {-0.4, 3.4, 0}, {0.4, 2.6, 0}), "Lamp")
+
+		// what is chosen, in the middle and whole
+		choose("Ball", "Hero")
+		editor.fit_selection() // in the 2D view there is nothing of them
+		editor.ed.view3d = true
+		editor.fit_selection()
+		v = editor.view3()
+		for e in editor.edges3(get("Ball")) { p, ok := engine.view_point(&v, e[0]); testing.expect(t, ok && p.x > 0 && p.y > 0 && p.x < 800 && p.y < 600) }
+		testing.expect(t, abs(editor.ed.cam3_target.x - 0.5) < 0.6 && editor.ed.cam3_dist < 13)
+	})
+}
+
+@(test)
+tiles_without_holes :: proc(t: ^testing.T) {
+	with_game(t, proc(t: ^testing.T) {
+		open_project({"main.nscn", "[Node2D] Main\n    [TileMap] Level\n        map = \"1,1,1\"\n"})
+		defer close_project()
+		editor.open_scene("main.nscn")
+		level := get("Level")
+		editor.paint_line(level, {0, 2}, {6, 5}, 4)
+		for x in 0 ..= 6 { testing.expectf(t, engine.tm_get(level, x, 2 + int(f32(x) / 2 + 0.5)) == 4, "there is a hole at %d", x) }
+		editor.paint_line(level, {2, 0}, {0, 0}, -1)
+		testing.expect_value(t, engine.tm_get(level, 1, 0), -1)
+		editor.paint_line(level, {9, 9}, {9, 9}, 3)
+		testing.expect_value(t, engine.tm_get(level, 9, 9), 3)
 	})
 }

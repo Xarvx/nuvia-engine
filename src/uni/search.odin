@@ -24,14 +24,16 @@ fold :: proc(r: rune) -> rune {
 	return unicode.to_lower(r)
 }
 
-// Is that somewhere in a text? Nothing is in all of them.
-has :: proc(text, query: string) -> bool {
-	first, size := utf8.decode_rune_in_string(query)
-	if size == 0 { return true }
+// Where it is for the first time, and the bytes it takes there; -1 = nowhere. Nothing is at the start of any text.
+find :: proc(text, query: string) -> (at, size: int) {
+	first, any := utf8.decode_rune_in_string(query)
+	if any == 0 { return 0, 0 }
 	first = fold(first)
-	for r, i in text { if fold(r) == first && starts(text[i:], query) { return true } }
-	return false
+	for r, i in text { if fold(r) == first { if n := match(text[i:], query); n >= 0 { return i, n } } }
+	return -1, 0
 }
+
+has :: proc(text, query: string) -> bool { at, _ := find(text, query); return at >= 0 }
 
 starts :: proc(text, query: string) -> bool { return match(text, query) >= 0 }
 

@@ -76,7 +76,7 @@ do_later :: proc() {
 	engine.set_text(&ed.want_open, "")
 	if ed.dirty { ask(.Unsaved, T("Unsaved changes in this scene."), path); return }
 	if !open_scene(path) || ed.want_node == "" { return }
-	if n := engine.node_get(scene_root(), ed.want_node); n != nil { ed.selected = n }
+	if n := engine.node_get(scene_root(), ed.want_node); n != nil { node_show(n) }
 }
 
 quit_now :: proc() {
@@ -143,7 +143,9 @@ put_scene :: proc(scene: ^Node) {
 	ed.selected, ed.dnd_node, ed.dnd_active, ed.tree_sel_seen = nil, nil, false, nil
 	clear(&sel_multi)
 	clear(&ed.tree_folded)
-	clear(&ed.tree_rects); clear(&ed.tree_rects_prev)
+	clear(&ed.tree_rows)
+	grip_drop()
+	ed.drag, g3.active = .None, false
 	clear(&crumbs)
 	mn.node, mn.dlg_node = nil, nil
 	pick_close()

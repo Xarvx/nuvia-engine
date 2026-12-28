@@ -44,6 +44,7 @@ Hand :: struct {
 	failed:  int,
 	until:   u64,
 	patience: u64, // when it stops waiting for something
+	lost:     bool, // it never came: the rest makes no sense without it
 }
 
 @(private = "file")
@@ -115,7 +116,11 @@ hand_before_frame :: proc() {
 @(private = "file")
 hand_ends :: proc() {
 	ed.quit = true
-	if hand.failed > 0 { fmt.printfln("HAND: %d things were not as expected", hand.failed); os.exit(1) }
+	if hand.failed > 0 {
+		if ed.playing { stop_play() }
+		fmt.printfln("HAND: %d things were not as expected", hand.failed)
+		os.exit(1)
+	}
 	fmt.println("HAND: all as expected")
 }
 
@@ -123,6 +128,7 @@ hand_ends :: proc() {
 hand_fails :: proc(what: string) {
 	hand.failed += 1
 	fmt.printfln("HAND: line %d: %s", hand.at, what)
+	if hand.lost { hand.at = len(hand.steps) }
 }
 
 @(private = "file")
@@ -274,7 +280,7 @@ hand_step :: proc(line: string) -> (problem: string) {
 		now := SDL.GetTicks64()
 		if hand.patience == 0 { hand.patience = now + 20_000 }
 		if problem == "" { hand.patience = 0; return }
-		if now > hand.patience { hand.at = len(hand.steps); return } // the rest makes no sense without it
+		if now > hand.patience { hand.lost = true; return }
 		hand.at -= 1 // the same one again
 		append(&hand.todo, Motion{})
 		return ""
@@ -348,8 +354,8 @@ hand_where :: proc(word: string) -> (at: [2]i32, problem: string) {
 		switch {
 		case strings.has_prefix(name, "tree:"):
 			n := name[5:] == "." ? scene_root() : engine.node_get(scene_root(), name[5:])
-			for row in ed.tree_rects_prev { if n != nil && row.node == n { rect, found = row.r, true } }
-		case strings.has_prefix(name, "file:"): for row in ed.file_rects_prev { if row.path == name[5:] { rect, found = row.r, true } }
+			for row, i in ed.tree_rows { if n != nil && row.node == n { rect, found = long_row(ed.tree_list, i), true } }
+		case strings.has_prefix(name, "file:"): for row, i in ed.files_shown { if row.path == name[5:] { rect, found = long_row(ed.files_list, i), true } }
 		case: rect, found = hand_written(hand_text(name))
 		}
 		if !found { return {}, fmt.tprintf("%s is not on the screen", word) }

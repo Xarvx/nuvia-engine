@@ -516,7 +516,7 @@ settings_window :: proc(ctx: ^mu.Context, w, h: i32) {
 			mu.layout_row(ctx, {-1}, 30)
 			id, r := mu.get_id(ctx, name), mu.layout_next(ctx)
 			mu.update_control(ctx, id, r, {})
-			mu_fill_round(ctx, r, 4, mu_col(section == i && query == "" ? C_ACCENT_BG : ctx.hover_id == id ? {44, 49, 62, 255} : {0, 0, 0, 0}))
+			mu_fill_round(ctx, r, 4, mu_col(section == i && query == "" ? C_ACCENT_BG : ctx.hover_id == id ? C_OVER : {0, 0, 0, 0}))
 			mu.draw_control_text(ctx, T(name), r, .TEXT, {})
 			if ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id { s.section, s.query_len, s.capture = i, 0, -1 }
 		}

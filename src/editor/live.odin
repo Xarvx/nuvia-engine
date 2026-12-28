@@ -117,7 +117,7 @@ live_panel :: proc(ctx: ^mu.Context) {
 	small := mu.Font(&ed.ui.fonts[.Small])
 	for i in l.first ..< l.last {
 		n, r := live.nodes[i], long_row(l, i)
-		if i == chosen { mu_fill_round(ctx, r, 4, mu_col(C_ACCENT_BG)) } else if i == l.over { mu_fill_round(ctx, r, 4, mu_col({36, 40, 51, 255})) }
+		if i == chosen { mu_fill_round(ctx, r, 4, mu_col(C_ACCENT_BG)) } else if i == l.over { mu_fill_round(ctx, r, 4, mu_col(C_OVER)) }
 		x := r.x + 8 + i32(n.depth) * 16
 		kind, _ := engine.node_kind_from_name(n.kind)
 		icon, tint := kind_icon(kind)

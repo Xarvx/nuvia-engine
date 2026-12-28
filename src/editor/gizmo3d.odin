@@ -4,259 +4,200 @@ import "core:fmt"
 import "core:math"
 import SDL "vendor:sdl2"
 import "../engine"
-import ks "../kscript"
 
-// 3D gizmos for the selected node: Move (world axes), Rotate (rings around the world axes), Scale (local axes).
-// Constant size on screen, generous grab area, the axis under the pointer lights up.
+// The handles of what is chosen in the 3D view: Move (axes of the world), Rotate (rings around them), Scale (its own axes).
+// They are always as big on the screen, easy to take, and the one under the pointer lights up.
 
 G3 :: struct {
-	hover:   int, // -1 none, else axis 0..2
-	active:  bool,
-	axis:    int,
-	t0:      f32, // line parameter / ring angle where the drag started
-	len:     f32,
-	origin0: Vec3,
-	scale0:  Vec3,
-	basis0:  [3]Vec3, // normalised global columns when the drag started
+	hover:  int, // the axis under the pointer; -1 = none
+	active: bool,
+	axis:   int, // the one that has been taken, and
+	from:   f32, // where: how far along it, or at what angle
+	len:    f32, // how long the handles were
+	way:    Vec3, // the axis, as it was then
 }
 
 g3 := G3{hover = -1}
 
 AXIS_COLORS := [3][4]u8{{235, 90, 90, 255}, {100, 220, 120, 255}, {100, 150, 255, 255}}
 
-g3_axes :: proc(sel: ^Node) -> [3]Vec3 {
-	if ed.tool == .Scale {
-		gm := engine.node_global_matrix3(sel)
-		return {engine.vnorm(engine.mat_col(gm, 0)), engine.vnorm(engine.mat_col(gm, 1)), engine.vnorm(engine.mat_col(gm, 2))}
-	}
-	return {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}
-}
+@(private = "file")
+RING :: 0.85 // of the length of a handle
 
 g3_active_tool :: proc() -> bool { return ed.tool == .Move || ed.tool == .Rotate || ed.tool == .Scale }
 
-g3_origin :: proc(sel: ^Node) -> Vec3 { return engine.mat_col(engine.node_global_matrix3(sel), 3) }
-
-g3_length :: proc(cam: ^Node, o: Vec3) -> f32 {
-	return max(engine.vlen(o - engine.mat_col(engine.node_global_matrix3(cam), 3)) * 0.17, 0.05)
+@(private = "file")
+g3_axes :: proc(n: ^Node) -> [3]Vec3 {
+	if ed.tool != .Scale { return {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}} }
+	m := engine.node_global_matrix3(n)
+	return {engine.vnorm(engine.mat_col(m, 0)), engine.vnorm(engine.mat_col(m, 1)), engine.vnorm(engine.mat_col(m, 2))}
 }
 
-ring_basis :: proc(axis: Vec3) -> (u, v: Vec3) {
-	ref := abs(axis.y) < 0.9 ? Vec3{0, 1, 0} : Vec3{1, 0, 0}
-	u = engine.vnorm(engine.vcross(axis, ref))
-	v = engine.vcross(axis, u)
-	return
+@(private = "file")
+g3_length :: proc(v: ^engine.View, o: Vec3) -> f32 { return max(engine.vlen(o - v.pos) * 0.17, 0.05) }
+
+@(private = "file")
+ring_basis :: proc(axis: Vec3) -> (a, b: Vec3) {
+	a = engine.vnorm(engine.vcross(axis, abs(axis.y) < 0.9 ? Vec3{0, 1, 0} : Vec3{1, 0, 0}))
+	return a, engine.vcross(axis, a)
 }
 
-// Parameter along the line (o + s * a) of the point closest to the ray (ro + u * d).
-line_param :: proc(ro, d, o, a: Vec3) -> (s: f32, ok: bool) {
-	w0 := o - ro
-	b := engine.vdot(a, d)
-	c := engine.vdot(a, w0)
-	f := engine.vdot(d, w0)
-	den := 1 - b * b
-	if abs(den) < 1e-4 { return 0, false }
-	return (b * f - c) / den, true
+// How far along a line (o, axis) is the place that is nearest to a ray.
+@(private = "file")
+along_axis :: proc(from, way, o, axis: Vec3) -> (far: f32, ok: bool) {
+	w := o - from
+	b := engine.vdot(axis, way)
+	if 1 - b * b < 1e-4 { return } // it is seen from its end
+	return (b * engine.vdot(way, w) - engine.vdot(axis, w)) / (1 - b * b), true
 }
 
-plane_angle :: proc(ro, d, o, axis: Vec3) -> (ang: f32, ok: bool) {
-	dn := engine.vdot(d, axis)
-	if abs(dn) < 1e-4 { return 0, false }
-	t := engine.vdot(o - ro, axis) / dn
-	q := ro + d * t - o
-	u, v := ring_basis(axis)
-	return math.atan2(engine.vdot(q, v), engine.vdot(q, u)), true
+// The angle around an axis of the place where a ray goes through its ring.
+@(private = "file")
+around_axis :: proc(from, way, o, axis: Vec3) -> (angle: f32, ok: bool) {
+	d := engine.vdot(way, axis)
+	if abs(d) < 1e-4 { return } // the ring is seen from its edge
+	p := from + way * (engine.vdot(o - from, axis) / d) - o
+	a, b := ring_basis(axis)
+	return math.atan2(engine.vdot(p, b), engine.vdot(p, a)), true
 }
 
-// Which axis handle is under the pointer (px, py are relative to the viewport). -1 = none.
-g3_hit :: proc(cam: ^Node, w, h: f32, sel: ^Node, px, py: f32) -> int {
-	o := g3_origin(sel)
-	L := g3_length(cam, o)
-	axes := g3_axes(sel)
-	m := Vec2{px, py}
+// Which axis is under a point of the view; -1 = none.
+@(private = "file")
+g3_hit :: proc(v: ^engine.View, n: ^Node, at: Vec2) -> int {
+	o := node_place3(n)
+	long := g3_length(v, o)
 	best, best_d := -1, f32(11)
-	for i in 0 ..< 3 {
-		d: f32 = 1e9
+	for axis, i in g3_axes(n) {
+		far := f32(1e9)
+		near :: proc(v: ^engine.View, at: Vec2, p, q: Vec3) -> f32 { a, b, ok := engine.view_line(v, p, q); return ok ? dist_to_segment(at, a, b) : 1e9 }
 		if ed.tool == .Rotate {
-			u, v := ring_basis(axes[i])
-			prev, pok := engine.project_point(cam, w, h, o + u * L * 0.85)
-			for k in 1 ..= 48 {
-				a := f32(k) / 48 * 2 * math.PI
-				p, ok := engine.project_point(cam, w, h, o + (u * math.cos(a) + v * math.sin(a)) * L * 0.85)
-				if ok && pok { d = min(d, dist_to_segment(m, prev, p)) }
-				prev, pok = p, ok
-			}
-		} else {
-			a, b, ok := engine.project_segment(cam, w, h, o, o + axes[i] * L)
-			if ok { d = dist_to_segment(m, a, b) }
-		}
-		if d < best_d { best, best_d = i, d }
+			a, b := ring_basis(axis)
+			for k in 0 ..< 48 { far = min(far, near(v, at, ring_point(o, a, b, long, k), ring_point(o, a, b, long, k + 1))) }
+		} else { far = near(v, at, o, o + axis * long) }
+		if far < best_d { best, best_d = i, far }
 	}
 	return best
 }
 
-g3_begin :: proc(cam: ^Node, w, h: f32, sel: ^Node, axis: int, px, py: f32) {
-	ro, rd := engine.camera_ray(cam, w, h, px, py)
-	o := g3_origin(sel)
-	axes := g3_axes(sel)
-	g3.axis, g3.origin0, g3.scale0, g3.len = axis, o, sel.scale3, g3_length(cam, o)
-	gm := engine.node_global_matrix3(sel)
-	for i in 0 ..< 3 { g3.basis0[i] = engine.vnorm(engine.mat_col(gm, i)) }
-	ok := false
-	if ed.tool == .Rotate { g3.t0, ok = plane_angle(ro, rd, o, axes[axis]) } else { g3.t0, ok = line_param(ro, rd, o, axes[axis]) }
-	g3.active = ok
-	if ok { ed.drag = .Move }
+@(private = "file")
+ring_point :: proc(o, a, b: Vec3, long: f32, k: int) -> Vec3 {
+	t := f32(k) / 48 * 2 * math.PI
+	return o + (a * math.cos(t) + b * math.sin(t)) * long * RING
 }
 
-g3_update :: proc(cam: ^Node, w, h: f32, sel: ^Node, px, py: f32) {
-	ro, rd := engine.camera_ray(cam, w, h, px, py)
-	axes := g3_axes(sel)
-	a := axes[g3.axis]
-	ctrl, shift := ed.ctrl_down, ed.shift_down
-	switch ed.tool {
-	case .Move:
-		t, ok := line_param(ro, rd, g3.origin0, a)
+@(private = "file")
+g3_begin :: proc(v: ^engine.View, n: ^Node, axis: int, at: Vec2) {
+	grip_take()
+	from, way := engine.view_ray(v, at)
+	o := grip.chosen.place
+	g3.axis, g3.way, g3.len = axis, g3_axes(n)[axis], g3_length(v, o)
+	if ed.tool == .Rotate { g3.from, g3.active = around_axis(from, way, o, g3.way) } else { g3.from, g3.active = along_axis(from, way, o, g3.way) }
+	if g3.active { ed.drag = .Move } else { grip_drop() }
+}
+
+@(private = "file")
+g3_update :: proc(v: ^engine.View, at: Vec2) {
+	from, way := engine.view_ray(v, at)
+	if ed.tool == .Rotate {
+		now, ok := around_axis(from, way, grip.chosen.place, g3.way)
 		if !ok { return }
-		d := t - g3.t0
-		if ctrl { d = math.round(d / 0.5) * 0.5 }
-		engine.node_set_prop(&sel.native, "global_position", ks.Vec3(g3.origin0 + a * d))
-		mark_changed()
-	case .Rotate:
-		ang, ok := plane_angle(ro, rd, g3.origin0, a)
-		if !ok { return }
-		th := ang - g3.t0
-		if shift { step := f32(math.PI / 12); th = math.round(th / step) * step }
-		cs, sn := math.cos(th), math.sin(th)
-		rot :: proc(c, n: Vec3, cs, sn: f32) -> Vec3 {
-			return c * cs + engine.vcross(n, c) * sn + n * (engine.vdot(n, c) * (1 - cs))
-		}
-		cols: [3]Vec3
-		for i in 0 ..< 3 { cols[i] = rot(g3.basis0[i], a, cs, sn) }
-		if pm, held := engine.node_parent_matrix3(sel); held { // into the parent's frame
-			pc := [3]Vec3{engine.vnorm(engine.mat_col(pm, 0)), engine.vnorm(engine.mat_col(pm, 1)), engine.vnorm(engine.mat_col(pm, 2))}
-			for i in 0 ..< 3 { c := cols[i]; cols[i] = {engine.vdot(pc[0], c), engine.vdot(pc[1], c), engine.vdot(pc[2], c)} }
-		}
-		sel.rot3 = engine.euler_from_basis(cols[0], cols[1], cols[2])
-		mark_changed()
-	case .Scale:
-		t, ok := line_param(ro, rd, g3.origin0, a)
-		if !ok { return }
-		f := 1 + (t - g3.t0) / g3.len
-		s := max(g3.scale0[g3.axis] * f, 0.01)
-		if ctrl { s = max(math.round(s / 0.1) * 0.1, 0.1) }
-		sel.scale3 = g3.scale0
-		sel.scale3[g3.axis] = s
-		mark_changed()
-	case .Hand, .Paint:
+		by := now - g3.from
+		if ed.shift_down { by = math.round(by / (math.PI / 12)) * (math.PI / 12) }
+		grip_turn_around(g3.way, by)
+		return
 	}
-}
-
-g3_end :: proc(sel: ^Node) {
-	g3.active = false
-	ed.drag = .None
-	names := [3]string{"X", "Y", "Z"}
-	#partial switch ed.tool {
-	case .Move:   log_event(.Move, "Moved %s along %s to (%.2f, %.2f, %.2f)", node_label(sel), names[g3.axis], sel.pos3.x, sel.pos3.y, sel.pos3.z)
-	case .Rotate: log_event(.Change, "Rotated %s around %s to (%.1f, %.1f, %.1f) deg", node_label(sel), names[g3.axis], sel.rot3.x, sel.rot3.y, sel.rot3.z)
-	case .Scale:  log_event(.Change, "Scaled %s along %s to (%.2f, %.2f, %.2f)", node_label(sel), names[g3.axis], sel.scale3.x, sel.scale3.y, sel.scale3.z)
-	}
-}
-
-// Screen-space helpers: thick segments (3 px) with the viewport offset applied.
-g3_seg :: proc(cam: ^Node, vp: SDL.Rect, w, h: f32, a, b: Vec3, col: [4]u8) {
-	pa, pb, ok := engine.project_segment(cam, w, h, a, b)
+	now, ok := along_axis(from, way, grip.chosen.place, g3.way)
 	if !ok { return }
-	r := engine.g.renderer
-	SDL.SetRenderDrawColor(r, col.r, col.g, col.b, col.a)
-	d := pb - pa
-	l := math.sqrt(d.x * d.x + d.y * d.y)
-	n := l > 0.01 ? Vec2{-d.y, d.x} / l : Vec2{}
-	for k in -1 ..= 1 {
-		o := n * f32(k)
-		SDL.RenderDrawLineF(r, pa.x + o.x + f32(vp.x), pa.y + o.y + f32(vp.y), pb.x + o.x + f32(vp.x), pb.y + o.y + f32(vp.y))
-	}
+	by := now - g3.from
+	if ed.tool == .Scale { grip_scale(1 + by / g3.len, {g3.axis}, ed.ctrl_down); return }
+	if ed.ctrl_down { by = math.round(by / 0.5) * 0.5 }
+	grip_move(g3.way * by)
 }
 
-draw_gizmo3d :: proc(cam: ^Node, vp: SDL.Rect, w, h: f32, sel: ^Node) {
-	if !g3_active_tool() { return }
-	o := g3_origin(sel)
-	L := g3_length(cam, o)
-	axes := g3_axes(sel)
-	hov := g3.active ? g3.axis : g3.hover
-	r := engine.g.renderer
-	for i in 0 ..< 3 {
-		col := i == hov ? [4]u8{255, 245, 120, 255} : AXIS_COLORS[i]
+@(private = "file")
+g3_end :: proc() {
+	if n := ed.selected; grip.done && n != nil && !n.freed && n == grip.chosen.node {
+		names := [3]string{"X", "Y", "Z"}
+		name := names[g3.axis]
+		#partial switch ed.tool {
+		case .Move:   log_event(.Move, "Moved %s along %s to (%.2f, %.2f, %.2f)", grip_label(), name, n.pos3.x, n.pos3.y, n.pos3.z)
+		case .Rotate: log_event(.Change, "Rotated %s around %s to (%.1f, %.1f, %.1f) deg", grip_label(), name, n.rot3.x, n.rot3.y, n.rot3.z)
+		case .Scale:  log_event(.Change, "Scaled %s along %s to (%.2f, %.2f, %.2f)", grip_label(), name, n.scale3.x, n.scale3.y, n.scale3.z)
+		}
+	}
+	g3.active, ed.drag = false, .None
+	grip_drop()
+}
+
+draw_gizmo3d :: proc(v: ^engine.View, n: ^Node) {
+	thick :: proc(v: ^engine.View, a, b: Vec3, c: [4]u8) {
+		p, q, ok := engine.view_line(v, a, b)
+		if !ok { return }
+		corner, d := Vec2{f32(ed.viewport.x), f32(ed.viewport.y)}, q - p
+		aside := linalg_length(d) > 0.01 ? Vec2{-d.y, d.x} / linalg_length(d) : {}
+		SDL.SetRenderDrawColor(engine.g.renderer, c.r, c.g, c.b, c.a)
+		for k in -1 ..= 1 { line(p + corner + aside * f32(k), q + corner + aside * f32(k)) }
+	}
+	o := node_place3(n)
+	long := g3_length(v, o)
+	for axis, i in g3_axes(n) {
+		c := i == (g3.active ? g3.axis : g3.hover) ? [4]u8{255, 245, 120, 255} : AXIS_COLORS[i]
 		if ed.tool == .Rotate {
-			u, v := ring_basis(axes[i])
-			prev := o + u * L * 0.85
-			for k in 1 ..= 48 {
-				a := f32(k) / 48 * 2 * math.PI
-				p := o + (u * math.cos(a) + v * math.sin(a)) * L * 0.85
-				g3_seg(cam, vp, w, h, prev, p, col)
-				prev = p
-			}
+			a, b := ring_basis(axis)
+			for k in 0 ..< 48 { thick(v, ring_point(o, a, b, long, k), ring_point(o, a, b, long, k + 1), c) }
 			continue
 		}
-		tip := o + axes[i] * L
-		g3_seg(cam, vp, w, h, o, tip, col)
-		if sp, ok := engine.project_point(cam, w, h, tip); ok {
+		thick(v, o, o + axis * long, c)
+		if tip, ok := engine.view_point(v, o + axis * long); ok {
 			s: f32 = ed.tool == .Scale ? 5 : 4
-			SDL.RenderFillRectF(r, &SDL.FRect{sp.x + f32(vp.x) - s, sp.y + f32(vp.y) - s, s * 2, s * 2})
+			SDL.RenderFillRectF(engine.g.renderer, &SDL.FRect{tip.x + f32(ed.viewport.x) - s, tip.y + f32(ed.viewport.y) - s, s * 2, s * 2})
 		}
 	}
 }
 
-// Called each frame from viewport3d_input. Returns true while the gizmo owns the mouse.
-g3_input :: proc(over_vp: bool, mx, my: i32, left, left_pressed: bool) -> bool {
-	sel := ed.selected
-	if sel == nil || sel.freed || !engine.is_3d(sel) || !g3_active_tool() { g3.hover = -1; if g3.active { g3.active = false; ed.drag = .None }; return false }
-	cam: Node; cam3_fill(&cam)
-	vp := ed.viewport
-	w, h := f32(vp.w), f32(vp.h)
-	px, py := f32(mx - vp.x), f32(my - vp.y)
+// Called in each frame. true = the mouse is for the handles.
+g3_input :: proc(v: ^engine.View, at: Vec2, over_vp, left, pressed: bool) -> bool {
+	n := ed.selected
+	able := n != nil && !n.freed && engine.is_3d(n) && g3_active_tool()
 	if g3.active {
 		ed.cursor = .SizeAll
-		if left { g3_update(&cam, w, h, sel, px, py) } else { g3_end(sel) }
+		if left && able && n == grip.chosen.node { g3_update(v, at) } else { g3_end() }
 		return true
 	}
-	g3.hover = over_vp ? g3_hit(&cam, w, h, sel, px, py) : -1
-	if g3.hover >= 0 {
-		ed.cursor = .SizeAll
-		if left_pressed { g3_begin(&cam, w, h, sel, g3.hover, px, py); return g3.active }
-	}
-	return false
+	g3.hover = able && over_vp && !n.locked ? g3_hit(v, n, at) : -1
+	if g3.hover < 0 { return false }
+	ed.cursor = .SizeAll
+	if pressed { g3_begin(v, n, g3.hover, at) }
+	return g3.active
 }
 
-// NUVIA_EDITOR_G3TEST=1: drags every tool's X/Y/Z handle with synthetic pixels and prints what changed.
+// NUVIA_EDITOR_G3TEST=1: drags the three handles of each tool and says what has changed.
 g3_selftest :: proc() {
-	first: ^Node
-	find :: proc(n: ^Node, out: ^^Node) {
-		if out^ == nil && n.kind == .Mesh3D { out^ = n }
-		for c in n.children { find(c, out) }
+	find :: proc(n: ^Node) -> ^Node {
+		if n.kind == .Mesh3D { return n }
+		for c in n.children { if m := find(c); m != nil { return m } }
+		return nil
 	}
-	find(scene_root(), &first)
-	if first == nil { fmt.println("G3TEST: no Mesh3D"); return }
-	ed.selected = first
-	cam: Node; cam3_fill(&cam)
-	vp := ed.viewport
-	w, h := f32(vp.w), f32(vp.h)
+	n := find(scene_root())
+	if n == nil { fmt.println("G3TEST: no Mesh3D"); return }
+	ed.selected = n
+	v := view3()
 	for tool in ([]Tool{.Move, .Rotate, .Scale}) {
 		ed.tool = tool
 		for axis in 0 ..< 3 {
-			o := g3_origin(first)
-			L := g3_length(&cam, o)
-			axes := g3_axes(first)
-			target := o + axes[axis] * L * (tool == .Rotate ? 0.0 : 1.0)
-			if tool == .Rotate { u, _ := ring_basis(axes[axis]); target = o + u * L * 0.85 }
-			p, ok := engine.project_point(&cam, w, h, target)
+			o := node_place3(n)
+			way := g3_axes(n)[axis]
+			a, _ := ring_basis(way)
+			at, ok := engine.view_point(&v, o + (tool == .Rotate ? a * RING : way) * g3_length(&v, o))
 			if !ok { continue }
-			hit := g3_hit(&cam, w, h, first, p.x, p.y)
-			before_p, before_r, before_s := first.pos3, first.rot3, first.scale3
-			g3_begin(&cam, w, h, first, axis, p.x, p.y)
-			g3_update(&cam, w, h, first, p.x + 30, p.y - 20)
-			fmt.println(tool, "axis", axis, "hit", hit, "pos", first.pos3 - before_p, "rot", first.rot3 - before_r, "scale", first.scale3 - before_s)
-			first.pos3, first.rot3, first.scale3 = before_p, before_r, before_s
-			g3.active = false
-			ed.drag = .None
+			place, turn, scale := n.pos3, n.rot3, n.scale3
+			hit := g3_hit(&v, n, at)
+			g3_begin(&v, n, axis, at)
+			g3_update(&v, at + {30, -20})
+			fmt.println(tool, "axis", axis, "hit", hit, "pos", n.pos3 - place, "rot", n.rot3 - turn, "scale", n.scale3 - scale)
+			n.pos3, n.rot3, n.scale3 = place, turn, scale
+			g3.active, ed.drag = false, .None
+			grip_drop()
 		}
 	}
 }

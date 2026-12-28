@@ -15,21 +15,6 @@ SIDE_W :: 236
 // Does the current tab show a side list? Its width comes off the viewport.
 side_visible :: proc() -> bool { return ed.tab == .Script || ed.tab == .Text }
 
-list_row :: proc(ctx: ^mu.Context, id_s: string, icon: mu.Icon, tint: [4]u8, label: string, selected: bool, dim := false, mark := "") -> bool {
-	mu.layout_row(ctx, {-1}, 26)
-	r := mu.layout_next(ctx)
-	id := mu.get_id(ctx, id_s)
-	if mu.check_clip(ctx, r) == .ALL { return false } // nobody sees it
-	mu.update_control(ctx, id, r, {})
-	hov := ctx.hover_id == id
-	if selected { mu_fill_round(ctx, r, 4, mu_col(C_ACCENT_BG)) } else if hov { mu_fill_round(ctx, r, 4, mu_col({40, 45, 58, 255})) }
-	if hov { ed.cursor = .Hand }
-	mu.draw_icon(ctx, icon, {r.x + 6, r.y + 5, 16, 16}, mu_col(tint))
-	mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Sans]), label, {r.x + 28, r.y + 4}, mu_col(dim ? C_TEXT_DIM : C_TEXT))
-	if mark != "" { mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Sans]), mark, {r.x + r.w - 20, r.y + 4}, mu_col(C_WARN)) }
-	return ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id
-}
-
 side_header :: proc(ctx: ^mu.Context, title: string, plus_tip: string) -> bool {
 	mu.layout_row(ctx, {-34, 30}, 30)
 	r := mu.layout_next(ctx)
@@ -50,34 +35,49 @@ side_list_window :: proc(ctx: ^mu.Context, h: i32) {
 	tbox(ctx, ed.side_filter[:], &ed.side_filter_len, T("Filter scripts..."))
 	q := string(ed.side_filter[:ed.side_filter_len])
 	top_h := (body_h - 70) * 55 / 100
+	scripts := make([dynamic]string, context.temp_allocator)
+	for f in ed.files { if strings.has_suffix(f, ".ks") && uni.has(f, q) { append(&scripts, f) } }
+	@(static) seen: ^Doc // the one that was open in the frame before
 	mu.layout_row(ctx, {-1}, top_h)
-	mu.begin_panel(ctx, "side_scripts")
-	for f in ed.files {
-		if !strings.has_suffix(f, ".ks") { continue }
-		if !uni.has(f, q) { continue }
-		d := find_doc(f)
-		cur := ed.doc != nil && ed.doc.path == f
-		if list_row(ctx, f, IC_SCRIPT, {240, 200, 110, 255}, filepath.base(f), cur, false, d != nil && doc_dirty(d) ? "*" : "") { open_script(f) }
+	l := long_begin(ctx, "side_scripts", len(scripts), 26)
+	for i in l.first ..< l.last {
+		d := find_doc(scripts[i])
+		row_draw(ctx, long_row(l, i), IC_SCRIPT, {240, 200, 110, 255}, base_name(scripts[i]), "", d != nil && d == ed.doc, i == l.over)
+		if d != nil && doc_dirty(d) { row_unsaved(ctx, long_row(l, i)) }
 	}
-	mu.end_panel(ctx)
+	if ed.doc != seen && ed.doc != nil { for f, i in scripts { if f == ed.doc.path { long_show(ctx, l, i) } } }
+	seen = ed.doc
+	if l.over >= 0 {
+		if long_pressed(ctx, l) { open_script(scripts[l.over]) }
+		if right_clicked(ctx, l.id) { open_ctx(.File, nil, scripts[l.over]) }
+	}
+	long_end(ctx)
+
 	mu.layout_row(ctx, {-1}, 28)
 	hr := mu.layout_next(ctx)
 	mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Bold]), T("OUTLINE"), {hr.x + 4, hr.y + 6}, mu_col(C_TEXT_DIM))
 	mu.layout_row(ctx, {-1}, -1)
-	mu.begin_panel(ctx, "side_outline")
+	decls := make([dynamic]Decl, context.temp_allocator)
+	if ed.doc != nil { for x in doc_decls(ed.doc) { if !x.inside { append(&decls, x) } } }
+	l = long_begin(ctx, "side_outline", len(decls), 26)
 	if d := ed.doc; d != nil {
-		f, _ := func_at(d, d.cy)
-		for x in doc_decls(d) {
-			if x.inside { continue }
-			icon, tint := decl_icon(x.kind)
-			if list_row(ctx, fmt.tprintf("o%d", x.line), icon, tint, decl_label(x), x.line == f.line && f.name != "") { goto_line(d, x.line) }
+		f, inside := func_at(d, d.cy) // where the cursor is
+		@(static) at: int
+		for i in l.first ..< l.last {
+			icon, tint := decl_icon(decls[i].kind)
+			row_draw(ctx, long_row(l, i), icon, tint, decl_label(decls[i]), "", inside && decls[i].line == f.line, i == l.over)
 		}
+		if inside && at != f.line { at = f.line; for x, i in decls { if x.line == at { long_show(ctx, l, i) } } }
+		if long_pressed(ctx, l) { goto_line(d, decls[l.over].line) }
 	} else {
 		mu.layout_row(ctx, {-1}, 40)
 		mu.label(ctx, T("Open a script to see its functions."))
 	}
-	mu.end_panel(ctx)
+	long_end(ctx)
 }
+
+// What is in that row has changes that are not saved.
+row_unsaved :: proc(ctx: ^mu.Context, r: mu.Rect) { mu.draw_text(ctx, ctx.style.font, "*", {r.x + r.w - 16, r.y + 5}, mu_col(C_WARN)) }
 
 // ---------------- scene chips (in the tab bar) ----------------
 
@@ -106,7 +106,7 @@ scene_chips :: proc(ctx: ^mu.Context, area: mu.Rect) {
 		mu.update_control(ctx, xid, xr, {})
 		cur := s == ed.scene_path
 		hov := ctx.hover_id == id || ctx.hover_id == xid
-		mu_fill_round(ctx, r, 5, mu_col(cur ? C_ACCENT_BG : (hov ? [4]u8{40, 45, 58, 255} : [4]u8{28, 31, 40, 255})))
+		mu_fill_round(ctx, r, 5, mu_col(cur ? C_ACCENT_BG : (hov ? C_OVER : [4]u8{28, 31, 40, 255})))
 		mu.draw_icon(ctx, IC_SCENE, {r.x + 8, r.y + (r.h - 16) / 2, 16, 16}, mu_col(cur ? [4]u8{140, 190, 255, 255} : C_TEXT_DIM))
 		mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Sans]), cur && ed.dirty ? fmt.tprintf("%s *", name) : name, {r.x + 30, r.y + (r.h - 18) / 2}, mu_col(cur ? C_TEXT : C_TEXT_DIM))
 		if len(ed.scene_tabs) > 1 && (hov || cur) { mu.draw_icon(ctx, IC_CLOSE, {xr.x, xr.y, 16, 16}, mu_col(ctx.hover_id == xid ? C_TEXT : C_TEXT_DIM)) }

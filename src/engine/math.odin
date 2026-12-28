@@ -77,6 +77,9 @@ color_to_hex :: proc(c: Color) -> string {
 	return fmt.tprintf("#%02x%02x%02x%02x", b(c.r), b(c.g), b(c.b), b(c.a))
 }
 
+// How much bigger something is after it: < 0 when it is also mirrored.
+mat_volume :: proc(m: Mat4) -> f32 { return vdot(mat_col(m, 0), vcross(mat_col(m, 1), mat_col(m, 2))) }
+
 linalg_inverse :: proc(m: Mat4) -> Mat4 {
 	// of a matrix that moves, turns and scales: M = [A t; 0 1]  ->  [A^-1  -A^-1 t]
 	a := [3][3]f32{{m[0, 0], m[0, 1], m[0, 2]}, {m[1, 0], m[1, 1], m[1, 2]}, {m[2, 0], m[2, 1], m[2, 2]}}

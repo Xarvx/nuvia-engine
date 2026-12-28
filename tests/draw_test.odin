@@ -235,3 +235,42 @@ what_the_camera_reaches :: proc(t: ^testing.T) {
 		middle(cam)
 	})
 }
+
+// scale = Vec3(-1, 1, 1) is how a model is turned around: it is seen from outside, and so are its shadows.
+@(test)
+a_mirrored_solid :: proc(t: ^testing.T) {
+	with_game(t, proc(t: ^testing.T) {
+		root := engine.g.root
+		cam := add(root, .Camera3D, "Camera")
+		cam.pos3 = {1, 1.8, 2.6}
+		cam.rot3 = engine.look_rotation(cam.pos3, {0, 0.5, 0}, {0, 1, 0})
+		sun := add(root, .Sun3D, "Sun")
+		sun.rot3, sun.shadow = {-50, -30, 0}, 0.7
+		lamp := add(root, .Lamp3D, "Lamp", RED)
+		lamp.pos3, lamp.radius, lamp.shadow, lamp.energy = {2, 2, 2}, 8, 1, 2
+		floor := add(root, .Mesh3D, "Floor")
+		floor.shape, floor.size3 = .Plane, {10, 1, 10}
+		solid := add(root, .Mesh3D, "Solid")
+		solid.pos3 = {0, 0.5, 0}
+		for shape in ([]engine.Mesh_Shape{.Box, .Cone, .Sphere}) { // the two halves of each one are alike
+			solid.shape = shape
+			look :: proc(cam, solid: ^engine.Node, scale, size: engine.Vec3) -> []u32 {
+				solid.scale3, solid.size3 = scale, size
+				seen := engine.render_to_pixels(cam, SIDE, SIDE)
+				copied := make([]u32, len(seen), context.temp_allocator)
+				copy(copied, seen)
+				return copied
+			}
+			as_it_is := look(cam, solid, {1, 1, 1}, {1, 1, 1})
+			solid.visible = false
+			nothing := look(cam, solid, {1, 1, 1}, {1, 1, 1})
+			solid.visible = true
+			different :: proc(a, b: []u32) -> (count: int) { for c, i in a { for shift in ([]u32{0, 8, 16}) { if abs(int(c >> shift & 255) - int(b[i] >> shift & 255)) > 12 { count += 1; break } } }; return }
+			testing.expect(t, different(as_it_is, nothing) > SIDE)
+			for way, i in ([]engine.Vec3{{-1, 1, 1}, {1, 1, -1}, {-1, 1, -1}}) {
+				testing.expectf(t, different(as_it_is, look(cam, solid, way, {1, 1, 1})) <= SIDE / 16, "a %v with scale = %v", shape, way)
+				testing.expectf(t, different(as_it_is, look(cam, solid, {1, 1, 1}, way)) <= SIDE / 16, "a %v with size = %v", shape, way)
+			}
+		}
+	})
+}

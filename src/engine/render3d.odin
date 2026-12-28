@@ -155,7 +155,10 @@ get_mesh :: proc(shape: Mesh_Shape) -> ^Mesh {
 			ph := f32(j) / f32(slices) * 2 * math.PI
 			cs, sn := math.cos(ph), math.sin(ph)
 			n := cone ? vnorm({cs, 0.5, sn}) : Vec3{cs, 0, sn}
-			append(&m.pos, cone ? Vec3{0, 0.5, 0} : Vec3{cs * 0.5, 0.5, sn * 0.5}); append(&m.nrm, n); append(&m.uv, Vec2{1 - f32(j) / f32(slices), 0})
+			if cone { // the tip of each side looks where its middle does
+				turn := (f32(j) + 0.5) / f32(slices)
+				append(&m.pos, Vec3{0, 0.5, 0}); append(&m.nrm, vnorm({math.cos(turn * 2 * math.PI), 0.5, math.sin(turn * 2 * math.PI)})); append(&m.uv, Vec2{1 - turn, 0})
+			} else { append(&m.pos, Vec3{cs * 0.5, 0.5, sn * 0.5}); append(&m.nrm, n); append(&m.uv, Vec2{1 - f32(j) / f32(slices), 0}) }
 			append(&m.pos, Vec3{cs * 0.5, -0.5, sn * 0.5}); append(&m.nrm, n); append(&m.uv, Vec2{1 - f32(j) / f32(slices), 1})
 		}
 		for j in 0 ..< slices {
@@ -211,8 +214,7 @@ render_3d :: proc(cam: ^Node, dst: ^SDL.Rect, dst_w, dst_h: int, scale: f32) {
 	}
 }
 
-// What the camera sees, in an image of w x h.
-@(private)
+// What a camera sees, in an image of w x h.
 View :: struct { pos, right, up, back: Vec3, f, aspect, near, far, w, h: f32 }
 
 @(private)
@@ -220,7 +222,7 @@ view_of :: proc(c: ^Render_Camera, w, h: int) -> View {
 	near := max(c.near, 0.001)
 	return {
 		pos = mat_col(c.world, 3), right = vnorm(mat_col(c.world, 0)), up = vnorm(mat_col(c.world, 1)), back = vnorm(mat_col(c.world, 2)),
-		f = 1 / math.tan(clamp(c.fov, 5, 170) * DEG * 0.5), aspect = f32(w) / f32(h), near = near, far = max(c.far, near + 1), w = f32(w), h = f32(h),
+		f = 1 / math.tan(clamp(c.fov, 5, 170) * DEG * 0.5), aspect = f32(max(w, 1)) / f32(max(h, 1)), near = near, far = max(c.far, near + 1), w = f32(w), h = f32(h),
 	}
 }
 
@@ -264,43 +266,43 @@ node_box_corner :: proc(n: ^Node, gm: Mat4, i: int) -> Vec3 {
 	return mat_col(gm, 0) * (i & 1 != 0 ? hi.x : lo.x) + mat_col(gm, 1) * (i & 2 != 0 ? hi.y : lo.y) + mat_col(gm, 2) * (i & 4 != 0 ? hi.z : lo.z) + mat_col(gm, 3)
 }
 
-// Projects a world point as seen by `cam` into a w x h area. ok = false when it is behind the camera.
-project_point :: proc(cam: ^Node, w, h: f32, p: Vec3) -> (Vec2, bool) {
-	cg := node_global_matrix3(cam)
-	d := p - mat_col(cg, 3)
-	x, y, z := vdot(d, vnorm(mat_col(cg, 0))), vdot(d, vnorm(mat_col(cg, 1))), -vdot(d, vnorm(mat_col(cg, 2)))
-	if z < max(cam.near_clip, 0.001) { return {}, false }
-	f := 1 / math.tan(clamp(cam.fov, 5, 170) * DEG * 0.5)
-	return {(x / z * f / (w / h) * 0.5 + 0.5) * w, (0.5 - y / z * f * 0.5) * h}, true
+camera_view :: proc(cam: ^Node, w, h: int) -> View {
+	c := camera_of(cam)
+	return view_of(&c, w, h)
 }
 
-// Like project_point for a segment, clipping it against the near plane first.
-project_segment :: proc(cam: ^Node, w, h: f32, a, b: Vec3) -> (pa, pb: Vec2, ok: bool) {
-	cg := node_global_matrix3(cam)
-	o, back := mat_col(cg, 3), vnorm(mat_col(cg, 2))
-	near := max(cam.near_clip, 0.001)
-	da, db := -vdot(a - o, back), -vdot(b - o, back) // depths
-	if da < near && db < near { return {}, {}, false }
-	a2, b2 := a, b
-	if da < near { a2 = a + (b - a) * ((near - da) / (db - da)) }
-	if db < near { b2 = b + (a - b) * ((near - db) / (da - db)) }
-	p1, ok1 := project_point(cam, w, h, a2)
-	p2, ok2 := project_point(cam, w, h, b2)
-	return p1, p2, ok1 && ok2
+// Where a place of the world is in the image. ok = false when it is behind the camera.
+view_point :: proc(v: ^View, p: Vec3) -> (at: Vec2, ok: bool) {
+	d := p - v.pos
+	z := -vdot(d, v.back)
+	if z < v.near { return }
+	return {(vdot(d, v.right) * v.f / (v.aspect * z) + 1) * 0.5 * v.w, (1 - vdot(d, v.up) * v.f / z) * 0.5 * v.h}, true
 }
 
-// Ray through pixel (px, py) of a w x h area: origin and unit direction in world space.
-camera_ray :: proc(cam: ^Node, w, h, px, py: f32) -> (origin, dir: Vec3) {
-	cg := node_global_matrix3(cam)
-	f := 1 / math.tan(clamp(cam.fov, 5, 170) * DEG * 0.5)
-	nx, ny := px / w * 2 - 1, 1 - py / h * 2
-	dir = vnorm(-vnorm(mat_col(cg, 2)) + vnorm(mat_col(cg, 0)) * (nx * (w / h) / f) + vnorm(mat_col(cg, 1)) * (ny / f))
-	return mat_col(cg, 3), dir
+// The same for a line, without what is behind.
+view_line :: proc(v: ^View, a, b: Vec3) -> (from, to: Vec2, ok: bool) {
+	p, q := a, b
+	near := v.near * 1.01 // so that the point where it is cut is seen
+	za, zb := -vdot(a - v.pos, v.back), -vdot(b - v.pos, v.back) // how deep
+	if za < near && zb < near { return }
+	if za < near { p = a + (b - a) * ((near - za) / (zb - za)) }
+	if zb < near { q = b + (a - b) * ((near - zb) / (za - zb)) }
+	from, _ = view_point(v, p)
+	to, _ = view_point(v, q)
+	return from, to, true
 }
 
-// Distance along the ray to a Mesh3D: its box, or the triangles of its model. -1 = miss.
+// The way from the camera that goes through a point of the image.
+view_ray :: proc(v: ^View, at: Vec2) -> (from, way: Vec3) {
+	x, y := at.x / v.w * 2 - 1, 1 - at.y / v.h * 2
+	return v.pos, vnorm(v.right * (x * v.aspect / v.f) + v.up * (y / v.f) - v.back)
+}
+
+// Distance along the ray to the first triangle of a Mesh3D that would be seen from there. -1 = none.
 ray_hit_mesh :: proc(n: ^Node, origin, dir: Vec3) -> f32 {
-	inv := linalg_inverse(node_global_matrix3(n))
+	world := node_global_matrix3(n)
+	if abs(mat_volume(world)) < 1e-12 { return -1 } // it is so flat that it is not seen
+	inv := linalg_inverse(world)
 	lo := Vec3{inv[0, 0] * origin.x + inv[0, 1] * origin.y + inv[0, 2] * origin.z + inv[0, 3], inv[1, 0] * origin.x + inv[1, 1] * origin.y + inv[1, 2] * origin.z + inv[1, 3], inv[2, 0] * origin.x + inv[2, 1] * origin.y + inv[2, 2] * origin.z + inv[2, 3]}
 	ld := Vec3{inv[0, 0] * dir.x + inv[0, 1] * dir.y + inv[0, 2] * dir.z, inv[1, 0] * dir.x + inv[1, 1] * dir.y + inv[1, 2] * dir.z, inv[2, 0] * dir.x + inv[2, 1] * dir.y + inv[2, 2] * dir.z}
 	lo /= n.size3; ld /= n.size3
@@ -320,14 +322,13 @@ ray_hit_mesh :: proc(n: ^Node, origin, dir: Vec3) -> f32 {
 	}
 	// t is in local units along a non-normalised direction: convert to world distance (ld was not renormalised, so
 	// the parameter is the same in world space as long as `dir` has unit length and the matrices are affine)
-	if n.model == nil { return t0 }
 	best: f32 = -1
 	for i := 0; i + 2 < len(mesh.idx); i += 3 {
 		a := mesh.pos[mesh.idx[i]]
 		e1, e2 := mesh.pos[mesh.idx[i + 1]] - a, mesh.pos[mesh.idx[i + 2]] - a
 		p := vcross(ld, e2)
 		det := vdot(e1, p)
-		if abs(det) < 1e-12 { continue }
+		if !(det > 0) { continue } // it looks away, and what looks away is not drawn
 		s := lo - a
 		u := vdot(s, p) / det
 		q := vcross(s, e1)

@@ -128,6 +128,7 @@ Shading :: struct {
 	glow:       f32,
 	repeat:     Vec2,
 	extra:      bool, // its corners need `b` too
+	mirrored:   bool,
 
 	base:       Vec3,
 	sun, fog:   Vec3, // colour of the sun on it, and of what is far
@@ -150,7 +151,7 @@ find_triangles :: proc(scene: ^Render_Scene, view: ^View, shadow: ^Shadow_View) 
 		if !box_in_view(&m, view) { continue }
 		all := Shading{
 			mesh = m.mesh, o = mat_col(m.world, 3), push = shadow_offset(shadow), bias = shadow_bias(shadow), glow = m.glow, repeat = m.repeat,
-			fog = light.sky_bottom, bands = light.bands, shadow = shadow, map_size = int(shadow.size),
+			fog = light.sky_bottom, bands = light.bands, shadow = shadow, map_size = int(shadow.size), mirrored = m.mirrored,
 		}
 		for axis, i in ([3][2]^Vec3{{&all.x, &all.nx}, {&all.y, &all.ny}, {&all.z, &all.nz}}) {
 			a := mat_col(m.world, i)
@@ -219,6 +220,7 @@ choose_triangles :: proc(data: rawptr, from, to: int) {
 		s, idx := p.of, p.of.mesh.idx[p.from:p.to]
 		for i := 0; i < len(idx); i += 3 {
 			a, b, c := &r3d.corners[s.at + int(idx[i])], &r3d.corners[s.at + int(idx[i + 1])], &r3d.corners[s.at + int(idx[i + 2])]
+			if s.mirrored { b, c = c, b }
 			if a.iz > 0 && b.iz > 0 && c.iz > 0 { add_triangle(&p, s, list.view, a, b, c); continue }
 			if a.iz > 0 || b.iz > 0 || c.iz > 0 { p.cut += 1; r3d.tris[p.first + len(idx) / 3 - p.cut] = {v = {a, b, c}} }
 		}

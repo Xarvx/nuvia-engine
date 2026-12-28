@@ -43,6 +43,7 @@ C_BG_DEEP   :: [4]u8{18, 20, 26, 255}   // inputs, code area
 C_BG_RAISED :: [4]u8{32, 35, 44, 255}   // headers, bars
 C_BORDER    :: [4]u8{46, 50, 62, 255}
 C_EDGE      :: [4]u8{74, 82, 102, 255} // of menus and windows
+C_OVER      :: [4]u8{40, 45, 58, 255}   // the row under the pointer
 C_TEXT      :: [4]u8{228, 232, 242, 255}
 C_TEXT_DIM  :: [4]u8{160, 168, 186, 255}
 C_ACCENT    :: [4]u8{88, 145, 255, 255}
@@ -312,7 +313,7 @@ long_begin :: proc(ctx: ^mu.Context, name: string, count: int, height: i32) -> (
 	l.first = clamp(int(body.y - all.y) / int(height), 0, count)
 	l.last = clamp(int(body.y + body.h - all.y) / int(height) + 1, l.first, count)
 	l.over = -1
-	if ctx.hover_id == l.id { if i := int(ctx.mouse_pos.y - all.y) / int(height); i >= 0 && i < count { l.over = i } }
+	if ctx.hover_id == l.id { l.over = long_at(l, ctx.mouse_pos.x, ctx.mouse_pos.y, count) }
 	return
 }
 
@@ -321,6 +322,33 @@ long_end :: proc(ctx: ^mu.Context) { mu.end_panel(ctx) }
 long_row :: proc(l: Long_List, i: int) -> mu.Rect { return {l.at.x, l.at.y + i32(i) * l.at.h, l.at.w, l.at.h} }
 
 long_pressed :: proc(ctx: ^mu.Context, l: Long_List) -> bool { return ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == l.id }
+
+// The row that is in a place; -1 = none.
+long_at :: proc(l: Long_List, x, y: i32, count: int) -> int {
+	if l.at.h <= 0 || x < l.at.x || x >= l.at.x + l.at.w || y < l.at.y { return -1 }
+	i := int(y - l.at.y) / int(l.at.h)
+	return i < count ? i : -1
+}
+
+// Moves the list as little as it takes for a row to be seen. Before long_end.
+long_show :: proc(ctx: ^mu.Context, l: Long_List, i: int) {
+	c, top := mu.get_current_container(ctx), i32(i) * l.at.h
+	c.scroll.y = min(max(c.scroll.y, top + l.at.h + 2 * ctx.style.padding - c.body.h), top)
+}
+
+// What most rows have: a picture, a name and, at the right and smaller, something more. lit = a part of the name to be seen first.
+row_draw :: proc(ctx: ^mu.Context, r: mu.Rect, icon: mu.Icon, tint: [4]u8, name: string, more := "", chosen := false, over := false, indent: i32 = 0, lit := [2]int{}) {
+	if chosen { mu_fill_round(ctx, r, 5, mu_col(C_ACCENT_BG)) } else if over { mu_fill_round(ctx, r, 5, mu_col(C_OVER)) }
+	if over { ed.cursor = .Hand }
+	font, small := ctx.style.font, mu.Font(&ed.ui.fonts[.Small])
+	x, y := r.x + 30 + indent, r.y + (r.h - ctx.text_height(font)) / 2
+	extra := fit_text(small, more, r.w * 3 / 5)
+	extra_w := extra == "" ? 0 : ctx.text_width(small, extra) + 10
+	mu.draw_icon(ctx, icon, {x - 24, r.y + (r.h - 16) / 2, 16, 16}, mu_col(tint))
+	if lit.y > lit.x { mu_fill_round(ctx, {x + ctx.text_width(font, name[:lit.x]) - 1, r.y + 3, ctx.text_width(font, name[lit.x:lit.y]) + 2, r.h - 6}, 3, {110, 92, 40, 255}) }
+	mu.draw_text(ctx, font, fit_text(font, name, r.x + r.w - extra_w - 8 - x), {x, y}, mu_col(C_TEXT))
+	mu.draw_text(ctx, small, extra, {r.x + r.w - extra_w, r.y + (r.h - ctx.text_height(small)) / 2}, mu_col(C_TEXT_DIM))
+}
 
 // For a list that grows by its end: while the last row is in sight, the ones that come will be too. One goes away by moving it, and
 // comes back by going to the end again.

@@ -21,7 +21,7 @@ Tool :: enum { Hand, Move, Rotate, Scale, Paint } // Hand only navigates: it nev
 Gizmo_Part :: enum { None, AxisX, AxisY, Center, Ring, Corner }
 Cursor_Kind :: enum { Arrow, IBeam, Hand, SizeAll, SizeWE, SizeNS }
 Tab :: enum { Scene, Script, Text }
-Tree_Rect :: struct { node: ^Node, r: mu.Rect }
+Tree_Row :: struct { node: ^Node, depth: i32 }
 Drop_Where :: enum { Before, After, Inside }
 
 Editor :: struct {
@@ -48,7 +48,6 @@ Editor :: struct {
 	clicks: int, clicked_on: uintptr, // those of the left button in a row, as the system counts them, and what the last one was on
 	marq_a, marq_b: [2]i32, // rectangle selection: start and current mouse (screen)
 	marq_add:   bool,
-	grab_off:   Vec2, // world offset between mouse and node origin while moving
 
 	history:    History, // of the scene
 	changed:    bool,    // something that is not there yet
@@ -57,8 +56,9 @@ Editor :: struct {
 	files:      []string,   // of the project, in the order of the panel (files.odin)
 	files_rev:  int,        // another one each time they are looked for
 	file_rows:  []File_Row,
-	files_body: mu.Rect,
-	file_rects, file_rects_prev: [dynamic]File_Rect,
+	files_shown: [dynamic]^File_Row, // those that are not in a closed folder, as they were drawn the last time
+	files_list:  Long_List,
+	files_body:  mu.Rect,            // where they are seen
 	later:      [dynamic]Cmd, // for the end of the frame (scene_edit.odin), and the scene to open then
 	want_open:  string,
 	want_node:  string, // the one to choose in it
@@ -90,14 +90,12 @@ Editor :: struct {
 	cursor:     Cursor_Kind, // wanted this frame (reset every frame, applied at the end)
 	cursors:    [Cursor_Kind]^SDL.Cursor,
 	cursor_now: Cursor_Kind,
-	tool_a:     f32,   // start angle / distance
-	tool_b:     f32,   // start rotation
-	tool_scale: Vec2,  // start scale
 	paint_tile: int,   // TileMap paint tool: tile id (Shift+click erases)
 
 	// scene tree drag & drop
-	tree_rects:      [dynamic]Tree_Rect, // filled while building the UI (this frame)
-	tree_rects_prev: [dynamic]Tree_Rect, // last frame: used for hit-testing
+	tree_rows:  [dynamic]Tree_Row, // the ones there were the last time, also those that are scrolled out of sight
+	tree_list:  Long_List,         // where they are
+	tree_body:  mu.Rect,           // and where they are seen
 	dnd_node:   ^Node,
 	chip:       string, // what the label that follows the pointer says while something is dragged (propdrag.odin)
 	chip_pos:   [2]i32,
@@ -113,12 +111,9 @@ Editor :: struct {
 	events:     [dynamic]Event_Entry,
 	events_follow: Follow,
 	ev_specific: bool, // a specific event was logged for the pending edit (skip the generic "edited")
-	drag_prev:  Drag_Mode,
 	tree_folded: map[^Node]bool, // what was asked for; the rest, as is_folded says
-	tree_body:  mu.Rect,         // where the rows are seen
 	tree_filter: [64]u8,
 	tree_filter_len: int,
-	tree_query: string,
 	tree_sel_seen: ^Node,
 	collapsed:  map[string]bool, // folders collapsed in the Files tree
 	settings:   Settings,
@@ -242,7 +237,7 @@ frame :: proc() {
 		if layout_event(&e, w, h) { continue }
 		ui_event(&ed.ui, &e, over_vp)
 	}
-	swap_tree_rects()
+	swap_prop_rects()
 	if ed.tab != .Script { ed.code_focus = false }
 	SDL.SetWindowTitle(engine.g.window, fmt.ctprintf("Nuvia Editor - %s - %s%s", engine.g.project.name, ed.scene_path, ed.dirty ? "*" : ""))
 
@@ -311,9 +306,7 @@ wheel_event :: proc(notches: i32, script_tab: bool, mx, my: i32) {
 	switch {
 	case script_tab: code_wheel(ed.doc, notches, mx, my)
 	case ed.tab != .Scene:
-	case ed.is3d:
-		ed.cam3_dist = clamp(ed.cam3_dist * (notches > 0 ? 0.88 : 1.14), 0.5, 200)
-		ed.cam3_moving_until = SDL.GetTicks64() + 250
+	case ed.is3d: cam3_zoom(notches > 0)
 	case: zoom_at({f32(mx), f32(my)}, notches > 0 ? 1.15 : 1 / 1.15)
 	}
 }
@@ -371,7 +364,7 @@ shortcut :: proc(sym: SDL.Keycode) -> bool {
 	#partial switch sym {
 	case .ESCAPE:
 		switch {
-		case dialog_close():
+		case dialog_close(), grip_cancel():
 		case fd.on || pd.on || ed.dnd_node != nil: fd.on, fd.active, pd.on, pd.active, ed.dnd_node, ed.dnd_active = false, false, false, false, nil, false // nothing is dropped
 		case writing != 0: writing_off = true; mu.set_focus(ctx, 0) // what was written is not wanted
 		case: mu.set_focus(ctx, 0)
@@ -396,18 +389,18 @@ shortcut :: proc(sym: SDL.Keycode) -> bool {
 	case .R: if !typing && !ctrl { ed.tool = .Scale }
 	case .B: if !typing && !ctrl { ed.tool = .Paint }
 	case .LEFT, .RIGHT, .UP, .DOWN:
-		n := ed.selected
-		if !typing && n != nil && engine.is_2d(n) {
+		if n := ed.selected; !typing && ed.tab == .Scene && ed.drag == .None && n != nil && !n.locked && engine.is_2d(n) {
 			step: f32 = SNAP_VALUES[ed.snap_idx] > 0 ? SNAP_VALUES[ed.snap_idx] * (shift ? 4 : 1) : (shift ? 10 : 1)
-			d := Vec2{}
+			by: Vec3
 			#partial switch sym {
-			case .LEFT:  d.x = -step
-			case .RIGHT: d.x = step
-			case .UP:    d.y = -step
-			case .DOWN:  d.y = step
+			case .LEFT:  by.x = -step
+			case .RIGHT: by.x = step
+			case .UP:    by.y = -step
+			case .DOWN:  by.y = step
 			}
-			n.position += d
-			mark_changed()
+			grip_take()
+			grip_move(by)
+			grip_drop()
 		}
 	}
 	return false

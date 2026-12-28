@@ -281,7 +281,7 @@ card :: proc(ctx: ^mu.Context, id_of: string, icon: mu.Icon, tint: [4]u8, label,
 	id := mu.get_id(ctx, id_of)
 	mu.update_control(ctx, id, r, {})
 	hov := !off && ctx.hover_id == id
-	mu_fill_round(ctx, r, 6, mu_col(selected ? C_ACCENT_BG : hov ? {40, 45, 58, 255} : C_CARD))
+	mu_fill_round(ctx, r, 6, mu_col(selected ? C_ACCENT_BG : hov ? C_OVER : C_CARD))
 	if hov { ed.cursor = .Hand }
 	mu.push_clip_rect(ctx, {r.x, r.y, r.w - 8, r.h})
 	mu.draw_icon(ctx, icon, {r.x + 14, r.y + (r.h - 22) / 2, 22, 22}, mu_col(off ? {90, 95, 108, 255} : tint))

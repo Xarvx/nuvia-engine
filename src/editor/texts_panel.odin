@@ -192,7 +192,7 @@ grid :: proc(ctx: ^mu.Context) {
 	for r, k in rows[first:last] {
 		i := first + k
 		at := mu.Rect{body.x, all.y + HEAD + i32(i) * ROW, KEYS, ROW}
-		mu.draw_rect(ctx, at, mu_col(i == tr.row ? {44, 52, 74, 255} : row == i ? {40, 45, 58, 255} : {30, 33, 42, 255}))
+		mu.draw_rect(ctx, at, mu_col(i == tr.row ? {44, 52, 74, 255} : row == i ? C_OVER : {30, 33, 42, 255}))
 		room: i32 = KEYS - 16
 		if r.form != "" { fw := ctx.text_width(small, r.form); room -= fw + 8; mu.draw_text(ctx, small, r.form, {at.x + KEYS - 8 - fw, at.y + middle + 1}, mu_col(C_TEXT_DIM)) }
 		if k == 0 || rows[i - 1].entry != r.entry { mu.draw_text(ctx, font, fit_text(font, one_line(t.entries[r.entry].key), room), {at.x + 8, at.y + middle}, mu_col(C_TEXT)) }
@@ -366,7 +366,7 @@ used_line :: proc(ctx: ^mu.Context, key: string) {
 		font := mu.Font(&ed.ui.fonts[.Small])
 		at = {x, r.y, ctx.text_width(font, text) + 12, r.h}
 		mu.update_control(ctx, id, at, {})
-		if ctx.hover_id == id { mu_fill_round(ctx, at, 4, mu_col({40, 45, 58, 255})); ed.cursor = .Hand }
+		if ctx.hover_id == id { mu_fill_round(ctx, at, 4, mu_col(C_OVER)); ed.cursor = .Hand }
 		mu.draw_text(ctx, font, text, {x + 6, r.y + (r.h - ctx.text_height(font)) / 2}, mu_col({130, 180, 255, 255}))
 		return ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id, at
 	}
@@ -383,7 +383,8 @@ used_line :: proc(ctx: ^mu.Context, key: string) {
 	if menu_begin(ctx, "texts_uses", 260) {
 		for u, i in uses {
 			mu.push_id(ctx, uintptr(i))
-			chosen := menu_item(ctx, file_ic(u.file), use_label(u))
+			icon, _ := file_icon(u.file)
+			chosen := menu_item(ctx, icon, use_label(u))
 			mu.pop_id(ctx)
 			if chosen { use_open(u); break }
 		}
@@ -465,15 +466,19 @@ texts_side :: proc(ctx: ^mu.Context, height: i32) {
 	if side_header(ctx, T("LANGUAGE FILES"), T("New language file...")) { open_name_dialog(.New_Lang, dir = "lang") }
 	ready := texts_ready()
 	files := texts_files()
-	mu.layout_row(ctx, {-1}, clamp(i32(len(files)) * 31 + 12, 43, height * 35 / 100))
-	mu.begin_panel(ctx, "side_lang")
+	mu.layout_row(ctx, {-1}, clamp(i32(len(files)) * 26 + 12, 43, height * 35 / 100))
+	l := long_begin(ctx, "side_lang", len(files), 26)
 	if len(files) == 0 { mu.layout_row(ctx, {-1}, 26); mu.label(ctx, T("No translation file yet.")) }
-	for f in files {
+	for i in l.first ..< l.last {
+		f, r := files[i], long_row(l, i)
 		open := ready && f.path == tr.path
-		if list_row(ctx, f.path, IC_GLOBE, f.used ? {120, 220, 170, 255} : C_TEXT_DIM, base_name(f.path), open, !f.used, open && texts_dirty() ? "*" : "") && !open { texts_open(f.path); break }
-		if right_clicked(ctx, mu.get_id(ctx, f.path)) { open_ctx(.File, nil, f.path) }
+		row_draw(ctx, r, IC_GLOBE, f.used ? {120, 220, 170, 255} : C_TEXT_DIM, base_name(f.path), f.used ? "" : T("not in use"), open, i == l.over)
+		if open && texts_dirty() { row_unsaved(ctx, r) }
 	}
-	mu.end_panel(ctx)
+	if l.over >= 0 && right_clicked(ctx, l.id) { open_ctx(.File, nil, files[l.over].path) }
+	wanted := long_pressed(ctx, l) && !(ready && files[l.over].path == tr.path) ? files[l.over].path : ""
+	long_end(ctx)
+	if wanted != "" { texts_open(wanted) }
 	if tr.table == nil { return }
 	if side_header(ctx, T("LANGUAGES"), T("New language...")) { ask_language() }
 	if code, ok := pick_take("texts_language"); ok { if code == "" { open_name_dialog(.New_Language) } else { texts_add_language(code) } }
@@ -498,7 +503,7 @@ language_row :: proc(ctx: ^mu.Context, code: string, column: int) {
 	if column >= 0 { mu.update_control(ctx, id, row, {}) }
 	mu.update_control(ctx, eye_id, eye, {})
 	over := ctx.hover_id == id && column >= 0
-	if column >= 0 && code == tr.at.lang { mu_fill_round(ctx, row, 4, mu_col(C_ACCENT_BG)) } else if over { mu_fill_round(ctx, row, 4, mu_col({40, 45, 58, 255})) }
+	if column >= 0 && code == tr.at.lang { mu_fill_round(ctx, row, 4, mu_col(C_ACCENT_BG)) } else if over { mu_fill_round(ctx, row, 4, mu_col(C_OVER)) }
 	font, small := ctx.style.font, mu.Font(&ed.ui.fonts[.Small])
 	y := r.y + (r.h - ctx.text_height(font)) / 2
 	taken := column >= 0 ? missing_mark(ctx, row, column) : 0

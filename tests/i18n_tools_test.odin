@@ -431,6 +431,14 @@ codes_of_languages :: proc(t: ^testing.T) {
 }
 
 @(test)
+the_text_of_a_line :: proc(t: ^testing.T) {
+	TEXT :: "# the texts\nlanguages = en, es\n\n[start]\nen = Start\nes = Empezar\n\n[Hello [you]]\nes = Hola\n[two\\nlines]\nes = dos\n"
+	for key, i in ([?]string{"", "", "", "start", "start", "start", "start", "Hello [you]", "Hello [you]", "two\nlines", "two\nlines"}) {
+		testing.expectf(t, engine.nlf_key_at(TEXT, i + 1) == key, "line %d: %q, not %q", i + 1, engine.nlf_key_at(TEXT, i + 1), key)
+	}
+}
+
+@(test)
 nothing_is_lost_in_a_table :: proc(t: ^testing.T) {
 	src := "# Nuvia Language File - edit with any text editor (docs/I18N.md)\n# of my game\nnlf = 1\nlanguages = en, es\n\n# ---- menus ----\n; two lines\n[Press A\\nto start]\nen = \\sScore:\\s\nes = \\\"\"\"yes\"\"\"\n\n[b]\nen = C:\\\\new\\q\n\n# the end\n"
 	tab := engine.nlf_parse(src, "t.nlf")

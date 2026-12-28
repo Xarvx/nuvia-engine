@@ -5,7 +5,7 @@ import SDL "vendor:sdl2"
 import "../engine"
 
 // 3D view of the Scene tab: shown when the scene contains 3D nodes. Right-drag = orbit, middle-drag = pan,
-// wheel = zoom, click = select (rays against mesh boxes), F = re-centre on the selection.
+// wheel = zoom, click = select (the meshes themselves, and the lines of what has none), F = look at what is chosen.
 
 Vec3 :: [3]f32
 
@@ -16,95 +16,221 @@ scene_is_3d :: proc(n: ^Node) -> bool {
 	return false
 }
 
+node_place3 :: proc(n: ^Node) -> Vec3 { return engine.mat_col(engine.node_global_matrix3(n), 3) }
+
+// ---------------- its camera ----------------
+
 cam3_fill :: proc(c: ^Node) {
 	engine.node_init_defaults(c, .Camera3D)
 	y, p := ed.cam3_yaw * engine.DEG, ed.cam3_pitch * engine.DEG
 	c.pos3 = ed.cam3_target + Vec3{math.sin(y) * math.cos(p), math.sin(p), math.cos(y) * math.cos(p)} * ed.cam3_dist
 	c.rot3 = engine.look_rotation(c.pos3, ed.cam3_target, {0, 1, 0})
+	c.near_clip, c.far_clip = max(ed.cam3_dist * 0.004, 0.005), max(c.far_clip, ed.cam3_dist * 6)
+}
+
+// What it sees, from the corner of the view.
+view3 :: proc() -> engine.View {
+	cam: Node
+	cam3_fill(&cam)
+	return engine.camera_view(&cam, int(ed.viewport.w), int(ed.viewport.h))
 }
 
 cam3_reset :: proc() {
 	ed.cam3_yaw, ed.cam3_pitch, ed.cam3_dist, ed.cam3_target = 30, 25, 12, {0, 1, 0}
 }
 
+CAM3_NEAREST, CAM3_FARTHEST :: 0.5, 2000
+
+cam3_zoom :: proc(closer: bool) {
+	ed.cam3_dist = clamp(ed.cam3_dist * (closer ? 0.88 : 1.14), CAM3_NEAREST, CAM3_FARTHEST)
+	ed.cam3_moving_until = SDL.GetTicks64() + 250
+}
+
+// Looks at some nodes, with all they have inside, from as far as it takes. Without any, at the whole scene.
+cam3_fit :: proc(chosen: []^Node) {
+	Area :: struct { lo, hi: Vec3, marks: bool }
+	grow :: proc(n: ^Node, a: ^Area) {
+		add :: proc(p: Vec3, a: ^Area) { for k in 0 ..< 3 { a.lo[k], a.hi[k] = min(a.lo[k], p[k]), max(a.hi[k], p[k]) } }
+		if engine.is_3d(n) {
+			edges := edges3(n)
+			for e in edges { add(e[0], a); add(e[1], a) }
+			if len(edges) == 0 && a.marks && n.kind != .Sky3D { add(node_place3(n), a) }
+		}
+		for c in n.children { if !c.freed && c.visible { grow(c, a) } }
+	}
+	look_at :: proc(nodes: []^Node) -> bool {
+		for marks in ([2]bool{false, true}) { // see fit_selection
+			a := Area{{max(f32), max(f32), max(f32)}, {min(f32), min(f32), min(f32)}, marks}
+			for n in nodes { grow(n, &a) }
+			if a.lo.x > a.hi.x { continue }
+			size := engine.vlen(a.hi - a.lo)
+			ed.cam3_target = (a.lo + a.hi) / 2
+			ed.cam3_dist = size > 0 ? clamp(size * 0.95, 2, CAM3_FARTHEST) : clamp(ed.cam3_dist, 2, 12)
+			return true
+		}
+		return false
+	}
+	if look_at(chosen) { return }
+	if root := scene_root(); root != nil && look_at({root}) { return }
+	cam3_reset() // there is nothing to look at
+}
+
+// ---------------- the mouse ----------------
+
 viewport3d_input :: proc(over_vp: bool, mx, my: i32) {
 	@(static) prev: [2]i32
 	@(static) prev_left: bool
 	buttons := mouse_state(nil, nil)
 	left := buttons & u32(SDL.BUTTON_LMASK) != 0
+	pressed := left && !prev_left
+	moved := [2]f32{f32(mx - prev.x), f32(my - prev.y)}
+	prev, prev_left = {mx, my}, left
 	orbit := buttons & u32(SDL.BUTTON_RMASK) != 0
 	pan := buttons & u32(SDL.BUTTON_MMASK) != 0
-	shift := ed.shift_down
-	if ed.tool == .Hand && left { if shift { pan = true } else { orbit = true } } // Hand: left-drag navigates only
+	if ed.tool == .Hand && left { if ed.shift_down { pan = true } else { orbit = true } } // Hand: left-drag navigates only
 	if ed.tool == .Hand && over_vp { ed.cursor = .Hand }
 	if ed.drag == .Marquee {
 		if left { ed.marq_b = {mx, my} } else { marquee_finish_3d(); ed.drag = .None }
-		prev, prev_left = {mx, my}, left
 		return
 	}
-	if g3_input(over_vp, mx, my, left, left && !prev_left) { prev = {mx, my}; prev_left = left; return }
-	dx, dy := f32(mx - prev.x), f32(my - prev.y)
-	if over_vp && ed.drag == .None {
-		if orbit || pan { ed.cam3_moving_until = SDL.GetTicks64() + 250 }
+	v := view3()
+	at := Vec2{f32(mx - ed.viewport.x), f32(my - ed.viewport.y)}
+	if g3_input(&v, at, over_vp, left, pressed) || !over_vp || ed.drag != .None { return }
+	switch {
+	case orbit || pan:
+		if moved == {} { return }
+		ed.cam3_moving_until = SDL.GetTicks64() + 250
 		if orbit {
-			ed.cam3_yaw -= dx * 0.4
-			ed.cam3_pitch = clamp(ed.cam3_pitch + dy * 0.4, -89, 89)
-		} else if pan {
-			c: Node; cam3_fill(&c)
-			m := engine.node_global_matrix3(&c)
-			k := ed.cam3_dist * 0.0016
-			ed.cam3_target += (-engine.mat_col(m, 0) * dx + engine.mat_col(m, 1) * dy) * k
-		} else if left && !prev_left && ed.tool != .Hand {
-			c: Node; cam3_fill(&c)
-			vp := ed.viewport
-			o, d := engine.camera_ray(&c, f32(vp.w), f32(vp.h), f32(mx - vp.x), f32(my - vp.y))
-			hit := pick_level(pick3d(scene_root(), &c, o, d, f32(vp.w), f32(vp.h), f32(mx - vp.x), f32(my - vp.y)), ed.clicks == 2)
-			if hit == nil { marquee_begin(mx, my, ed.click_ctrl || ed.click_shift) } else if ed.click_ctrl || ed.click_shift { sel_click(hit, ed.click_ctrl, false) } else {
-				if !in_multi(hit) { clear(&sel_multi) }
-				ed.selected = hit
-			}
+			ed.cam3_yaw -= moved.x * 0.4
+			ed.cam3_pitch = clamp(ed.cam3_pitch + moved.y * 0.4, -89, 89)
+		} else { ed.cam3_target += (v.up * moved.y - v.right * moved.x) * (ed.cam3_dist * 0.0016) }
+	case pressed && ed.tool != .Hand:
+		hit, _ := pick3d(&v, at)
+		hit = pick_level(hit, ed.clicks == 2)
+		switch {
+		case hit == nil: marquee_begin(mx, my, ed.click_ctrl || ed.click_shift)
+		case ed.click_ctrl || ed.click_shift: sel_click(hit, true, false) // one more, or one less
+		case: clear(&sel_multi); ed.selected = hit
 		}
 	}
-	prev = {mx, my}
-	prev_left = left
 }
 
 // What there is under the pointer: the node a click would choose, and the place: on it, on the ground, or in front of the camera.
 view3d_at :: proc(mx, my: i32) -> (under: ^Node, place: Vec3) {
-	cam: Node; cam3_fill(&cam)
-	vp := ed.viewport
-	w, h, x, y := f32(vp.w), f32(vp.h), f32(mx - vp.x), f32(my - vp.y)
-	o, d := engine.camera_ray(&cam, w, h, x, y)
-	under = pick3d(scene_root(), &cam, o, d, w, h, x, y)
-	t := ed.cam3_dist
-	if under != nil && under.kind == .Mesh3D { t = engine.ray_hit_mesh(under, o, d) } else if d.y != 0 && -o.y / d.y > 0 && -o.y / d.y < 500 { t = -o.y / d.y }
-	place = o + d * t
+	v := view3()
+	at := Vec2{f32(mx - ed.viewport.x), f32(my - ed.viewport.y)}
+	far: f32
+	under, far = pick3d(&v, at)
+	from, way := engine.view_ray(&v, at)
+	if under == nil || under.kind != .Mesh3D {
+		far = ed.cam3_dist
+		if way.y != 0 && -from.y / way.y > 0 && -from.y / way.y < 40 * ed.cam3_dist { far = -from.y / way.y }
+	}
+	place = from + way * far
 	for &c in place { c = math.round(c * 100) / 100 }
 	return pick_level(under, false), place
 }
 
-pick3d :: proc(root: ^Node, cam: ^Node, o, d: Vec3, w, h, px, py: f32) -> ^Node {
-	best: ^Node
-	best_t: f32 = 1e9
-	walk :: proc(n: ^Node, cam: ^Node, o, d: Vec3, w, h, px, py: f32, best: ^^Node, best_t: ^f32) {
-		if !n.visible || (n.locked && n.scene_path != "") { return } // see pick
+// The node that is seen at a place of the view, and how far it is. What is hidden is not there; a scene that is locked, neither.
+pick3d :: proc(v: ^engine.View, at: Vec2) -> (best: ^Node, far: f32) {
+	Look :: struct { v: ^engine.View, at: Vec2, from, way: Vec3, best: ^Node, far: f32 }
+	try :: proc(l: ^Look, n: ^Node, far: f32) { if far >= 0 && far < l.far { l.best, l.far = n, far } }
+	walk :: proc(l: ^Look, n: ^Node) {
+		if n.freed || !n.visible || (n.locked && n.scene_path != "") { return } // see pick
 		if !n.locked && engine.is_3d(n) {
-			if n.kind == .Mesh3D {
-				if t := engine.ray_hit_mesh(n, o, d); t >= 0 && t < best_t^ { best^, best_t^ = n, t }
-			} else if n.kind != .Node3D || len(n.children) == 0 {
-				p := engine.mat_col(engine.node_global_matrix3(n), 3)
-				if sp, ok := engine.project_point(cam, w, h, p); ok {
-					if abs(sp.x - px) < 14 && abs(sp.y - py) < 14 {
-						t := engine.vlen(p - o)
-						if t < best_t^ { best^, best_t^ = n, t }
-					}
+			if n.kind == .Mesh3D { try(l, n, engine.ray_hit_mesh(n, l.from, l.way)) } else {
+				edges := edges3(n)
+				for e in edges {
+					a, b, ok := engine.view_line(l.v, e[0], e[1])
+					if !ok || dist_to_segment(l.at, a, b) > 6 { continue }
+					ab := b - a
+					along := clamp(((l.at.x - a.x) * ab.x + (l.at.y - a.y) * ab.y) / max(ab.x * ab.x + ab.y * ab.y, 1e-6), 0, 1)
+					try(l, n, engine.vlen(e[0] + (e[1] - e[0]) * along - l.v.pos))
+				}
+				if len(edges) == 0 && has_mark3(n) {
+					p := node_place3(n)
+					if m, ok := engine.view_point(l.v, p); ok && abs(m.x - l.at.x) < 14 && abs(m.y - l.at.y) < 14 { try(l, n, engine.vlen(p - l.v.pos)) }
 				}
 			}
 		}
-		for c in n.children { walk(c, cam, o, d, w, h, px, py, best, best_t) }
+		for c in n.children { walk(l, c) }
 	}
-	if root != nil { walk(root, cam, o, d, w, h, px, py, &best, &best_t) }
-	return best
+	l := Look{v = v, at = at, far = 1e9}
+	l.from, l.way = engine.view_ray(v, at)
+	if root := scene_root(); root != nil { walk(&l, root) }
+	return l.best, l.far
+}
+
+// ---------------- the lines of what has no picture ----------------
+
+// The edges of what a node takes up: of its shape, or the box around its model. Most of them have none.
+edges3 :: proc(n: ^Node) -> [][2]Vec3 {
+	Edges :: [dynamic][2]Vec3
+	line :: proc(e: ^Edges, a, b: Vec3) { append(e, [2]Vec3{a, b}) }
+	// a and b are its two radiuses. part = how much of it, of a whole one
+	ring :: proc(e: ^Edges, o, a, b: Vec3, part: f32 = 1) {
+		count := int(24 * part)
+		for i in 0 ..< count {
+			s, t := f32(i) / 12 * math.PI, f32(i + 1) / 12 * math.PI
+			line(e, o + a * math.cos(s) + b * math.sin(s), o + a * math.cos(t) + b * math.sin(t))
+		}
+	}
+	e := make(Edges, context.temp_allocator)
+	if n.kind != .Mesh3D && n.kind != .Zone3D && n.kind != .Walker3D { return nil }
+	if n.kind == .Walker3D { // it stays upright, whatever it is in
+		radius, height := engine.walker3d_sizes(n)
+		x, y, z := Vec3{radius, 0, 0}, Vec3{0, radius, 0}, Vec3{0, 0, radius}
+		low := node_place3(n) + y
+		high := low + {0, height - 2 * radius, 0}
+		for o in ([2]Vec3{low, high}) { ring(&e, o, x, z) }
+		for side in ([4]Vec3{x, -x, z, -z}) { line(&e, low + side, high + side) }
+		for a in ([2]Vec3{x, z}) { ring(&e, high, a, y, 0.5); ring(&e, low, a, -y, 0.5) }
+		return e[:]
+	}
+	m := engine.node_global_matrix3(n)
+	lo, hi := engine.node_box(n)
+	middle, half := (lo + hi) / 2, (hi - lo) / 2
+	x, y, z := engine.mat_col(m, 0), engine.mat_col(m, 1), engine.mat_col(m, 2)
+	o := engine.mat_col(m, 3) + x * middle.x + y * middle.y + z * middle.z
+	x *= half.x; y *= half.y; z *= half.z
+	switch n.kind == .Mesh3D ? engine.Mesh_Shape.Box : n.shape {
+	case .Box:
+		for a in ([4]Vec3{y + z, y - z, -y + z, -y - z}) { line(&e, o + a - x, o + a + x) }
+		for a in ([4]Vec3{x + z, x - z, -x + z, -x - z}) { line(&e, o + a - y, o + a + y) }
+		for a in ([4]Vec3{x + y, x - y, -x + y, -x - y}) { line(&e, o + a - z, o + a + z) }
+	case .Sphere: ring(&e, o, x, y); ring(&e, o, y, z); ring(&e, o, z, x)
+	case .Cylinder:
+		ring(&e, o + y, x, z); ring(&e, o - y, x, z)
+		for side in ([4]Vec3{x, -x, z, -z}) { line(&e, o + side - y, o + side + y) }
+	case .Cone:
+		ring(&e, o - y, x, z)
+		for side in ([4]Vec3{x, -x, z, -z}) { line(&e, o + side - y, o + y) }
+	case .Plane:
+		c := [4]Vec3{o - x - z, o + x - z, o + x + z, o - x + z}
+		for i in 0 ..< 4 { line(&e, c[i], c[(i + 1) % 4]) }
+	}
+	return e[:]
+}
+
+// Is there a mark in its place? Nothing else of it is seen.
+@(private = "file")
+has_mark3 :: proc(n: ^Node) -> bool {
+	#partial switch n.kind {
+	case .Camera3D, .Sun3D, .Lamp3D, .Joint3D: return true
+	case .Node3D: return len(n.children) == 0
+	}
+	return false
+}
+
+// ---------------- the drawing ----------------
+
+// A line of the world. down = so many pixels lower.
+line3 :: proc(v: ^engine.View, a, b: Vec3, c: [4]u8, down: f32 = 0) {
+	p, q, ok := engine.view_line(v, a, b)
+	if !ok { return }
+	corner := Vec2{f32(ed.viewport.x), f32(ed.viewport.y) + down}
+	SDL.SetRenderDrawColor(engine.g.renderer, c.r, c.g, c.b, c.a)
+	line(p + corner, q + corner)
 }
 
 anim3_last: u64
@@ -128,7 +254,8 @@ draw_viewport3d :: proc() {
 	SDL.SetRenderDrawColor(r, 36, 38, 46, 255)
 	SDL.RenderFillRect(r, &vp)
 	SDL.RenderSetClipRect(r, &vp)
-	cam: Node; cam3_fill(&cam)
+	cam: Node
+	cam3_fill(&cam)
 	anim3_preview()
 	// While the camera is moving the scene is drawn at a lower resolution (the software rasteriser's cost is per pixel):
 	// navigation stays fluid and the full quality returns a moment after it stops.
@@ -136,130 +263,94 @@ draw_viewport3d :: proc() {
 	if SDL.GetTicks64() < ed.cam3_moving_until { scale = min(scale, 0.3) }
 	engine.render_3d(&cam, &vp, int(vp.w), int(vp.h), scale)
 
-	w, h := f32(vp.w), f32(vp.h)
-	seg :: proc(cam: ^Node, vp: SDL.Rect, w, h: f32, a, b: Vec3, col: [4]u8, dy: f32 = 0) {
-		pa, pb, ok := engine.project_segment(cam, w, h, a, b)
-		if !ok { return }
-		SDL.SetRenderDrawColor(engine.g.renderer, col.r, col.g, col.b, col.a)
-		SDL.RenderDrawLineF(engine.g.renderer, pa.x + f32(vp.x), pa.y + f32(vp.y) + dy, pb.x + f32(vp.x), pb.y + f32(vp.y) + dy)
-	}
-	// ground grid: thin lines every unit, stronger every 5, bold coloured X / Z axes; lines are cut into pieces
-	// whose opacity fades with distance from the origin so the far end melts into the background
+	v := view3()
 	SDL.SetRenderDrawBlendMode(r, .BLEND)
-	EXT :: 24
-	PIECES :: 8
-	fade_line :: proc(cam: ^Node, vp: SDL.Rect, w, h: f32, a, b: Vec3, col: [4]u8, seg: proc(cam: ^Node, vp: SDL.Rect, w, h: f32, a, b: Vec3, col: [4]u8, dy: f32)) {
-		for k in 0 ..< PIECES {
-			p0 := a + (b - a) * (f32(k) / PIECES)
-			p1 := a + (b - a) * (f32(k + 1) / PIECES)
-			mid := (p0 + p1) * 0.5
-			fade := clamp(1 - math.sqrt(mid.x * mid.x + mid.z * mid.z) / EXT, 0, 1)
-			c := col
-			c.a = u8(f32(col.a) * (0.25 + 0.75 * fade))
-			seg(cam, vp, w, h, p0, p1, {18, 22, 40, u8(f32(c.a) * 0.7)}, 1) // dark edge so the line reads on light floors too
-			seg(cam, vp, w, h, p0, p1, c, 0)
+	draw_ground(&v)
+	if root := scene_root(); root != nil { draw_overlays3(&v, root) }
+	if n := ed.selected; n != nil && !n.freed && engine.is_3d(n) {
+		if g3_active_tool() { draw_gizmo3d(&v, n) } else { // its own axes
+			m := engine.node_global_matrix3(n)
+			for c, i in AXIS_COLORS { line3(&v, engine.mat_col(m, 3), engine.mat_col(m, 3) + engine.vnorm(engine.mat_col(m, i)), c) }
 		}
 	}
-	for i in -EXT ..= EXT {
-		f := f32(i)
-		if i == 0 { continue }
-		col := [4]u8{190, 200, 225, 70}
-		if i % 5 == 0 { col = {210, 220, 245, 135} }
-		fade_line(&cam, vp, w, h, {f, 0, -EXT}, {f, 0, EXT}, col, seg)
-		fade_line(&cam, vp, w, h, {-EXT, 0, f}, {EXT, 0, f}, col, seg)
-	}
-	for o in ([?]f32{-0.02, 0, 0.02}) { // 3 parallel lines = a bold axis
-		fade_line(&cam, vp, w, h, {-EXT, 0, o}, {EXT, 0, o}, {255, 96, 96, 235}, seg)
-		fade_line(&cam, vp, w, h, {o, 0, -EXT}, {o, 0, EXT}, {96, 150, 255, 235}, seg)
-	}
-
-	if sel := ed.selected; sel != nil && engine.is_3d(sel) {
-		gm := engine.node_global_matrix3(sel)
-		o := engine.mat_col(gm, 3)
-		if sel.kind == .Mesh3D || sel.kind == .Zone3D {
-			for i in 0 ..< 8 {
-				for bit in ([]int{1, 2, 4}) {
-					if i & bit == 0 { seg(&cam, vp, w, h, engine.node_box_corner(sel, gm, i), engine.node_box_corner(sel, gm, i | bit), {255, 190, 90, 255}) }
-				}
-			}
-		}
-		ax := engine.vnorm(engine.mat_col(gm, 0)); ay := engine.vnorm(engine.mat_col(gm, 1)); az := engine.vnorm(engine.mat_col(gm, 2))
-		if g3_active_tool() { draw_gizmo3d(&cam, vp, w, h, sel) } else {
-		// local axes
-		seg(&cam, vp, w, h, o, o + ax, {255, 90, 90, 255})
-		seg(&cam, vp, w, h, o, o + ay, {110, 230, 110, 255})
-		seg(&cam, vp, w, h, o, o + az, {100, 150, 255, 255})
-		}
-		if sel.kind == .Camera3D || sel.kind == .Sun3D { // where it looks
-			seg(&cam, vp, w, h, o, o - az * 2.5, {255, 230, 120, 255})
-		}
-	}
-	if sel := ed.selected; sel != nil && sel.kind == .Lamp3D { // how far it reaches
-		o := engine.mat_col(engine.node_global_matrix3(sel), 3)
-		STEPS :: 40
-		for plane in 0 ..< 3 {
-			at :: proc(o: Vec3, r: f32, plane, i: int) -> Vec3 {
-				a := f32(i) / STEPS * 2 * math.PI
-				p: Vec3
-				p[plane], p[(plane + 1) % 3] = math.cos(a) * r, math.sin(a) * r
-				return o + p
-			}
-			for i in 0 ..< STEPS { seg(&cam, vp, w, h, at(o, sel.radius, plane, i), at(o, sel.radius, plane, i + 1), {255, 190, 90, 130}) }
-		}
-	}
-	// every camera / sun / lamp gets a small marker so they can be found in an empty-looking scene
-	if root := scene_root(); root != nil { draw_markers3d(root, &cam, vp, w, h) }
 	SDL.RenderSetClipRect(r, nil)
 }
 
-// Joint3D: a cross, lines to the bodies it ties, and its axis (hinge: y, slider: x).
-draw_joint3d :: proc(n: ^Node, cam: ^Node, vp: SDL.Rect, w, h: f32) {
-	r := engine.g.renderer
-	seg :: proc(cam: ^Node, vp: SDL.Rect, w, h: f32, a, b: Vec3) {
-		if pa, pb, ok := engine.project_segment(cam, w, h, a, b); ok { SDL.RenderDrawLineF(engine.g.renderer, pa.x + f32(vp.x), pa.y + f32(vp.y), pb.x + f32(vp.x), pb.y + f32(vp.y)) }
+// The ground where the camera looks: a line for each unit, a stronger one every five, and the axes x and z of the world. From
+// farther away they are five times more apart. All of them fade away, so that the ground has no edge.
+@(private = "file")
+draw_ground :: proc(v: ^engine.View) {
+	SIDE, PIECES :: 24, 8 // lines to each side, and pieces of a line: each one has its own colour
+	step: f32 = 1
+	for ed.cam3_dist > 30 * step { step *= 5 }
+	middle := Vec3{math.round(ed.cam3_target.x / (5 * step)) * 5 * step, 0, math.round(ed.cam3_target.z / (5 * step)) * 5 * step}
+	Ground :: struct { v: ^engine.View, middle: Vec3, reach: f32 }
+	faded :: proc(g: ^Ground, a, b: Vec3, c: [4]u8) {
+		for k in 0 ..< PIECES {
+			p, q := a + (b - a) * (f32(k) / PIECES), a + (b - a) * (f32(k + 1) / PIECES)
+			left := clamp(1.15 - engine.vlen((p + q) / 2 - g.middle) / g.reach, 0, 1)
+			if left == 0 { continue }
+			alpha := u8(f32(c.a) * left)
+			line3(g.v, p, q, {DARK.r, DARK.g, DARK.b, u8(f32(alpha) * 0.7)}, 1)
+			line3(g.v, p, q, {c.r, c.g, c.b, alpha})
+		}
 	}
-	alpha: u8 = n == ed.selected ? 255 : 150
-	gm := engine.node_global_matrix3(n)
-	o := engine.mat_col(gm, 3)
-	SDL.SetRenderDrawColor(r, 255, 200, 90, alpha)
-	for path in ([2]string{n.joint.a, n.joint.b}) {
-		if path == "" { continue }
-		if t := engine.node_get(n, path); t != nil && t != n { seg(cam, vp, w, h, o, engine.mat_col(engine.node_global_matrix3(t), 3)) }
+	g := Ground{v, middle, SIDE * step}
+	x, z := Vec3{g.reach, 0, 0}, Vec3{0, 0, g.reach}
+	for i in -SIDE ..= SIDE {
+		f, c := f32(i) * step, i % 5 == 0 ? [4]u8{210, 220, 245, 135} : [4]u8{190, 200, 225, 70}
+		if middle.x + f != 0 { faded(&g, middle + {f, 0, 0} - z, middle + {f, 0, 0} + z, c) }
+		if middle.z + f != 0 { faded(&g, middle + {0, 0, f} - x, middle + {0, 0, f} + x, c) }
 	}
-	if sp, ok := engine.project_point(cam, w, h, o); ok {
-		x, y := sp.x + f32(vp.x), sp.y + f32(vp.y)
-		SDL.RenderDrawLineF(r, x - 6, y, x + 6, y)
-		SDL.RenderDrawLineF(r, x, y - 6, x, y + 6)
-	}
-	if n.joint.type == .Pin || n.joint.type == .Slider {
-		axis := engine.vnorm(engine.mat_col(gm, n.joint.type == .Pin ? 1 : 0)) * 0.6
-		SDL.SetRenderDrawColor(r, 120, 230, 255, alpha)
-		seg(cam, vp, w, h, o - axis, o + axis)
+	for o in ([?]f32{-0.02, 0, 0.02}) { // three lines together are a thick one
+		if abs(middle.z) <= g.reach { faded(&g, {middle.x, 0, o * step} - x, {middle.x, 0, o * step} + x, {255, 96, 96, 235}) }
+		if abs(middle.x) <= g.reach { faded(&g, {o * step, 0, middle.z} - z, {o * step, 0, middle.z} + z, {96, 150, 255, 235}) }
 	}
 }
 
-draw_markers3d :: proc(n: ^Node, cam: ^Node, vp: SDL.Rect, w, h: f32) {
-	if !n.visible { return }
-	if n.kind == .Joint3D { draw_joint3d(n, cam, vp, w, h) }
-	if (n.kind == .Camera3D || n.kind == .Sun3D || n.kind == .Lamp3D) && n != ed.selected {
-		gm := engine.node_global_matrix3(n)
-		o := engine.mat_col(gm, 3)
-		if sp, ok := engine.project_point(cam, w, h, o); ok {
-			c := n.kind == .Camera3D ? [4]u8{190, 160, 255, 255} : n.kind == .Lamp3D ? [4]u8{255, 170, 90, 255} : [4]u8{255, 220, 120, 255}
-			SDL.SetRenderDrawColor(engine.g.renderer, c.r, c.g, c.b, c.a)
-			x, y := sp.x + f32(vp.x), sp.y + f32(vp.y)
-			SDL.RenderDrawLineF(engine.g.renderer, x - 6, y, x + 6, y)
-			SDL.RenderDrawLineF(engine.g.renderer, x, y - 6, x, y + 6)
-			if n.kind == .Lamp3D { // rays all around
-				for d in ([4]Vec2{{5, 5}, {-5, 5}, {5, -5}, {-5, -5}}) { SDL.RenderDrawLineF(engine.g.renderer, x, y, x + d.x, y + d.y) }
-				for ch in n.children { draw_markers3d(ch, cam, vp, w, h) }
-				return
+@(private = "file")
+DARK :: [4]u8{18, 22, 40, 150} // under a line, so that it is also seen on what is light
+
+// What is chosen, and what would not be seen otherwise: zones, where a character is, cameras, lights and joints.
+@(private = "file")
+draw_overlays3 :: proc(v: ^engine.View, n: ^Node, inside_hidden := false) {
+	hidden, chosen := inside_hidden || !n.visible, n == ed.selected || in_multi(n)
+	if engine.is_3d(n) && (chosen || !hidden) {
+		_, c := kind_icon(n.kind)
+		c.a = 230
+		if chosen { c = {255, 190, 90, 255} }
+		if chosen || n.kind != .Mesh3D { for e in edges3(n) { line3(v, e[0], e[1], DARK, 1); line3(v, e[0], e[1], c) } }
+		m := engine.node_global_matrix3(n)
+		o, ahead := engine.mat_col(m, 3), -engine.vnorm(engine.mat_col(m, 2))
+		if p, ok := engine.view_point(v, o); ok && has_mark3(n) && (n != ed.selected || n.kind == .Joint3D) {
+			at := p + Vec2{f32(ed.viewport.x), f32(ed.viewport.y)}
+			SDL.SetRenderDrawColor(engine.g.renderer, c.r, c.g, c.b, 255)
+			line(at - {6, 0}, at + {6, 0})
+			line(at - {0, 6}, at + {0, 6})
+			if n.kind == .Lamp3D { line(at - {5, 5}, at + {5, 5}); line(at - {5, -5}, at + {5, -5}) } // rays all around
+		}
+		#partial switch n.kind {
+		case .Camera3D, .Sun3D: line3(v, o, o + ahead * (chosen ? 2.5 : 1.5), chosen ? {255, 230, 120, 255} : c) // where it looks
+		case .Lamp3D: // how far it reaches
+			if !chosen { break }
+			for plane in 0 ..< 3 {
+				a, b: Vec3
+				a[plane], b[(plane + 1) % 3] = n.radius, n.radius
+				for i in 0 ..< 40 {
+					s, t := f32(i) / 20 * math.PI, f32(i + 1) / 20 * math.PI
+					line3(v, o + a * math.cos(s) + b * math.sin(s), o + a * math.cos(t) + b * math.sin(t), {255, 190, 90, 130})
+				}
 			}
-			f := -engine.vnorm(engine.mat_col(gm, 2))
-			if p2, ok2 := engine.project_point(cam, w, h, o + f * 1.5); ok2 {
-				SDL.RenderDrawLineF(engine.g.renderer, x, y, p2.x + f32(vp.x), p2.y + f32(vp.y))
+		case .Joint3D: // the bodies it ties, and its axis
+			for path in ([2]string{n.joint.a, n.joint.b}) {
+				if path == "" { continue }
+				if t := engine.node_get(n, path); t != nil && t != n && engine.is_3d(t) { line3(v, o, node_place3(t), c) }
+			}
+			if n.joint.type == .Pin || n.joint.type == .Slider {
+				axis := engine.vnorm(engine.mat_col(m, n.joint.type == .Pin ? 1 : 0)) * 0.6
+				line3(v, o - axis, o + axis, {120, 230, 255, c.a})
 			}
 		}
 	}
-	for c in n.children { draw_markers3d(c, cam, vp, w, h) }
+	for ch in n.children { if !ch.freed { draw_overlays3(v, ch, hidden) } }
 }
