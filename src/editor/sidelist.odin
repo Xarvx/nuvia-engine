@@ -1,13 +1,14 @@
 package editor
 
-// Side lists of the Script and Languages tabs (project scripts + outline of the open one / translation files),
-// and the quick scene chips next to the section tabs (switch scenes, "+" creates a new one).
+// The list at the left of the Script tab: the scripts of the project and the outline of the open one (the one of the Languages
+// tab is in texts_panel.odin). And the quick scene chips next to the section tabs (switch scenes, "+" creates a new one).
 
 import "core:fmt"
 import "core:path/filepath"
 import "core:strings"
 import mu "vendor:microui"
 import "../engine"
+import "../uni"
 
 SIDE_W :: 236
 
@@ -41,34 +42,18 @@ side_list_window :: proc(ctx: ^mu.Context, h: i32) {
 	if !panel_window(ctx, "SideList", r, {.NO_TITLE, .NO_SCROLL}) { return }
 	defer mu.end_window(ctx)
 	body_h := r.h - 16
-	if ed.tab == .Text {
-		if side_header(ctx, T("LANGUAGE FILES"), T("New language file...")) { open_name_dialog(.New_Lang, dir = "lang") }
-		if !tr.scanned { tr_scan(); tr_load(0) }
-		mu.layout_row(ctx, {-1}, body_h - 40)
-		mu.begin_panel(ctx, "side_lang")
-		if len(tr.files) == 0 {
-			mu.layout_row(ctx, {-1}, 60)
-			mu.label(ctx, T("No translation file yet."))
-		}
-		for f, i in tr.files {
-			if list_row(ctx, f, IC_GLOBE, {120, 220, 170, 255}, filepath.base(f), i == tr.cur, false, i == tr.cur && tr.dirty ? "*" : "") && i != tr.cur {
-				if tr_save() { tr_load(i) }
-			}
-		}
-		mu.end_panel(ctx)
-		return
-	}
+	if ed.tab == .Text { texts_side(ctx, body_h); return }
 	// ---- Script tab: every script of the project, then the outline of the open one
 	if side_header(ctx, T("SCRIPTS"), T("New script...")) { open_name_dialog(.New_Script, dir = "") }
 	mu.layout_row(ctx, {-1}, 28)
 	tbox(ctx, ed.side_filter[:], &ed.side_filter_len, T("Filter scripts..."))
-	q := strings.to_lower(string(ed.side_filter[:ed.side_filter_len]), context.temp_allocator)
+	q := string(ed.side_filter[:ed.side_filter_len])
 	top_h := (body_h - 70) * 55 / 100
 	mu.layout_row(ctx, {-1}, top_h)
 	mu.begin_panel(ctx, "side_scripts")
 	for f in ed.files {
 		if !strings.has_suffix(f, ".ks") { continue }
-		if q != "" && !strings.contains(strings.to_lower(f, context.temp_allocator), q) { continue }
+		if !uni.has(f, q) { continue }
 		d := find_doc(f)
 		cur := ed.doc != nil && ed.doc.path == f
 		if list_row(ctx, f, IC_SCRIPT, {240, 200, 110, 255}, filepath.base(f), cur, false, d != nil && d.dirty ? "*" : "") { open_script(f) }

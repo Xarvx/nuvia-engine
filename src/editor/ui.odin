@@ -6,7 +6,6 @@ import "../engine"
 import "core:text/edit"
 import mu "vendor:microui"
 import SDL "vendor:sdl2"
-import tt "vendor:stb/truetype"
 
 // SDL2 backend for microui (immediate-mode UI used by the editor), plus the editor's look:
 // TrueType fonts (IBM Plex, SIL OFL, embedded), rounded frames, vector icons drawn with triangles, and
@@ -17,22 +16,6 @@ FONT_BOLD_DATA :: #load("fonts/IBMPlexSans-SemiBold.ttf")
 FONT_MONO_DATA :: #load("fonts/JetBrainsMono-Regular.ttf")
 FONT_MONO_MEDIUM_DATA :: #load("fonts/JetBrainsMono-Medium.ttf")
 code_medium: bool // code font weight: false = Regular, true = Medium (heavier, easier to read)
-
-FIRST_CHAR :: 32
-NUM_CHARS  :: 224 // Latin-1
-
-CYR_FIRST :: 0x400 // Cyrillic block (U+0400-U+04FF): baked into a second atlas so the editor can be shown in Russian
-CYR_NUM   :: 256
-
-UI_Font :: struct {
-	tex:    ^SDL.Texture,
-	chars:  [NUM_CHARS]tt.bakedchar,
-	cyr_tex: ^SDL.Texture,
-	cyr:    [CYR_NUM]tt.bakedchar,
-	dyn:    Cjk_Cache, // Japanese/Chinese/Korean glyphs, on demand (ui_cjk.odin)
-	ascent: f32, // physical pixels (baked at size * scale)
-	height: i32, // logical pixels
-}
 
 Font_Id :: enum { Sans, Bold, Mono, Small, Large }
 
@@ -71,74 +54,28 @@ mu_col :: proc(c: [4]u8) -> mu.Color { return mu.Color{c[0], c[1], c[2], c[3]} }
 
 // ---------------- init ----------------
 
-bake_font :: proc(ui: ^UI, id: Font_Id, data: []byte, px_logical: f32, gamma: f32 = 0.62) {
-	f := &ui.fonts[id]
-	if f.tex != nil { SDL.DestroyTexture(f.tex); f.tex = nil }
-	px := px_logical * ui.scale
-	asc, desc, gap: f32
-	tt.GetScaledFontVMetrics(raw_data(data), 0, px, &asc, &desc, &gap)
-	f.ascent = asc
-	f.height = i32(math.ceil((asc - desc + gap) / ui.scale))
-	cjk_free_cache(&f.dyn)
-	{
-		info: tt.fontinfo
-		if tt.InitFont(&info, raw_data(data), 0) {
-			upem := 1 / tt.ScaleForMappingEmToPixels(&info, 1)
-			f.dyn.em_px = tt.ScaleForPixelHeight(&info, px) * upem
-		}
-		f.dyn.gamma = gamma
-		f.dyn.renderer = ui.renderer
-	}
-	f.tex = bake_atlas(ui, data, px, gamma, FIRST_CHAR, NUM_CHARS, f.chars[:])
-	if f.cyr_tex != nil { SDL.DestroyTexture(f.cyr_tex); f.cyr_tex = nil }
-	f.cyr_tex = bake_atlas(ui, data, px, gamma, CYR_FIRST, CYR_NUM, f.cyr[:])
-}
-
-// Bakes `num` glyphs from code point `first` into an atlas texture (white with a coverage alpha). nil if the font has none of them.
-bake_atlas :: proc(ui: ^UI, data: []byte, px, gamma: f32, first, num: int, chars: []tt.bakedchar) -> ^SDL.Texture {
-	dim: i32 = 256
-	pixels: []byte
-	ok := false
-	for dim <= 2048 {
-		pixels = make([]byte, int(dim * dim), context.temp_allocator)
-		if tt.BakeFontBitmap(raw_data(data), 0, px, raw_data(pixels), dim, dim, i32(first), i32(num), &chars[0]) > 0 { ok = true; break }
-		dim *= 2
-	}
-	if !ok { return nil }
-	rgba := make([]byte, int(dim * dim) * 4, context.temp_allocator)
-	for i in 0 ..< int(dim * dim) { // plain 1:1 coverage looks thin on a dark background: a gamma curve (<1) thickens the strokes
-		a := math.pow(f32(pixels[i]) / 255, gamma)
-		rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2], rgba[i * 4 + 3] = 255, 255, 255, u8(clamp(a * 255 + 0.5, 0, 255)) }
-	surf := SDL.CreateRGBSurfaceWithFormatFrom(raw_data(rgba), dim, dim, 32, dim * 4, u32(SDL.PixelFormatEnum.RGBA32))
-	SDL.SetHint(SDL.HINT_RENDER_SCALE_QUALITY, "1")
-	tex := SDL.CreateTextureFromSurface(ui.renderer, surf)
-	SDL.SetHint(SDL.HINT_RENDER_SCALE_QUALITY, "0")
-	SDL.SetTextureBlendMode(tex, .BLEND)
-	SDL.FreeSurface(surf)
-	return tex
-}
-
 CODE_GLYPH_SCALE :: 1.07
 CODE_GAMMA :: 0.5
 
-bake_fonts :: proc(ui: ^UI) {
-	bake_font(ui, .Sans, FONT_SANS_DATA, 15)
-	bake_font(ui, .Bold, FONT_BOLD_DATA, 15)
-	// The mono font is baked a touch larger than its advance (cell_w / 0.6) and a bit bolder: letters sit closer and read heavier.
-	bake_font(ui, .Mono, code_medium ? FONT_MONO_MEDIUM_DATA : FONT_MONO_DATA, f32(cell_w) / 0.6 * CODE_GLYPH_SCALE, CODE_GAMMA)
-	bake_font(ui, .Small, FONT_SANS_DATA, 13)
-	bake_font(ui, .Large, FONT_BOLD_DATA, 26)
+fonts_set :: proc(ui: ^UI) {
+	set :: proc(ui: ^UI, id: Font_Id, data: []byte, high: f32, thick: f32 = 0.62, cell := 0) { font_set(&ui.fonts[id], data, high * ui.scale, ui.scale, thick, f32(cell) * ui.scale) }
+	set(ui, .Sans, FONT_SANS_DATA, 15)
+	set(ui, .Bold, FONT_BOLD_DATA, 15)
+	// The one of the code is a bit larger than its cells ask for, and heavier: letters are closer to each other and read better.
+	set(ui, .Mono, code_medium ? FONT_MONO_MEDIUM_DATA : FONT_MONO_DATA, f32(cell_w) / 0.6 * CODE_GLYPH_SCALE, CODE_GAMMA, cell_w)
+	set(ui, .Small, FONT_SANS_DATA, 13)
+	set(ui, .Large, FONT_BOLD_DATA, 26)
 	SDL.RenderSetScale(ui.renderer, ui.scale, ui.scale)
 }
 
 // Effective scale for a window of this physical size: what the user wants, but never so big that the panels
-// (about 1000 x 620 logical units) stop fitting. Quantised to 5 % steps so resizing does not rebake constantly.
+// (about 1000 x 620 logical units) stop fitting. Quantised to 5 % steps so that resizing does not draw every letter again all the time.
 ui_apply_scale :: proc(ui: ^UI, phys_w, phys_h: i32) {
 	eff := min(ui.want, f32(phys_w) / 1000, f32(phys_h) / 620)
 	eff = max(math.floor(eff * 20) / 20, 1)
 	if abs(eff - ui.scale) > 0.001 {
 		ui.scale = eff
-		bake_fonts(ui)
+		fonts_set(ui)
 	}
 }
 
@@ -184,24 +121,17 @@ ui_init :: proc(ui: ^UI, renderer: ^SDL.Renderer) {
 	the_ui = ui
 	ui.renderer = renderer
 	mu.init(&ui.ctx,
-		set_clipboard = proc(_: rawptr, text: string) -> bool {
-			SDL.SetClipboardText(clone_cstr(text))
-			return true
-		},
-		get_clipboard = proc(_: rawptr) -> (string, bool) {
-			t := SDL.GetClipboardText()
-			if t == nil { return "", false }
-			defer SDL.free(rawptr(t))
-			return strings.clone(string(t), context.temp_allocator), true
-		},
+		set_clipboard = proc(_: rawptr, text: string) -> bool { box_copy(text); return true },
+		get_clipboard = proc(_: rawptr) -> (string, bool) { return box_paste(), true },
 	)
 	// the text-edit state needs allocators for its undo history (nil allocators crash on the 2nd keystroke)
 	edit.init(&ui.ctx.textbox_state, context.allocator, context.allocator)
 
 	if ui.scale < 0.5 { ui.scale = 1 }
 	if ui.want < 0.5 { ui.want = ui.scale }
-	bake_fonts(ui)
+	fonts_set(ui)
 	icons_init(renderer)
+	SDL.SetHint(SDL.HINT_MOUSE_DOUBLE_CLICK_RADIUS, "8") // by default a finger's: 32 pixels
 
 	ctx := &ui.ctx
 	ctx.style.font = mu.Font(&ui.fonts[.Sans])
@@ -237,106 +167,89 @@ ui_init :: proc(ui: ^UI, renderer: ^SDL.Renderer) {
 	SDL.SetRenderDrawBlendMode(renderer, .BLEND)
 }
 
-clone_cstr :: proc(s: string) -> cstring {
-	// SDL copies the clipboard text, so a temp allocation is enough
-	return cstring(raw_data(append_nul(s)))
+// Is this click the second one of a double click on the same thing? The system says how fast they have to be.
+clicked_twice :: proc(what: uintptr) -> bool {
+	same := ed.clicked_on == what
+	ed.clicked_on = what
+	return same && ed.clicks == 2
 }
 
-append_nul :: proc(s: string) -> []byte {
-	b := make([]byte, len(s) + 1, context.temp_allocator)
-	copy(b, s)
-	return b
+clipboard_put :: proc(text: string) {
+	if hand_drives() { hand_copies(text) } else { SDL.SetClipboardText(strings.clone_to_cstring(text, context.temp_allocator)) }
+}
+
+// What was copied, here or in another program: "" = nothing that can be read.
+clipboard :: proc() -> string {
+	if hand_drives() { return strings.clone(hand_copied(), context.temp_allocator) }
+	t := SDL.GetClipboardText()
+	if t == nil { return "" }
+	defer SDL.free(rawptr(t))
+	s, _ := strings.remove_all(string(t), "\r", context.temp_allocator)
+	return raw_data(s) == raw_data(string(t)) ? strings.clone(s, context.temp_allocator) : s
 }
 
 // ---------------- text ----------------
 
-glyph_index :: proc(r: rune) -> int {
-	if r < FIRST_CHAR || r >= FIRST_CHAR + NUM_CHARS { return int('?') - FIRST_CHAR }
-	return int(r) - FIRST_CHAR
-}
-
-// The baked glyph for a rune and the atlas it lives in.
-glyph_of :: proc(f: ^UI_Font, r: rune) -> (tt.bakedchar, ^SDL.Texture) {
-	if r >= CYR_FIRST && r < CYR_FIRST + CYR_NUM && f.cyr_tex != nil { return f.cyr[int(r) - CYR_FIRST], f.cyr_tex }
-	if r >= 0x2000 && f.dyn.em_px > 0 {
-		if gl, ok := cjk_glyph(&f.dyn, r); ok { return gl.ch, gl.tex }
-	}
-	return f.chars[glyph_index(r)], f.tex
-}
-
 text_width :: proc(ui: ^UI, f: ^UI_Font, s: string) -> i32 {
 	w: f32
-	for r in s { ch, _ := glyph_of(f, r); w += ch.xadvance }
+	for r in s { w += letter_of(f, r).width }
 	return i32(math.ceil(w / ui.scale))
 }
 
-// Draws `s` with its top-left corner at (x, y) (UI units). Glyphs land on whole physical pixels.
+// As much of a line as fits in a width: when that is not all of it, with three dots at the end.
+fit_text :: proc(font: mu.Font, s: string, w: i32) -> string {
+	f, room := (^UI_Font)(font), f32(w) * the_ui.scale
+	dots := 3 * letter_of(f, '.').width
+	x: f32
+	cut := 0
+	for r, i in s {
+		if x + dots <= room { cut = i }
+		x += letter_of(f, r).width
+		if x > room { return strings.concatenate({s[:cut], "..."}, context.temp_allocator) }
+	}
+	return s
+}
+
+// Draws `s` with its top-left corner at (x, y) (UI units). Letters go to whole pixels of the screen.
 draw_text :: proc(ui: ^UI, id: Font_Id, x, y: i32, s: string, c: [4]u8) -> i32 {
 	f := &ui.fonts[id]
-	sc := ui.scale
-	SDL.SetTextureColorMod(f.tex, c[0], c[1], c[2])
-	SDL.SetTextureAlphaMod(f.tex, c[3])
-	if f.cyr_tex != nil {
-		SDL.SetTextureColorMod(f.cyr_tex, c[0], c[1], c[2])
-		SDL.SetTextureAlphaMod(f.cyr_tex, c[3])
-	}
-	for p in f.dyn.pages {
-		SDL.SetTextureColorMod(p.tex, c[0], c[1], c[2])
-		SDL.SetTextureAlphaMod(p.tex, c[3])
-	}
-	pen := f32(x) * sc
-	base := f32(y) * sc + math.round(f.ascent)
+	pen, base := f32(x) * ui.scale, f32(y) * ui.scale + math.round(f.ascent)
+	sheet: ^SDL.Texture
 	for r in s {
-		ch, tex := glyph_of(f, r)
-		w, h := i32(ch.x1 - ch.x0), i32(ch.y1 - ch.y0)
-		if w > 0 && h > 0 {
-			src := SDL.Rect{i32(ch.x0), i32(ch.y0), w, h}
-			dst := SDL.FRect{math.round(pen + ch.xoff) / sc, math.round(base + ch.yoff) / sc, f32(w) / sc, f32(h) / sc}
-			SDL.RenderCopyF(ui.renderer, tex, &src, &dst)
+		l := letter_of(f, r)
+		if l.sheet != nil {
+			if l.sheet != sheet { sheet = l.sheet; sheet_color(sheet, c) }
+			letter_put(ui, l, {math.round(pen + l.from.x), math.round(base + l.from.y)})
 		}
-		pen += ch.xadvance
+		pen += l.width
 	}
-	return i32(math.ceil(pen / sc)) - x
+	return i32(math.ceil(pen / ui.scale)) - x
 }
 
-// Fixed-width text (code editor): one cell per character.
-ui_glyph :: proc(ui: ^UI, ch: u8, x, y: i32, c: [4]u8) {
+// A letter of the code: each one has a cell.
+draw_letter :: proc(ui: ^UI, r: rune, x, y: i32, c: [4]u8) {
 	f := &ui.fonts[.Mono]
-	sc := ui.scale
-	g := f.chars[glyph_index(rune(ch))]
-	w, h := i32(g.x1 - g.x0), i32(g.y1 - g.y0)
-	if w <= 0 || h <= 0 { return }
-	SDL.SetTextureColorMod(f.tex, c[0], c[1], c[2])
-	SDL.SetTextureAlphaMod(f.tex, c[3])
-	src := SDL.Rect{i32(g.x0), i32(g.y0), w, h}
-	dst := SDL.FRect{math.round(f32(x) * sc + g.xoff) / sc, math.round(f32(y) * sc + f.ascent + g.yoff) / sc, f32(w) / sc, f32(h) / sc}
-	SDL.RenderCopyF(ui.renderer, f.tex, &src, &dst)
+	l := letter_of(f, r)
+	if l.sheet == nil { return }
+	sheet_color(l.sheet, c)
+	letter_put(ui, l, {math.round(f32(x) * ui.scale + l.from.x), math.round(f32(y) * ui.scale + f.ascent + l.from.y)})
 }
 
-// The same for any character (Latin-1 accents, Cyrillic, CJK...). Characters wider than a cell are squeezed into it so that
-// the cursor and selection maths (one cell per character) stay valid.
-ui_glyph_rune :: proc(ui: ^UI, r: rune, x, y: i32, c: [4]u8) {
-	if r < 0x80 { ui_glyph(ui, u8(r), x, y, c); return }
-	f := &ui.fonts[.Mono]
-	sc := ui.scale
-	g, tex := glyph_of(f, r)
-	w, h := i32(g.x1 - g.x0), i32(g.y1 - g.y0)
-	if w <= 0 || h <= 0 || tex == nil { return }
-	SDL.SetTextureColorMod(tex, c[0], c[1], c[2])
-	SDL.SetTextureAlphaMod(tex, c[3])
-	src := SDL.Rect{i32(g.x0), i32(g.y0), w, h}
-	k := f32(1)
-	if g.xadvance > f32(cell_w) * sc * 1.05 { k = f32(cell_w) * sc / g.xadvance } // wide glyph: scale down to one cell
-	dst := SDL.FRect{(math.round(f32(x) * sc) + g.xoff * k) / sc, (math.round(f32(y) * sc) + f.ascent + g.yoff * k) / sc, f32(w) * k / sc, f32(h) * k / sc}
-	SDL.RenderCopyF(ui.renderer, tex, &src, &dst)
-}
-
-ui_text_mono :: proc(ui: ^UI, x, y: i32, s: string, c: [4]u8) {
+draw_mono :: proc(ui: ^UI, x, y: i32, s: string, c: [4]u8) {
 	px := x
-	for ch in s {
-		ui_glyph_rune(ui, ch, px, y, c)
-		px += i32(cell_w)
-	}
+	for r in s { draw_letter(ui, r, px, y, c); px += i32(cell_w) }
+}
+
+@(private = "file")
+sheet_color :: proc(sheet: ^SDL.Texture, c: [4]u8) {
+	SDL.SetTextureColorMod(sheet, c[0], c[1], c[2])
+	SDL.SetTextureAlphaMod(sheet, c[3])
+}
+
+@(private = "file")
+letter_put :: proc(ui: ^UI, l: Letter, at: [2]f32) {
+	from, sc := l.at, ui.scale
+	SDL.RenderCopyF(ui.renderer, l.sheet, &from, &SDL.FRect{at.x / sc, at.y / sc, f32(from.w) / sc, f32(from.h) / sc})
 }
 
 // ---------------- primitives ----------------
@@ -372,6 +285,38 @@ mu_fill_round :: proc(ctx: ^mu.Context, rect: mu.Rect, rad: i32, c: mu.Color) {
 		mu.draw_rect(ctx, {rect.x + inset, rect.y + rect.h - 1 - i, rect.w - 2 * inset, 1}, c)
 	}
 }
+
+// ---------------- long lists ----------------
+
+// A list whose rows are all as high: only those that are seen are made. The caller goes from `first` to `last` and draws each one
+// in its place, long_row(l, i).
+Long_List :: struct {
+	first, last: int,
+	over: int, // the row under the pointer; -1 = none
+	id:   mu.Id,
+	at:   mu.Rect, // the first row of all
+}
+
+long_begin :: proc(ctx: ^mu.Context, name: string, count: int, height: i32) -> (l: Long_List) {
+	mu.begin_panel(ctx, name)
+	body := mu.get_current_container(ctx).body
+	mu.layout_row(ctx, {-1}, max(i32(count) * height, 1))
+	all := mu.layout_next(ctx)
+	l.id = mu.get_id(ctx, "rows")
+	mu.update_control(ctx, l.id, all, {})
+	l.at = {all.x, all.y, all.w, height}
+	l.first = clamp(int(body.y - all.y) / int(height), 0, count)
+	l.last = clamp(int(body.y + body.h - all.y) / int(height) + 1, l.first, count)
+	l.over = -1
+	if ctx.hover_id == l.id { if i := int(ctx.mouse_pos.y - all.y) / int(height); i >= 0 && i < count { l.over = i } }
+	return
+}
+
+long_end :: proc(ctx: ^mu.Context) { mu.end_panel(ctx) }
+
+long_row :: proc(l: Long_List, i: int) -> mu.Rect { return {l.at.x, l.at.y + i32(i) * l.at.h, l.at.w, l.at.h} }
+
+long_pressed :: proc(ctx: ^mu.Context, l: Long_List) -> bool { return ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == l.id }
 
 drawing_panel: bool // what is being drawn is one of the panels, not a window over them
 
@@ -409,7 +354,8 @@ ui_event :: proc(ui: ^UI, e: ^SDL.Event, mouse_over_viewport: bool) {
 	#partial switch e.type {
 	case .MOUSEMOTION: mu.input_mouse_move(ctx, i32(f32(e.motion.x) / ui.scale), i32(f32(e.motion.y) / ui.scale))
 	case .MOUSEWHEEL:
-		if !mouse_over_viewport { mu.input_scroll(ctx, e.wheel.x * 30, e.wheel.y * -30) }
+		if mouse_over_viewport { return }
+		if ed.shift_down { mu.input_scroll(ctx, e.wheel.y * -30, 0) } else { mu.input_scroll(ctx, e.wheel.x * 30, e.wheel.y * -30) }
 	case .TEXTINPUT:
 		mu.input_text(ctx, string(cstring(&e.text.text[0])))
 	case .MOUSEBUTTONDOWN, .MOUSEBUTTONUP:
@@ -421,14 +367,16 @@ ui_event :: proc(ui: ^UI, e: ^SDL.Event, mouse_over_viewport: bool) {
 		case: return
 		}
 		bx, by := i32(f32(e.button.x) / ui.scale), i32(f32(e.button.y) / ui.scale)
-		if e.type == .MOUSEBUTTONDOWN && btn == .LEFT { ed.lmb_latch = true }
+		if e.type == .MOUSEBUTTONDOWN && btn == .LEFT { ed.lmb_latch, ed.clicks = true, int(e.button.clicks) }
 		if e.type == .MOUSEBUTTONDOWN { mu.input_mouse_down(ctx, bx, by, btn) } else { mu.input_mouse_up(ctx, bx, by, btn) }
 	case .KEYDOWN, .KEYUP:
 		k: mu.Key
 		#partial switch e.key.keysym.sym {
 		case .LSHIFT, .RSHIFT: k = .SHIFT
 		case .LCTRL, .RCTRL:   k = .CTRL
-		case .LALT, .RALT:     k = .ALT
+		case .LALT, .RALT:
+			k = .ALT
+			if e.key.keysym.sym == .RALT { mu.input_key_up(ctx, .CTRL) } // AltGr: Windows says Ctrl first, and Ctrl+A is not a letter with a tail
 		case .BACKSPACE:       k = .BACKSPACE
 		case .DELETE:          k = .DELETE
 		case .RETURN, .KP_ENTER: k = .RETURN

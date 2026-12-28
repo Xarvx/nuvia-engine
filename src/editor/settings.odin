@@ -7,6 +7,7 @@ import "core:strings"
 import mu "vendor:microui"
 import SDL "vendor:sdl2"
 import "../engine"
+import "../uni"
 import ks "../kscript"
 
 // The settings of the project (Project > Project settings...): what project.nuvia says, in a window. SETTINGS says how each one is
@@ -116,6 +117,7 @@ project_reread :: proc() {
 	engine.project_use(engine.parse_project(string(data), &warnings))
 	for w in warnings { log_event(.Error, "%s", w); delete(w) }
 	engine.i18n_reload(engine.g.project)
+	texts_show()
 }
 
 project_look :: proc() {
@@ -505,7 +507,7 @@ settings_window :: proc(ctx: ^mu.Context, w, h: i32) {
 	done := false
 	if mu.begin_window(ctx, title, cnt.rect, {.NO_RESIZE}) {
 		// The section of this frame: when another one is chosen, the field that is being written there has yet to give what it has
-		section, query := s.section, strings.to_lower(strings.trim_space(string(s.query[:s.query_len])), context.temp_allocator)
+		section, query := s.section, strings.trim_space(string(s.query[:s.query_len]))
 		mu.layout_row(ctx, {190, -1}, -76)
 		mu.begin_panel(ctx, "settings_sections")
 		mu.layout_row(ctx, {-1}, 28)
@@ -524,7 +526,7 @@ settings_window :: proc(ctx: ^mu.Context, w, h: i32) {
 		for &r in SETTINGS {
 			if query == "" { if r.section == section { setting_row(ctx, &r) }; continue }
 			if r.kind == .Title || r.kind == .Note { continue }
-			if !strings.contains(strings.to_lower(T(r.label), context.temp_allocator), query) && !strings.contains(strings.to_lower(r.label, context.temp_allocator), query) { continue }
+			if !uni.has(T(r.label), query) && !uni.has(r.label, query) { continue }
 			found = true
 			setting_row(ctx, &r)
 		}

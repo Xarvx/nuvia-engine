@@ -29,9 +29,9 @@ selftest_start :: proc() -> (may_sleep: bool) {
 	if v := env("SCRIPT"); v != "" { open_script(v) }
 	if env("TAB") == "text" { ed.tab = .Text }
 	if env("LIVE_FAKE") != "" { ed.console_tab = 3; live_sel = 2 }
-	if env("EXPORT") != "" { ed.tab = .Text; tr_scan(); tr_load(0); tr_export_xlsx(); tr_export_po(); ed.quit = true } // write the exchange files
-	if env("CHECK") != "" { ed.tab = .Text; tr_scan(); tr_load(0); report_build() } // open the text check
-	if v := env("IMPORT"); v != "" { ed.tab = .Text; tr_scan(); tr_load(0); tr_import_open(v) } // open the import preview
+	if env("EXPORT") != "" && texts_ready() { for kind in Table_Kind { texts_export(kind) }; ed.quit = true } // write the exchange files
+	if env("CHECK") != "" && texts_ready() { ed.tab = .Text; check_open() } // open the text check
+	if v := env("IMPORT"); v != "" && texts_ready() { ed.tab = .Text; texts_import(v) } // open the import preview
 	return st.shot == "" && !hand_drives() && env("NOIDLE") == ""
 }
 
@@ -43,6 +43,16 @@ selftest_wanted :: proc() -> bool {
 	all, _ := os.environ(context.temp_allocator)
 	for v in all { wanted ||= strings.has_prefix(v, "NUVIA_EDITOR_") }
 	return wanted
+}
+
+// NUVIA_EDITOR_USER=<folder>: where a test keeps what is of the user. Without it nothing is read nor written.
+selftest_user :: proc() -> string { return env("USER") }
+
+// The bin of the tests: the one of the system is not theirs.
+selftest_bin :: proc(path: string) -> bool {
+	bin := fmt.tprintf("%s/bin", selftest_user() != "" ? selftest_user() : ".")
+	os.make_directory_all(bin)
+	return os.rename(path, fmt.tprintf("%s/%s", bin, base_name(path))) == nil
 }
 
 selftest_before_frame :: proc() {
@@ -63,7 +73,7 @@ selftest_before_frame :: proc() {
 		if env("NODEMENU") != "" { ed.open_node_menu = true }
 	case 8:
 		propdrop_selftest()
-		if v := env("TEXTSEL"); v != "" && ed.tab == .Text { tr.sel_row, tr.sel_col = strconv.parse_int(v) or_else 0, 0 }
+		if v := env("TEXTSEL"); v != "" && ed.tab == .Text { texts_choose({v, "", tr.table.languages[0]}, false) } // the key of a text
 		if n := selftest_node("OUTLINE"); n != nil { outline_selftest(n) }
 	case 10:
 		if env("G3TEST") != "" { ed.tab = .Scene; ed.view3d = true; g3_selftest() }
@@ -114,5 +124,5 @@ undo_selftest :: proc() {
 	}
 	for i := 2; i >= 0; i -= 1 { do_undo(); ok &&= same(texts[i], "undo", i) }
 	for i in 1 ..= 3 { do_redo(); ok &&= same(texts[i], "redo", i) }
-	fmt.println("UNDOTEST", ok ? "OK" : "FAILED", "undo", len(ed.undo), "redo", len(ed.redo))
+	fmt.println("UNDOTEST", ok ? "OK" : "FAILED", "undo", len(ed.history.back), "redo", len(ed.history.forth))
 }

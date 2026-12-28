@@ -1,0 +1,60 @@
+# no project: the first screen: the projects there are, another one, and one that is thrown away
+wait 5
+expect screen No projects yet
+write one/project.nuvia name = "First one"\nmain_scene = "main.nscn"\n
+write two/project.nuvia name = "Second one"\nmain_scene = "main.nscn"\n
+write ../welcome.user/projects.txt 0\t200\tone\n0\t100\ttwo\n0\t50\tlost\n
+back
+expect screen First one
+expect screen folder missing
+# Enter opens the last one, and the arrows go to the others
+key Return
+expect status /one
+key Down
+key Return
+expect status /two
+# there is nothing to open in one that is lost
+key Down
+key Return
+expect status /two
+# what is written looks for it
+text sec
+expect screen Second one
+expect not screen First one
+key Return
+expect status /two
+key Escape
+expect screen First one
+click "Second one"
+click Pin
+expect file:../welcome.user/projects.txt 1\t100\ttwo
+click Unpin
+expect file:../welcome.user/projects.txt 0\t100\ttwo
+dclick "First one"
+expect status /one
+# a new one, with a name that no folder can have
+click "New project"
+expect screen Give it a name first
+text Hello: "world"
+click "Create project"
+expect status Hello
+shot welcome_new.png
+key Escape
+# out of the list, and its files stay
+click "Second one"
+click "Remove from the list"
+expect not screen ago   -   two
+expect file:two/project.nuvia Second one
+# thrown away: not without asking
+click "First one"
+click "Delete from disk"
+expect screen with everything in it
+key Escape
+expect not screen with everything in it
+expect file:one/project.nuvia First one
+click "Delete from disk"
+click Delete
+expect not screen First one
+expect screen 'one' is in the recycle bin
+expect file:../welcome.user/bin/one/project.nuvia First one
+shot welcome_end.png

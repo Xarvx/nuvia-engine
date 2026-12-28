@@ -1,0 +1,172 @@
+# examples/languages: the texts of the game, in the tab of the languages
+wait 5
+click Languages
+wait 3
+expect screen shop.coins
+# any letter begins to write in the chosen cell; Enter takes it, and goes on with the one below
+click "Demostración de idiomas-150,0"
+wait 2
+expect screen main.nscn  Title
+text Texts
+expect screen Texts
+key Return
+text Press a key
+key Return
+expect screen Press a key
+# Esc leaves a cell as it was
+text nothing
+key Escape
+expect not screen nothing
+expect screen Language: {name}
+key ctrl+s
+expect status Saved lang/game.nlf
+expect file:lang/game.nlf en = Texts\nes = Demos
+expect file:lang/game.nlf en = Press a key
+# undo goes back a cell at a time
+key ctrl+z
+expect screen Press LEFT
+expect screen Languages *
+key ctrl+z
+expect screen Languages demo
+key ctrl+y
+expect screen Texts
+key ctrl+z
+# the arrows, and Delete, that empties a cell: then it is one that is missing
+click "Demostración de idiomas-150,0"
+key Right
+key Down
+key Delete
+expect not screen Pulsa
+shot texts1.png
+click "Every text"
+click Missing
+wait 2
+expect screen menu.hint
+expect not screen shop.coins
+shot texts2.png
+key ctrl+z
+expect screen Pulsa
+click Missing
+click "Every text"
+# what is looked for: in the keys, and in what any language says
+key ctrl+f
+text moneda
+wait 2
+expect screen shop.coins
+expect not screen menu.title
+key ctrl+f
+key Delete
+expect screen menu.title
+# a cell is copied as a spreadsheet wants it, and a block of them pasted
+click "¡Bienvenido-150,0"
+key ctrl+c
+expect copied "\"Welcome, {0}!\nYour adventure starts here.\""
+copy "One\tUno\nTwo\tDos"
+click "Demostración de idiomas-150,0"
+key ctrl+v
+expect status Pasted 4 cells
+expect screen Dos
+key ctrl+z
+expect screen Pulsa
+# a new text goes after the chosen one, and waits to be written
+click "Demostración de idiomas-150,0"
+key ctrl+n
+text menu.quit
+key Return
+wait 3
+text Leave
+key Return
+key Up
+key ctrl+s
+expect file:lang/game.nlf שפות\n\n[menu.quit]\nen = Leave\n\n[menu.hint]
+click "Key+100,0"
+text menu.exit
+key Return
+expect screen menu.exit
+expect not screen menu.quit
+click "Note+140,0"
+text Closes the game
+key Return
+shot texts3.png
+key ctrl+s
+expect file:lang/game.nlf [menu.exit]\nnote = Closes the game\nen = Leave
+# with a form for each kind of number, and again without
+click "Note+212,0"
+wait 2
+shot texts4.png
+click "Note+212,0"
+rclick "Demostración de idiomas-300,26"
+wait 2
+shot texts5.png
+click "Delete text"
+expect not screen menu.exit
+# another language: from the list, or by its code; its name, and away again
+click "LANGUAGES+173,0"
+wait 2
+text ital
+wait 2
+shot texts6.png
+key Return
+wait 2
+expect screen Italiano
+key ctrl+s
+expect file:lang/game.nlf languages = en, es, pt, fr, de, ja, ru, ar, he, it
+rclick Italiano
+wait 2
+shot texts7.png
+click "Its name..."
+text Lingua italiana
+key Return
+expect screen Lingua italiana
+rclick "Lingua italiana"
+click "Remove this language"
+expect not screen Lingua italiana
+key ctrl+z
+expect screen Lingua italiana
+key ctrl+z
+key ctrl+z
+expect not screen Italiano
+# what is wrong: what no text of the table says, and what nobody uses
+click "Every text+162,0"
+wait 3
+expect screen WITHOUT A ROW IN THE TABLE (1)
+expect screen nope.missing
+shot texts8.png
+click "Add them to the table"
+wait 2
+expect screen WITHOUT A ROW IN THE TABLE (0)
+shot texts9.png
+key Escape
+expect not screen WITHOUT A ROW
+size 1920 1000
+shot texts12.png
+size 1280 720
+shot texts13.png
+size 1440 860
+# out to other programs, and back: nothing changes until it is applied
+click "Every text+232,0"
+click "CSV (,)"
+expect status Exported export/game.csv
+expect file:export/game.csv menu.title,,Big title of the demo,Languages demo,
+write export/back.csv "key,en,es\nmenu.title,Languages demo,Lenguas\nmenu.new,New,Nuevo\n"
+click "Every text+197,0"
+click "From a file..."
+wait 2
+shot texts10.png
+text back.csv
+key Return
+wait 2
+expect screen 1 new texts, 0 new translations, 1 changed
+shot texts11.png
+expect not screen menu.new+
+click Apply
+expect screen menu.new
+expect screen Lenguas
+key ctrl+z
+expect not screen menu.new
+# another program changes the file
+key ctrl+s
+write lang/game.nlf "nlf = 1\nlanguages = en, es\n\n[a.b]\nen = From outside\n"
+wait 1.3s
+expect screen From outside
+expect status lang/game.nlf has changed outside

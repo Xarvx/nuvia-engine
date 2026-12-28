@@ -14,13 +14,16 @@ import "../engine"
 //   click <where>     dclick <where>     rclick <where>     move <where>     wheel <where> <notches>
 //   drag <where> <where> ...             through all of them, with the button held
 //   key ctrl+shift+s      text hello      wait 10 (frames)      wait 1.5s      write notes.ks <text>      remove notes.ks
-//   expect [not] status|screen|scene|selected|doc|file:<path> <text>      what is there has that text
+//   expect [not] status|screen|scene|selected|doc|copied|file:<path> <text>      what is there has that text
+//   back              the window is in front again, after having been in another program
+//   copy <text>       it has been copied in another program
+//   size <w> <h>      the window has these pixels
 //   say               the status, the selected node and the scene, to see what happened
 //   shot <png>        quit
 //
 // A click takes more words: ctrl, shift, alt.
 // <where>: 120,300 | tree:Slime1/Body | file:main.nscn | a text that is written there: "Play scene". With +x,+y at the end, that
-// far from its middle. In a text, \n and \" as in KScript. When something is not as expected the editor ends with an error.
+// far from its middle. In a text, \n, \t and \" as in KScript. When something is not as expected the editor ends with an error.
 
 @(private = "file")
 Hand :: struct {
@@ -31,6 +34,7 @@ Hand :: struct {
 	mouse:   [2]i32,          // in window pixels
 	buttons: u32,
 	held:    SDL.Keymod,      // Ctrl, Shift and Alt
+	copied:  string,          // it has a clipboard of its own too
 	failed:  int,
 	until:   u64,
 }
@@ -60,6 +64,9 @@ hand_start :: proc(path: string) {
 
 hand_drives :: proc() -> bool { return hand.on }
 
+hand_copied :: proc() -> string { return hand.copied }
+hand_copies :: proc(text: string) { engine.set_text(&hand.copied, text) }
+
 // What SDL would say of the pointer.
 hand_mouse :: proc() -> (x, y: i32, buttons: u32) { return hand.mouse.x, hand.mouse.y, hand.buttons }
 
@@ -72,7 +79,7 @@ hand_ignores :: proc(e: ^SDL.Event) -> bool {
 	case .MOUSEWHEEL:                        return e.wheel.which != HAND_ID
 	case .KEYDOWN, .KEYUP:                   return e.key.windowID != HAND_ID
 	case .TEXTINPUT:                         return e.text.windowID != HAND_ID
-	case .WINDOWEVENT:                       return e.window.event == .FOCUS_GAINED || e.window.event == .FOCUS_LOST
+	case .WINDOWEVENT:                       return e.window.windowID != HAND_ID && (e.window.event == .FOCUS_GAINED || e.window.event == .FOCUS_LOST)
 	}
 	return false
 }
@@ -152,7 +159,6 @@ hand_holds :: proc(mod: SDL.Keymod) {
 		SDL.PushEvent(&e)
 	}
 	hand.held = mod
-	SDL.SetModState(mod)
 }
 
 @(private = "file")
@@ -228,6 +234,16 @@ hand_step :: proc(line: string) -> (problem: string) {
 		if strings.has_suffix(rest, "s") { hand.until = SDL.GetTicks64() + u64(1000 * (strconv.parse_f64(rest[:len(rest) - 1]) or_else 1)); append(&hand.todo, Motion{}) } else {
 			for _ in 0 ..< (strconv.parse_int(rest) or_else 1) { append(&hand.todo, Motion{}) }
 		}
+	case "back":
+		e: SDL.Event
+		e.window = {type = .WINDOWEVENT, windowID = HAND_ID, event = .FOCUS_GAINED}
+		SDL.PushEvent(&e)
+		settle()
+	case "copy": hand_copies(hand_text(rest))
+	case "size":
+		if len(words) < 3 { return "how wide, and how high?" }
+		SDL.SetWindowSize(engine.g.window, i32(strconv.parse_int(words[1]) or_else 1440), i32(strconv.parse_int(words[2]) or_else 860))
+		settle()
 	case "shot": save_shot(rest)
 	case "write":
 		if len(words) < 2 { return "which file?" }
@@ -249,6 +265,7 @@ hand_step :: proc(line: string) -> (problem: string) {
 		case what == "scene":    is = hand_scene()
 		case what == "screen":   is = hand_screen()
 		case what == "doc":      is = ed.doc != nil ? doc_text(ed.doc) : ""
+		case what == "copied":   is = hand.copied
 		case strings.has_prefix(what, "file:"):
 			data, _ := engine.read_file(project_path(what[5:]), context.temp_allocator)
 			is = string(data)
@@ -282,6 +299,7 @@ hand_text :: proc(s: string) -> string {
 	t := s
 	if len(t) >= 2 && t[0] == '"' && t[len(t) - 1] == '"' { t = t[1:len(t) - 1] }
 	t, _ = strings.replace_all(t, `\n`, "\n", context.temp_allocator)
+	t, _ = strings.replace_all(t, `\t`, "\t", context.temp_allocator)
 	t, _ = strings.replace_all(t, `\"`, "\"", context.temp_allocator)
 	return t
 }

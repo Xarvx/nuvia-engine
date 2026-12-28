@@ -490,8 +490,6 @@ num :: proc(ctx: ^mu.Context, v: ^f64, step: f64, format: string) -> (res: mu.Re
 	@(static) pressed: mu.Id // the button went down on it
 	@(static) pressed_at: i32
 	@(static) dragged: bool
-	@(static) clicked: mu.Id
-	@(static) clicked_ms: u64
 
 	id := mu.get_id(ctx, uintptr(v))
 	r := mu.layout_next(ctx)
@@ -520,11 +518,9 @@ num :: proc(ctx: ^mu.Context, v: ^f64, step: f64, format: string) -> (res: mu.Re
 			}
 		} else {
 			pressed = 0
-			now := sdl_ticks()
-			twice := clicked == id && now - clicked_ms < 450
-			clicked, clicked_ms = id, now
+			twice := clicked_twice(uintptr(id))
 			if !dragged && mu.mouse_over(ctx, r) && (twice || !ed.edit_double_click) {
-				open, clicked = id, 0
+				open = id
 				length = len(number_text(buf[:], v^))
 				was, was_length = buf, length
 				mu.set_focus(ctx, id)
@@ -566,18 +562,23 @@ number_written :: proc(text: string) -> (x: f64, ok: bool) {
 // ---------------- texts ----------------
 
 @(private = "file")
-Field :: struct { buf: []u8, len: int, was: string }
+Field :: struct { buf: []u8, len: int, was: string, id: mu.Id }
 
-// Text field. When it just got the focus its whole text is selected (so typing replaces it); disable in View > Editing.
-// `hint`: what is seen while there is nothing in it. `whole`: when it is entered, all it has is chosen, so that what is written
-// takes its place.
+@(private = "file")
+entered: mu.Id // the box that has the keyboard, once its text has been chosen
+
+// The cursor goes to the end; whole = with all of it chosen, so that what is written takes its place (View > Editing).
+box_enter :: proc(ctx: ^mu.Context, id: mu.Id, length: int, whole := true) {
+	entered = id
+	ctx.textbox_state.id = u64(id)
+	ctx.textbox_state.selection = {length, whole && !ed.select_off ? 0 : length}
+}
+
+// A box to write in. `hint`: what is seen while there is nothing in it. `whole`: when it is entered, all it has is chosen.
 tbox :: proc(ctx: ^mu.Context, buf: []u8, len_: ^int, hint := "", whole := true) -> mu.Result_Set {
-	@(static) last_focus: mu.Id
 	id := mu.get_id(ctx, uintptr(raw_data(buf)))
 	res := mu.textbox(ctx, buf, len_)
-	if ctx.focus_id == id {
-		if last_focus != id { last_focus = id; ctx.textbox_state.selection = {len_^, whole && !ed.select_off ? 0 : len_^} }
-	} else if last_focus == id { last_focus = 0 }
+	if ctx.focus_id == id { if entered != id { box_enter(ctx, id, len_^, whole) } } else if entered == id { entered = 0 }
 	if r := ctx.last_rect; hint != "" && len_^ == 0 {
 		font := mu.Font(&ed.ui.fonts[.Small])
 		mu.push_clip_rect(ctx, r)
@@ -594,27 +595,84 @@ set_buf :: proc(buf: []u8, len_: ^int, s: string) {
 }
 
 // A text to write in the next cell. It shows `value` until somebody writes in it, and gives what was written when it is left,
-// or with Enter; live = also with each letter. `key` tells it apart from the others of this node.
-text_field :: proc(ctx: ^mu.Context, key, value: string, live := false, hint := "", whole := true) -> (text: string, given: bool) {
+// or with Enter; live = also with each letter. `key` tells it apart from the others of this node. lines = it may have several:
+// they are written in one, with \n between them. again = the value is of another thing now, and who was writing goes on with it.
+text_field :: proc(ctx: ^mu.Context, key, value: string, live := false, hint := "", whole := true, lines := false, again := false) -> (text: string, given: bool) {
 	f := insp.fields[key]
 	if f == nil { f = new(Field); insp.fields[strings.clone(key)] = f }
-	if len(f.buf) == 0 || writing != mu.get_id(ctx, uintptr(raw_data(f.buf))) {
-		if room := len(value) + 512; len(f.buf) < room { delete(f.buf); f.buf = make([]u8, room * 2) }
-		set_buf(f.buf, &f.len, value)
+	shown := lines ? one_line(value) : value
+	if len(f.buf) == 0 || again || writing != mu.get_id(ctx, uintptr(raw_data(f.buf))) {
+		f.len = 0
+		field_room(ctx, f, len(shown) + 512)
+		set_buf(f.buf, &f.len, shown)
+		if again { engine.set_text(&f.was, shown); box_enter(ctx, writing, f.len, whole) }
 	}
-	id := mu.get_id(ctx, uintptr(raw_data(f.buf)))
+	f.id = mu.get_id(ctx, uintptr(raw_data(f.buf)))
+	box_lines = lines
+	if ctx.focus_id == f.id {
+		more := 64 + strings.builder_len(ctx.text_input)
+		if .V in ctx.key_pressed_bits && .CTRL in ctx.key_down_bits { more += len(box_paste()) }
+		field_room(ctx, f, more)
+	}
+	id := f.id
 	res := tbox(ctx, f.buf, &f.len, hint, whole)
+	box_lines = false
 	if ctx.hover_id == id { ed.cursor = .IBeam }
-	text = string(f.buf[:f.len])
+	written := string(f.buf[:f.len])
+	text = lines ? many_lines(written) : written
 	writing_seen = ctx.focus_id == id || writing == id ? ctx.frame : writing_seen
 	if ctx.focus_id == id {
-		if writing != id { writing = id; engine.set_text(&f.was, value) }
+		if writing != id { writing = id; engine.set_text(&f.was, shown) }
 		return text, live && .CHANGE in res
 	}
 	if writing != id { return text, false }
 	writing = 0
-	if writing_off { writing_off = false; return f.was, f.was != value }
-	return text, text != value
+	if writing_off { writing_off = false; return lines ? many_lines(f.was) : f.was, f.was != shown }
+	return text, written != shown
+}
+
+@(private = "file")
+box_lines: bool // the box that is being made may have several lines
+
+// What is copied and pasted in a box, that has a single line: its \n are those of the text, or there are none.
+box_copy :: proc(text: string) { clipboard_put(box_lines ? many_lines(text) : text) }
+box_paste :: proc() -> string {
+	text := strings.trim_right(clipboard(), "\n")
+	if box_lines { return one_line(text) }
+	s, _ := strings.replace_all(text, "\n", " ", context.temp_allocator)
+	return s
+}
+
+// What is written may be longer than anybody thought. The id of a box is where its text is: with more room, it is another one.
+@(private = "file")
+field_room :: proc(ctx: ^mu.Context, f: ^Field, more: int) {
+	if len(f.buf) - f.len >= more { return }
+	buf := make([]u8, (f.len + more) * 2)
+	copy(buf, f.buf[:f.len])
+	delete(f.buf)
+	f.buf = buf
+	old := f.id
+	f.id = mu.get_id(ctx, uintptr(raw_data(f.buf)))
+	if old == 0 { return }
+	if ctx.focus_id == old { mu.set_focus(ctx, f.id) }
+	if ctx.textbox_state.id == u64(old) { ctx.textbox_state.id = u64(f.id) }
+	if writing == old { writing = f.id }
+	if entered == old { entered = f.id }
+}
+
+// Gives the keyboard to a field that is on the screen, with all it has chosen. false = it is not there yet.
+field_enter :: proc(ctx: ^mu.Context, key: string) -> bool {
+	f := insp.fields[key]
+	if f == nil { return false }
+	mu.set_focus(ctx, f.id)
+	box_enter(ctx, f.id, f.len)
+	return true
+}
+
+// Is somebody writing in that field?
+field_writes :: proc(ctx: ^mu.Context, key: string) -> bool {
+	f := insp.fields[key]
+	return f != nil && f.id != 0 && ctx.focus_id == f.id
 }
 
 @(private = "file")
@@ -639,7 +697,7 @@ text_row :: proc(ctx: ^mu.Context, n: ^Node, p: ^engine.Prop, r: ^Row, label, va
 	case:
 		mu.layout_row(ctx, {LABEL_W, -1}, 0)
 		prop_label(ctx, label, n, p)
-		if text, given := text_field(ctx, p.name, one_line(value), r.live); given { put(n, p, many_lines(text), !r.live) }
+		if text, given := text_field(ctx, p.name, value, r.live, lines = true); given { put(n, p, text, !r.live) }
 	}
 }
 
@@ -678,22 +736,34 @@ file_slot_at :: proc(path: string, mx, my: i32) -> (prop: string) {
 	return
 }
 
-// The lines of a text are written in a single one with \n between them.
+// The lines of a text in a single one, as KScript writes it: with \n between them, \t for a tab and \\ for \.
 one_line :: proc(s: string) -> string {
-	if strings.index_any(s, "\n\\") < 0 { return s }
-	a, _ := strings.replace_all(s, `\`, `\\`, context.temp_allocator)
-	b, _ := strings.replace_all(a, "\n", `\n`, context.temp_allocator)
-	return b
+	if strings.index_any(s, "\n\t\\") < 0 { return s }
+	sb := strings.builder_make(context.temp_allocator)
+	for c in transmute([]u8)s {
+		switch c {
+		case '\n': strings.write_string(&sb, `\n`)
+		case '\t': strings.write_string(&sb, `\t`)
+		case '\\': strings.write_string(&sb, `\\`)
+		case: strings.write_byte(&sb, c)
+		}
+	}
+	return strings.to_string(sb)
 }
 
 many_lines :: proc(s: string) -> string {
 	if strings.index_byte(s, '\\') < 0 { return s }
 	sb := strings.builder_make(context.temp_allocator)
 	for i := 0; i < len(s); i += 1 {
-		if s[i] == '\\' && i + 1 < len(s) && (s[i + 1] == 'n' || s[i + 1] == '\\') {
-			i += 1
-			strings.write_byte(&sb, s[i] == 'n' ? '\n' : '\\')
-		} else { strings.write_byte(&sb, s[i]) }
+		c := s[i]
+		if c == '\\' && i + 1 < len(s) {
+			switch s[i + 1] {
+			case 'n':  c, i = '\n', i + 1
+			case 't':  c, i = '\t', i + 1
+			case '\\': i += 1
+			}
+		}
+		strings.write_byte(&sb, c)
 	}
 	return strings.to_string(sb)
 }
@@ -934,9 +1004,9 @@ export_row :: proc(ctx: ^mu.Context, n: ^Node, script: ^ks.Script, m: ^ks.Var_De
 			if .CHANGE not_in mu.checkbox(ctx, "", &on) { return }
 			strings.write_string(&sb, on ? "true" : "false")
 		case string:
-			written, given := text_field(ctx, m.name, one_line(x))
+			written, given := text_field(ctx, m.name, x, lines = true)
 			if !given { return }
-			ks.write_quoted(&sb, many_lines(written))
+			ks.write_quoted(&sb, written)
 		case: return
 		}
 	case: // a list, a node, a sum: as it is written in a script

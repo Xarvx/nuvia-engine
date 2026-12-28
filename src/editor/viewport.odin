@@ -94,16 +94,6 @@ pick_level :: proc(hit: ^Node, deeper: bool) -> ^Node {
 	return levels[0]
 }
 
-// Two presses in the view, one right after the other and in the same place.
-view_pressed_twice :: proc(mx, my: i32) -> (twice: bool) {
-	@(static) at: [2]i32
-	@(static) when_: u64
-	now := SDL.GetTicks64()
-	twice = now - when_ < 400 && abs(mx - at.x) < 5 && abs(my - at.y) < 5
-	at, when_ = {mx, my}, twice ? 0 : now // a third one starts again
-	return
-}
-
 // What there is under the pointer: the node a click would choose, and the place of the world.
 view_at :: proc(mx, my: i32) -> (under: ^Node, world: Vec2) {
 	world = screen_to_world({f32(mx), f32(my)})
@@ -145,7 +135,7 @@ viewport_input :: proc(over_vp: bool, mx, my: i32) {
 		if tm := ed.selected; tm != nil && tm.kind == .TileMap {
 			local := engine.transform_xform(transform_inverse(engine.node_global_transform(tm)), world)
 			c := engine.tm_local_to_map(tm, local)
-			id := .LSHIFT in SDL.GetModState() ? -1 : ed.paint_tile
+			id := ed.shift_down ? -1 : ed.paint_tile
 			if engine.tm_get(tm, c.x, c.y) != id { engine.tm_set(tm, c.x, c.y, id); mark_changed() }
 		}
 	}
@@ -176,7 +166,7 @@ viewport_input :: proc(over_vp: bool, mx, my: i32) {
 			hit: ^Node
 			z := min(int)
 			if root := scene_root(); root != nil { pick(root, world, &hit, &z) }
-			hit = pick_level(hit, view_pressed_twice(mx, my))
+			hit = pick_level(hit, ed.clicks == 2)
 			if hit == nil && over_vp {
 				marquee_begin(mx, my, ed.click_ctrl || ed.click_shift)
 			} else if hit != nil && (ed.click_ctrl || ed.click_shift) { // Ctrl / Shift + click adds or removes one node
@@ -225,7 +215,7 @@ viewport_input :: proc(over_vp: bool, mx, my: i32) {
 		if left && ed.selected != nil && engine.is_2d(ed.selected) {
 			d := world - engine.node_global_transform(ed.selected).o
 			rot := ed.tool_b + engine.angle_flip(math.atan2(d.y, d.x) - ed.tool_a) / engine.DEG // upward axis: counterclockwise is positive
-			if .LSHIFT in SDL.GetModState() || snap_step() > 0 { step := f32(15); rot = math.round(rot / step) * step }
+			if ed.shift_down || snap_step() > 0 { step := f32(15); rot = math.round(rot / step) * step }
 			if rot != ed.selected.rotation { ed.selected.rotation = rot; mark_changed() }
 		} else { ed.drag = .None }
 	case .Scale:
@@ -299,10 +289,9 @@ SNAP_VALUES := [?]f32{0, 4, 8, 16, 32, 64}
 
 // Grid step that applies right now: the chosen one (Ctrl turns it off), or 8 px while Ctrl is held with snapping off.
 snap_step :: proc() -> f32 {
-	ctrl := SDL.GetModState() & {.LCTRL, .RCTRL} != {}
 	base := SNAP_VALUES[ed.snap_idx]
-	if base > 0 { return ctrl ? 0 : base }
-	return ctrl ? 8 : 0
+	if base > 0 { return ed.ctrl_down ? 0 : base }
+	return ed.ctrl_down ? 8 : 0
 }
 
 snap_chip_rect :: proc() -> SDL.Rect {

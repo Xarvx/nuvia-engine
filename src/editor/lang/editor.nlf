@@ -2422,28 +2422,6 @@ zh = 请给项目起个名字
 zh-TW = 請給專案起個名字
 ko = 프로젝트 이름을 지어 주세요
 
-[Could not run the project creator]
-es = No se pudo ejecutar el creador de proyectos
-pt = Não foi possível executar o criador de projetos
-fr = Impossible d'exécuter le créateur de projet
-de = Projekt-Ersteller konnte nicht gestartet werden
-ru = Не удалось запустить создание проекта
-ja = プロジェクト作成ツールを実行できませんでした
-zh = 无法运行项目创建工具
-zh-TW = 無法執行專案建立工具
-ko = 프로젝트 생성기를 실행하지 못했습니다
-
-[Could not create the project (does the folder already exist?)]
-es = No se pudo crear el proyecto (¿ya existe la carpeta?)
-pt = Não foi possível criar o projeto (a pasta já existe?)
-fr = Impossible de créer le projet (le dossier existe-t-il déjà ?)
-de = Projekt konnte nicht erstellt werden (existiert der Ordner schon?)
-ru = Не удалось создать проект (возможно, папка уже существует)
-ja = プロジェクトを作成できませんでした（フォルダがすでに存在しませんか？）
-zh = 无法创建项目（文件夹是否已存在？）
-zh-TW = 無法建立專案（資料夾是否已存在？）
-ko = 프로젝트를 만들지 못했습니다 (폴더가 이미 있나요?)
-
 [in]
 es = en
 pt = em
@@ -2675,28 +2653,6 @@ zh = .nlf 文件是文本表：每条文本一个块，每种语言一行。它�
 zh-TW = .nlf 檔案是文字表：每條文字一個塊，每種語言一行。它是純文字。
 ko = .nlf 파일은 텍스트 표입니다. 텍스트마다 한 블록, 언어마다 한 줄이며 일반 텍스트입니다.
 
-[Add key]
-es = Añadir clave
-pt = Adicionar chave
-fr = Ajouter clé
-de = Schlüssel +
-ru = Добавить ключ
-ja = キーを追加
-zh = 添加键
-zh-TW = 新增鍵
-ko = 키 추가
-
-[Add language]
-es = Añadir idioma
-pt = Adicionar idioma
-fr = Ajouter langue
-de = Sprache +
-ru = Добавить язык
-ja = 言語を追加
-zh = 添加语言
-zh-TW = 新增語言
-ko = 언어 추가
-
 [Added language '%s']
 es = Idioma '%s' añadido
 pt = Idioma '%s' adicionado
@@ -2796,50 +2752,6 @@ zh = 没有匹配的文本。
 zh-TW = 沒有匹配的文字。
 ko = 일치하는 텍스트가 없습니다.
 
-[No texts yet. Type a key above and press Add key.]
-es = Aún no hay textos. Escribe una clave arriba y pulsa Añadir clave.
-pt = Ainda não há textos. Digite uma chave acima e clique em Adicionar chave.
-fr = Aucun texte. Saisissez une clé ci-dessus et cliquez sur Ajouter clé.
-de = Noch keine Texte. Gib oben einen Schlüssel ein und drücke Schlüssel +.
-ru = Текстов пока нет. Введите ключ выше и нажмите «Добавить ключ».
-ja = テキストはまだありません。上にキーを入力して「キーを追加」を押してください。
-zh = 还没有文本。请在上方输入键并点击“添加键”。
-zh-TW = 還沒有文字。請在上方輸入鍵並點擊「新增鍵」。
-ko = 아직 텍스트가 없습니다. 위에 키를 입력하고 '키 추가'를 누르세요.
-
-[Plural forms]
-es = Formas plurales
-pt = Formas plurais
-fr = Formes plurielles
-de = Pluralformen
-ru = Формы множественного числа
-ja = 複数形
-zh = 复数形式
-zh-TW = 複數形式
-ko = 복수형
-
-[Preview language]
-es = Idioma de vista previa
-pt = Idioma de pré-visualização
-fr = Langue d'aperçu
-de = Vorschausprache
-ru = Язык предпросмотра
-ja = プレビュー言語
-zh = 预览语言
-zh-TW = 預覽語言
-ko = 미리보기 언어
-
-[Reload]
-es = Recargar
-pt = Recarregar
-fr = Recharger
-de = Neu laden
-ru = Перезагрузить
-ja = 再読み込み
-zh = 重新加载
-zh-TW = 重新載入
-ko = 다시 불러오기
-
 [Renamed text '%s']
 es = Texto '%s' renombrado
 pt = Texto '%s' renomeado
@@ -2861,17 +2773,6 @@ ja = キーとテキストを検索...
 zh = 搜索键和文本...
 zh-TW = 搜尋鍵和文字...
 ko = 키와 텍스트 검색...
-
-[Show only missing]
-es = Solo los que faltan
-pt = Só os que faltam
-fr = Seulement les manquants
-de = Nur fehlende
-ru = Только недостающие
-ja = 未入力のみ表示
-zh = 仅显示缺失项
-zh-TW = 僅顯示缺失項
-ko = 누락된 것만 보기
 
 [This project has no translation file yet.]
 es = Este proyecto aún no tiene archivo de traducciones.
@@ -4424,28 +4325,6 @@ zh = 擦除项目文件夹
 zh-TW = 擦除專案資料夾
 ko = 프로젝트 폴더를 지웁니다
 
-[Sure? Click again]
-es = ¿Seguro? Haz clic otra vez
-pt = Certeza? Clica outra vez
-fr = Sûr ? Cliquez encore
-de = Sicher? Noch einmal klicken
-ru = Уверены? Щёлкните ещё раз
-ja = よろしいですか？ もう一度クリック
-zh = 确定吗？再点一次
-zh-TW = 確定嗎？再點一次
-ko = 확실한가요? 한 번 더 클릭
-
-[This erases the whole folder. It cannot be undone.]
-es = Esto borra toda la carpeta. No se puede deshacer.
-pt = Isto apaga a pasta toda. Não se pode desfazer.
-fr = Ceci efface tout le dossier. Irréversible.
-de = Das löscht den ganzen Ordner. Nicht rückgängig zu machen.
-ru = Это сотрёт всю папку. Отменить нельзя.
-ja = フォルダ全体が消去されます。元に戻せません。
-zh = 这会擦除整个文件夹，无法撤销。
-zh-TW = 這會擦除整個資料夾，無法復原。
-ko = 폴더 전체가 지워집니다. 되돌릴 수 없습니다.
-
 [Where to create it]
 es = Dónde crearlo
 pt = Onde criar
@@ -4567,28 +4446,6 @@ zh = 此项目中没有匹配的文件。
 zh-TW = 此專案中沒有匹配的檔案。
 ko = 이 프로젝트에 일치하는 파일이 없습니다.
 
-[Double-click a file, or select it and press Choose.]
-es = Doble clic en un archivo, o selecciónalo y pulsa Elegir.
-pt = Duplo clique num arquivo, ou seleciona-o e prime Escolher.
-fr = Double-cliquez un fichier, ou sélectionnez-le puis Choisir.
-de = Doppelklick auf eine Datei, oder auswählen und Wählen drücken.
-ru = Дважды щёлкните файл или выберите его и нажмите «Выбрать».
-ja = ファイルをダブルクリックするか、選択して「選択」を押してください。
-zh = 双击文件，或选中后点击“选择”。
-zh-TW = 雙擊檔案，或選中後點擊「選擇」。
-ko = 파일을 더블클릭하거나 선택한 뒤 '선택'을 누르세요.
-
-[Double-click a node, or select it and press Choose.]
-es = Doble clic en un nodo, o selecciónalo y pulsa Elegir.
-pt = Duplo clique num nó, ou seleciona-o e prime Escolher.
-fr = Double-cliquez un nœud, ou sélectionnez-le puis Choisir.
-de = Doppelklick auf einen Knoten, oder auswählen und Wählen drücken.
-ru = Дважды щёлкните узел или выберите его и нажмите «Выбрать».
-ja = ノードをダブルクリックするか、選択して「選択」を押してください。
-zh = 双击节点，或选中后点击“选择”。
-zh-TW = 雙擊節點，或選中後點擊「選擇」。
-ko = 노드를 더블클릭하거나 선택한 뒤 '선택'을 누르세요.
-
 [Open a folder, then press Choose to use it.]
 es = Entra en una carpeta y pulsa Elegir para usarla.
 pt = Entra numa pasta e prime Escolher para a usar.
@@ -4687,17 +4544,6 @@ ja = 追従するボーンを選択
 zh = 选择要跟随的骨骼
 zh-TW = 選擇要跟隨的骨骼
 ko = 따라갈 본 선택
-
-[Double-click a name, or select it and press Choose.]
-es = Doble clic en un nombre, o selecciónalo y pulsa Elegir.
-pt = Duplo clique num nome, ou selecione-o e prima Escolher.
-fr = Double-cliquez sur un nom, ou sélectionnez-le et cliquez sur Choisir.
-de = Doppelklick auf einen Namen, oder auswählen und Wählen drücken.
-ru = Дважды щёлкните имя или выделите его и нажмите «Выбрать».
-ja = 名前をダブルクリックするか、選択して「選択」を押してください。
-zh = 双击名称，或选中后按“选择”。
-zh-TW = 雙擊名稱，或選取後按「選擇」。
-ko = 이름을 더블 클릭하거나 선택한 뒤 선택을 누르세요.
 
 [the model has no bone '%s']
 es = el modelo no tiene ningún hueso '%s'
@@ -5084,61 +4930,6 @@ zh = 检查文本
 zh-TW = 檢查文字
 ko = 텍스트 점검
 
-[Export CSV]
-es = Exportar CSV
-pt = Exportar CSV
-fr = Exporter en CSV
-de = CSV exportieren
-ru = Экспорт CSV
-ja = CSV をエクスポート
-zh = 导出 CSV
-zh-TW = 匯出 CSV
-ko = CSV 내보내기
-
-[Export CSV (;)]
-es = Exportar CSV (;)
-pt = Exportar CSV (;)
-fr = Exporter en CSV (;)
-de = CSV exportieren (;)
-ru = Экспорт CSV (;)
-ja = CSV をエクスポート (;)
-zh = 导出 CSV (;)
-zh-TW = 匯出 CSV (;)
-ko = CSV 내보내기 (;)
-
-[Export JSON]
-es = Exportar JSON
-pt = Exportar JSON
-fr = Exporter en JSON
-de = JSON exportieren
-ru = Экспорт JSON
-ja = JSON をエクスポート
-zh = 导出 JSON
-zh-TW = 匯出 JSON
-ko = JSON 내보내기
-
-[Import...]
-es = Importar...
-pt = Importar...
-fr = Importer...
-de = Importieren...
-ru = Импорт...
-ja = インポート...
-zh = 导入...
-zh-TW = 匯入...
-ko = 가져오기...
-
-[Copy table]
-es = Copiar tabla
-pt = Copiar tabela
-fr = Copier le tableau
-de = Tabelle kopieren
-ru = Копировать таблицу
-ja = 表をコピー
-zh = 复制表格
-zh-TW = 複製表格
-ko = 표 복사
-
 [Paste cells]
 es = Pegar celdas
 pt = Colar células
@@ -5150,28 +4941,6 @@ zh = 粘贴单元格
 zh-TW = 貼上單元格
 ko = 셀 붙여넣기
 
-[xx (pseudo)]
-es = xx (pseudo)
-pt = xx (pseudo)
-fr = xx (pseudo)
-de = xx (Pseudo)
-ru = xx (псевдо)
-ja = xx（疑似）
-zh = xx（伪本地化）
-zh-TW = xx（偽本地化）
-ko = xx (의사 번역)
-
-[xx (pseudo) *]
-es = xx (pseudo) *
-pt = xx (pseudo) *
-fr = xx (pseudo) *
-de = xx (Pseudo) *
-ru = xx (псевдо) *
-ja = xx（疑似）*
-zh = xx（伪本地化）*
-zh-TW = xx（偽本地化）*
-ko = xx (의사 번역) *
-
 [Exported %s]
 es = Exportado %s
 pt = Exportado %s
@@ -5182,28 +4951,6 @@ ja = %s をエクスポートしました
 zh = 已导出 %s
 zh-TW = 已匯出 %s
 ko = %s 내보냄
-
-[Exported texts to %s]
-es = Textos exportados a %s
-pt = Textos exportados para %s
-fr = Textes exportés vers %s
-de = Texte nach %s exportiert
-ru = Тексты экспортированы в %s
-ja = テキストを %s にエクスポートしました
-zh = 已将文本导出到 %s
-zh-TW = 已將文字匯出到 %s
-ko = 텍스트를 %s(으)로 내보냈습니다
-
-[Table copied (paste it in Excel or Sheets)]
-es = Tabla copiada (pégala en Excel o Sheets)
-pt = Tabela copiada (cole no Excel ou Sheets)
-fr = Tableau copié (collez-le dans Excel ou Sheets)
-de = Tabelle kopiert (in Excel oder Sheets einfügen)
-ru = Таблица скопирована (вставьте её в Excel или Таблицы)
-ja = 表をコピーしました（Excel やスプレッドシートに貼り付けられます）
-zh = 表格已复制（可粘贴到 Excel 或表格中）
-zh-TW = 表格已複製（可貼上到 Excel 或表格中）
-ko = 표를 복사했습니다 (Excel이나 스프레드시트에 붙여넣으세요)
 
 [Select a cell first]
 es = Selecciona antes una celda
@@ -5227,17 +4974,6 @@ zh = 已粘贴 %d 个单元格
 zh-TW = 已貼上 %d 個單元格
 ko = 셀 %d개를 붙여넣었습니다
 
-[Undone]
-es = Deshecho
-pt = Desfeito
-fr = Annulé
-de = Rückgängig gemacht
-ru = Отменено
-ja = 元に戻しました
-zh = 已撤销
-zh-TW = 已復原
-ko = 실행 취소됨
-
 [%d texts found in scenes and scripts; the table has %d.]
 es = %d textos encontrados en escenas y scripts; la tabla tiene %d.
 pt = %d textos encontrados em cenas e scripts; a tabela tem %d.
@@ -5259,28 +4995,6 @@ ja = 表に行がないもの (%d)
 zh = 表格中没有对应行 (%d)
 zh-TW = 表格中沒有對應行 (%d)
 ko = 표에 행이 없는 항목 (%d)
-
-[... and %d more]
-es = ... y %d más
-pt = ... e mais %d
-fr = ... et %d de plus
-de = ... und %d weitere
-ru = ... и ещё %d
-ja = ... ほか %d 件
-zh = ... 另有 %d 条
-zh-TW = ... 另有 %d 條
-ko = ... 외 %d개
-
-[Add %d texts to the table]
-es = Añadir %d textos a la tabla
-pt = Adicionar %d textos à tabela
-fr = Ajouter %d textes au tableau
-de = %d Texte zur Tabelle hinzufügen
-ru = Добавить в таблицу текстов: %d
-ja = %d 件のテキストを表に追加
-zh = 将 %d 条文本添加到表格
-zh-TW = 將 %d 條文字新增到表格
-ko = 텍스트 %d개를 표에 추가
 
 [Added %d texts found in the project]
 es = Añadidos %d textos encontrados en el proyecto
@@ -5315,39 +5029,6 @@ zh = 在运行时拼接键的脚本 (tr(name)) 在这里无法检测到：删除
 zh-TW = 在執行時拼接鍵的腳本 (tr(name)) 在這裡無法檢測到：刪除前請先確認。
 ko = 실행 중에 키를 만드는 스크립트 (tr(name))는 여기서 볼 수 없습니다. 삭제하기 전에 확인하세요.
 
-[Click again to delete them]
-es = Pulsa otra vez para borrarlos
-pt = Clique de novo para apagá-los
-fr = Cliquez encore pour les supprimer
-de = Nochmals klicken zum Löschen
-ru = Щёлкните ещё раз, чтобы удалить
-ja = もう一度クリックすると削除します
-zh = 再次点击以删除
-zh-TW = 再次點擊以刪除
-ko = 한 번 더 클릭하면 삭제합니다
-
-[Delete %d unused texts]
-es = Borrar %d textos sin usar
-pt = Apagar %d textos sem uso
-fr = Supprimer %d textes inutilisés
-de = %d ungenutzte Texte löschen
-ru = Удалить неиспользуемые тексты: %d
-ja = 未使用のテキスト %d 件を削除
-zh = 删除 %d 条未使用的文本
-zh-TW = 刪除 %d 條未使用的文字
-ko = 사용하지 않는 텍스트 %d개 삭제
-
-[Deleted %d unused texts]
-es = Borrados %d textos sin usar
-pt = Apagados %d textos sem uso
-fr = %d textes inutilisés supprimés
-de = %d ungenutzte Texte gelöscht
-ru = Удалено неиспользуемых текстов: %d
-ja = 未使用のテキストを %d 件削除しました
-zh = 已删除 %d 条未使用的文本
-zh-TW = 已刪除 %d 條未使用的文字
-ko = 사용하지 않는 텍스트 %d개를 삭제했습니다
-
 [EMPTY TEXTS BY LANGUAGE]
 es = TEXTOS VACÍOS POR IDIOMA
 pt = TEXTOS VAZIOS POR IDIOMA
@@ -5369,17 +5050,6 @@ ja = すべての言語が入力済みです。
 zh = 所有语言均已完整。
 zh-TW = 所有語言均已完整。
 ko = 모든 언어가 완성되었습니다.
-
-[Check again]
-es = Revisar de nuevo
-pt = Verificar de novo
-fr = Revérifier
-de = Erneut prüfen
-ru = Проверить снова
-ja = 再確認
-zh = 重新检查
-zh-TW = 重新檢查
-ko = 다시 점검
 
 [Close]
 es = Cerrar
@@ -5446,17 +5116,6 @@ ja = ファイルが空です
 zh = 文件为空
 zh-TW = 檔案為空
 ko = 파일이 비어 있습니다
-
-[cannot read the file]
-es = no se puede leer el archivo
-pt = não é possível ler o arquivo
-fr = impossible de lire le fichier
-de = die Datei kann nicht gelesen werden
-ru = не удаётся прочитать файл
-ja = ファイルを読み込めません
-zh = 无法读取文件
-zh-TW = 無法讀取檔案
-ko = 파일을 읽을 수 없습니다
 
 [note]
 es = nota
@@ -5887,28 +5546,6 @@ zh = 选择一个节点以编辑其位置。
 zh-TW = 選擇一個節點以編輯其位置。
 ko = 위치를 편집할 노드를 고르세요.
 
-[Export XLSX]
-es = Exportar XLSX
-pt = Exportar XLSX
-fr = Exporter en XLSX
-de = XLSX exportieren
-ru = Экспорт XLSX
-ja = XLSX をエクスポート
-zh = 导出 XLSX
-zh-TW = 匯出 XLSX
-ko = XLSX 내보내기
-
-[Export PO]
-es = Exportar PO
-pt = Exportar PO
-fr = Exporter en PO
-de = PO exportieren
-ru = Экспорт PO
-ja = PO をエクスポート
-zh = 导出 PO
-zh-TW = 匯出 PO
-ko = PO 내보내기
-
 [Exported %d .po files + .pot to export/]
 es = Exportados %d archivos .po + .pot en export/
 pt = Exportados %d arquivos .po + .pot em export/
@@ -5919,17 +5556,6 @@ ja = %d 個の .po ファイルと .pot を export/ にエクスポートしま�
 zh = 已将 %d 个 .po 文件和 .pot 导出到 export/
 zh-TW = 已將 %d 個 .po 檔案和 .pot 匯出到 export/
 ko = .po 파일 %d개와 .pot를 export/로 내보냈습니다
-
-[Exported %d .po files to export/]
-es = Exportados %d archivos .po en export/
-pt = Exportados %d arquivos .po em export/
-fr = %d fichiers .po exportés dans export/
-de = %d .po-Dateien nach export/ exportiert
-ru = Экспортировано файлов .po: %d в export/
-ja = %d 個の .po ファイルを export/ にエクスポートしました
-zh = 已将 %d 个 .po 文件导出到 export/
-zh-TW = 已將 %d 個 .po 檔案匯出到 export/
-ko = .po 파일 %d개를 export/로 내보냈습니다
 
 [Choose a .csv, .json, .xlsx or .po to import]
 es = Elige un .csv, .json, .xlsx o .po para importar
@@ -6051,17 +5677,6 @@ ja = どのスクリプトやシーンにも見つかりません
 zh = 在任何脚本或场景中都未找到
 zh-TW = 在任何腳本或場景中都未找到
 ko = 어떤 스크립트나 씬에서도 찾을 수 없습니다
-
-[Only not reviewed]
-es = Solo sin revisar
-pt = Só por rever
-fr = Seulement non relus
-de = Nur ungeprüfte
-ru = Только непроверенные
-ja = 未確認のみ
-zh = 仅未审核
-zh-TW = 僅未審核
-ko = 미검토만
 
 [Reviewed (click to undo)]
 es = Revisado (clic: deshacer)
@@ -7283,3 +6898,696 @@ ja = %s、%s の一部
 zh = %s，属于 %s
 zh-TW = %s，屬於 %s
 ko = %s, %s의 일부
+
+[Double-click one, or select it and press Choose.]
+es = Doble clic en uno, o selecciónalo y pulsa Elegir.
+pt = Duplo clique em um, ou selecione-o e prima Escolher.
+fr = Double-cliquez-en un, ou sélectionnez-le puis Choisir.
+de = Doppelklick auf einen Eintrag, oder auswählen und Wählen drücken.
+ru = Дважды щёлкните нужное или выделите его и нажмите «Выбрать».
+ja = どれかをダブルクリックするか、選択して「選択」を押してください。
+zh = 双击其中一项，或选中后点击“选择”。
+zh-TW = 雙擊其中一項，或選中後點擊「選擇」。
+ko = 하나를 더블클릭하거나 선택한 뒤 '선택'을 누르세요.
+
+[The whole folder goes to the recycle bin]
+es = Toda la carpeta va a la papelera
+pt = A pasta inteira vai para a lixeira
+fr = Tout le dossier va à la corbeille
+de = Der ganze Ordner kommt in den Papierkorb
+ru = Вся папка отправится в корзину
+ja = フォルダーごとゴミ箱に移動します
+zh = 整个文件夹会移到回收站
+zh-TW = 整個資料夾會移到資源回收筒
+ko = 폴더 전체가 휴지통으로 이동합니다
+
+[Delete folder %s, with everything in it?]
+es = ¿Eliminar la carpeta %s, con todo lo que tiene?
+pt = Excluir a pasta %s, com tudo o que tem?
+fr = Supprimer le dossier %s, avec tout son contenu ?
+de = Ordner %s mit allem darin löschen?
+ru = Удалить папку %s со всем содержимым?
+ja = フォルダー %s を中身ごと削除しますか？
+zh = 删除文件夹 %s 及其全部内容？
+zh-TW = 刪除資料夾 %s 及其全部內容？
+ko = %s 폴더를 안의 모든 것과 함께 삭제할까요?
+
+['%s' is in the recycle bin]
+es = '%s' está en la papelera
+pt = '%s' está na lixeira
+fr = « %s » est dans la corbeille
+de = '%s' ist im Papierkorb
+ru = «%s» в корзине
+ja = 「%s」はゴミ箱にあります
+zh = “%s”已在回收站中
+zh-TW = 「%s」已在資源回收筒中
+ko = '%s'이(가) 휴지통에 있습니다
+
+[There is already a project in %s]
+es = Ya hay un proyecto en %s
+pt = Já há um projeto em %s
+fr = Il y a déjà un projet dans %s
+de = In %s gibt es schon ein Projekt
+ru = В %s уже есть проект
+ja = %s にはすでにプロジェクトがあります
+zh = %s 中已有项目
+zh-TW = %s 中已有專案
+ko = %s에 이미 프로젝트가 있습니다
+
+[Nothing can be written in %s]
+es = No se puede escribir nada en %s
+pt = Não é possível escrever nada em %s
+fr = Impossible d'écrire dans %s
+de = In %s kann nichts geschrieben werden
+ru = В %s ничего нельзя записать
+ja = %s には何も書き込めません
+zh = 无法在 %s 中写入任何内容
+zh-TW = 無法在 %s 中寫入任何內容
+ko = %s에는 아무것도 쓸 수 없습니다
+
+[New text]
+es = Nuevo texto
+pt = Novo texto
+fr = Nouveau texte
+de = Neuer Text
+ru = Новый текст
+ja = 新しいテキスト
+zh = 新建文本
+zh-TW = 新增文字
+ko = 새 텍스트
+
+[Its key: menu.start, or what it says]
+es = Su clave: menu.start, o lo que dice
+pt = A sua chave: menu.start, ou o que diz
+fr = Sa clé : menu.start, ou ce qu'il dit
+de = Sein Schlüssel: menu.start, oder was er sagt
+ru = Его ключ: menu.start или сам текст
+ja = キー: menu.start、または文そのもの
+zh = 它的键：menu.start，或文本本身
+zh-TW = 它的鍵：menu.start，或文字本身
+ko = 키: menu.start 또는 문장 그대로
+
+[New language]
+es = Nuevo idioma
+pt = Novo idioma
+fr = Nouvelle langue
+de = Neue Sprache
+ru = Новый язык
+ja = 新しい言語
+zh = 新语言
+zh-TW = 新語言
+ko = 새 언어
+
+[Its code: es, pt-BR, zh-TW...]
+es = Su código: es, pt-BR, zh-TW...
+pt = O seu código: es, pt-BR, zh-TW...
+fr = Son code : es, pt-BR, zh-TW...
+de = Ihr Kürzel: es, pt-BR, zh-TW...
+ru = Его код: es, pt-BR, zh-TW...
+ja = コード: es、pt-BR、zh-TW...
+zh = 它的代码：es、pt-BR、zh-TW...
+zh-TW = 它的代碼：es、pt-BR、zh-TW...
+ko = 코드: es, pt-BR, zh-TW...
+
+[Name of the language]
+es = Nombre del idioma
+pt = Nome do idioma
+fr = Nom de la langue
+de = Name der Sprache
+ru = Название языка
+ja = 言語の名前
+zh = 语言名称
+zh-TW = 語言名稱
+ko = 언어 이름
+
+[As those who speak it write it]
+es = Como lo escriben quienes lo hablan
+pt = Como o escrevem os seus falantes
+fr = Comme l'écrivent ceux qui la parlent
+de = So, wie ihre Sprecher ihn schreiben
+ru = Так, как его пишут носители
+ja = その言語での書き方で
+zh = 用该语言本身的写法
+zh-TW = 用該語言本身的寫法
+ko = 그 언어로 쓰는 그대로
+
+[Deleted text '%s']
+es = Texto '%s' eliminado
+pt = Texto '%s' excluído
+fr = Texte '%s' supprimé
+de = Text '%s' gelöscht
+ru = Текст «%s» удалён
+ja = テキスト「%s」を削除しました
+zh = 已删除文本“%s”
+zh-TW = 已刪除文字「%s」
+ko = 텍스트 '%s'을(를) 삭제했습니다
+
+['%s' is not the code of a language: es, pt-BR, zh-TW...]
+es = '%s' no es el código de un idioma: es, pt-BR, zh-TW...
+pt = '%s' não é o código de um idioma: es, pt-BR, zh-TW...
+fr = « %s » n'est pas le code d'une langue : es, pt-BR, zh-TW...
+de = '%s' ist kein Sprachkürzel: es, pt-BR, zh-TW...
+ru = «%s» — не код языка: es, pt-BR, zh-TW...
+ja = 「%s」は言語コードではありません: es、pt-BR、zh-TW...
+zh = “%s”不是语言代码：es、pt-BR、zh-TW...
+zh-TW = 「%s」不是語言代碼：es、pt-BR、zh-TW...
+ko = '%s'은(는) 언어 코드가 아닙니다: es, pt-BR, zh-TW...
+
+[Removed the language '%s' and its texts. Undo brings them back.]
+es = Idioma '%s' quitado, con sus textos. Deshacer los devuelve.
+pt = Idioma '%s' removido, com os seus textos. Desfazer traz tudo de volta.
+fr = Langue « %s » retirée, avec ses textes. Annuler les ramène.
+de = Sprache '%s' samt ihren Texten entfernt. Rückgängig holt sie zurück.
+ru = Язык «%s» и его тексты удалены. «Отменить» вернёт их.
+ja = 言語「%s」とそのテキストを削除しました。「元に戻す」で復元できます。
+zh = 已移除语言“%s”及其文本。撤销可恢复。
+zh-TW = 已移除語言「%s」及其文字。復原可還原。
+ko = 언어 '%s'과(와) 그 텍스트를 제거했습니다. 실행 취소로 되돌릴 수 있습니다.
+
+[What is missing in '%s' is not among the rows that are shown]
+es = Lo que falta en '%s' no está entre las filas que se ven
+pt = O que falta em '%s' não está entre as linhas visíveis
+fr = Ce qui manque en « %s » n'est pas parmi les lignes affichées
+de = Was in '%s' fehlt, ist nicht unter den gezeigten Zeilen
+ru = Недостающего в «%s» нет среди показанных строк
+ja = 「%s」で足りないものは、表示中の行にはありません
+zh = “%s”缺少的内容不在当前显示的行中
+zh-TW = 「%s」缺少的內容不在目前顯示的列中
+ko = '%s'에 빠진 것은 지금 보이는 행에 없습니다
+
+[Nothing is missing in '%s']
+es = No falta nada en '%s'
+pt = Não falta nada em '%s'
+fr = Rien ne manque en « %s »
+de = In '%s' fehlt nichts
+ru = В «%s» ничего не пропущено
+ja = 「%s」に足りないものはありません
+zh = “%s”没有缺少的内容
+zh-TW = 「%s」沒有缺少的內容
+ko = '%s'에 빠진 것이 없습니다
+
+[%s has a mistake: what is after it is not counted here]
+es = %s tiene un error: lo que va después no se cuenta aquí
+pt = %s tem um erro: o que vem depois não é contado aqui
+fr = %s contient une erreur : la suite n'est pas comptée ici
+de = %s hat einen Fehler: was danach kommt, zählt hier nicht
+ru = В %s ошибка: то, что после неё, здесь не учтено
+ja = %s に誤りがあり、それより後は数えていません
+zh = %s 有错误：其后的内容未计入
+zh-TW = %s 有錯誤：其後的內容未計入
+ko = %s에 오류가 있습니다: 그 뒤는 여기서 세지 않습니다
+
+[Add them to the table]
+es = Añadirlos a la tabla
+pt = Adicioná-los à tabela
+fr = Les ajouter au tableau
+de = Zur Tabelle hinzufügen
+ru = Добавить их в таблицу
+ja = 表に追加
+zh = 添加到表格
+zh-TW = 新增到表格
+ko = 표에 추가
+
+[Delete them from the table]
+es = Borrarlos de la tabla
+pt = Apagá-los da tabela
+fr = Les supprimer du tableau
+de = Aus der Tabelle löschen
+ru = Удалить их из таблицы
+ja = 表から削除
+zh = 从表格中删除
+zh-TW = 從表格中刪除
+ko = 표에서 삭제
+
+[NOT THE SAME {PLACES} AS THE ORIGINAL (%d)]
+es = CON OTROS {HUECOS} QUE EL ORIGINAL (%d)
+pt = COM OUTRAS {LACUNAS} QUE O ORIGINAL (%d)
+fr = AVEC D'AUTRES {CHAMPS} QUE L'ORIGINAL (%d)
+de = ANDERE {PLATZHALTER} ALS IM ORIGINAL (%d)
+ru = НЕ ТЕ {МЕТКИ}, ЧТО В ОРИГИНАЛЕ (%d)
+ja = 原文と {項目} が違うもの (%d)
+zh = 与原文 {占位符} 不同 (%d)
+zh-TW = 與原文 {佔位符} 不同 (%d)
+ko = 원문과 {자리}가 다른 것 (%d)
+
+[%d letters, the original has %d]
+es = %d letras, el original tiene %d
+pt = %d letras, o original tem %d
+fr = %d lettres, l'original en a %d
+de = %d Buchstaben, das Original hat %d
+ru = букв: %d, в оригинале: %d
+ja = %d 文字、原文は %d 文字
+zh = %d 个字母，原文为 %d
+zh-TW = %d 個字母，原文為 %d
+ko = %d자, 원문은 %d자
+
+[%.0f px, its box has %.0f]
+es = %.0f px, su caja tiene %.0f
+pt = %.0f px, a sua caixa tem %.0f
+fr = %.0f px, sa boîte en a %.0f
+de = %.0f px, sein Kasten hat %.0f
+ru = %.0f px, в рамке %.0f
+ja = %.0f px、枠は %.0f
+zh = %.0f px，其框为 %.0f
+zh-TW = %.0f px，其框為 %.0f
+ko = %.0f px, 상자는 %.0f
+
+[%.0f px, the screen has %.0f]
+es = %.0f px, la pantalla tiene %.0f
+pt = %.0f px, a tela tem %.0f
+fr = %.0f px, l'écran en a %.0f
+de = %.0f px, der Bildschirm hat %.0f
+ru = %.0f px, на экране %.0f
+ja = %.0f px、画面は %.0f
+zh = %.0f px，屏幕为 %.0f
+zh-TW = %.0f px，螢幕為 %.0f
+ko = %.0f px, 화면은 %.0f
+
+[%.0f px, the original has %.0f]
+es = %.0f px, el original tiene %.0f
+pt = %.0f px, o original tem %.0f
+fr = %.0f px, l'original en a %.0f
+de = %.0f px, das Original hat %.0f
+ru = %.0f px, в оригинале %.0f
+ja = %.0f px、原文は %.0f
+zh = %.0f px，原文为 %.0f
+zh-TW = %.0f px，原文為 %.0f
+ko = %.0f px, 원문은 %.0f
+
+[Deleted %d unused texts. Undo brings them back.]
+es = Borrados %d textos sin usar. Deshacer los devuelve.
+pt = Apagados %d textos sem uso. Desfazer traz tudo de volta.
+fr = %d textes inutilisés supprimés. Annuler les ramène.
+de = %d ungenutzte Texte gelöscht. Rückgängig holt sie zurück.
+ru = Удалено неиспользуемых текстов: %d. «Отменить» вернёт их.
+ja = 未使用のテキストを %d 件削除しました。「元に戻す」で復元できます。
+zh = 已删除 %d 条未使用的文本。撤销可恢复。
+zh-TW = 已刪除 %d 條未使用的文字。復原可還原。
+ko = 사용하지 않는 텍스트 %d개를 삭제했습니다. 실행 취소로 되돌릴 수 있습니다.
+
+[Add it to the game]
+es = Añadirlo al juego
+pt = Adicioná-lo ao jogo
+fr = L'ajouter au jeu
+de = Zum Spiel hinzufügen
+ru = Добавить в игру
+ja = ゲームに追加
+zh = 添加到游戏
+zh-TW = 新增到遊戲
+ko = 게임에 추가
+
+[The game does not load this file]
+es = El juego no carga este archivo
+pt = O jogo não carrega este arquivo
+fr = Le jeu ne charge pas ce fichier
+de = Das Spiel lädt diese Datei nicht
+ru = Игра не загружает этот файл
+ja = ゲームはこのファイルを読み込みません
+zh = 游戏不会加载此文件
+zh-TW = 遊戲不會載入此檔案
+ko = 게임이 이 파일을 불러오지 않습니다
+
+[Import]
+es = Importar
+pt = Importar
+fr = Importer
+de = Importieren
+ru = Импорт
+ja = インポート
+zh = 导入
+zh-TW = 匯入
+ko = 가져오기
+
+[Every text]
+es = Todos los textos
+pt = Todos os textos
+fr = Tous les textes
+de = Alle Texte
+ru = Все тексты
+ja = すべてのテキスト
+zh = 所有文本
+zh-TW = 所有文字
+ko = 모든 텍스트
+
+[Missing]
+es = Los que faltan
+pt = Os que faltam
+fr = Manquants
+de = Fehlende
+ru = Недостающие
+ja = 未入力
+zh = 缺失的
+zh-TW = 缺失的
+ko = 누락된 것
+
+[Not reviewed]
+es = Sin revisar
+pt = Por rever
+fr = Non relus
+de = Ungeprüfte
+ru = Непроверенные
+ja = 未確認
+zh = 未审核
+zh-TW = 未審核
+ko = 미검토
+
+[Wrong {places}]
+es = {Huecos} mal
+pt = {Lacunas} erradas
+fr = {Champs} erronés
+de = Falsche {Platzhalter}
+ru = Неверные {метки}
+ja = {項目} の違い
+zh = {占位符} 不符
+zh-TW = {佔位符} 不符
+ko = 잘못된 {자리}
+
+[Goes to the next one that is missing]
+es = Va al siguiente que falta
+pt = Vai ao próximo que falta
+fr = Va au prochain qui manque
+de = Geht zum nächsten, der fehlt
+ru = К следующему недостающему
+ja = 次の未入力へ移動
+zh = 跳到下一个缺失项
+zh-TW = 跳到下一個缺失項
+ko = 다음 누락 항목으로 이동
+
+[No texts yet: Ctrl+N makes one.]
+es = Aún no hay textos: Ctrl+N crea uno.
+pt = Ainda não há textos: Ctrl+N cria um.
+fr = Aucun texte : Ctrl+N en crée un.
+de = Noch keine Texte: Strg+N legt einen an.
+ru = Текстов пока нет: Ctrl+N создаст первый.
+ja = テキストはまだありません。Ctrl+N で作成できます。
+zh = 还没有文本：按 Ctrl+N 新建。
+zh-TW = 還沒有文字：按 Ctrl+N 新增。
+ko = 아직 텍스트가 없습니다: Ctrl+N으로 만드세요.
+
+[The original has no {places}]
+es = El original no tiene {huecos}
+pt = O original não tem {lacunas}
+fr = L'original n'a pas de {champs}
+de = Das Original hat keine {Platzhalter}
+ru = В оригинале нет {меток}
+ja = 原文に {項目} はありません
+zh = 原文没有 {占位符}
+zh-TW = 原文沒有 {佔位符}
+ko = 원문에는 {자리}가 없습니다
+
+[The original has these {places}: %s]
+es = El original tiene estos {huecos}: %s
+pt = O original tem estas {lacunas}: %s
+fr = L'original a ces {champs} : %s
+de = Das Original hat diese {Platzhalter}: %s
+ru = В оригинале такие {метки}: %s
+ja = 原文の {項目}: %s
+zh = 原文有这些 {占位符}：%s
+zh-TW = 原文有這些 {佔位符}：%s
+ko = 원문의 {자리}: %s
+
+[The other languages are translated from this one]
+es = Los demás idiomas se traducen de este
+pt = Os outros idiomas são traduzidos deste
+fr = Les autres langues sont traduites de celle-ci
+de = Die anderen Sprachen werden aus dieser übersetzt
+ru = Остальные языки переводятся с этого
+ja = ほかの言語はこの言語から翻訳します
+zh = 其他语言以此语言为原文
+zh-TW = 其他語言以此語言為原文
+ko = 다른 언어는 이 언어를 바탕으로 번역합니다
+
+[For whoever translates it]
+es = Para quien lo traduzca
+pt = Para quem o traduzir
+fr = Pour qui le traduira
+de = Für alle, die ihn übersetzen
+ru = Для того, кто переводит
+ja = 翻訳する人へのメモ
+zh = 写给译者
+zh-TW = 寫給譯者
+ko = 번역하는 사람에게
+
+[One form for every number]
+es = Una sola forma para todo número
+pt = Uma só forma para qualquer número
+fr = Une seule forme pour tout nombre
+de = Eine Form für jede Zahl
+ru = Одна форма для любого числа
+ja = どの数にも同じ形
+zh = 所有数量用同一形式
+zh-TW = 所有數量用同一形式
+ko = 모든 수에 같은 형태
+
+[Plural forms: one for each kind of number]
+es = Formas plurales: una para cada tipo de número
+pt = Formas plurais: uma para cada tipo de número
+fr = Formes plurielles : une par type de nombre
+de = Pluralformen: eine für jede Art von Zahl
+ru = Формы числа: своя для каждого вида чисел
+ja = 複数形: 数の種類ごとに 1 つ
+zh = 复数形式：每类数量一种
+zh-TW = 複數形式：每類數量一種
+ko = 복수형: 수의 종류마다 하나
+
+[New language...]
+es = Nuevo idioma...
+pt = Novo idioma...
+fr = Nouvelle langue...
+de = Neue Sprache...
+ru = Новый язык...
+ja = 新しい言語...
+zh = 新语言...
+zh-TW = 新語言...
+ko = 새 언어...
+
+[Test language]
+es = Idioma de prueba
+pt = Idioma de teste
+fr = Langue d'essai
+de = Testsprache
+ru = Пробный язык
+ja = テスト用言語
+zh = 测试语言
+zh-TW = 測試語言
+ko = 테스트 언어
+
+[See the scene in this language]
+es = Ver la escena en este idioma
+pt = Ver a cena neste idioma
+fr = Voir la scène dans cette langue
+de = Die Szene in dieser Sprache sehen
+ru = Показать сцену на этом языке
+ja = この言語でシーンを表示
+zh = 用此语言查看场景
+zh-TW = 用此語言檢視場景
+ko = 이 언어로 씬 보기
+
+[See the scene with longer texts and accents: what does not change is not in the table]
+es = Ver la escena con textos más largos y con acentos: lo que no cambia no está en la tabla
+pt = Ver a cena com textos mais longos e com acentos: o que não muda não está na tabela
+fr = Voir la scène avec des textes plus longs et accentués : ce qui ne change pas n'est pas dans le tableau
+de = Die Szene mit längeren Texten und Akzenten sehen: was sich nicht ändert, steht nicht in der Tabelle
+ru = Показать сцену с более длинными текстами и диакритикой: что не изменилось, того нет в таблице
+ja = 長めでアクセント付きのテキストでシーンを表示: 変わらないものは表にありません
+zh = 用更长且带重音的文本查看场景：没有变化的就不在表格中
+zh-TW = 用更長且帶重音的文字檢視場景：沒有變化的就不在表格中
+ko = 더 길고 악센트가 붙은 텍스트로 씬 보기: 바뀌지 않는 것은 표에 없습니다
+
+[Another one...]
+es = Otro...
+pt = Outro...
+fr = Une autre...
+de = Eine andere...
+ru = Другой...
+ja = ほかの言語...
+zh = 其他...
+zh-TW = 其他...
+ko = 다른 언어...
+
+[New text after this one...]
+es = Nuevo texto después de este...
+pt = Novo texto depois deste...
+fr = Nouveau texte après celui-ci...
+de = Neuer Text nach diesem...
+ru = Новый текст после этого...
+ja = この後に新しいテキスト...
+zh = 在此之后新建文本...
+zh-TW = 在此之後新增文字...
+ko = 이 뒤에 새 텍스트...
+
+[Copy its key]
+es = Copiar su clave
+pt = Copiar a sua chave
+fr = Copier sa clé
+de = Schlüssel kopieren
+ru = Копировать ключ
+ja = キーをコピー
+zh = 复制键
+zh-TW = 複製鍵
+ko = 키 복사
+
+[Mark as reviewed in every language]
+es = Marcar como revisado en todos los idiomas
+pt = Marcar como revisto em todos os idiomas
+fr = Marquer comme relu dans toutes les langues
+de = In allen Sprachen als geprüft markieren
+ru = Отметить проверенным во всех языках
+ja = すべての言語で確認済みにする
+zh = 在所有语言中标记为已审核
+zh-TW = 在所有語言中標記為已審核
+ko = 모든 언어에서 검토됨으로 표시
+
+[Next text that is missing]
+es = Siguiente texto que falta
+pt = Próximo texto que falta
+fr = Prochain texte qui manque
+de = Nächster fehlender Text
+ru = Следующий недостающий текст
+ja = 次の未入力テキスト
+zh = 下一个缺失的文本
+zh-TW = 下一個缺失的文字
+ko = 다음 누락 텍스트
+
+[Mark all its texts as reviewed]
+es = Marcar todos sus textos como revisados
+pt = Marcar todos os seus textos como revistos
+fr = Marquer tous ses textes comme relus
+de = Alle ihre Texte als geprüft markieren
+ru = Отметить все его тексты проверенными
+ja = すべてのテキストを確認済みにする
+zh = 将其所有文本标记为已审核
+zh-TW = 將其所有文字標記為已審核
+ko = 이 언어의 모든 텍스트를 검토됨으로 표시
+
+[Its name...]
+es = Su nombre...
+pt = O seu nome...
+fr = Son nom...
+de = Ihr Name...
+ru = Его название...
+ja = 名前...
+zh = 名称...
+zh-TW = 名稱...
+ko = 이름...
+
+[Move to the left]
+es = Mover a la izquierda
+pt = Mover para a esquerda
+fr = Déplacer à gauche
+de = Nach links
+ru = Сдвинуть влево
+ja = 左へ移動
+zh = 左移
+zh-TW = 左移
+ko = 왼쪽으로 이동
+
+[Move to the right]
+es = Mover a la derecha
+pt = Mover para a direita
+fr = Déplacer à droite
+de = Nach rechts
+ru = Сдвинуть вправо
+ja = 右へ移動
+zh = 右移
+zh-TW = 右移
+ko = 오른쪽으로 이동
+
+[Remove this language]
+es = Quitar este idioma
+pt = Remover este idioma
+fr = Retirer cette langue
+de = Diese Sprache entfernen
+ru = Удалить этот язык
+ja = この言語を削除
+zh = 移除此语言
+zh-TW = 移除此語言
+ko = 이 언어 제거
+
+[From a file...]
+es = De un archivo...
+pt = De um arquivo...
+fr = Depuis un fichier...
+de = Aus einer Datei...
+ru = Из файла...
+ja = ファイルから...
+zh = 从文件...
+zh-TW = 從檔案...
+ko = 파일에서...
+
+[TO A SPREADSHEET]
+es = A UNA HOJA DE CÁLCULO
+pt = PARA UMA PLANILHA
+fr = VERS UN TABLEUR
+de = FÜR TABELLENPROGRAMME
+ru = ДЛЯ ЭЛЕКТРОННЫХ ТАБЛИЦ
+ja = 表計算ソフトへ
+zh = 导出到电子表格
+zh-TW = 匯出到試算表
+ko = 스프레드시트로
+
+[Copy the rows that are shown]
+es = Copiar las filas que se ven
+pt = Copiar as linhas visíveis
+fr = Copier les lignes affichées
+de = Gezeigte Zeilen kopieren
+ru = Копировать показанные строки
+ja = 表示中の行をコピー
+zh = 复制显示的行
+zh-TW = 複製顯示的列
+ko = 보이는 행 복사
+
+[TO OTHER PROGRAMS]
+es = A OTROS PROGRAMAS
+pt = PARA OUTROS PROGRAMAS
+fr = VERS D'AUTRES LOGICIELS
+de = FÜR ANDERE PROGRAMME
+ru = ДЛЯ ДРУГИХ ПРОГРАММ
+ja = ほかのソフトへ
+zh = 导出到其他程序
+zh-TW = 匯出到其他程式
+ko = 다른 프로그램으로
+
+[Copied %d rows: paste them in Excel or Sheets]
+es = Copiadas %d filas: pégalas en Excel o Sheets
+pt = %d linhas copiadas: cole-as no Excel ou Sheets
+fr = %d lignes copiées : collez-les dans Excel ou Sheets
+de = %d Zeilen kopiert: in Excel oder Sheets einfügen
+ru = Скопировано строк: %d. Вставьте их в Excel или Таблицы
+ja = %d 行をコピーしました。Excel やスプレッドシートに貼り付けられます
+zh = 已复制 %d 行：可粘贴到 Excel 或表格中
+zh-TW = 已複製 %d 列：可貼上到 Excel 或試算表中
+ko = %d개 행을 복사했습니다: Excel이나 스프레드시트에 붙여넣으세요
+
+[There is nothing to paste]
+es = No hay nada que pegar
+pt = Não há nada para colar
+fr = Il n'y a rien à coller
+de = Es gibt nichts einzufügen
+ru = Вставлять нечего
+ja = 貼り付けるものがありません
+zh = 没有可粘贴的内容
+zh-TW = 沒有可貼上的內容
+ko = 붙여넣을 것이 없습니다
+
+[What was copied]
+es = Lo que se copió
+pt = O que foi copiado
+fr = Ce qui a été copié
+de = Was kopiert wurde
+ru = Скопированное
+ja = コピーした内容
+zh = 复制的内容
+zh-TW = 複製的內容
+ko = 복사한 내용
+
+[New languages: %s]
+es = Idiomas nuevos: %s
+pt = Novos idiomas: %s
+fr = Nouvelles langues : %s
+de = Neue Sprachen: %s
+ru = Новые языки: %s
+ja = 新しい言語: %s
+zh = 新语言：%s
+zh-TW = 新語言：%s
+ko = 새 언어: %s

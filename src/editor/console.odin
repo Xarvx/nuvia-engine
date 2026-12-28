@@ -3,7 +3,7 @@ package editor
 import "core:fmt"
 import "core:strings"
 import mu "vendor:microui"
-import SDL "vendor:sdl2"
+import "../uni"
 
 // The console: what the game says, the problems of the open script and the tabs of the others.
 
@@ -26,7 +26,7 @@ console_panel :: proc(ctx: ^mu.Context) {
 	if ed.console_tab == 0 {
 		tbox(ctx, ed.log_filter[:], &ed.log_filter_len, T("Filter output..."))
 		if console_tab(ctx, levels[ed.log_level], ed.log_level > 0) { ed.log_level = (ed.log_level + 1) % 3 }
-		if icon_button(ctx, IC_COPY, T("Copy the output")) { SDL.SetClipboardText(strings.clone_to_cstring(ed.log_text, context.temp_allocator)); set_status("Output copied") }
+		if icon_button(ctx, IC_COPY, T("Copy the output")) { clipboard_put(ed.log_text); set_status("Output copied") }
 	} else { mu.layout_next(ctx); mu.layout_next(ctx); mu.layout_next(ctx) }
 	if icon_button(ctx, IC_TRASH, T("Clear")) { if ed.console_tab == 2 { clear_events() } else { delete(ed.log_text); ed.log_text = "" } }
 
@@ -68,13 +68,13 @@ console_panel :: proc(ctx: ^mu.Context) {
 
 	mu.layout_row(ctx, {-1}, 0)
 	if ed.log_text == "" && !ed.playing { mu.label(ctx, T("Play (F5) runs the game from its main scene (F6: only the open scene); its output appears here.")) }
-	filt := strings.to_lower(string(ed.log_filter[:ed.log_filter_len]), context.temp_allocator)
+	filt := string(ed.log_filter[:ed.log_filter_len])
 	shown := 0
 	for line, li in strings.split_lines(ed.log_text, context.temp_allocator) {
 		if line == "" { continue }
 		lv := log_line_level(line)
 		if lv < ed.log_level { continue }
-		if filt != "" && !strings.contains(strings.to_lower(line, context.temp_allocator), filt) { continue }
+		if !uni.has(line, filt) { continue }
 		shown += 1
 		log_row(ctx, line, li, lv)
 	}

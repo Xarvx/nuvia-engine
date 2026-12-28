@@ -44,7 +44,7 @@ lang_apply :: proc() {
 			for l in list { if l == "zh-HK" || l == "zh-MO" || l == "zh-hant" { code = "zh-TW"; break } }
 		}
 	}
-	if lang.code != code { cjk_reset() } // the CJK font order depends on the language
+	if lang.code != code { letters_forget() } // the fonts of the new one go first
 	lang.code = code
 }
 

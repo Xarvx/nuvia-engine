@@ -1,7 +1,6 @@
 package editor
 
 import "core:fmt"
-import "core:hash"
 import "core:slice"
 import "core:strings"
 import mu "vendor:microui"
@@ -31,11 +30,8 @@ open_scene :: proc(path: string) -> bool {
 	scene_remember(ed.scene_path)
 	ed.view3d = scene_is_3d(scene)
 	ed.selected = scene
-	undo_clear()
-	delete(ed.snap_base)
-	ed.snap_base = engine.scene_to_string(scene)
-	ed.changed = false
-	scene_is_saved()
+	history_start(&ed.history, engine.scene_to_string(scene, context.temp_allocator))
+	ed.changed, ed.dirty = false, false
 	ed.cam_pos = game_center()
 	ed.cam_zoom = 1
 	ed.fit_pending = true
@@ -43,11 +39,11 @@ open_scene :: proc(path: string) -> bool {
 	return true
 }
 
-@(private = "file")
-text_mark :: proc(text: string) -> u64 { return hash.fnv64a(transmute([]byte)text) }
-
 // The scene is on disk as it is here.
-scene_is_saved :: proc() { ed.saved, ed.dirty = text_mark(ed.snap_base), false }
+scene_is_saved :: proc() {
+	history_saved(&ed.history)
+	ed.dirty = false
+}
 
 // ---------------- what waits for the end of the frame ----------------
 
@@ -58,10 +54,11 @@ later :: proc(c: Cmd) {
 	append(&ed.later, c)
 }
 
-// Opens another scene; before, the toolbar asks what to do with what is not saved.
-request_open :: proc(path: string) {
+// Opens another scene, with a node chosen; before, the toolbar asks what to do with what is not saved.
+request_open :: proc(path: string, node := "") {
 	if writing != 0 { mu.set_focus(&ed.ui.ctx, 0) }
 	engine.set_text(&ed.want_open, path)
+	engine.set_text(&ed.want_node, node)
 }
 
 request_quit :: proc() { later(.Quit) }
@@ -77,20 +74,30 @@ do_later :: proc() {
 	if ed.want_open == "" { return }
 	path := strings.clone(ed.want_open, context.temp_allocator)
 	engine.set_text(&ed.want_open, "")
-	if ed.dirty { ask(.Unsaved, T("Unsaved changes in this scene."), path) } else { open_scene(path) }
+	if ed.dirty { ask(.Unsaved, T("Unsaved changes in this scene."), path); return }
+	if !open_scene(path) || ed.want_node == "" { return }
+	if n := engine.node_get(scene_root(), ed.want_node); n != nil { ed.selected = n }
 }
 
 quit_now :: proc() {
 	saved := save_all_docs()
-	saved &= tr_save()
+	saved &= texts_save()
 	if ed.dirty || !saved { ask(.Unsaved, ed.dirty ? T("Unsaved changes in this scene.") : T("Something could not be saved.")) } else { ed.quit = true }
 }
 
 // Scripts, texts and the open scene. False = something could not be saved: the status says what.
 save_all :: proc() -> bool {
+	saved := make([dynamic]string, context.temp_allocator)
+	for d in ed.docs { if d.dirty { append(&saved, d.path) } }
+	if texts_dirty() { append(&saved, tr.path) }
 	ok := save_all_docs()
-	ok &= tr_save()
-	if scene_root() != nil && ed.scene_path != "" { ok &= save_current() }
+	ok &= texts_save()
+	commit_if_idle_now()
+	if scene_root() != nil && ed.scene_path != "" && (ed.dirty || len(saved) == 0 || engine.file_mtime(project_path(ed.scene_path)) == 0) {
+		append(&saved, ed.scene_path)
+		ok &= save_current()
+	}
+	if ok && len(saved) > 1 { set_status("Saved %s", strings.join(saved[:], ", ", context.temp_allocator)) }
 	return ok
 }
 
@@ -133,14 +140,14 @@ name_from_path :: proc(path: string) -> string {
 @(private = "file")
 put_scene :: proc(scene: ^Node) {
 	g := engine.g
-	ed.selected, ed.tree_click_node, ed.dnd_node, ed.dnd_active, ed.tree_sel_seen = nil, nil, nil, false, nil
+	ed.selected, ed.dnd_node, ed.dnd_active, ed.tree_sel_seen = nil, nil, false, nil
 	clear(&sel_multi)
 	clear(&ed.tree_folded)
 	clear(&ed.tree_rects); clear(&ed.tree_rects_prev)
 	clear(&crumbs)
 	mn.node, mn.dlg_node = nil, nil
-	if pk.mode == .Node { pk.mode = .None }
-	pk.from, pd.node, pd.on, cp.node = nil, nil, false, nil
+	pick_close()
+	pd.node, pd.on, cp.node = nil, false, nil
 	inspector_forget()
 	for len(g.root.children) > 0 { engine.node_destroy(g.root.children[0]) }
 	engine.node_add_child(g.root, scene)
@@ -170,7 +177,7 @@ find_place :: proc(p: Place, near := false) -> ^Node {
 	return n
 }
 
-// Makes the open scene again as a text says, with the same nodes chosen and folded.
+// Makes the open scene again as a text says (the one of its history), with the same nodes chosen and folded.
 restore_scene :: proc(text: string) -> bool {
 	scene, err := engine.parse_scene(text, ed.scene_path)
 	if err != "" { set_status("the scene cannot be made again: %s", err); return false }
@@ -189,13 +196,12 @@ restore_scene :: proc(text: string) -> bool {
 	if len(sel_multi) < 2 || !in_multi(ed.selected) { clear(&sel_multi) }
 	if picking { cp.node = ed.selected }
 	ed.tree_sel_seen = ed.selected // it does not open what was folded
-	if raw_data(text) != raw_data(ed.snap_base) { delete(ed.snap_base); ed.snap_base = strings.clone(text) }
 	ed.changed = false
-	ed.dirty = text_mark(text) != ed.saved
+	ed.dirty = history_dirty(&ed.history)
 	return true
 }
 
-// ---------------- undo / redo ----------------
+// ---------------- what changes ----------------
 
 mark_changed :: proc(immediate := false) {
 	ed.changed = true
@@ -220,49 +226,9 @@ commit_if_idle_now :: proc() {
 	if root == nil { return }
 	now := engine.scene_to_string(root)
 	defer delete(now)
-	if now != ed.snap_base {
-		if !ed.ev_specific { log_event(.Change, "Edited %s", node_label(ed.selected)) }
-		undo_push(now)
-	}
-	ed.dirty = text_mark(now) != ed.saved
+	if history_step(&ed.history, now) && !ed.ev_specific { log_event(.Change, "Edited %s", node_label(ed.selected)) }
+	ed.dirty = history_dirty(&ed.history)
 }
-
-UNDO_MAX :: 500
-
-undo_clear :: proc() {
-	for p in ed.undo { engine.text_patch_destroy(p) }
-	for p in ed.redo { engine.text_patch_destroy(p) }
-	clear(&ed.undo); clear(&ed.redo)
-}
-
-// The scene is now `cur`: remember how to go back to snap_base.
-undo_push :: proc(cur: string) {
-	append(&ed.undo, engine.text_patch_between(cur, ed.snap_base))
-	if len(ed.undo) > UNDO_MAX { engine.text_patch_destroy(ed.undo[0]); ordered_remove(&ed.undo, 0) }
-	for p in ed.redo { engine.text_patch_destroy(p) }
-	clear(&ed.redo)
-	delete(ed.snap_base)
-	ed.snap_base = strings.clone(cur)
-}
-
-// Takes a patch, applies it to the text of the scene and leaves the way back in `to`.
-@(private = "file")
-undo_step :: proc(from, to: ^[dynamic]engine.Text_Patch) -> bool {
-	commit_if_idle_now()
-	if len(from) == 0 { return false }
-	p := pop(from)
-	defer engine.text_patch_destroy(p)
-	text, ok := engine.text_patch_apply(ed.snap_base, p)
-	if !ok { set_status("undo failed: the history does not fit"); return false }
-	defer delete(text)
-	back := engine.text_patch_between(text, ed.snap_base)
-	if !restore_scene(text) { engine.text_patch_destroy(back); return false }
-	append(to, back)
-	return true
-}
-
-do_undo :: proc() { if undo_step(&ed.undo, &ed.redo) { log_event(.Info, "Undo") } }
-do_redo :: proc() { if undo_step(&ed.redo, &ed.undo) { log_event(.Info, "Redo") } }
 
 // ---------------- what can be done to a node ----------------
 

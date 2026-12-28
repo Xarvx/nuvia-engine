@@ -70,8 +70,8 @@ Text_Layout :: struct {
 
 // ---------------- the fonts ----------------
 
-// The font of a Label: `path`, or the one of the current language when it has none.
-get_font :: proc(path: string, size: int) -> ^Font { return font_at(language_font(path), size) }
+// The font of a Label: `path`, or when it has none the one of a language, which is the current one if nobody says another.
+get_font :: proc(path: string, size: int, lang := "") -> ^Font { return font_at(language_font(path, lang), size) }
 
 @(private = "file")
 font_at :: proc(path: string, wanted: int) -> ^Font {

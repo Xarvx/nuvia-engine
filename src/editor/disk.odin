@@ -15,6 +15,7 @@ disk_watch :: proc() { // every frame
 	project_look()
 	scripts_look()
 	scenes_look()
+	texts_look()
 }
 
 // The window is in front again: whoever was in another program comes back from there.
@@ -23,7 +24,7 @@ disk_back :: proc() {
 	engine.textures_refresh()
 	if engine.models_refresh() && scene_root() != nil {
 		commit_if_idle_now()
-		restore_scene(ed.snap_base)
+		restore_scene(ed.history.now)
 	}
 }
 
@@ -72,7 +73,7 @@ scenes_look :: proc() {
 	mine := engine.scene_is_old(ed.scene_path)
 	commit_if_idle_now()
 	engine.scenes_refresh()
-	if !mine { restore_scene(ed.snap_base); return } // what is changed here stays; the rest is as those scenes say now
+	if !mine { restore_scene(ed.history.now); return } // what is changed here stays; the rest is as those scenes say now
 	data, ok := engine.vfs_read_temp(ed.scene_path)
 	if !ok { set_status("%s is no longer there: saving makes it again", ed.scene_path); ed.dirty = true; return }
 	if ed.dirty { set_status("%s has also changed outside: saving it here would undo that", ed.scene_path); return }
@@ -81,9 +82,8 @@ scenes_look :: proc() {
 	text := engine.scene_to_string(scene)
 	defer delete(text)
 	engine.node_destroy(scene)
-	if text == ed.snap_base { return }
-	undo_push(text)
-	restore_scene(ed.snap_base)
+	if !history_step(&ed.history, text) { return }
+	restore_scene(ed.history.now)
 	scene_is_saved()
 	set_status("%s has changed outside: this is how it is now", ed.scene_path)
 }

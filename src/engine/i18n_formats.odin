@@ -262,29 +262,6 @@ cells_from_xlsx :: proc(data: []byte) -> (cells: [dynamic]Cell, langs: [dynamic]
 
 // ---------------- PO (gettext) ----------------
 
-// Plural forms of a language: the categories in gettext's msgstr[n] order, and its Plural-Forms expression.
-Po_Plural :: struct { forms: []string, expr: string }
-
-PF_OTHER := [?]string{"other"}
-PF_ONE_OTHER := [?]string{"one", "other"}
-PF_SLAVIC := [?]string{"one", "few", "many"}
-PF_HE := [?]string{"one", "two", "other"}
-PF_AR := [?]string{"zero", "one", "two", "few", "many", "other"}
-
-po_plural :: proc(lang: string) -> Po_Plural {
-	base := lang
-	if d := strings.index_byte(lang, '-'); d >= 0 { base = lang[:d] }
-	switch base {
-	case "ja", "zh", "ko", "vi", "th", "id", "ms": return {PF_OTHER[:], "nplurals=1; plural=0;"}
-	case "fr", "pt": return {PF_ONE_OTHER[:], "nplurals=2; plural=(n > 1);"}
-	case "ru", "uk": return {PF_SLAVIC[:], "nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : 2);"}
-	case "pl": return {PF_SLAVIC[:], "nplurals=3; plural=(n==1 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : 2);"}
-	case "he": return {PF_HE[:], "nplurals=3; plural=(n==1 ? 0 : n==2 ? 1 : 2);"}
-	case "ar": return {PF_AR[:], "nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 ? 4 : 5);"}
-	}
-	return {PF_ONE_OTHER[:], "nplurals=2; plural=(n != 1);"}
-}
-
 po_quote :: proc(s: string) -> string {
 	sb := strings.builder_make(context.temp_allocator)
 	strings.write_byte(&sb, '"')
@@ -306,25 +283,24 @@ po_quote :: proc(s: string) -> string {
 // the fallback language, msgstr = the text in `lang`. `template` leaves every msgstr empty (a .pot).
 nlf_to_po :: proc(t: ^Nlf, lang, fallback: string, template := false) -> string {
 	sb := strings.builder_make(context.temp_allocator)
-	pl := po_plural(lang)
+	pl := plural_rule(lang)
 	code, _ := strings.replace_all(lang, "-", "_", context.temp_allocator) // as gettext writes them
-	fmt.sbprintf(&sb, "msgid \"\"\nmsgstr \"\"\n\"Content-Type: text/plain; charset=UTF-8\\n\"\n\"Language: %s\\n\"\n\"Plural-Forms: %s\\n\"\n\n", code, pl.expr)
+	fmt.sbprintf(&sb, "msgid \"\"\nmsgstr \"\"\n\"Content-Type: text/plain; charset=UTF-8\\n\"\n\"Language: %s\\n\"\n\"Plural-Forms: nplurals=%d; plural=(%s);\\n\"\n\n", code, len(pl.forms), pl.rule)
 	for &e in t.entries {
-		src := fallback
-		_, has_plural := e.values[fmt.tprintf("%s.other", src)]
-		if !has_plural { _, has_plural = e.values[fmt.tprintf("%s.one", src)] }
 		if e.note != "" { for line in strings.split_lines(e.note, context.temp_allocator) { fmt.sbprintf(&sb, "#. %s\n", line) } }
 		fmt.sbprintf(&sb, "msgctxt %s\n", po_quote(e.key))
-		if !has_plural {
-			fmt.sbprintf(&sb, "msgid %s\nmsgstr %s\n\n", po_quote(e.values[src] or_else e.key), template ? `""` : po_quote(e.values[lang] or_else ""))
+		one, other := nlf_get(&e, fallback, "one"), nlf_text(&e, fallback, "other")
+		if other == "" { other = e.key }
+		if !nlf_is_plural(&e) {
+			fmt.sbprintf(&sb, "msgid %s\nmsgstr %s\n\n", po_quote(other), template ? `""` : po_quote(nlf_get(&e, lang)))
 			continue
 		}
-		one := e.values[fmt.tprintf("%s.one", src)] or_else (e.values[fmt.tprintf("%s.other", src)] or_else e.key)
-		other := e.values[fmt.tprintf("%s.other", src)] or_else one
+		if one == "" { one = other }
 		fmt.sbprintf(&sb, "msgid %s\nmsgid_plural %s\n", po_quote(one), po_quote(other))
 		for form, i in pl.forms {
-			v := template ? "" : (e.values[fmt.tprintf("%s.%s", lang, form)] or_else "")
-			fmt.sbprintf(&sb, "msgstr[%d] %s\n", i, po_quote(v))
+			v := nlf_get(&e, lang, form)
+			if v == "" { v = nlf_get(&e, lang) }
+			fmt.sbprintf(&sb, "msgstr[%d] %s\n", i, template ? `""` : po_quote(v))
 		}
 		strings.write_byte(&sb, '\n')
 	}
@@ -401,22 +377,37 @@ cells_from_po :: proc(text, lang_hint: string, t: ^Nlf = nil) -> (cells: [dynami
 		}
 	}
 	flush(&entries, &cur, &started)
-	lang := lang_hint
+	lang, its_rule := lang_hint, ""
 	for e in entries {
 		if e.id == "" && !e.has_ctx { // header
 			for h in strings.split(e.strs[0] or_else "", "\n", context.temp_allocator) {
 				if strings.has_prefix(h, "Language:") { if v := strings.trim_space(h[9:]); v != "" { lang = strings.clone(v, context.temp_allocator) } }
+				if i := strings.index(h, "plural="); i >= 0 && strings.has_prefix(h, "Plural-Forms:") { its_rule = strings.trim_right(h[i + 7:], "; ") }
 			}
 		}
 	}
 	if lang == "" { return cells, langs, "the .po has no 'Language:' header: name the file like game.es.po" }
 	lang = nlf_language(t, lang)
+	if !lang_code_works(lang) { return cells, langs, "the .po says a language that is not one" }
 	if d := strings.index_byte(lang, '-'); d > 0 && t != nil && !slice.contains(t.languages[:], lang) {
 		in_china := lang[:d] != "zh" || strings.has_suffix(lang, "-CN") || strings.has_suffix(lang, "-SG") // the others write in another way
 		if in_china && slice.contains(t.languages[:], lang[:d]) { lang = lang[:d] }
 	}
 	append(&langs, lang)
-	pl := po_plural(lang)
+	pl := plural_rule(lang)
+	place := make([]int, len(pl.forms), context.temp_allocator) // where that file has each form: its rule may be another one
+	for _, i in pl.forms {
+		place[i] = i
+		votes: [16]int
+		most := 0
+		for k in i64(1) ..= 112 { // the numbers that take it here, and where they are there: 0 the last, it is the one that changes
+			if plural_index(pl.rule, k % 112) != i { continue }
+			at := plural_index(its_rule, k % 112)
+			if at < 0 || at >= len(votes) { continue }
+			votes[at] += 1
+			if votes[at] > most { most, place[i] = votes[at], at }
+		}
+	}
 	for e in entries {
 		if e.id == "" && !e.has_ctx { continue }
 		key := e.has_ctx && e.ctx != "" ? e.ctx : e.id
@@ -424,7 +415,7 @@ cells_from_po :: proc(text, lang_hint: string, t: ^Nlf = nil) -> (cells: [dynami
 		if e.id_plural == "" {
 			append(&cells, Cell{key = key, lang = lang, text = e.strs[0] or_else ""})
 		} else {
-			for form, i in pl.forms { append(&cells, Cell{key = key, form = form, lang = lang, text = e.strs[i] or_else ""}) }
+			for form, i in pl.forms { append(&cells, Cell{key = key, form = form, lang = lang, text = e.strs[place[i]] or_else ""}) }
 		}
 	}
 	return cells, langs, ""

@@ -5,6 +5,7 @@ import "core:strings"
 import mu "vendor:microui"
 import SDL "vendor:sdl2"
 import "../engine"
+import "../uni"
 
 // The tree of the open scene: its rows, and moving a node by dragging its row.
 //
@@ -33,7 +34,7 @@ scene_panel :: proc(ctx: ^mu.Context) {
 		for p := ed.selected != nil ? ed.selected.parent : nil; p != nil; p = p.parent { if is_folded(p) { ed.tree_folded[p] = false } }
 	}
 	sel_clean()
-	ed.tree_query = strings.to_lower(string(ed.tree_filter[:ed.tree_filter_len]), context.temp_allocator)
+	ed.tree_query = string(ed.tree_filter[:ed.tree_filter_len])
 	mu.layout_row(ctx, {-1}, 0)
 	tree_row(ctx, root, 0)
 	ed.tree_body = mu.get_current_container(ctx).body
@@ -47,8 +48,7 @@ is_folded :: proc(n: ^Node) -> bool {
 }
 
 tree_matches :: proc(n: ^Node) -> bool {
-	if ed.tree_query == "" { return true }
-	if strings.contains(strings.to_lower(n.name, context.temp_allocator), ed.tree_query) { return true }
+	if uni.has(n.name, ed.tree_query) { return true }
 	for c in n.children { if tree_matches(c) { return true } }
 	return false
 }
@@ -116,12 +116,9 @@ draw_tree_row :: proc(ctx: ^mu.Context, n: ^Node, r: mu.Rect, depth: int, folded
 	mu.pop_clip_rect(ctx)
 
 	if ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id {
-		mods := SDL.GetModState()
-		ctrl, shift := ed.click_ctrl || mods & {.LCTRL, .RCTRL} != {}, ed.click_shift || mods & {.LSHIFT, .RSHIFT} != {}
+		ctrl, shift := ed.click_ctrl || ed.ctrl_down, ed.click_shift || ed.shift_down
 		sel_click(n, ctrl, shift)
-		now := SDL.GetTicks64()
-		if ed.tree_click_node == n && now - ed.tree_click_ms < 400 && !ctrl && !shift { ask_rename(n) }
-		ed.tree_click_node, ed.tree_click_ms = n, now
+		if clicked_twice(uintptr(n)) && !ctrl && !shift { ask_rename(n) }
 	}
 	if right_clicked(ctx, id) { open_ctx(.Node, n, "") }
 	if hovered {
@@ -234,9 +231,8 @@ tree_dnd :: proc(ctx: ^mu.Context) {
 		return
 	}
 	if ed.dnd_active {
-		mods := SDL.GetModState()
 		if over_code {
-			script_drop_node(n, mx, my, mods & {.LCTRL, .RCTRL} != {} || ed.ctrl_down, mods & {.LSHIFT, .RSHIFT} != {} || ed.shift_down)
+			script_drop_node(n, mx, my, ed.ctrl_down, ed.shift_down)
 		} else if target, where_, _, ok := drop_target(mx, my); ok { perform_drop(n, target, where_) }
 	}
 	ed.dnd_node, ed.dnd_active = nil, false

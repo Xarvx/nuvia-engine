@@ -56,7 +56,7 @@ Doc :: struct {
 // Cut / copy the selection to the clipboard.
 script_clip :: proc(d: ^Doc, cut: bool) {
 	if !has_sel(d) { return }
-	SDL.SetClipboardText(clone_cstr(sel_text(d)))
+	clipboard_put(sel_text(d))
 	if cut { before_edit(d, true); doc_delete_sel(d) }
 }
 
@@ -95,7 +95,7 @@ code_zoom_to :: proc(adv: int) {
 	cell_w = clamp(adv, 8, 20)
 	line_h = int(f32(cell_w) * 2.18 + 0.5)
 	gutter_w = cell_w * 7 - 1
-	if ed.ui.renderer != nil { bake_fonts(&ed.ui) }
+	if ed.ui.renderer != nil { fonts_set(&ed.ui) }
 }
 
 code_zoom :: proc(dir: int) {
@@ -484,9 +484,7 @@ doc_redo :: proc(d: ^Doc) {
 
 // Returns true when the event was consumed.
 doc_key_base :: proc(d: ^Doc, e: ^SDL.Event) -> bool {
-	mod := e.key.keysym.mod
-	ctrl := .LCTRL in mod || .RCTRL in mod
-	shift := .LSHIFT in mod || .RSHIFT in mod
+	ctrl, shift, _ := keys_held(e.key.keysym.mod)
 	line := d.lines[d.cy][:]
 	#partial switch e.key.keysym.sym {
 	case .S: if ctrl { doc_save(d); return true }
@@ -494,15 +492,15 @@ doc_key_base :: proc(d: ^Doc, e: ^SDL.Event) -> bool {
 	case .Y: if ctrl { doc_redo(d); return true }
 	case .A: if ctrl { d.ax, d.ay = 0, 0; d.cy = len(d.lines) - 1; d.cx = len(d.lines[d.cy]); return true }
 	case .C:
-		if ctrl { if has_sel(d) { SDL.SetClipboardText(clone_cstr(sel_text(d))) }; return true }
+		if ctrl { if has_sel(d) { clipboard_put(sel_text(d)) }; return true }
 	case .X:
 		if ctrl {
-			if has_sel(d) { SDL.SetClipboardText(clone_cstr(sel_text(d))); before_edit(d, true); doc_delete_sel(d) }
+			if has_sel(d) { clipboard_put(sel_text(d)); before_edit(d, true); doc_delete_sel(d) }
 			return true
 		}
 	case .V:
 		if ctrl {
-			if t := SDL.GetClipboardText(); t != nil { before_edit(d, true); doc_insert(d, string(t)) }
+			if t := clipboard(); t != "" { before_edit(d, true); doc_insert(d, t) }
 			return true
 		}
 	case .RETURN, .KP_ENTER: doc_enter(d); return true
@@ -546,10 +544,7 @@ doc_key_base :: proc(d: ^Doc, e: ^SDL.Event) -> bool {
 }
 
 doc_key :: proc(d: ^Doc, e: ^SDL.Event) -> bool {
-	mod := e.key.keysym.mod
-	ctrl := .LCTRL in mod || .RCTRL in mod
-	shift := .LSHIFT in mod || .RSHIFT in mod
-	alt := .LALT in mod || .RALT in mod
+	ctrl, shift, alt := keys_held(e.key.keysym.mod)
 	sym := e.key.keysym.sym
 	if ed.find.open && ed.find.focus != 0 && find_key(d, e) { return true }
 	if ac_key(d, e) { return true }
@@ -757,13 +752,8 @@ select_line_at :: proc(d: ^Doc, y: int) {
 
 code_mouse :: proc(d: ^Doc, over: bool, mx, my: i32) {
 	@(static) prev_left: bool
-	@(static) last_ms: u64
-	@(static) last_pos: [2]i32
-	@(static) clicks: int
-	@(static) prev_right: bool
 	buttons := mouse_state(nil, nil)
 	left := buttons & u32(SDL.BUTTON_LMASK) != 0
-	right := buttons & u32(SDL.BUTTON_RMASK) != 0
 	r := code_rect()
 	ta := text_area(r)
 	if ed.rclick && over && point_in(ta, ed.rclick_pos.x, ed.rclick_pos.y) { // right click: context menu (the cursor goes there unless it is inside the selection)
@@ -778,8 +768,6 @@ code_mouse :: proc(d: ^Doc, over: bool, mx, my: i32) {
 		ac_close()
 		mn.kind, mn.node, mn.want, mn.claimed = .Script, nil, true, true
 	}
-	prev_right = right
-	_ = prev_right
 	track, ty, th := code_sb(d, ta)
 	if left && !prev_left && over && len(d.lines) > 1 && point_in_sdl(track, mx, my) && !code_overlay_click(d, ta, mx, my) {
 		if my >= ty && my < ty + th { d.sb_off = int(my - ty) } else { // click on the track: centre the thumb there
@@ -798,24 +786,20 @@ code_mouse :: proc(d: ^Doc, over: bool, mx, my: i32) {
 			ac_close()
 			d.dragging = true
 			x, y := doc_pos_from_mouse(d, r, mx, my)
-			now := SDL.GetTicks64()
-			if now - last_ms < 400 && abs(mx - last_pos.x) < 5 && abs(my - last_pos.y) < 5 { clicks += 1 } else { clicks = 1 }
-			last_ms, last_pos = now, {mx, my}
-			if ed.click_alt || SDL.GetModState() & {.LALT, .RALT} != {} { // Alt+click: one more caret
+			if ed.click_alt || ed.alt_down { // Alt+click: one more caret
 				add_caret(d, x, y)
 				d.dragging = false
-				clicks = 1
-			} else if clicks == 2 {
+			} else if ed.clicks == 2 {
 				clear(&d.carets)
 				select_word_at(d, x, y)
 				d.dragging = false // dragging after the double click would shrink the word to the mouse position
-			} else if clicks >= 3 {
+			} else if ed.clicks >= 3 {
 				clear(&d.carets)
 				select_line_at(d, y)
 				d.dragging = false
 			} else {
 				clear(&d.carets)
-				place_cursor(d, x, y, SDL.GetModState() & {.LSHIFT, .RSHIFT} != {})
+				place_cursor(d, x, y, ed.shift_down)
 				d.want_col = visual_col(d.lines[d.cy][:], d.cx)
 			}
 		} else if !(over && point_in(r, mx, my)) {
@@ -851,7 +835,7 @@ code_overlay_click :: proc(d: ^Doc, ta_mu: mu.Rect, mx, my: i32) -> bool {
 }
 
 code_scroll :: proc(d: ^Doc, dy: i32) {
-	if SDL.GetModState() & {.LSHIFT, .RSHIFT} != {} { d.left = max(0, d.left - int(dy) * 6); return }
+	if ed.shift_down { d.left = max(0, d.left - int(dy) * 6); return }
 	d.top = clamp(d.top - int(dy) * 3, 0, max(0, len(d.lines) - 1))
 }
 
@@ -919,7 +903,7 @@ draw_code :: proc() {
 			if col >= d.left && col < d.left + visible_cols + 1 && line[k] != ' ' {
 				c := tok_colors[len(line) <= len(toks) ? toks[k] : .Normal]
 				r, _ := utf8.decode_rune(line[k:])
-				ui_glyph_rune(ui, r, ta.x + i32((col - d.left) * cell_w), py, {c[0], c[1], c[2], 255})
+				draw_letter(ui, r, ta.x + i32((col - d.left) * cell_w), py, {c[0], c[1], c[2], 255})
 			}
 			col += 1
 		}
@@ -984,7 +968,7 @@ draw_code :: proc() {
 			draw_icon(rend, ic, {r.x + 4, ta.y + i32(i * line_h) + 2, 14, 14}, ccol)
 		}
 		num := fmt.tprintf("%4d", y + 1)
-		ui_text_mono(ui, r.x + 20, ta.y + i32(i * line_h), num, c)
+		draw_mono(ui, r.x + 20, ta.y + i32(i * line_h), num, c)
 	}
 	SDL.RenderSetClipRect(rend, nil)
 	if dbg.paused && dbg.path == d.path && dbg.line >= d.top && dbg.line <= d.top + visible_lines { // the line the game is stopped at

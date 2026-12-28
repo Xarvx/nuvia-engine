@@ -1,0 +1,44 @@
+# examples/models3d: the window to choose a file, with the mouse and with the keyboard
+wait 5
+click tree:House
+wait 3
+click "Model+314,0"
+wait 3
+shot chooser1.png
+expect screen house.glb
+# the one there is now is the chosen one; the arrows go to the others
+key Down
+key Return
+expect not screen Choose
+expect scene rotation = Vec3(0, 20, 0)\n        model = "island.glb"
+key ctrl+z
+expect scene rotation = Vec3(0, 20, 0)\n        model = "house.glb"
+# what is written looks for it, and Enter takes the first
+click "Model+314,0"
+text tree
+expect not screen (none)
+shot chooser2.png
+key Return
+expect scene rotation = Vec3(0, 20, 0)\n        model = "tree.obj"
+# none is an answer too
+click "Model+314,0"
+click (none)
+click Choose
+expect not scene rotation = Vec3(0, 20, 0)\n        model
+key ctrl+z
+# a double click, and Esc leaves it as it was
+click "Model+314,0"
+dclick rock.obj
+expect scene rotation = Vec3(0, 20, 0)\n        model = "rock.obj"
+click "Model+314,0"
+key Up
+key Escape
+expect not screen Choose
+expect scene rotation = Vec3(0, 20, 0)\n        model = "rock.obj"
+# while it is open the keyboard is only for it
+click "Model+314,0"
+key Delete
+key F6
+key Escape
+expect selected House
+say

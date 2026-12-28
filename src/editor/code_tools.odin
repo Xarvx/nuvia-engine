@@ -277,9 +277,7 @@ find_mouse :: proc(d: ^Doc, ta: SDL.Rect, mx, my: i32) -> bool {
 
 // Keys while a find field has the focus. Returns true when consumed.
 find_key :: proc(d: ^Doc, e: ^SDL.Event) -> bool {
-	mod := e.key.keysym.mod
-	ctrl := .LCTRL in mod || .RCTRL in mod
-	shift := .LSHIFT in mod || .RSHIFT in mod
+	ctrl, shift, _ := keys_held(e.key.keysym.mod)
 	buf, n := ed.find.focus == 1 ? ed.find.q[:] : ed.find.r[:], ed.find.focus == 1 ? &ed.find.ql : &ed.find.rl
 	#partial switch e.key.keysym.sym {
 	case .ESCAPE: find_close(); return true
@@ -292,10 +290,9 @@ find_key :: proc(d: ^Doc, e: ^SDL.Event) -> bool {
 		if ed.find.focus == 1 { find_live(d) }
 		return true
 	case .V:
-		if t := SDL.GetClipboardText(); ctrl && t != nil {
-			s := string(t)
-			if i := strings.index_byte(s, '\n'); i >= 0 { s = s[:i] }
-			find_text_input(d, strings.trim_right(s, "\r"))
+		if t := clipboard(); ctrl && t != "" {
+			line := strings.index_byte(t, '\n')
+			find_text_input(d, line >= 0 ? t[:line] : t)
 		}
 		return true
 	case .F3: find_next(d, !shift); return true
@@ -618,7 +615,7 @@ draw_autocomplete :: proc(d: ^Doc, ta: SDL.Rect) {
 	for it, i in ed.ac.items {
 		y := r.y + 4 + i32(i) * AC_ROW
 		if i == ed.ac.sel { fill_rect(rend, r.x + 2, y, r.w - 4, AC_ROW, C_ACCENT_BG) }
-		ui_text_mono(ui, r.x + 10, y + 1, it, i == ed.ac.sel ? [4]u8{255, 255, 255, 255} : C_TEXT)
+		draw_mono(ui, r.x + 10, y + 1, it, i == ed.ac.sel ? [4]u8{255, 255, 255, 255} : C_TEXT)
 	}
 	if ent, ok := doc_lookup(ed.ac.items[ed.ac.sel], ed.ac.recv); ok {
 		tw := text_width(ui, &ui.fonts[.Small], ent.sig) + 16

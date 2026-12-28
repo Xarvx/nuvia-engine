@@ -1,6 +1,7 @@
 package editor
 
 import "core:strings"
+import "core:unicode/utf8"
 
 // Floating information cards (hover documentation, diagnostics). Drawn in the overlay pass, above the UI.
 
@@ -13,18 +14,36 @@ Card :: struct {
 	example: string, // monospace block, may have several lines
 }
 
-wrap_text :: proc(ui: ^UI, id: Font_Id, text: string, maxw: i32) -> []string {
+// The lines in which a text fits in a width: they are cut at the spaces, and also between two letters where there are none, as in
+// Chinese or Japanese. A word that does not fit in a whole line is cut anywhere.
+wrap_text :: proc(ui: ^UI, id: Font_Id, text: string, w: i32) -> []string {
+	together :: proc(r: rune) -> bool { return r < 0x2E80 || (r >= 0xAC00 && r < 0xD7B0) || r > 0x3FFFF } // it is of a word
 	out := make([dynamic]string, context.temp_allocator)
-	for para in strings.split_lines(text, context.temp_allocator) {
-		line := ""
-		for word in strings.fields(para, context.temp_allocator) {
-			cand := line == "" ? word : strings.concatenate({line, " ", word}, context.temp_allocator)
-			if line != "" && text_width(ui, &ui.fonts[id], cand) > maxw {
-				append(&out, line)
-				line = word
-			} else { line = cand }
+	f, room := &ui.fonts[id], f32(w) * ui.scale
+	rest := text
+	for line in strings.split_lines_iterator(&rest) {
+		from, end, next := 0, 0, 0 // of this line: where it begins, where it may end, and where the next one would begin
+		x, back: f32               // how wide it is, and how much of that goes before `next`
+		before := ' '
+		for r, i in line {
+			width := letter_of(f, r).width
+			switch {
+			case r == ' ':
+				if before != ' ' { end = i }
+				next, back = i + 1, x + width
+			case before != ' ' && !(together(before) && together(r)) && !strings.contains_rune("、。，．！？：；）」』】〉》”’…ー", r) && !strings.contains_rune("（「『【〈《“‘", before):
+				end, next, back = i, i, x
+			}
+			if x + width > room && r != ' ' && i > from {
+				if next <= from { end, next, back = i, i, x }
+				append(&out, line[from:end])
+				x -= back
+				from, next, back = next, 0, 0
+			}
+			x += width
+			before = r
 		}
-		append(&out, line)
+		append(&out, line[from:])
 	}
 	return out[:]
 }
@@ -62,7 +81,7 @@ draw_card :: proc(ui: ^UI, ax, ay: i32, c: Card, win_w, win_h: i32) {
 		cy += 22
 	}
 	if c.sig != "" {
-		ui_text_mono(ui, x + pad, cy, c.sig, {129, 187, 255, 255})
+		draw_mono(ui, x + pad, cy, c.sig, {129, 187, 255, 255})
 		cy += line_h + 4
 	}
 	for l in desc { draw_text(ui, .Sans, x + pad, cy, l, C_TEXT); cy += line_h }
@@ -77,7 +96,7 @@ draw_card :: proc(ui: ^UI, ax, ay: i32, c: Card, win_w, win_h: i32) {
 		ty := cy + 4
 		for l in ex_lines {
 			s := l
-			if len(s) > max_cols { s = s[:max_cols - 1] }
+			if utf8.rune_count(s) > max_cols { s, _ = strings.substring_to(s, max_cols) }
 			highlight_line_at(ui, x + pad + 10, ty, s)
 			ty += line_h
 		}
@@ -89,9 +108,10 @@ highlight_line_at :: proc(ui: ^UI, x, y: i32, s: string) {
 	if len(s) == 0 { return }
 	toks := make([]Tok, len(s), context.temp_allocator)
 	highlight(transmute([]u8)s, toks)
-	for i in 0 ..< len(s) {
-		if s[i] == ' ' { continue }
+	px := x
+	for r, i in s {
 		col := tok_colors[toks[i]]
-		ui_glyph(ui, s[i], x + i32(i) * i32(cell_w), y, {col[0], col[1], col[2], 255})
+		if r != ' ' { draw_letter(ui, r, px, y, {col[0], col[1], col[2], 255}) }
+		px += i32(cell_w)
 	}
 }

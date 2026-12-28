@@ -6,7 +6,8 @@ build\nuvia.exe edit examples\hello     # un proyecto
 ```
 
 Sin carpeta se abre la **lista de proyectos**: buscar, abrir, fijar arriba, quitar de la lista, borrar del disco, crear uno nuevo (vacío o con
-un pequeño ejemplo) y abrir una carpeta que ya tiene `project.nuvia`. *Archivo > Volver al listado de proyectos* regresa a ella.
+un pequeño ejemplo) y abrir una carpeta que ya tiene `project.nuvia`. También con el teclado: se escribe para buscar, `↑` y `↓` eligen, `Enter`
+abre y `Esc` vuelve atrás. *Archivo > Volver al listado de proyectos* regresa a ella.
 
 ## La ventana
 
@@ -57,7 +58,8 @@ Botón derecho = girar alrededor, botón central o `Shift` = desplazar, rueda = 
 - **Números**: arrastrar hacia los lados los cambia (`Shift` despacio, `Ctrl` deprisa). Un clic deja escribir, también cuentas: `64 * 3`.
   `Esc` deja lo que había.
 - **Colores**: el cuadro abre el selector; al lado se escribe `#RRGGBB` o `#RRGGBBAA`.
-- **Archivos**: el botón de carpeta enseña los que valen. También se pueden arrastrar desde Archivos hasta su campo.
+- **Archivos y nodos**: el botón de al lado del campo enseña los que valen; se escribe parte del nombre y `Enter` elige. También se pueden
+  arrastrar hasta su campo.
 - Con varios nodos elegidos, lo que se cambia va a todos los que tienen esa propiedad.
 - La **flecha** junto a un nombre dice que ese valor no es el de su escena, o el de fábrica de una variable del script, y lo devuelve.
 - **Arrastrar el nombre** de una propiedad al código escribe cómo se lee: `position`, `$Player.position` o, con `Ctrl`, la declara
@@ -69,7 +71,7 @@ Botón derecho = girar alrededor, botón central o `Shift` = desplazar, rueda = 
 - Arrastrados a la vista crean su nodo: una imagen, un `Sprite2D`; un modelo, un `Mesh3D`; una escena, una copia suya. Soltados en un nodo o
   en el inspector, se le dan. Soltados en el código, escriben su ruta.
 - Renombrar o mover un archivo o una carpeta corrige también las escenas, los scripts y los ajustes que lo nombran.
-- Borrar pregunta antes y dice en cuántos sitios se nombra. En Windows va a la papelera.
+- Borrar pregunta antes y dice en cuántos sitios se nombra. Lo borrado va a la papelera del sistema.
 - **Cambios desde fuera**: si otro programa cambia una imagen, un modelo, un script, una escena o `project.nuvia`, el editor lo ve. Si aquí
   también había cambios sin guardar, avisa antes de pisar nada.
 
@@ -117,7 +119,8 @@ Botón derecho = girar alrededor, botón central o `Shift` = desplazar, rueda = 
 | `Ctrl+Shift+P` | Órdenes: guardar, exportar, tamaño de la interfaz... |
 | `Ctrl+Shift+F` | Un texto en todos los archivos |
 
-En el mismo cuadro, `>` busca órdenes, `@` nodos, `#` textos y `:12` va a esa línea.
+En el mismo cuadro, `>` busca órdenes, `@` nodos, `#` textos y `:12` va a esa línea. Aquí y en los demás buscadores del editor dan igual las
+mayúsculas y los acentos: `camara` encuentra `Cámara`.
 
 ## Los ajustes del proyecto
 
@@ -132,14 +135,19 @@ La pestaña **Idiomas** edita los textos del juego: ver [I18N.md](I18N.md).
 
 El propio editor está en inglés, español, portugués, francés, alemán, ruso, japonés, chino simplificado, chino tradicional y coreano. Sus textos
 están en `src/editor/lang/editor.nlf`; los del ruso, el japonés, el chino y el coreano son traducción automática sin revisar por hablantes.
-Para japonés, chino y coreano hace falta bajar las letras (Noto Sans CJK, de 10 a 18 MB, licencia OFL): `nuvia fonts install ja|zh|tc|ko|all`.
+
+Las letras que no tiene su fuente (IBM Plex Sans) las toma de las del sistema: con lo que trae Windows o macOS se ve cualquier alfabeto. En un
+Linux sin letras de japonés, chino o coreano se instalan las del sistema, o se bajan solo para el editor (Noto Sans CJK, de 10 a 18 MB, licencia
+OFL): `nuvia fonts install ja|zh|tc|ko|all`.
 
 ## Para quien toca el código del editor
 
 - `src/editor`, interfaz con `vendor:microui` dibujada con SDL2. El motor no sabe que existe.
 - Lo que hay en el inspector y en los ajustes son **tablas** (`INSPECTOR` en `inspector.odin`, `SETTINGS` en `settings.odin`): una fila más es
   un campo más. Los menús están en `popups.odin` y `menus.odin`.
-- Deshacer guarda, por cada paso, solo las líneas de la escena que cambiaron (`engine/textdiff.odin`): 500 pasos casi no ocupan.
+- Deshacer (`history.odin`) guarda, por cada paso, solo las líneas que cambiaron (`engine/textdiff.odin`): 500 pasos casi no ocupan. La escena
+  y la tabla de textos tienen cada una su historia, y en la pestaña Idiomas se deshace lo último de cualquiera de las dos.
+- Cada letra se dibuja la primera vez que hace falta (`letters.odin`). Las listas largas solo dibujan lo que se ve (`Long_List` en `ui.odin`).
 - En reposo no dibuja: duerme hasta que pasa algo, y gasta cerca del 0 % del procesador.
 - Todo texto que se ve pasa por `T("...")` y está en `editor.nlf`. `tests/editor_texts_test.odin` falla si falta en algún idioma.
 
@@ -162,4 +170,5 @@ expect scene position = Vec2(128, 14)
 ```
 
 Los pasos están explicados en `src/editor/hand.odin`. Para verlos en pantalla: `NUVIA_EDITOR_HAND=<archivo>` y `nuvia edit <copia del proyecto>`.
-Un editor abierto con alguna variable `NUVIA_EDITOR_...` no lee ni cambia las preferencias ni la lista de proyectos de quien lo usa.
+Un editor abierto con alguna variable `NUVIA_EDITOR_...` no lee ni cambia las preferencias ni la lista de proyectos de quien lo usa, ni su
+portapapeles, ni manda nada a su papelera. `NUVIA_EDITOR_USER=<carpeta>` le da unas preferencias propias.

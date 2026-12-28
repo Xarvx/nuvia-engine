@@ -51,8 +51,7 @@ prop_dnd :: proc() {
 		}
 	} else {
 		if pd.active && pd.node != nil && !pd.node.freed && ed.tab == .Script && ed.doc != nil && point_in(code_rect(), mx, my) {
-			mods := SDL.GetModState()
-			script_drop_prop(pd.node, pd.name, mx, my, mods & {.LCTRL, .RCTRL} != {} || ed.ctrl_down)
+			script_drop_prop(pd.node, pd.name, mx, my, ed.ctrl_down)
 		}
 		pd.on, pd.active = false, false
 	}

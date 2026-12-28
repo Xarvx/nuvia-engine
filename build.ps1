@@ -65,12 +65,15 @@ if ($TestEditor) {
     while ($waiting.Count -or $running.Count) {
         while ($waiting.Count -and $running.Count -lt 3) {
             $file = $waiting.Dequeue()
-            if ((Get-Content $file.FullName -TotalCount 1) -notmatch '^# examples/(\w+)') { throw "$($file.Name): its first line is '# examples/<name>: what it tests'" }
+            if ((Get-Content $file.FullName -TotalCount 1) -notmatch '^# (examples/(\w+)|no project):') { throw "$($file.Name): its first line is '# examples/<name>: what it tests', or '# no project: ...' for the first screen" }
+            $example = $Matches[2]
             $copy = Join-Path $dir $file.BaseName
             if (Test-Path $copy) { Remove-Item $copy -Recurse -Force }
-            Copy-Item (Join-Path $root "examples\$($Matches[1])") $copy -Recurse
+            if ($example) { Copy-Item (Join-Path $root "examples\$example") $copy -Recurse } else { New-Item -ItemType Directory $copy | Out-Null }
             $env:NUVIA_EDITOR_HAND = $file.FullName
-            $p = Start-Process "$dir\nuvia.exe" "edit", "." -WorkingDirectory $copy -NoNewWindow -PassThru -RedirectStandardOutput "$copy.txt" -RedirectStandardError "$copy.err.txt"
+            $env:NUVIA_EDITOR_USER = "$copy.user"
+            if (Test-Path $env:NUVIA_EDITOR_USER) { Remove-Item $env:NUVIA_EDITOR_USER -Recurse -Force }
+            $p = Start-Process "$dir\nuvia.exe" $(if ($example) { "edit", "." } else { "edit" }) -WorkingDirectory $copy -NoNewWindow -PassThru -RedirectStandardOutput "$copy.txt" -RedirectStandardError "$copy.err.txt"
             $null = $p.Handle   # without it there is no exit code
             $running += [pscustomobject]@{ Name = $file.BaseName; Process = $p; Log = "$copy.txt"; Until = (Get-Date).AddMinutes(2) }
         }

@@ -111,8 +111,7 @@ g3_update :: proc(cam: ^Node, w, h: f32, sel: ^Node, px, py: f32) {
 	ro, rd := engine.camera_ray(cam, w, h, px, py)
 	axes := g3_axes(sel)
 	a := axes[g3.axis]
-	ctrl := .LCTRL in SDL.GetModState()
-	shift := .LSHIFT in SDL.GetModState()
+	ctrl, shift := ed.ctrl_down, ed.shift_down
 	switch ed.tool {
 	case .Move:
 		t, ok := line_param(ro, rd, g3.origin0, a)

@@ -34,7 +34,7 @@ close_project :: proc() {
 	engine.g.on_report = nil
 	for len(engine.g.root.children) > 0 { engine.node_destroy(engine.g.root.children[0]) }
 	engine.scenes_forget()
-	editor.ed = {}
+	editor.ed, editor.tr, editor.places = {}, {}, {}
 }
 
 @(private = "file") get  :: proc(path: string) -> ^engine.Node { return engine.node_get(editor.scene_root(), path) }
@@ -189,7 +189,7 @@ undo_brings_back_what_was_chosen :: proc(t: ^testing.T) {
 		editor.put_part(get("Box"), position, 0, 30) // the x of both, and each one keeps its y
 		testing.expect(t, get("Box").position == {30, 20} && get("Slime1").position == {30, 50})
 		editor.commit_if_idle_now()
-		testing.expect(t, editor.ed.dirty && len(editor.ed.undo) == 1)
+		testing.expect(t, editor.ed.dirty && len(editor.ed.history.back) == 1)
 		editor.do_undo()
 		testing.expect_value(t, now(), MAIN)
 		testing.expect(t, !editor.ed.dirty) // it is again what is on disk
@@ -336,7 +336,7 @@ what_changes_outside_the_editor :: proc(t: ^testing.T) {
 		write :: proc(path, text: string) { _ = os.write_entire_file(fmt.tprintf("build/test_project/%s", path), transmute([]u8)text) }
 		look :: proc() { editor.scripts_look(); editor.scenes_look() }
 		look()
-		testing.expect_value(t, len(editor.ed.undo), 0)
+		testing.expect_value(t, len(editor.ed.history.back), 0)
 		// a scene that is inside this one, with a change here that is not saved
 		choose("Slime1/Eye")
 		get("Slime1").position = {7, 7}
@@ -474,25 +474,138 @@ the_texts_of_scenes_inside_scenes :: proc(t: ^testing.T) {
 			{"menu.nscn", "[Node2D] Menu\n    [button.nscn] Yes\n    [button.nscn] No\n        text = \"no\"\n    [Label] Title\n        size = Vec2(200, 0)\n        text = \"title \\\"x\\\"\"\n    [Label] Version\n        text = \"v1\"\n        translate = false\n"},
 			{"main.nscn", "[Node2D] Main\n    [menu.nscn] Menu\n        $Title.text = \"hello\"\n        $No.position = Vec2(1, 1)\n        $Version.text = \"v2\"\n"},
 			{"hud.ks", "extends Node\nfunc f():\n    print(tr(\"from a script\")) # tr(\"nothing\")\n"})
-		used: [dynamic]editor.Used_Text
-		labels: [dynamic]editor.Label_Use
-		used.allocator, labels.allocator = context.temp_allocator, context.temp_allocator
-		all :: proc(used: [dynamic]editor.Used_Text) -> string {
+		used :: proc(key: string) -> string {
 			sb := strings.builder_make(context.temp_allocator)
-			for u in used { fmt.sbprintf(&sb, "%s (%s)\n", u.key, u.loc) }
+			for u in editor.texts_used_in(key) { fmt.sbprintf(&sb, "%s\n", editor.use_label(u)) }
 			return strings.to_string(sb)
 		}
-		editor.scan_scene("menu.nscn", &used, &labels)
-		testing.expect_value(t, all(used), "no (menu.nscn:4)\ntitle \"x\" (menu.nscn:7)\n")
-		testing.expect(t, len(labels) == 2 && labels[0].font_size == 30 && labels[1].box_w == 200) // the size is the one its scene says
-		clear(&used)
-		editor.scan_scene("main.nscn", &used)
-		editor.scan_scene("button.nscn", &used)
-		editor.scan_scene("nothing.nscn", &used)
-		testing.expect_value(t, all(used), "hello (main.nscn:3)\nok (button.nscn:2)\n")
-		clear(&used)
-		editor.scan_script("hud.ks", &used)
-		testing.expect(t, len(used) >= 1 && used[0].key == "from a script")
+		testing.expect_value(t, used("ok"), "button.nscn\n") // its copies say something else, or the same: they are not counted again
+		testing.expect_value(t, used("no"), "menu.nscn  No\n")
+		testing.expect_value(t, used("title \"x\""), "menu.nscn  Title\n")
+		testing.expect_value(t, used("hello"), "main.nscn  Menu/Title\n")
+		testing.expect(t, used("v1") == "" && used("v2") == "" && used("nothing") == "") // it says that it is not translated; it is a comment
+		testing.expect_value(t, used("from a script"), "hud.ks:3\n")
+		// the open scene counts as it is here, saved or not
+		testing.expect(t, editor.open_scene("menu.nscn"))
+		engine.set_text(&get("Title").text, "from a script")
+		editor.mark_changed()
+		editor.commit_if_idle_now()
+		testing.expect_value(t, used("from a script"), "hud.ks:3\nmenu.nscn  Title\n")
+		testing.expect_value(t, used("title \"x\""), "")
+		close_project()
+	})
+}
+
+@(test)
+undo_and_what_is_on_disk :: proc(t: ^testing.T) {
+	@(static) put: string // what `history_go` made
+	take :: proc(text: string) -> bool { put = strings.clone(text, context.temp_allocator); return true }
+	h: editor.History
+	editor.history_start(&h, "one")
+	testing.expect(t, !editor.history_dirty(&h) && !editor.history_go(&h, false, take) && !editor.history_step(&h, "one"))
+	for text in ([]string{"one two", "one 2", "", "ñandú"}) { testing.expect(t, editor.history_step(&h, text)) }
+	editor.history_saved(&h)
+	for text in ([]string{"", "one 2", "one two", "one"}) { testing.expect(t, editor.history_go(&h, false, take) && put == text && h.now == text && editor.history_dirty(&h)) }
+	for text in ([]string{"one two", "one 2", "", "ñandú"}) { testing.expect(t, editor.history_go(&h, true, take) && put == text) }
+	testing.expect(t, !editor.history_dirty(&h) && !editor.history_go(&h, true, take)) // it is as it was saved
+	testing.expect(t, !editor.history_go(&h, false, proc(text: string) -> bool { return false }) && h.now == "ñandú") // it could not be made again
+	testing.expect(t, editor.history_go(&h, false, take) && editor.history_step(&h, "else") && !editor.history_go(&h, true, take)) // what had been undone is no longer there
+	for i in 0 ..< 700 { editor.history_step(&h, fmt.tprintf("%d", i)) }
+	testing.expect(t, len(h.back) == 500 && h.size < 5000)
+	editor.history_start(&h, "")
+	testing.expect(t, h.size == 0 && len(h.back) == 0 && !editor.history_dirty(&h))
+}
+
+@(private = "file")
+TEXTS :: "nlf = 1\nlanguages = en, es\n\n[start]\nen = Start\nes = Empezar\n\n[coins]\nen.one = {n} coin\nen.other = {n} coins\n\n[quit]\nnote = To the desktop\nen = Quit\nes = Salir\n"
+
+@(test)
+the_table_of_the_texts :: proc(t: ^testing.T) {
+	with_game(t, proc(t: ^testing.T) {
+		open_project({"project.nuvia", "name = x\ntranslations = lang/game.nlf\n"}, {"lang/another.nlf", "nlf = 1\nlanguages = en\n"}, {"lang/game.nlf", TEXTS}, {"main.nscn", MAIN})
+		ed, tr := &editor.ed, &editor.tr
+		go :: proc(key, form, lang: string) { editor.texts_choose({key, form, lang}, false); editor.texts_choose_now() }
+		at :: proc() -> string { if editor.tr.moving { editor.texts_choose_now() }; return fmt.tprintf("%s.%s.%s", editor.tr.at.key, editor.tr.at.form, editor.tr.at.lang) }
+		says :: proc(key, form, lang: string) -> string { return engine.nlf_get(engine.nlf_find(editor.tr.table, key), lang, form) }
+		testing.expect(t, editor.open_scene("main.nscn"))
+		testing.expect(t, editor.texts_ready() && tr.path == "lang/game.nlf" && editor.texts_used()) // the one that the game loads goes first
+		testing.expect(t, len(editor.texts_files()) == 2 && !editor.texts_files()[1].used)
+		testing.expect(t, len(editor.texts_rows()) == 4 && tr.missing[0] == 0 && tr.missing[1] == 2) // a plural has two forms in both languages
+
+		// what is written, and back
+		go("coins", "one", "es")
+		editor.texts_write(tr.at, "{n} moneda")
+		testing.expect(t, editor.texts_dirty() && says("coins", "one", "es") == "{n} moneda")
+		editor.texts_rows()
+		testing.expect_value(t, tr.missing[1], 1)
+		editor.texts_next_missing("es", false)
+		testing.expect_value(t, at(), "coins.other.es")
+		ed.tab = .Text
+		editor.do_undo()
+		testing.expect(t, !editor.texts_dirty() && says("coins", "one", "es") == "" && at() == "coins.one.es") // it goes to what has changed
+		editor.do_redo()
+		testing.expect(t, editor.texts_dirty() && says("coins", "one", "es") == "{n} moneda")
+
+		// the scene and the texts have one undo: the last thing first
+		choose("Box")
+		position := engine.find_prop(.Node2D, "position")
+		editor.put_part(get("Box"), position, 0, 30)
+		editor.commit_if_idle_now()
+		editor.texts_note(engine.nlf_find(tr.table, "start"), "a button")
+		editor.do_undo()
+		testing.expect(t, engine.nlf_find(tr.table, "start").note == "" && get("Box").position.x == 30)
+		editor.do_undo()
+		testing.expect(t, get("Box").position.x == 10 && says("coins", "one", "es") == "{n} moneda")
+		editor.do_undo()
+		testing.expect(t, says("coins", "one", "es") == "" && !editor.can_undo())
+		for _ in 0 ..< 3 { editor.do_redo() }
+		testing.expect(t, engine.nlf_find(tr.table, "start").note == "a button" && get("Box").position.x == 30 && !editor.can_redo())
+		ed.tab = .Scene // away from the texts it is only for the scene
+		editor.do_undo()
+		testing.expect(t, get("Box").position.x == 10 && engine.nlf_find(tr.table, "start").note == "a button")
+
+		// names
+		testing.expect(t, !editor.texts_add("quit") && !editor.texts_add("  ") && len(tr.table.entries) == 3)
+		go("start", "", "es")
+		testing.expect(t, editor.texts_add("two\\nlines") && at() == "two\nlines..en" && tr.table.entries[1].key == "two\nlines") // after the chosen one
+		editor.texts_rename(engine.nlf_find(tr.table, "two\nlines"), "start")
+		editor.texts_rename(engine.nlf_find(tr.table, "two\nlines"), "options")
+		testing.expect(t, tr.at.key == "options" && len(tr.table.entries) == 4 && says("start", "", "en") == "Start")
+		editor.texts_rows()
+		editor.texts_remove("options")
+		testing.expect(t, at() == "coins.one.en" && len(tr.table.entries) == 3) // what is now in its place
+
+		// languages
+		testing.expect(t, !editor.texts_add_language("español") && !editor.texts_add_language("ES") && editor.texts_add_language("pt_br") && at() == "coins.one.pt-BR")
+		editor.texts_remove_language("en")
+		testing.expect(t, len(tr.table.languages) == 2 && says("quit", "", "en") == "")
+		ed.tab = .Text
+		editor.do_undo()
+		testing.expect(t, len(tr.table.languages) == 3 && says("quit", "", "en") == "Quit")
+		editor.texts_move_language("pt-BR", 5) // there is no such place
+		editor.texts_move_language("es", -1)
+		testing.expect(t, tr.table.languages[0] == "es" && tr.table.languages[1] == "en")
+
+		// what another program writes
+		write :: proc(path, text: string) { _ = os.write_entire_file(fmt.tprintf("build/test_project/%s", path), transmute([]u8)text); editor.tr.stamp = 1 }
+		write("lang/game.nlf", "nlf = 1\nlanguages = en\n\n[outside]\nen = Outside\n")
+		editor.texts_look()
+		testing.expect(t, editor.texts_dirty() && len(tr.table.entries) == 3 && strings.contains(ed.status, "has also changed outside")) // what is not saved here is not lost
+		testing.expect(t, editor.texts_save() && !editor.texts_dirty())
+		write("lang/game.nlf", "nlf = 1\nlanguages = en\n\n[outside]\nen = Outside\n")
+		editor.texts_look()
+		testing.expect(t, len(tr.table.entries) == 1 && !editor.texts_dirty() && at() == "outside..en")
+		editor.do_undo()
+		testing.expect(t, len(tr.table.entries) == 3 && editor.texts_dirty())
+
+		// another file: the one there was is saved
+		testing.expect(t, editor.texts_open("lang/another.nlf") && !editor.texts_used() && len(editor.texts_rows()) == 0)
+		testing.expect(t, strings.contains(disk("lang/game.nlf"), "Empezar"))
+		editor.texts_add_to_game("lang/another.nlf")
+		testing.expect(t, editor.texts_used() && strings.contains(disk("project.nuvia"), "translations = \"lang/game.nlf, lang/another.nlf\""))
+		_ = os.remove("build/test_project/lang/another.nlf")
+		editor.scan_files()
+		testing.expect(t, editor.texts_ready() && tr.path == "lang/game.nlf") // it is no longer there
 		close_project()
 	})
 }

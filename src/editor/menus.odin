@@ -3,15 +3,14 @@ package editor
 import "core:fmt"
 import "core:strings"
 import mu "vendor:microui"
-import SDL "vendor:sdl2"
 import "../engine"
 
 // The menus of the right button (a node, a file, the code), and the two dialogs: the one that asks for a name and the one that
 // asks whether to go on.
 
-Ctx_Kind :: enum { None, Node, File, Folder, Files_Blank, Script }
+Ctx_Kind :: enum { None, Node, File, Folder, Files_Blank, Script, Text, Language }
 
-Dlg_Op :: enum { None, New_Folder, New_Script, New_Scene, Scene_From, Save_Branch, Rename_File, Rename_Node, Attach_Script, New_Lang }
+Dlg_Op :: enum { None, New_Folder, New_Script, New_Scene, Scene_From, Save_Branch, Rename_File, Rename_Node, Attach_Script, New_Lang, New_Text, New_Language, Language_Name }
 
 Dlg_Info :: struct { title, hint, ext: string }
 
@@ -27,9 +26,12 @@ DIALOGS := [Dlg_Op]Dlg_Info{
 	.Rename_Node   = {"Rename node", "Node name", ""},
 	.Attach_Script = {"New script for this node", "Script name (.ks is added)", ".ks"},
 	.New_Lang      = {"New language file", "File name (.nlf is added)", ".nlf"},
+	.New_Text      = {"New text", "Its key: menu.start, or what it says", ""},
+	.New_Language  = {"New language", "Its code: es, pt-BR, zh-TW...", ""},
+	.Language_Name = {"Name of the language", "As those who speak it write it", ""},
 }
 
-Question :: enum { None, Delete, Unsaved }
+Question :: enum { None, Delete, Unsaved, Delete_Project }
 
 // Enter gives the first answer, and Esc the last one.
 @(private = "file", rodata)
@@ -37,6 +39,7 @@ QUESTIONS := [Question]struct { title: string, answers: []string }{
 	.None    = {},
 	.Delete  = {"Delete", {"Delete", "Cancel"}},
 	.Unsaved = {"Unsaved changes", {"Save", "Discard", "Cancel"}},
+	.Delete_Project = {"Delete", {"Delete", "Cancel"}},
 }
 
 Menus :: struct {
@@ -45,7 +48,7 @@ Menus :: struct {
 	want:    bool, // a row asked the toolbar to open it
 	claimed: bool, // a row already took the right click of this frame
 	node:    ^Node,
-	path:    string, // the file or the folder
+	path:    string, // the file or the folder; the key of a text, the code of a language
 	// the dialog of a name
 	dlg_op:    Dlg_Op,
 	dlg_dir:   string, // where the new thing goes
@@ -99,11 +102,12 @@ answered :: proc(q: Question, answer: int) {
 	if answer == len(QUESTIONS[q].answers) - 1 { ed.to_list = false; return }
 	switch q {
 	case .Delete: delete_path(mn.ask_path)
+	case .Delete_Project: project_throw_away(strings.clone(mn.ask_path, context.temp_allocator))
 	case .Unsaved:
 		if answer == 0 && !save_all() { return } // it is not lost because it could not be saved
 		if mn.ask_path == "" { ed.quit = true; return }
 		ed.dirty = false
-		request_open(mn.ask_path)
+		request_open(mn.ask_path, strings.clone(ed.want_node, context.temp_allocator))
 	case .None:
 	}
 }
@@ -198,9 +202,11 @@ dialog_close :: proc() -> bool {
 	switch {
 	case mn.dlg_op != .None: mu.get_container(ctx, T(DIALOGS[mn.dlg_op].title)).open = false; mn.dlg_op = .None
 	case mn.ask != .None: mu.get_container(ctx, T(QUESTIONS[mn.ask].title)).open = false; mn.ask = .None; ed.to_list = false
-	case pk.mode != .None: pk.mode = .None
+	case pk.mode != .None: pick_close()
 	case cp.open: cp.open = false
 	case ed.settings.open: settings_close()
+	case share_is_open(): share_close()
+	case check_is_open(): check_close()
 	case: return false
 	}
 	mu.set_focus(ctx, 0)
@@ -220,7 +226,10 @@ dialog_apply :: proc(text: string) -> bool {
 	case .Scene_From:  return create_scene(mn.dlg_dir, text, mn.dlg_path)
 	case .Save_Branch: return n == nil || save_as_scene(n, mn.dlg_dir, text)
 	case .Rename_File: return rename_path(mn.dlg_path, text)
-	case .New_Lang:    return tr_create_named(text)
+	case .New_Lang:    return texts_new_file(text)
+	case .New_Text:    return tr.table == nil || texts_add(text)
+	case .New_Language: return tr.table == nil || texts_add_language(text)
+	case .Language_Name: if tr.table != nil { texts_name_language(mn.dlg_path, text) }
 	case .Rename_Node: return n == nil || rename_node(n, text)
 	case .Attach_Script:
 		if n == nil { return true }
@@ -242,6 +251,8 @@ ctx_menu_popup :: proc(ctx: ^mu.Context) {
 	case .File:                 file_menu(ctx)
 	case .Script:               code_menu(ctx)
 	case .Folder, .Files_Blank: folder_menu(ctx)
+	case .Text:                 text_menu(ctx)
+	case .Language:             language_menu(ctx)
 	case .None:
 	}
 	menu_end(ctx)
@@ -293,7 +304,7 @@ file_menu :: proc(ctx: ^mu.Context) {
 	}
 	if menu_item(ctx, IC_EXPORT, T("Open with another program")) { open_external(p) }
 	if menu_item(ctx, IC_FOLDER_OPEN, T("Show in the system")) { show_in_system(p) }
-	if menu_item(ctx, IC_COPY_PATH, T("Copy its path")) { SDL.SetClipboardText(strings.clone_to_cstring(p, context.temp_allocator)); set_status("Copied: %s", p) }
+	if menu_item(ctx, IC_COPY_PATH, T("Copy its path")) { clipboard_put(p); set_status("Copied: %s", p) }
 	menu_sep(ctx)
 	if menu_item(ctx, IC_RENAME, T("Rename")) { open_name_dialog(.Rename_File, path = p, initial = base_name(p)) }
 	if menu_item(ctx, IC_TRASH, T("Delete")) { ask_delete(p, false) }
@@ -326,7 +337,7 @@ code_menu :: proc(ctx: ^mu.Context) {
 	if menu_item(ctx, IC_COPY, T("Cut"), "Ctrl+X", sel) { script_clip(d, true) }
 	if menu_item(ctx, IC_COPY, T("Copy"), "Ctrl+C", sel) { script_clip(d, false) }
 	if menu_item(ctx, IC_DOWNLOAD, T("Paste"), "Ctrl+V") {
-		if t := SDL.GetClipboardText(); t != nil { before_edit(d, true); doc_insert(d, string(t)); SDL.free(rawptr(t)) }
+		if t := clipboard(); t != "" { before_edit(d, true); doc_insert(d, t) }
 	}
 	if menu_item(ctx, IC_RECT, T("Select all"), "Ctrl+A") { d.ax, d.ay = 0, 0; d.cy = len(d.lines) - 1; d.cx = len(d.lines[d.cy]) }
 	menu_sep(ctx)

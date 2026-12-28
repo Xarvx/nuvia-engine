@@ -270,9 +270,7 @@ file_clicked :: proc(path: string) {
 	case .Scene:  request_open(path); search_note_file(path)
 	case .Script: open_script(path); search_note_file(path)
 	case .Texts:
-		tr_scan()
-		for t, i in tr.files { if t == path && tr_save() { tr_load(i) } }
-		ed.tab = .Text
+		if texts_open(path) { ed.tab = .Text }
 	case .Picture, .Model, .Font:
 		if prop := file_prop(ed.selected, sort); prop != "" { give_file(ed.selected, prop, path); return }
 		set_status("Drag %s to the scene, or choose first the node that is going to have it", path)
@@ -372,7 +370,7 @@ move_path :: proc(rel, dst: string) -> bool {
 	folder := os.is_dir(project_path(rel))
 	if folder && under(dst, rel) { set_status("A folder cannot go inside itself"); return false }
 	if os.exists(project_path(dst)) && !strings.equal_fold(rel, dst) { set_status("%s already exists", dst); return false }
-	if !save_all_docs() || !tr_save() { return false }
+	if !save_all_docs() || !texts_save() { return false }
 	commit_if_idle_now()
 
 	Move :: struct { old, new: string }
@@ -392,6 +390,7 @@ move_path :: proc(rel, dst: string) -> bool {
 	engine.set_text(&ed.scene_path, now(ed.scene_path, rel, dst))
 	for &s in ed.scene_tabs { engine.set_text(&s, now(s, rel, dst)) }
 	for d in ed.docs { if p := now(d.path, rel, dst); p != d.path { dbg_moved(d.path, p); engine.set_text(&d.path, p) } }
+	if tr.table != nil { texts_moved(now(tr.path, rel, dst)) }
 	scan_files()
 
 	places := 0
@@ -407,11 +406,11 @@ move_path :: proc(rel, dst: string) -> bool {
 		if d := find_doc(f); d != nil { doc_set_again(d, text) }
 	}
 	project_reread()
-	if text, count := path_renamed(ed.snap_base, rel, dst, folder, .Scene); count > 0 {
+	if text, count := path_renamed(ed.history.now, rel, dst, folder, .Scene); count > 0 {
 		saved := !ed.dirty
-		undo_push(text)
+		history_step(&ed.history, text)
 		engine.scenes_refresh()
-		restore_scene(ed.snap_base)
+		restore_scene(ed.history.now)
 		if saved { scene_is_saved() }
 	}
 	if places > 0 { set_status("%s is now %s, also in the %d places that name it", rel, dst, places) } else { set_status("%s is now %s", rel, dst) }
@@ -478,9 +477,13 @@ ask_delete :: proc(rel: string, folder: bool) {
 	ask(.Delete, strings.to_string(sb), rel)
 }
 
+// To the bin, a file or a folder with all it has.
+bin :: proc(path: string) -> bool { return selftest_wanted() ? selftest_bin(path) : throw_away(path) }
+
 delete_path :: proc(rel: string) {
 	#reverse for d, i in ed.docs { if d.path == rel || under(d.path, rel) { d.dirty = false; close_doc(i) } }
-	if !throw_away(rel) { set_status("ERROR: cannot delete %s", rel); scan_files(); return }
+	if tr.table != nil && (tr.path == rel || under(tr.path, rel)) { texts_close() }
+	if !bin(project_path(rel)) { set_status("ERROR: cannot delete %s", rel); scan_files(); return }
 	log_event(.Info, "Deleted %s", rel)
 	scan_files()
 }

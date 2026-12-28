@@ -4,7 +4,6 @@ package editor
 // copy / cut / paste of nodes through the system clipboard (so they can go to another scene or project).
 
 import "core:strings"
-import SDL "vendor:sdl2"
 import "../engine"
 
 sel_multi: [dynamic]^Node // every selected node when more than one; empty = just ed.selected
@@ -71,7 +70,7 @@ copy_nodes :: proc() -> bool {
 		if i > 0 { strings.write_string(&sb, CLIP_SEP) }
 		strings.write_string(&sb, engine.node_to_string(n))
 	}
-	SDL.SetClipboardText(strings.clone_to_cstring(strings.to_string(sb), context.temp_allocator))
+	clipboard_put(strings.to_string(sb))
 	set_status("Copied %d node(s)", len(list))
 	return true
 }
@@ -79,10 +78,7 @@ copy_nodes :: proc() -> bool {
 cut_nodes :: proc() { if copy_nodes() { delete_selected() } }
 
 paste_nodes :: proc() {
-	t := SDL.GetClipboardText()
-	if t == nil { return }
-	defer SDL.free(rawptr(t))
-	text, _ := strings.replace_all(string(t), "\r\n", "\n", context.temp_allocator) // Windows turns \n into \r\n in the clipboard
+	text := clipboard()
 	if !strings.has_prefix(text, CLIP_MAGIC) { set_status("Nothing to paste: copy nodes first (Ctrl+C)"); return }
 	parent := ed.selected != nil ? ed.selected : scene_root()
 	if parent == nil { return }

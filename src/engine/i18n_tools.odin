@@ -39,9 +39,8 @@ nlf_rows :: proc(t: ^Nlf) -> [dynamic][]string {
 			cols := make([dynamic]string, context.temp_allocator)
 			append(&cols, e.key, f, f == "" ? e.note : "")
 			for l in t.languages {
-				k := f == "" ? l : fmt.tprintf("%s.%s", l, f)
-				v, ok := e.values[k]
-				if ok { any = true }
+				v := nlf_get(&e, l, f)
+				any ||= v != ""
 				append(&cols, v)
 			}
 			if any || f == "" { append(&rows, cols[:]) }
@@ -110,10 +109,8 @@ cells_from_rows :: proc(rows: [][]string) -> (cells: [dynamic]Cell, langs: [dyna
 		case "key": key_c = i
 		case "form": form_c = i
 		case "note": note_c = i
-		case "": 
-		case:
-			append(&lang_c, i)
-			append(&langs, lang_code(h))
+		case: // what is not a language is of whoever made the file: a column of comments
+			if code := lang_code(h); lang_code_works(code) { append(&lang_c, i); append(&langs, code) }
 		}
 	}
 	if key_c < 0 { return cells, langs, "the first row needs a 'key' column" }
@@ -122,7 +119,8 @@ cells_from_rows :: proc(rows: [][]string) -> (cells: [dynamic]Cell, langs: [dyna
 	for r in rows[1:] {
 		key := strings.trim_space(at(r, key_c))
 		if key == "" { continue }
-		form := strings.trim_space(at(r, form_c))
+		form := strings.to_lower(strings.trim_space(at(r, form_c)), context.temp_allocator)
+		if !form_works(form) { return cells, langs, no_form(form) }
 		if note_c >= 0 && at(r, note_c) != "" { append(&cells, Cell{key = key, note = at(r, note_c)}) }
 		for c, li in lang_c { append(&cells, Cell{key = key, form = form, lang = langs[li], text = at(r, c)}) }
 	}
@@ -171,6 +169,8 @@ cells_from_json :: proc(text: string) -> (cells: [dynamic]Cell, langs: [dynamic]
 			lang, form := k, ""
 			if d := strings.index_byte(k, '.'); d >= 0 { lang, form = k[:d], k[d + 1:] }
 			lang = lang_code(lang)
+			if !lang_code_works(lang) { continue }
+			if !form_works(form) { return cells, langs, no_form(form) }
 			seen := false
 			for l in langs { if l == lang { seen = true } }
 			if !seen { append(&langs, lang) }
@@ -181,8 +181,6 @@ cells_from_json :: proc(text: string) -> (cells: [dynamic]Cell, langs: [dynamic]
 }
 
 // ---------------- preview and apply ----------------
-
-cell_slot :: proc(c: Cell) -> string { return c.form == "" ? c.lang : fmt.tprintf("%s.%s", c.lang, c.form) }
 
 // What importing `cells` would do to `t`. Empty cells never overwrite text (a half-filled sheet is safe to import).
 plan_import :: proc(t: ^Nlf, cells: []Cell) -> [dynamic]Change {
@@ -197,8 +195,9 @@ plan_import :: proc(t: ^Nlf, cells: []Cell) -> [dynamic]Change {
 		}
 		if c.text == "" { continue }
 		if e == nil { append(&out, Change{cell = c, kind = .New_Text}); continue }
-		old, has := e.values[cell_slot(c)]
-		if !has { append(&out, Change{cell = c, kind = .New_Cell}) } else if old != c.text { append(&out, Change{cell = c, kind = .Changed, old = old}) }
+		old := nlf_get(e, c.lang, c.form)
+		if old == "" && c.form != "" && nlf_get(e, c.lang) == c.text { continue } // it says that for every number
+		if old == "" { append(&out, Change{cell = c, kind = .New_Cell}) } else if old != c.text { append(&out, Change{cell = c, kind = .Changed, old = old}) }
 	}
 	return out
 }
@@ -208,6 +207,6 @@ apply_import :: proc(t: ^Nlf, changes: []Change, langs: []string) {
 	for ch in changes {
 		c := ch.cell
 		if c.lang == "" { set_text(&nlf_ensure(t, c.key).note, c.note); continue }
-		nlf_set(t, c.key, cell_slot(c), c.text)
+		nlf_set(t, c.key, cell_name(c.lang, c.form), c.text)
 	}
 }

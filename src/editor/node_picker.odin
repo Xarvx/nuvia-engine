@@ -5,6 +5,7 @@ import "core:strings"
 import mu "vendor:microui"
 import SDL "vendor:sdl2"
 import "../engine"
+import "../uni"
 
 // "Add node": the list of the types there are, with a search, the favourites, the last ones and what each one is for.
 
@@ -14,8 +15,6 @@ Node_Pick :: struct {
 	buf:      [64]u8, len: int,
 	sel:      engine.Node_Kind,
 	nav:      int, // keyboard: +1 / -1 asked for this frame
-	click:    engine.Node_Kind, // to know a double click
-	click_ms: u64,
 	favorites: [dynamic]engine.Node_Kind,
 	recents:   [dynamic]engine.Node_Kind,
 }
@@ -103,10 +102,9 @@ kinds_from_csv :: proc(s: string, out: ^[dynamic]engine.Node_Kind) {
 }
 
 pick_matches :: proc(k: engine.Node_Kind, q: string) -> bool {
-	if q == "" { return true }
 	info := node_info(k)
-	hay := strings.to_lower(fmt.tprintf("%s %s %s %s", engine.NODE_KIND_NAMES[k], info.tags, info.desc, kind_category(k)), context.temp_allocator)
-	for word in strings.fields(q, context.temp_allocator) { if !strings.contains(hay, word) { return false } }
+	about := fmt.tprintf("%s %s %s %s", engine.NODE_KIND_NAMES[k], info.tags, info.desc, kind_category(k))
+	for word in strings.fields(q, context.temp_allocator) { if !uni.has(about, word) { return false } }
 	return true
 }
 
@@ -135,9 +133,8 @@ pick_row :: proc(ctx: ^mu.Context, k: engine.Node_Kind, section: string, order: 
 	if sh { ui_tip(&ed.ui, sid, sb, true, fav ? T("Remove from favorites") : T("Add to favorites")) }
 	if ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == sid { pick_toggle_fav(k) }
 	else if ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id {
-		now := SDL.GetTicks64()
-		if np.click == k && now - np.click_ms < 400 { pick_create(k) }
-		np.sel, np.click, np.click_ms = k, k, now
+		if clicked_twice(uintptr(id)) { pick_create(k) }
+		np.sel = k
 	}
 	mu.pop_id(ctx)
 	mu.pop_id(ctx)
@@ -161,7 +158,7 @@ node_picker :: proc(ctx: ^mu.Context, w, h: i32) {
 		mu.layout_row(ctx, {-1}, 28)
 		if np.focus && ctx.mouse_pressed_bits == {} { mu.set_focus(ctx, mu.get_id(ctx, uintptr(raw_data(np.buf[:])))); np.focus = false }
 		tbox(ctx, np.buf[:], &np.len, T("Search nodes..."))
-		q := strings.to_lower(strings.trim_space(string(np.buf[:np.len])), context.temp_allocator)
+		q := strings.trim_space(string(np.buf[:np.len]))
 
 		mu.layout_row(ctx, {260, -1}, 330)
 		order := make([dynamic]engine.Node_Kind, context.temp_allocator)

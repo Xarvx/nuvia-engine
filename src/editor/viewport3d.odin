@@ -34,7 +34,7 @@ viewport3d_input :: proc(over_vp: bool, mx, my: i32) {
 	left := buttons & u32(SDL.BUTTON_LMASK) != 0
 	orbit := buttons & u32(SDL.BUTTON_RMASK) != 0
 	pan := buttons & u32(SDL.BUTTON_MMASK) != 0
-	shift := .LSHIFT in SDL.GetModState()
+	shift := ed.shift_down
 	if ed.tool == .Hand && left { if shift { pan = true } else { orbit = true } } // Hand: left-drag navigates only
 	if ed.tool == .Hand && over_vp { ed.cursor = .Hand }
 	if ed.drag == .Marquee {
@@ -58,7 +58,7 @@ viewport3d_input :: proc(over_vp: bool, mx, my: i32) {
 			c: Node; cam3_fill(&c)
 			vp := ed.viewport
 			o, d := engine.camera_ray(&c, f32(vp.w), f32(vp.h), f32(mx - vp.x), f32(my - vp.y))
-			hit := pick_level(pick3d(scene_root(), &c, o, d, f32(vp.w), f32(vp.h), f32(mx - vp.x), f32(my - vp.y)), view_pressed_twice(mx, my))
+			hit := pick_level(pick3d(scene_root(), &c, o, d, f32(vp.w), f32(vp.h), f32(mx - vp.x), f32(my - vp.y)), ed.clicks == 2)
 			if hit == nil { marquee_begin(mx, my, ed.click_ctrl || ed.click_shift) } else if ed.click_ctrl || ed.click_shift { sel_click(hit, ed.click_ctrl, false) } else {
 				if !in_multi(hit) { clear(&sel_multi) }
 				ed.selected = hit

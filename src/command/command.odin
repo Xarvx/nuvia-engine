@@ -39,7 +39,7 @@ COMMANDS := []Command{
 		{"--install", "", "android: put it on the phone that is plugged in (adb), and open it"},
 	}, export_command},
 	{"templates", "[install <platform>]", "What the games are made of: which there are, or download those of a platform (or all)", 0, 2, nil, templates_command},
-	{"fonts", "[install <language>]", "Letters for the editor in Japanese, Korean and Chinese: ja, ko, zh, tc (or all)", 0, 2, nil, fonts_command},
+	{"fonts", "[install <language>]", "Letters of Japanese, Korean and Chinese for the editor, if the system has none: ja, ko, zh, tc (or all)", 0, 2, nil, fonts_command},
 	{"version", "", "Which Nuvia this is", 0, 0, nil, version_command},
 }
 

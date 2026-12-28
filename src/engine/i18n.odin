@@ -1,6 +1,7 @@
 package engine
 
 import "core:fmt"
+import "core:slice"
 import "core:strconv"
 import "core:strings"
 import SDL "vendor:sdl2"
@@ -48,31 +49,80 @@ nlf_find :: proc(t: ^Nlf, key: string) -> ^Nlf_Entry {
 	return nil
 }
 
-nlf_ensure :: proc(t: ^Nlf, key: string) -> ^Nlf_Entry {
+// The text with that key. When there is none it makes it: after another one, or the last.
+nlf_ensure :: proc(t: ^Nlf, key: string, after := "") -> ^Nlf_Entry {
 	if e := nlf_find(t, key); e != nil { return e }
-	append(&t.entries, Nlf_Entry{key = strings.clone(key), values = make(map[string]string)})
-	t.index[t.entries[len(t.entries) - 1].key] = len(t.entries) - 1
-	return &t.entries[len(t.entries) - 1]
+	at := len(t.entries)
+	if i, ok := t.index[after]; ok { at = i + 1 }
+	inject_at(&t.entries, at, Nlf_Entry{key = strings.clone(key), values = make(map[string]string)})
+	if at == len(t.entries) - 1 { t.index[t.entries[at].key] = at } else { nlf_index(t) }
+	return &t.entries[at]
 }
 
-nlf_set :: proc(t: ^Nlf, key, lang, text: string) {
+// Of what cell: a language, or one of its forms ("es", "es.one").
+nlf_set :: proc(t: ^Nlf, key, cell, text: string) {
 	e := nlf_ensure(t, key)
-	if old, had := &e.values[lang]; had {
+	if old, had := &e.values[cell]; had {
 		if old^ == text { return }
 		set_text(old, text)
-	} else { e.values[strings.clone(lang)] = strings.clone(text) }
+	} else { e.values[strings.clone(cell)] = strings.clone(text) }
 	// a changed text is no longer reviewed; a changed source needs every review again
-	nlf_review(e, lang, false)
-	if len(t.languages) > 0 && strings.has_prefix(lang, t.languages[0]) && (len(lang) == len(t.languages[0]) || lang[len(t.languages[0])] == '.') {
-		for cell in e.reviewed { delete(cell) }
+	nlf_review(e, cell, false)
+	if len(t.languages) > 0 && cell_is_of(cell, t.languages[0]) {
+		for c in e.reviewed { delete(c) }
 		clear(&e.reviewed)
 	}
 }
 
-// Marks a cell ("es", "es.one") as checked by a person, or not.
+// What a cell says: "" = nothing.
+nlf_get :: proc(e: ^Nlf_Entry, lang: string, form := "") -> string {
+	buf: [64]u8
+	return e.values[cell_in(buf[:], lang, form)]
+}
+
+// The cell is no longer there.
+nlf_unset :: proc(e: ^Nlf_Entry, cell: string) {
+	k, v := delete_key(&e.values, cell)
+	delete(k); delete(v)
+	nlf_review(e, cell, false)
+}
+
+// Marks a cell as checked by a person, or not.
 nlf_review :: proc(e: ^Nlf_Entry, cell: string, on: bool) {
 	if e.reviewed[cell] == on { return }
 	if on { e.reviewed[strings.clone(cell)] = true } else { k, _ := delete_key(&e.reviewed, cell); delete(k) }
+}
+
+nlf_reviewed :: proc(e: ^Nlf_Entry, lang: string, form := "") -> bool {
+	buf: [64]u8
+	return e.reviewed[cell_in(buf[:], lang, form)]
+}
+
+// Is it a text with forms, one of them for each number?
+nlf_is_plural :: proc(e: ^Nlf_Entry) -> bool {
+	for cell in e.values { if strings.index_byte(cell, '.') >= 0 { return true } }
+	return false
+}
+
+// Gives a text the forms that each language has, all with what it said; or takes them away, and it says what the last one did.
+nlf_set_plural :: proc(t: ^Nlf, e: ^Nlf_Entry, on: bool) {
+	for l in t.languages {
+		text := strings.clone(nlf_text(e, l, on ? "" : "other"), context.temp_allocator)
+		if on {
+			if nlf_get(e, l) == "" { continue }
+			nlf_unset(e, l)
+			for form in plural_rule(l).forms { if nlf_get(e, l, form) == "" { nlf_set(t, e.key, cell_name(l, form), text) } }
+		} else {
+			for form in PLURAL_FORMS { if form != "" { nlf_unset(e, cell_name(l, form)) } }
+			if text != "" { nlf_set(t, e.key, l, text) }
+		}
+	}
+}
+
+@(private = "file")
+nlf_index :: proc(t: ^Nlf) {
+	clear(&t.index)
+	for e, i in t.entries { t.index[e.key] = i }
 }
 
 @(private = "file")
@@ -96,6 +146,59 @@ nlf_add_language :: proc(t: ^Nlf, code: string) {
 	for l in t.languages { if l == code { return } }
 	append(&t.languages, strings.clone(code))
 }
+
+// With all it says.
+nlf_remove_language :: proc(t: ^Nlf, code: string) {
+	at, found := slice.linear_search(t.languages[:], code)
+	if !found { return }
+	gone := t.languages[at]
+	ordered_remove(&t.languages, at)
+	for &e in t.entries {
+		cells := make([dynamic]string, context.temp_allocator)
+		for cell in e.values { if cell_is_of(cell, gone) { append(&cells, cell) } }
+		for cell in cells { nlf_unset(&e, cell) }
+	}
+	k, v := delete_key(&t.names, gone)
+	delete(k); delete(v); delete(gone)
+}
+
+nlf_name_language :: proc(t: ^Nlf, code, name: string) {
+	if old, had := &t.names[code]; had { set_text(old, name) } else if name != "" { t.names[strings.clone(code)] = strings.clone(name) }
+}
+
+@(private = "file")
+cell_is_of :: proc(cell, lang: string) -> bool { return strings.has_prefix(cell, lang) && (len(cell) == len(lang) || cell[len(lang)] == '.') }
+
+@(private = "file")
+cell_in :: proc(buf: []u8, lang, form: string) -> string {
+	n := len(lang) + 1 + len(form)
+	if form == "" || n > len(buf) { return lang }
+	copy(buf, lang)
+	buf[len(lang)] = '.'
+	copy(buf[len(lang) + 1:], form)
+	return string(buf[:n])
+}
+
+// Can it be the code of a language? "es", "pt-BR", "zh-Hant-TW": anything else would break the line of the file where it goes.
+lang_code_works :: proc(code: string) -> bool {
+	rest, first := code, true
+	for part in strings.split_iterator(&rest, "-") {
+		for c in transmute([]byte)part { if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' && !first) { return false } }
+		if len(part) < 2 || len(part) > (first ? 3 : 8) { return false }
+		first = false
+	}
+	return !first && !strings.has_suffix(code, "-") && code != PSEUDO_LOCALE
+}
+
+form_works :: proc(form: string) -> bool {
+	for f in PLURAL_FORMS { if f == form { return true } }
+	return false
+}
+
+no_form :: proc(form: string) -> string { return fmt.tprintf("there is no form '%s' (they are zero, one, two, few, many and other)", form) }
+
+// What a cell is called: "es", or "es.few". In the temp allocator, or `lang`.
+cell_name :: proc(lang, form: string) -> string { return form == "" ? lang : strings.concatenate({lang, ".", form}, context.temp_allocator) }
 
 // The code of a language as they are written: "PT_br" -> "pt-BR", "zh-hant" -> "zh-Hant". In the temp allocator.
 lang_code :: proc(code: string) -> string {
@@ -126,7 +229,7 @@ nlf_remove :: proc(t: ^Nlf, key: string) {
 	clear(&t.index)
 	entry_free(&t.entries[i])
 	ordered_remove(&t.entries, i)
-	for e, k in t.entries { t.index[e.key] = k }
+	nlf_index(t)
 }
 
 nlf_rename :: proc(t: ^Nlf, key, new_key: string) -> bool {
@@ -135,7 +238,7 @@ nlf_rename :: proc(t: ^Nlf, key, new_key: string) -> bool {
 	if !ok { return false }
 	clear(&t.index)
 	set_text(&t.entries[i].key, new_key)
-	for e, k in t.entries { t.index[e.key] = k }
+	nlf_index(t)
 	return true
 }
 
@@ -263,8 +366,9 @@ nlf_parse :: proc(src, path: string, warnings: ^[dynamic]string = nil) -> ^Nlf {
 		} else if name == "reviewed" {
 			for p in strings.split(val, ",", context.temp_allocator) { if c := strings.trim_space(p); c != "" { nlf_review(cur, c, true) } }
 		} else {
-			base := name
-			if dot := strings.index_byte(name, '.'); dot >= 0 { base = name[:dot] }
+			base, form := name, ""
+			if dot := strings.index_byte(name, '.'); dot >= 0 { base, form = name[:dot], name[dot + 1:] }
+			if !form_works(form) { note(warnings, path, li + 1, fmt.tprintf("'%s': %s", name, no_form(form))) }
 			nlf_add_language(t, base)
 			if old, had := &cur.values[name]; had { set_text(old, val) } else { cur.values[strings.clone(name)] = strings.clone(val) }
 		}
@@ -288,6 +392,8 @@ nlf_write :: proc(t: ^Nlf) -> string {
 	for l in t.languages {
 		if n, ok := t.names[l]; ok && n != "" { fmt.sbprintf(&sb, "name.%s = %s\n", l, n) }
 	}
+	cells := make([dynamic]string, context.temp_allocator) // in the order they are written: the languages, and in each one its forms
+	for l in t.languages { for form in PLURAL_FORMS { append(&cells, cell_name(l, form)) } }
 	for &e in t.entries {
 		strings.write_byte(&sb, '\n')
 		strings.write_string(&sb, e.comment)
@@ -298,29 +404,27 @@ nlf_write :: proc(t: ^Nlf) -> string {
 		if len(e.reviewed) > 0 {
 			strings.write_string(&sb, "reviewed = ")
 			first := true
-			for l in t.languages {
-				for suffix in ([]string{"", ".zero", ".one", ".two", ".few", ".many", ".other"}) {
-					name := fmt.tprintf("%s%s", l, suffix)
-					if e.reviewed[name] {
-						if !first { strings.write_string(&sb, ", ") }
-						strings.write_string(&sb, name)
-						first = false
-					}
-				}
+			for name in cells {
+				if !e.reviewed[name] { continue }
+				if !first { strings.write_string(&sb, ", ") }
+				strings.write_string(&sb, name)
+				first = false
 			}
 			strings.write_byte(&sb, '\n')
 		}
-		for l in t.languages {
-			// plain first, then plural forms in a fixed order
-			for suffix in ([]string{"", ".zero", ".one", ".two", ".few", ".many", ".other"}) {
-				name := fmt.tprintf("%s%s", l, suffix)
-				if v, ok := e.values[name]; ok {
-					fmt.sbprintf(&sb, "%s = ", name)
-					nlf_escape(v, &sb)
-					strings.write_byte(&sb, '\n')
-				}
-			}
+		value :: proc(sb: ^strings.Builder, name, text: string) {
+			strings.write_string(sb, name)
+			strings.write_string(sb, " = ")
+			nlf_escape(text, sb)
+			strings.write_byte(sb, '\n')
 		}
+		written := 0
+		for name in cells { if v, ok := e.values[name]; ok { value(&sb, name, v); written += 1 } }
+		if written == len(e.values) { continue }
+		rest := make([dynamic]string, context.temp_allocator) // "es.fwe": it is no form, and even so somebody wrote it
+		for name in e.values { if !slice.contains(cells[:], name) { append(&rest, name) } }
+		slice.sort(rest[:])
+		for name in rest { value(&sb, name, e.values[name]) }
 	}
 	if t.ending != "" { strings.write_byte(&sb, '\n'); strings.write_string(&sb, t.ending) }
 	return strings.to_string(sb)
@@ -347,6 +451,10 @@ LANGUAGE_NAMES :: [?][2]string{
 	{"en", "English"}, {"es", "Español"}, {"pt", "Português"}, {"fr", "Français"}, {"de", "Deutsch"}, {"it", "Italiano"},
 	{"nl", "Nederlands"}, {"pl", "Polski"}, {"ru", "Русский"}, {"uk", "Українська"}, {"tr", "Türkçe"}, {"ca", "Català"},
 	{"ja", "日本語"}, {"zh", "中文"}, {"zh-TW", "繁體中文"}, {"ko", "한국어"}, {"ar", "العربية"}, {"sv", "Svenska"}, {"cs", "Čeština"},
+	{"da", "Dansk"}, {"fi", "Suomi"}, {"nb", "Norsk bokmål"}, {"no", "Norsk"}, {"hu", "Magyar"}, {"ro", "Română"}, {"sk", "Slovenčina"},
+	{"sl", "Slovenščina"}, {"hr", "Hrvatski"}, {"sr", "Српски"}, {"bg", "Български"}, {"el", "Ελληνικά"}, {"lt", "Lietuvių"}, {"lv", "Latviešu"},
+	{"et", "Eesti"}, {"vi", "Tiếng Việt"}, {"id", "Bahasa Indonesia"}, {"ms", "Bahasa Melayu"}, {"fil", "Filipino"}, {"th", "ไทย"}, {"hi", "हिन्दी"},
+	{"bn", "বাংলা"}, {"ta", "தமிழ்"}, {"he", "עברית"}, {"fa", "فارسی"}, {"eu", "Euskara"}, {"gl", "Galego"}, {"ga", "Gaeilge"}, {"cy", "Cymraeg"},
 }
 
 language_name :: proc(code: string) -> string {
@@ -394,6 +502,17 @@ i18n_reload :: proc(p: Project) {
 	delete(old)
 }
 
+// How one of those files is now in the editor, saved or not.
+i18n_put :: proc(path, text: string) {
+	for &t in i18n.files {
+		if t.path != path { continue }
+		old := t
+		t = nlf_parse(text, path)
+		i18n_rebuild()
+		nlf_free(old)
+	}
+}
+
 // Languages the device is set to, most preferred first, as "es-MX" and "es" (no table needed).
 i18n_preferred_languages :: proc() -> []string {
 	out := make([dynamic]string, context.temp_allocator)
@@ -408,9 +527,18 @@ i18n_preferred_languages :: proc() -> []string {
 	return out[:]
 }
 
-// The first of them that the game has: "es-MX" matches "es-MX" first, then "es".
-i18n_system_locale :: proc() -> string {
-	for code in i18n_preferred_languages() { if i18n_has_language(code) { return code } }
+// The language of the device, among those of the game.
+i18n_system_locale :: proc() -> string { return i18n_best_language(i18n_preferred_languages()) }
+
+// The first of them that the game has: "es-MX", then "es", then the Spanish of another country.
+i18n_best_language :: proc(wanted: []string) -> string {
+	base :: proc(code: string) -> string { d := strings.index_byte(code, '-'); return d > 0 ? code[:d] : code }
+	for code in wanted {
+		if i18n_has_language(code) { return code }
+		if code == "zh-HK" || code == "zh-MO" || strings.has_prefix(code, "zh-Hant") { if i18n_has_language("zh-TW") { return "zh-TW" } } // they read the same letters
+		if i18n_has_language(base(code)) { return base(code) }
+		for c in i18n.codes { if strings.equal_fold(base(c), base(code)) { return c } }
+	}
 	return ""
 }
 
@@ -454,61 +582,12 @@ i18n_init :: proc(p: Project) {
 	i18n.version += 1
 }
 
-// "one" / "few" / "many" / "other"... for a count in a language (just the rules the engine ships).
-plural_category :: proc(lang: string, n: f64) -> string {
-	base := lang
-	if d := strings.index_byte(lang, '-'); d >= 0 { base = lang[:d] }
-	i := i64(n)
-	whole := n == f64(i)
-	switch base {
-	case "ja", "zh", "ko", "vi", "th", "id", "ms": return "other"
-	case "fr", "pt": return (n >= 0 && n < 2) ? "one" : "other"
-	case "ru", "uk":
-		if !whole { return "other" }
-		m10, m100 := i % 10, i % 100
-		if m10 == 1 && m100 != 11 { return "one" }
-		if m10 >= 2 && m10 <= 4 && !(m100 >= 12 && m100 <= 14) { return "few" }
-		return "many"
-	case "pl":
-		if !whole { return "other" }
-		m10, m100 := i % 10, i % 100
-		if i == 1 { return "one" }
-		if m10 >= 2 && m10 <= 4 && !(m100 >= 12 && m100 <= 14) { return "few" }
-		return "many"
-	case "he":
-		if !whole { return "other" }
-		if i == 1 { return "one" }
-		if i == 2 { return "two" }
-		return "other"
-	case "ar":
-		if !whole { return "other" }
-		switch {
-		case i == 0: return "zero"
-		case i == 1: return "one"
-		case i == 2: return "two"
-		case i % 100 >= 3 && i % 100 <= 10: return "few"
-		case i % 100 >= 11: return "many"
-		}
-		return "other"
-	}
-	return n == 1 ? "one" : "other" // en, es, de, it, nl, sv, ca, tr...
-}
-
-// The value of `entry` for `lang` (optionally the plural `cat`): "es-MX" falls back to "es".
-@(private = "file")
-entry_value :: proc(e: ^Nlf_Entry, lang, cat: string) -> (string, bool) {
-	try :: proc(e: ^Nlf_Entry, lang, cat: string) -> (string, bool) {
-		if cat != "" {
-			buf: [64]u8
-			if v, ok := e.values[fmt.bprintf(buf[:], "%s.%s", lang, cat)]; ok && v != "" { return v, true }
-			if v, ok := e.values[fmt.bprintf(buf[:], "%s.other", lang)]; ok && v != "" { return v, true }
-		}
-		if v, ok := e.values[lang]; ok && v != "" { return v, true }
-		return "", false
-	}
-	if v, ok := try(e, lang, cat); ok { return v, true }
-	if d := strings.index_byte(lang, '-'); d >= 0 { return try(e, lang[:d], cat) }
-	return "", false
+// What a text says in a language, in one of its forms: "es-MX" falls back to "es", and a form that is not there to another one.
+nlf_text :: proc(e: ^Nlf_Entry, lang: string, form := "") -> string {
+	if form != "" { for f in ([?]string{form, "other", "many", "few", "two", "one", "zero"}) { if v := nlf_get(e, lang, f); v != "" { return v } } }
+	if v := e.values[lang]; v != "" { return v }
+	if d := strings.last_index_byte(lang, '-'); d > 0 { return nlf_text(e, lang[:d], form) }
+	return ""
 }
 
 // Translated text for `key` (the key itself when nothing matches, so a missing line is visible but harmless).
@@ -518,19 +597,43 @@ i18n_tr :: proc(key: string, count: f64 = -1, plural := false) -> string {
 	cat := ""
 	if i18n.locale == PSEUDO_LOCALE { // virtual language: the fallback text, accented and longer (see uni.pseudo)
 		if plural { cat = plural_category(i18n.fallback, count) }
-		if v, found := entry_value(e, i18n.fallback, cat); found { return uni.pseudo(v, context.temp_allocator) }
+		if v := nlf_text(e, i18n.fallback, cat); v != "" { return uni.pseudo(v, context.temp_allocator) }
 		return key
 	}
 	if plural { cat = plural_category(i18n.locale, count) }
-	if v, found := entry_value(e, i18n.locale, cat); found { return v }
+	if v := nlf_text(e, i18n.locale, cat); v != "" { return v }
 	if i18n.fallback != "" {
-		fcat := plural ? plural_category(i18n.fallback, count) : ""
-		if v, found := entry_value(e, i18n.fallback, fcat); found { return v }
+		if plural { cat = plural_category(i18n.fallback, count) }
+		if v := nlf_text(e, i18n.fallback, cat); v != "" { return v }
 	}
 	return key
 }
 
 i18n_has_key :: proc(key: string) -> bool { return key in i18n.merged }
+
+// The places of a text where something goes: "{n} of {max}" has n and max. In the temp allocator.
+text_places :: proc(text: string) -> []string {
+	list := make([dynamic]string, context.temp_allocator)
+	for at := 0; at < len(text); {
+		i := strings.index_byte(text[at:], '{')
+		if i < 0 { break }
+		end := strings.index_byte(text[at + i:], '}')
+		if end < 0 { break }
+		if name := text[at + i + 1:at + i + end]; !slice.contains(list[:], name) { append(&list, name) }
+		at += i + end + 1
+	}
+	return list[:]
+}
+
+// Do they not have the same places? Then a translation loses something, or shows {this}. In the forms of a plural the count may
+// be left out: "one coin".
+places_differ :: proc(a, b: string, form := "") -> bool {
+	if strings.index_byte(a, '{') < 0 && strings.index_byte(b, '{') < 0 { return false }
+	x, y := text_places(a), text_places(b)
+	for name in x { if !slice.contains(y, name) && !(form != "" && name == "n") { return true } }
+	for name in y { if !slice.contains(x, name) && !(form != "" && name == "n") { return true } }
+	return false
+}
 
 // Replaces {name} with values[name] (and {0}, {1}... with positional values). Unknown placeholders stay as they are.
 i18n_format :: proc(text: string, names: []string, values: []string) -> string {

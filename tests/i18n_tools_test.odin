@@ -1,6 +1,9 @@
 package tests
 
 import "base:runtime"
+import "core:fmt"
+import "core:math"
+import "core:strconv"
 import "core:sync"
 import "core:testing"
 import "core:strings"
@@ -128,6 +131,169 @@ po_russian_plural_forms :: proc(t: ^testing.T) {
 	testing.expect_value(t, len(cells), 3)
 	testing.expect_value(t, cells[1].form, "few")
 	testing.expect_value(t, cells[2].text, "{n} монет")
+}
+
+// What Unicode's tables say (CLDR), language by language.
+@(test)
+plurals_of_every_language :: proc(t: ^testing.T) {
+	Case :: struct { lang: string, zero, one, two, few, many, other: string }
+	cases := []Case{
+		{lang = "en", one = "1", other = "0 2 11 21 1.5 1000000"}, {lang = "es-MX", one = "1", other = "0 2 1.5"}, {lang = "de", one = "1", other = "0 2 0.5"},
+		{lang = "da", one = "1 0.1 1.6", other = "0 2 2.5"}, {lang = "tr", one = "1", other = "0 2"}, {lang = "", one = "1", other = "0"},
+		{lang = "fr", one = "0 1 1.5 0.2", other = "2 17 2.5"}, {lang = "pt-BR", one = "0 1 1.5", other = "2 100"}, {lang = "pt-PT", one = "1", other = "0 2 1.5"},
+		{lang = "hi", one = "0 1 0.4", other = "2 1.5"}, {lang = "fa", one = "0 1", other = "2 17"}, {lang = "pa", one = "0 1", other = "2 0.5"},
+		{lang = "ja", other = "0 1 2 5 100 1.5"}, {lang = "zh-TW", other = "0 1"}, {lang = "ko", other = "1"}, {lang = "vi", other = "1 2"}, {lang = "id", other = "1"}, {lang = "th", other = "1"},
+		{lang = "ru", one = "1 21 101", few = "2 3 4 22 104", many = "0 5 11 12 14 19 20 25 111 112", other = "1.5"}, {lang = "uk", one = "31", few = "33", many = "13"},
+		{lang = "pl", one = "1", few = "2 4 22 24", many = "0 5 12 14 21 25 101", other = "1.5"},
+		{lang = "cs", one = "1", few = "2 3 4", many = "0.5 1.5 10.1", other = "0 5 11 22 100"}, {lang = "sk", few = "3", other = "23"},
+		{lang = "hr", one = "1 21 101", few = "2 4 22", other = "0 5 11 12 14 100"}, {lang = "sr", one = "41", few = "43", other = "45"},
+		{lang = "sl", one = "1 101 201", two = "2 102", few = "3 4 103 1.5", other = "0 5 11 100"},
+		{lang = "lt", one = "1 21 101", few = "2 9 22 102", many = "0.5 1.5", other = "0 10 11 19 20 111"},
+		{lang = "lv", zero = "0 10 11 19 20 111", one = "1 21 101", other = "2 9 22"},
+		{lang = "ro", one = "1", few = "0 2 16 19 101 119 1.5", other = "20 35 100 120"},
+		{lang = "ar", zero = "0", one = "1", two = "2", few = "3 10 103 110", many = "11 26 99 111", other = "100 102 200 1.5"},
+		{lang = "he", one = "1 0.5", two = "2", other = "0 3 20 1.5"},
+		{lang = "ga", one = "1", two = "2", few = "3 6", many = "7 10", other = "0 11 25 100"},
+		{lang = "gd", one = "1 11", two = "2 12", few = "3 10 13 19", other = "0 20 100"},
+		{lang = "cy", zero = "0", one = "1", two = "2", few = "3", many = "6", other = "4 5 7 20"},
+		{lang = "mt", one = "1", two = "2", few = "0 3 10 103", many = "11 19 111", other = "20 100"},
+		{lang = "is", one = "1 21 101", other = "0 2 11 111"}, {lang = "fil", one = "0 1 2 3 5 7 13", other = "4 6 9 14 26 104"},
+	}
+	names := [6]string{"zero", "one", "two", "few", "many", "other"}
+	for c in cases {
+		for numbers, i in ([6]string{c.zero, c.one, c.two, c.few, c.many, c.other}) {
+			for number in strings.fields(numbers, context.temp_allocator) {
+				n, _ := strconv.parse_f64(number)
+				testing.expectf(t, engine.plural_category(c.lang, n) == names[i], "%s %s: %s, and it is %s", c.lang, number, engine.plural_category(c.lang, n), names[i])
+				testing.expect(t, engine.plural_category(c.lang, -n) == names[i], number)
+			}
+		}
+	}
+	for n in ([]f64{math.inf_f64(1), math.nan_f64(), 1e300, -1e15}) { testing.expect_value(t, engine.plural_category("ru", n), "other") }
+
+	for bad in ([]string{"", " ", "n ==", "(n", "n)", "n n", "1/0", "n % (n - 5)", "n ? 1", "n ? 1 : ", "x", "n | 1", "99999999999999999999", "-1", "100", strings.repeat("(", 20_000, context.temp_allocator), strings.repeat("!", 20_000, context.temp_allocator), strings.repeat("n?", 20_000, context.temp_allocator)}) {
+		testing.expect(t, engine.plural_index(bad, 5) == -1, bad[:min(20, len(bad))])
+	}
+	testing.expect_value(t, engine.plural_index(" ( n % 10 == 5 && ! ( n != 5 ) ) + 2 * 3 - 4 / 2 ", 5), 5)
+}
+
+// Another program may have the forms in another order, or its own idea of the zero.
+@(test)
+po_with_its_own_rule :: proc(t: ^testing.T) {
+	read :: proc(lang, rule: string, forms: ..string) -> string {
+		sb := strings.builder_make(context.temp_allocator)
+		fmt.sbprintf(&sb, "msgid \"\"\nmsgstr \"\"\n\"Language: %s\\n\"\n\"Plural-Forms: nplurals=%d; plural=%s;\\n\"\n\nmsgctxt \"c\"\nmsgid \"a\"\nmsgid_plural \"b\"\n", lang, len(forms), rule)
+		for f, i in forms { fmt.sbprintf(&sb, "msgstr[%d] \"%s\"\n", i, f) }
+		cells, _, _ := engine.cells_from_po(strings.to_string(sb), "")
+		out := strings.builder_make(context.temp_allocator)
+		for c in cells { fmt.sbprintf(&out, "%s=%s ", c.form, c.text) }
+		return strings.to_string(out)
+	}
+	testing.expect_value(t, read("pt", "(n != 1)", "1", "+"), "one=1 other=+ ")
+	testing.expect_value(t, read("es", "(n == 1)", "+", "1"), "one=1 other=+ ")
+	testing.expect_value(t, read("lv", "(n%10==1 && n%100!=11 ? 0 : n != 0 ? 1 : 2)", "1", "2", "0"), "zero=2 one=1 other=2 ")
+	testing.expect_value(t, read("ru", "nonsense", "1", "2", "5"), "one=1 few=2 many=5 ")
+	testing.expect_value(t, read("cs", "(n==1) ? 0 : (n>=2 && n<=4) ? 1 : 2", "1", "2", "5"), "one=1 few=2 other=5 ")
+}
+
+@(test)
+languages_that_can_be :: proc(t: ^testing.T) {
+	for good in ([]string{"es", "pt-BR", "es-419", "zh-Hant-TW", "fil"}) { testing.expect(t, engine.lang_code_works(good), good) }
+	for bad in ([]string{"", "e", "es, fr", "es=", "español", "-es", "es-", "es--MX", "e5", "12", "spanish", "xx", "es-MX.one", "[es]", "es-muchisimasletras"}) { testing.expect(t, !engine.lang_code_works(bad), bad) }
+
+	// the language of the device, among those of the game
+	with_game(t, proc(t: ^testing.T) {
+		defer clear(&engine.i18n.codes)
+		best :: proc(has: string, wanted: ..string) -> string {
+			clear(&engine.i18n.codes)
+			append(&engine.i18n.codes, ..strings.fields(has, context.temp_allocator))
+			return engine.i18n_best_language(wanted)
+		}
+		testing.expect_value(t, best("en es", "es-MX", "es"), "es")
+		testing.expect_value(t, best("en es es-MX", "es-MX", "es"), "es-MX")
+		testing.expect_value(t, best("en es-ES", "es-MX", "es", "en"), "es-ES")
+		testing.expect_value(t, best("en zh zh-TW", "zh-HK", "zh"), "zh-TW")
+		testing.expect_value(t, best("en zh zh-TW", "zh-CN", "zh"), "zh")
+		testing.expect_value(t, best("en es", "de-AT", "de", "en-GB", "en"), "en")
+		testing.expect_value(t, best("es", "de"), "")
+	})
+}
+
+// A form that is not written gives way to another one of the same language, and one that does not exist is not lost.
+@(test)
+forms_that_are_missing :: proc(t: ^testing.T) {
+	problems: [dynamic]string
+	defer delete(problems)
+	tab := engine.nlf_parse("languages = en, ru\n[a]\nen.one = 1\nen.other = +\nru.one = 1 ru\nru.fwe = 2 ru\nru.few = 2 good\nreviewed = ru.few, en.one\n", "t.nlf", &problems)
+	defer engine.nlf_free(tab)
+	testing.expect(t, len(problems) == 1 && strings.has_prefix(problems[0], "t.nlf:6: 'ru.fwe': there is no form 'fwe'"), len(problems) > 0 ? problems[0] : "nothing")
+	for p in problems { delete(p) }
+	out := engine.nlf_write(tab)
+	defer delete(out)
+	testing.expect(t, strings.contains(out, "[a]\nreviewed = en.one, ru.few\nen.one = 1\nen.other = +\nru.one = 1 ru\nru.few = 2 good\nru.fwe = 2 ru\n"), out)
+	with_game(t, proc(t: ^testing.T) {
+		project_with({"a.nlf", "languages = en, ru\n[a]\nen.one = 1\nen.other = +\nru.one = 1 ru\nru.few = 2 ru\n[b]\nen.other = many\nru = just this\n"})
+		defer { engine.i18n_reload({}); engine.i18n_set_locale(""); engine.i18n_set_fallback("") }
+		engine.i18n_reload({translations = "a.nlf"})
+		engine.i18n_set_fallback("en")
+		engine.i18n_set_locale("ru")
+		testing.expect_value(t, engine.i18n_tr("a", 21, true), "1 ru")
+		testing.expect_value(t, engine.i18n_tr("a", 5, true), "2 ru") // it has no "many"
+		testing.expect_value(t, engine.i18n_tr("b", 5, true), "just this")
+	})
+}
+
+// What the editor does with a table.
+@(test)
+changes_in_a_table :: proc(t: ^testing.T) {
+	tab := engine.nlf_parse("languages = en, ru, ja\nname.ru = Русский\n# first\n[a]\nen = A {n}\nru = Б {n}\nreviewed = ru\n# second\n[b]\nen = B\n", "t.nlf")
+	defer engine.nlf_free(tab)
+	engine.nlf_ensure(tab, "after a", "a")
+	engine.nlf_ensure(tab, "last", "nothing with this name")
+	keys := [?]string{"a", "after a", "b", "last"}
+	for k, i in keys { testing.expect(t, tab.entries[i].key == k && engine.nlf_find(tab, k) == &tab.entries[i], k) }
+	testing.expect_value(t, engine.nlf_find(tab, "b").comment, "# second\n")
+
+	e := engine.nlf_find(tab, "a")
+	testing.expect(t, !engine.nlf_is_plural(e) && engine.nlf_reviewed(e, "ru"))
+	engine.nlf_set_plural(tab, e, true)
+	testing.expect(t, engine.nlf_is_plural(e) && len(e.values) == 5 && len(e.reviewed) == 0)
+	testing.expect(t, engine.nlf_get(e, "en", "other") == "A {n}" && engine.nlf_get(e, "ru", "many") == "Б {n}" && engine.nlf_get(e, "ru") == "")
+	engine.nlf_set(tab, "a", "ru.one", "один")
+	engine.nlf_set(tab, "a", "ja", "すべて")
+	testing.expect_value(t, engine.nlf_text(e, "ru", "other"), "Б {n}")
+	testing.expect_value(t, engine.nlf_text(e, "ja", "other"), "すべて")
+	testing.expect_value(t, engine.nlf_text(e, "ru-UA", "one"), "один")
+
+	// for every number it is the same: there is nothing new in a file that says it for each one
+	cells, _, _ := engine.cells_from_csv("key,form,ja,Comments\na,other,すべて,nice\n")
+	testing.expect(t, len(cells) == 1 && len(engine.plan_import(tab, cells[:])) == 0)
+
+	engine.nlf_set_plural(tab, e, false)
+	testing.expect(t, len(e.values) == 3 && engine.nlf_get(e, "ru") == "Б {n}" && engine.nlf_get(e, "ja") == "すべて")
+	engine.nlf_review(e, "ru", true)
+	engine.nlf_remove_language(tab, "ru")
+	testing.expect(t, len(tab.languages) == 2 && len(e.values) == 2 && len(e.reviewed) == 0 && len(tab.names) == 0)
+	engine.nlf_name_language(tab, "ja", "日本")
+	out := engine.nlf_write(tab)
+	defer delete(out)
+	testing.expect(t, strings.contains(out, "languages = en, ja\nname.ja = 日本\n\n# first\n[a]\nen = A {n}\nja = すべて\n"), out)
+
+	_, _, err := engine.cells_from_csv("key,form,en\na,fwe,x\n")
+	testing.expect(t, strings.contains(err, "there is no form 'fwe'"), err)
+	_, _, err = engine.cells_from_csv("key,Comments\na,x\n")
+	testing.expect(t, err != "")
+}
+
+@(test)
+places_of_a_text :: proc(t: ^testing.T) {
+	testing.expect(t, !engine.places_differ("{name} has {n}", "{n} de {name} y {name}"))
+	testing.expect(t, engine.places_differ("{name} has {n}", "{nombre} tiene {n}"))
+	testing.expect(t, engine.places_differ("{n} coins", "monedas"))
+	testing.expect(t, !engine.places_differ("{n} coin", "una moneda", "one"))
+	testing.expect(t, engine.places_differ("{n} coins, {who}", "monedas", "one"))
+	testing.expect(t, engine.places_differ("nothing", "{x}"))
+	testing.expect(t, !engine.places_differ("a { b", "c } d {"))
 }
 
 @(test)

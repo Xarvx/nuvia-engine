@@ -32,8 +32,6 @@ Editor :: struct {
 	scene_path: string,
 	dirty:      bool,
 	selected:   ^Node,
-	tree_click_node: ^Node, // double click on a row renames it
-	tree_click_ms:   u64,
 
 	// viewport camera: world point shown at the viewport centre
 	cam_pos:    Vec2,
@@ -47,16 +45,13 @@ Editor :: struct {
 	corner:     int, // the point being dragged
 	cam3_moving_until: u64, // ticks until which the 3D view renders at low resolution (camera in motion)
 	rclick: bool, rclick_pos: [2]i32, // a right click arrived this frame (from the event, not the polled state)
+	clicks: int, clicked_on: uintptr, // those of the left button in a row, as the system counts them, and what the last one was on
 	marq_a, marq_b: [2]i32, // rectangle selection: start and current mouse (screen)
 	marq_add:   bool,
 	grab_off:   Vec2, // world offset between mouse and node origin while moving
 
-	// undo/redo: snap_base is the scene as text now; each step is the small patch that goes back (undo) or forward (redo)
-	undo:       [dynamic]engine.Text_Patch,
-	redo:       [dynamic]engine.Text_Patch,
-	snap_base:  string,
-	saved:      u64,    // mark of the text that is on disk: undoing back to it leaves nothing to save
-	changed:    bool,
+	history:    History, // of the scene
+	changed:    bool,    // something that is not there yet
 	last_change_ms: u64,
 
 	files:      []string,   // of the project, in the order of the panel (files.odin)
@@ -66,6 +61,7 @@ Editor :: struct {
 	file_rects, file_rects_prev: [dynamic]File_Rect,
 	later:      [dynamic]Cmd, // for the end of the frame (scene_edit.odin), and the scene to open then
 	want_open:  string,
+	want_node:  string, // the one to choose in it
 
 	// play
 	proc_:      os.Process,
@@ -139,9 +135,9 @@ Editor :: struct {
 	ac:         Complete,
 	to_list: bool, // when this window closes, the list of projects opens
 	lmb_latch: bool,
-	alt_down: bool,   // Alt as seen in event order (a fast Alt+click would otherwise look like a plain click)
+	alt_down: bool,   // what is held, in the order of the events: a fast Alt+click would otherwise look like a plain one
 	click_alt: bool,  // Alt state at the last mouse press
-	ctrl_down, shift_down: bool, // same for Ctrl / Shift
+	ctrl_down, shift_down: bool,
 	click_ctrl, click_shift: bool,
 	open_node_menu: bool, // the scene panel's + button asks the toolbar to open the Add Node popup
 }
@@ -189,7 +185,6 @@ run :: proc(exe_path, project_dir: string) {
 
 // The editor only draws when there is a reason to, instead of 60 times a second: it sleeps until something comes in or a timer
 // is due. Gives how many frames are still to be drawn.
-@(private = "file")
 wait_for_something :: proc(settle: int) -> int {
 	now := SDL.GetTicks64()
 	if settle > 0 || mouse_state(nil, nil) & u32(SDL.BUTTON_LMASK | SDL.BUTTON_RMASK | SDL.BUTTON_MMASK) != 0 || ed.lmb_latch { return max(settle - 1, 0) }
@@ -230,7 +225,7 @@ frame :: proc() {
 
 	script_tab := ed.tab == .Script && ed.doc != nil
 	e: SDL.Event
-	for SDL.PollEvent(&e) {
+	events: for SDL.PollEvent(&e) {
 		if hand_ignores(&e) || settings_capture(&e) { continue }
 		#partial switch e.type {
 		case .MOUSEBUTTONDOWN:
@@ -240,46 +235,12 @@ frame :: proc() {
 		case .WINDOWEVENT: if e.window.event == .FOCUS_GAINED { disk_back() }
 		case .CONTROLLERDEVICEADDED: engine.pad_added(e.cdevice.which)
 		case .CONTROLLERDEVICEREMOVED: engine.pad_removed(e.cdevice.which)
-		case .MOUSEWHEEL:
-			if over_vp {
-				if script_tab && SDL.GetModState() & {.LCTRL, .RCTRL} != {} { code_zoom(e.wheel.y > 0 ? 1 : -1) } else if script_tab { code_scroll(ed.doc, e.wheel.y) } else if ed.tab == .Scene && ed.is3d { ed.cam3_dist = clamp(ed.cam3_dist * (e.wheel.y > 0 ? 0.88 : 1.14), 0.5, 200); ed.cam3_moving_until = SDL.GetTicks64() + 250 } else if ed.tab == .Scene { zoom_at(Vec2{f32(mx), f32(my)}, e.wheel.y > 0 ? 1.15 : 1 / 1.15) }
-			}
+		case .MOUSEWHEEL: if over_vp { wheel_event(e.wheel.y, script_tab, {f32(mx), f32(my)}) }
 		case .KEYDOWN, .KEYUP, .TEXTINPUT:
-			esc := e.type == .KEYDOWN && e.key.keysym.sym == .ESCAPE
-			if esc && menu_close() { continue }
-			if dialog_is_open() { if esc { dialog_close() } else { ui_event(&ed.ui, &e, false) }; continue }
-			if e.type != .TEXTINPUT {
-				#partial switch e.key.keysym.sym {
-				case .LALT, .RALT: ed.alt_down = e.type == .KEYDOWN
-				case .LCTRL, .RCTRL: ed.ctrl_down = e.type == .KEYDOWN
-				case .LSHIFT, .RSHIFT: ed.shift_down = e.type == .KEYDOWN
-				}
-			}
-			if e.type == .KEYDOWN && (.LCTRL in e.key.keysym.mod || .RCTRL in e.key.keysym.mod) { // UI zoom works everywhere
-				#partial switch e.key.keysym.sym {
-				case .EQUALS, .PLUS, .KP_PLUS: ui_zoom_step(1); continue
-				case .MINUS, .KP_MINUS: ui_zoom_step(-1); continue
-				case .NUM0, .KP_0: ui_set_want(1); continue
-				}
-			}
-			if e.type == .KEYDOWN && e.key.keysym.sym == .P && (.LCTRL in e.key.keysym.mod || .RCTRL in e.key.keysym.mod) && ed.tab != .Text { // global search works everywhere
-				search_open((.LSHIFT in e.key.keysym.mod || .RSHIFT in e.key.keysym.mod) ? ">" : "")
+			if key_event(&e, script_tab) {
+				if ed.tab == .Text && tr.moving { break events } // what comes next is for the other cell
 				continue
 			}
-			if e.type == .KEYDOWN && e.key.keysym.sym == .F && (.LCTRL in e.key.keysym.mod || .RCTRL in e.key.keysym.mod) && (.LSHIFT in e.key.keysym.mod || .RSHIFT in e.key.keysym.mod) && ed.tab != .Text { // Ctrl+Shift+F: text in all files
-				search_open("#")
-				continue
-			}
-			if script_tab && ed.code_focus { // the code editor owns the keyboard
-				#partial switch e.type {
-				case .KEYDOWN:
-					if e.key.keysym.sym == .F5 { later(.Play_Main) } else if e.key.keysym.sym == .F6 { later(.Play) } else if !dbg_key(e.key.keysym.sym, .LSHIFT in e.key.keysym.mod || .RSHIFT in e.key.keysym.mod) { doc_key(ed.doc, &e) }
-				case .TEXTINPUT:
-					doc_text_input(ed.doc, string(cstring(&e.text.text[0])))
-				}
-				continue
-			}
-			if e.type == .KEYDOWN { shortcut(&e) }
 		}
 		if layout_event(&e, w, h) { continue }
 		ui_event(&ed.ui, &e, over_vp)
@@ -297,7 +258,7 @@ frame :: proc() {
 	build_ui(w, h)
 	if ed.fit_pending && ed.viewport.w > 0 { fit_view(); ed.fit_pending = false }
 	ed.is3d = ed.view3d
-		if script_tab { code_mouse(ed.doc, over_vp, mx, my) } else if ed.tab == .Scene && ed.is3d { viewport3d_input(over_vp, mx, my) } else if ed.tab == .Scene { viewport_input(over_vp, mx, my) }
+	if script_tab { code_mouse(ed.doc, over_vp, mx, my) } else if ed.tab == .Scene && ed.is3d { viewport3d_input(over_vp, mx, my) } else if ed.tab == .Scene { viewport_input(over_vp, mx, my) }
 	layout_cursor(mx, my, w, h)
 	ed.rclick = false
 	mu.end(ctx)
@@ -310,8 +271,13 @@ frame :: proc() {
 
 	SDL.SetRenderDrawColor(engine.g.renderer, 30, 30, 36, 255)
 	SDL.RenderClear(engine.g.renderer)
-	if ed.tab == .Scene && ed.is3d { draw_viewport3d() } else if ed.tab == .Scene { draw_viewport() } else if ed.tab == .Script { draw_code() } else { fill_rect(engine.g.renderer, ed.viewport.x, ed.viewport.y, ed.viewport.w, ed.viewport.h, C_BG_DEEP) }
-	if ed.tab == .Scene { draw_marquee() }
+	switch ed.tab {
+	case .Scene:
+		if ed.is3d { draw_viewport3d() } else { draw_viewport() }
+		draw_marquee()
+	case .Script: draw_code()
+	case .Text:   fill_rect(engine.g.renderer, ed.viewport.x, ed.viewport.y, ed.viewport.w, ed.viewport.h, C_BG_DEEP)
+	}
 	draw_crumbs()
 	ui_render(&ed.ui)
 	layout_draw(w, h)
@@ -341,15 +307,69 @@ apply_cursor :: proc() {
 
 point_in :: proc(r: mu.Rect, x, y: i32) -> bool { return x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h }
 
-shortcut :: proc(e: ^SDL.Event) {
+// Over the view: it goes nearer or farther, or the code goes up and down.
+@(private = "file")
+wheel_event :: proc(notches: i32, script_tab: bool, at: Vec2) {
+	if notches == 0 { return }
+	switch {
+	case script_tab: if ed.ctrl_down { code_zoom(notches > 0 ? 1 : -1) } else { code_scroll(ed.doc, notches) }
+	case ed.tab != .Scene:
+	case ed.is3d:
+		ed.cam3_dist = clamp(ed.cam3_dist * (notches > 0 ? 0.88 : 1.14), 0.5, 200)
+		ed.cam3_moving_until = SDL.GetTicks64() + 250
+	case: zoom_at(at, notches > 0 ? 1.15 : 1 / 1.15)
+	}
+}
+
+// What is held down. With AltGr, Windows says that Ctrl is too: it is not, or ] and @ would be shortcuts in half of the keyboards.
+keys_held :: proc(mod: SDL.Keymod) -> (ctrl, shift, alt: bool) {
+	return .RCTRL in mod || (.LCTRL in mod && .RALT not_in mod), mod & {.LSHIFT, .RSHIFT} != {}, mod & {.LALT, .RALT} != {}
+}
+
+// The keyboard: what is in front of the rest has it first. true = somebody has used it, and the panels do not get it.
+@(private = "file")
+key_event :: proc(e: ^SDL.Event, script_tab: bool) -> bool {
+	in_front := dialog_is_open() || pk.mode != .None
+	in_code := script_tab && ed.code_focus && !in_front
+	if e.type == .TEXTINPUT {
+		if in_code { doc_text_input(ed.doc, string(cstring(&e.text.text[0]))) } else if !in_front { texts_typed() }
+		return in_code
+	}
+	ed.ctrl_down, ed.shift_down, ed.alt_down = keys_held(e.key.keysym.mod)
+	if e.type == .KEYUP { return in_code }
+	sym := e.key.keysym.sym
+	if ed.ctrl_down { // the size of everything, wherever one is
+		#partial switch sym {
+		case .EQUALS, .PLUS, .KP_PLUS: ui_zoom_step(1); return true
+		case .MINUS, .KP_MINUS:        ui_zoom_step(-1); return true
+		case .NUM0, .KP_0:             ui_set_want(1); return true
+		}
+	}
+	if sym == .ESCAPE && menu_close() { return true }
+	if dialog_is_open() { return sym == .ESCAPE && dialog_close() }
+	if pk.mode != .None { return pick_key(sym) }
+	if ed.ctrl_down && (sym == .P || (sym == .F && ed.shift_down)) {
+		search_open(sym == .F ? "#" : ed.shift_down ? ">" : "")
+		return true
+	}
+	if !in_code { return shortcut(sym) }
+	#partial switch sym {
+	case .F5: later(.Play_Main)
+	case .F6: later(.Play)
+	case: if !dbg_key(sym, ed.shift_down) { doc_key(ed.doc, e) }
+	}
+	return true
+}
+
+// true = it was for the window that looks for things, or for the one that adds nodes.
+@(private = "file")
+shortcut :: proc(sym: SDL.Keycode) -> bool {
 	ctx := &ed.ui.ctx
-	mod := e.key.keysym.mod
-	ctrl := .LCTRL in mod || .RCTRL in mod
-	shift := .LSHIFT in mod || .RSHIFT in mod
-	if search_key(e.key.keysym.sym) { return }
-	if picker_key(e.key.keysym.sym) { return }
-	typing := ctx.focus_id != 0 || ed.tab == .Text // the Languages tab has no node shortcuts
-	#partial switch e.key.keysym.sym {
+	ctrl, shift := ed.ctrl_down, ed.shift_down
+	if search_key(sym) || picker_key(sym) || texts_key(sym) { return true }
+	typing := ctx.focus_id != 0 || texts_have_keys() // while they are for the texts, they are not for the nodes
+	undoes := ctx.focus_id == 0 || writing != 0 // what is being written is given first, and it is what is undone
+	#partial switch sym {
 	case .ESCAPE:
 		switch {
 		case dialog_close():
@@ -358,8 +378,8 @@ shortcut :: proc(e: ^SDL.Event) {
 		case: mu.set_focus(ctx, 0)
 		}
 	case .S: if ctrl { later(.Save) }
-	case .Z: if ctrl && (!typing || writing != 0) { later(shift ? .Redo : .Undo) } // of a field, once it has given what it had
-	case .Y: if ctrl && !typing { do_redo() }
+	case .Z: if ctrl && undoes { later(shift ? .Redo : .Undo) }
+	case .Y: if ctrl && undoes { later(.Redo) }
 	case .D: if ctrl && !typing { duplicate_selected() }
 	case .C: if ctrl && !typing && ed.tab == .Scene { copy_nodes() }
 	case .X: if ctrl && !typing && ed.tab == .Scene { cut_nodes() }
@@ -368,7 +388,7 @@ shortcut :: proc(e: ^SDL.Event) {
 	case .F2: if !typing && ed.tab == .Scene { ask_rename(ed.selected) }
 	case .DELETE: if !typing { delete_selected() }
 	case .F5: later(.Play_Main)
-	case .F8, .F9, .F10, .F11: dbg_key(e.key.keysym.sym, shift)
+	case .F8, .F9, .F10, .F11: dbg_key(sym, shift)
 	case .F6: later(.Play)
 	case .F: if !typing && !ctrl { fit_selection() }
 	case .Q: if !typing && !ctrl { ed.tool = .Hand }
@@ -381,7 +401,7 @@ shortcut :: proc(e: ^SDL.Event) {
 		if !typing && n != nil && engine.is_2d(n) {
 			step: f32 = SNAP_VALUES[ed.snap_idx] > 0 ? SNAP_VALUES[ed.snap_idx] * (shift ? 4 : 1) : (shift ? 10 : 1)
 			d := Vec2{}
-			#partial switch e.key.keysym.sym {
+			#partial switch sym {
 			case .LEFT:  d.x = -step
 			case .RIGHT: d.x = step
 			case .UP:    d.y = -step
@@ -391,6 +411,7 @@ shortcut :: proc(e: ^SDL.Event) {
 			mark_changed()
 		}
 	}
+	return false
 }
 
 // File > Projects: opens the welcome screen in a new editor process and closes this one (asks about unsaved changes).

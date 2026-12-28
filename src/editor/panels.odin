@@ -49,8 +49,10 @@ build_ui :: proc(w, h: i32) {
 		ed.viewport.w -= SIDE_W
 	}
 	if crumbs_visible() { ed.viewport.y += BREAD_H; ed.viewport.h -= BREAD_H }
-	if ed.tab == .Text { translations_panel(ctx, ed.viewport); text_check_windows(ctx, w, h) }
+	if ed.tab == .Text { texts_panel(ctx, ed.viewport) }
 	viewport_tools(ctx)
+	check_window(ctx, w, h)
+	share_window(ctx, w, h)
 	settings_window(ctx, w, h)
 	color_picker_window(ctx, w, h)
 	dialogs(ctx, w, h)
@@ -64,6 +66,7 @@ panel_window :: proc(ctx: ^mu.Context, title: string, r: mu.Rect, extra: mu.Opti
 	name := .NO_TITLE in extra ? title : T(title)
 	cnt := mu.get_container(ctx, name)
 	cnt.rect = r
+	cnt.zindex = -1 // a click on a panel does not put it over the windows
 	if bold_title { ctx.style.font = mu.Font(&ed.ui.fonts[.Bold]) }
 	drawing_panel = true
 	ok := mu.begin_window(ctx, name, r, {.NO_RESIZE, .NO_CLOSE} + extra)
@@ -192,8 +195,9 @@ toolbar :: proc(ctx: ^mu.Context, w: i32) {
 		if menu_item(ctx, IC_SEARCH, T("Search everywhere..."), "Ctrl+P") { search_open() }
 		if menu_item(ctx, IC_SEARCH, T("Command palette..."), "Ctrl+Shift+P") { search_open(">") }
 		if menu_item(ctx, IC_SEARCH, T("Search in files..."), "Ctrl+Shift+F") { search_open("#") }
-		if menu_item(ctx, IC_UNDO, T("Undo"), "Ctrl+Z", len(ed.undo) > 0 || ed.changed) { later(.Undo) }
-		if menu_item(ctx, IC_REDO, T("Redo"), "Ctrl+Y", len(ed.redo) > 0) { later(.Redo) }
+		d := ed.tab == .Script ? ed.doc : nil
+		if menu_item(ctx, IC_UNDO, T("Undo"), "Ctrl+Z", d != nil ? len(d.undo) > 0 : can_undo()) { if d != nil { doc_undo(d) } else { later(.Undo) } }
+		if menu_item(ctx, IC_REDO, T("Redo"), "Ctrl+Y", d != nil ? len(d.redo) > 0 : can_redo()) { if d != nil { doc_redo(d) } else { later(.Redo) } }
 		menu_sep(ctx)
 		if menu_item(ctx, IC_COPY, T("Duplicate"), "Ctrl+D") { duplicate_selected() }
 		if menu_item(ctx, IC_TRASH, T("Delete node"), T("Del")) { delete_selected() }
@@ -248,8 +252,8 @@ toolbar :: proc(ctx: ^mu.Context, w: i32) {
 		if menu_item(ctx, IC_LAYERS, T("Reset panel sizes")) { layout_reset() }
 		menu_sep(ctx)
 		menu_header(ctx, T("CODE FONT"))
-		if menu_item(ctx, !code_medium ? IC_CHECK_OK : .NONE, T("JetBrains Mono Regular")) { code_medium = false; bake_fonts(&ed.ui); save_prefs() }
-		if menu_item(ctx, code_medium ? IC_CHECK_OK : .NONE, T("JetBrains Mono Medium (heavier)")) { code_medium = true; bake_fonts(&ed.ui); save_prefs() }
+		if menu_item(ctx, !code_medium ? IC_CHECK_OK : .NONE, T("JetBrains Mono Regular")) { code_medium = false; fonts_set(&ed.ui); save_prefs() }
+		if menu_item(ctx, code_medium ? IC_CHECK_OK : .NONE, T("JetBrains Mono Medium (heavier)")) { code_medium = true; fonts_set(&ed.ui); save_prefs() }
 		menu_sep(ctx)
 		menu_header(ctx, T("EDITING"))
 		if menu_item(ctx, !ed.select_off ? IC_CHECK_OK : .NONE, T("Select the whole value when editing")) { ed.select_off = !ed.select_off; save_prefs() }
@@ -290,7 +294,7 @@ tabs_bar :: proc(ctx: ^mu.Context, vw: i32) {
 	any_dirty := false
 	for d in ed.docs { if d.dirty { any_dirty = true } }
 	script_label := any_dirty ? fmt.tprintf("%s *", T("Script")) : T("Script")
-	lang_label := T("Languages")
+	lang_label := texts_dirty() ? fmt.tprintf("%s *", T("Languages")) : T("Languages")
 	w2d, w3d, ws, wl := tab_w("2D"), tab_w("3D"), tab_w(script_label), tab_w(lang_label)
 	spacer := max(vw - w2d - w3d - ws - wl - 34 - 5 * 6 - 12, 4)
 	mu.layout_row(ctx, {w2d, w3d, ws, wl, spacer, 30}, 28)
@@ -301,7 +305,7 @@ tabs_bar :: proc(ctx: ^mu.Context, vw: i32) {
 	if tab_item(ctx, IC_GLOBE, lang_label, ed.tab == .Text, {120, 220, 170, 255}) { ed.tab = .Text }
 	scene_chips(ctx, mu.layout_next(ctx))
 	switch ed.tab {
-	case .Text:   if icon_button(ctx, IC_SAVE, T("Save the translations (Ctrl+S)"), false, C_TEXT, tr.dirty) { tr_save() }
+	case .Text:   if icon_button(ctx, IC_SAVE, T("Save the translations (Ctrl+S)"), false, C_TEXT, texts_dirty() || writing != 0) { later(.Save) }
 	case .Script: if icon_button(ctx, IC_SAVE, T("Save the script (Ctrl+S)"), false, C_TEXT, ed.doc != nil && ed.doc.dirty) { doc_save(ed.doc) }
 	case .Scene:  if icon_button(ctx, IC_SAVE, T("Save the scene (Ctrl+S)"), false, C_TEXT, ed.dirty) { later(.Save) }
 	}

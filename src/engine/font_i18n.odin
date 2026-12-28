@@ -15,10 +15,9 @@ import "core:strings"
 fallback_epoch := 0 // bumps when the list of fallback fonts for the current language changes
 
 @(private = "file")
-lang_codes :: proc() -> [2]string {
-	lang := i18n.locale
-	if i := strings.index_byte(lang, '-'); i > 0 { lang = lang[:i] }
-	return {i18n.locale, lang}
+lang_codes :: proc(code: string) -> [2]string { // "" = there is no more general one
+	i := strings.index_byte(code, '-')
+	return {code, i > 0 ? code[:i] : ""}
 }
 
 @(private = "file")
@@ -27,7 +26,7 @@ refresh_cache :: proc() {
 	cache_version = i18n.version
 	cache_font = ""
 	list := make([dynamic]string)
-	for code in lang_codes() {
+	for code in lang_codes(i18n.locale) {
 		if code == "" { continue }
 		if cache_font == "" { if f, ok := g.project.font_lang[code]; ok { cache_font = f } }
 		if l, ok := g.project.fallback_lang[code]; ok { for p in l { append(&list, p) } }
@@ -48,8 +47,12 @@ fallback_fonts :: proc() -> []string {
 }
 
 // The font to use when a Label asks for `path`: its own, or the language's when it has none.
-language_font :: proc(path: string) -> string {
+language_font :: proc(path: string, lang := "") -> string {
 	if path != "" { return path }
+	if lang != "" && lang != i18n.locale {
+		for code in lang_codes(lang) { if f, ok := g.project.font_lang[code]; ok && code != "" { return f } }
+		return ""
+	}
 	refresh_cache()
 	return cache_font
 }

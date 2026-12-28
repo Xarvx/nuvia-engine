@@ -174,10 +174,7 @@ add_caret_vertical :: proc(d: ^Doc, dir: int) {
 
 // Keys that act on every caret. Returns true when handled.
 multi_key :: proc(d: ^Doc, e: ^SDL.Event) -> bool {
-	mod := e.key.keysym.mod
-	ctrl := .LCTRL in mod || .RCTRL in mod
-	shift := .LSHIFT in mod || .RSHIFT in mod
-	alt := .LALT in mod || .RALT in mod
+	ctrl, shift, alt := keys_held(e.key.keysym.mod)
 	a := Multi_Arg{ctrl = ctrl, e = e}
 	#partial switch e.key.keysym.sym {
 	case .BACKSPACE: a.kind = .Backspace
@@ -191,9 +188,8 @@ multi_key :: proc(d: ^Doc, e: ^SDL.Event) -> bool {
 		a.kind = .Move
 	case .V:
 		if !ctrl { return false }
-		t := SDL.GetClipboardText()
-		if t == nil { return true }
-		a.kind, a.text = .Insert, string(t)
+		a.kind, a.text = .Insert, clipboard()
+		if a.text == "" { return true }
 	case .ESCAPE: clear(&d.carets); return true
 	case: return false
 	}
