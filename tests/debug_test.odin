@@ -45,7 +45,7 @@ run_debug :: proc(breaks: []int, steps: []Dbg_Step) -> []string {
 	m := make(map[int]bool)
 	for b in breaks { m[b] = true }
 	all := make(map[string]map[int]bool)
-	all["d.ks"] = m
+	all[strings.clone("d.ks")] = m
 	it.dbg.pause = dbg_pause
 	ks.debug_set_breaks(&it, all)
 	ks.call_method(&it, inst, "_ready")

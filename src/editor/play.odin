@@ -2,48 +2,54 @@ package editor
 
 import "core:fmt"
 import "core:os"
-import "core:strings"
-import SDL "vendor:sdl2"
 import "../engine"
 
 // The game started from the editor and the exporter: each one is a process of its own, and what it says goes to a file that the
-// console shows.
+// console shows (console.odin). What the editor and the game tell each other is in live.odin and debugger.odin.
 
 @(private = "file")
 Exporting :: struct { on: bool, process: os.Process, file: ^os.File, platform: string }
 @(private = "file")
 xp: Exporting
 
+// A file of `.nuvia`, where the editor keeps what is only of this computer.
+own_file :: proc(name: string) -> string { return fmt.tprintf("%s/.nuvia/%s", ed.project_dir, name) }
+
+// Writes one of them. That folder can be thrown away at any time: it is made again.
+own_write :: proc(name, text: string) -> bool {
+	os.make_directory_all(own_file(""))
+	return engine.write_file_whole(own_file(name), transmute([]byte)text)
+}
+
 // The handle must be inheritable: the child process writes in it.
 @(private = "file")
 log_open :: proc(path: string) -> (f: ^os.File, ok: bool) {
+	os.make_directory_all(own_file(""))
 	err: os.Error
 	f, err = os.open(path, {.Write, .Create, .Trunc, .Inheritable}, os.Permissions_Default)
 	return f, err == nil
 }
 
-@(private = "file")
-export_log :: proc() -> string { return fmt.tprintf("%s/.nuvia/export.log", ed.project_dir) }
-
-// Runs the game. `scene` = a scene file to start from; main = the project's main scene; neither = the open scene.
+// Runs the game, again if it was running. `scene` = a scene file to start from; main = the project's main scene; neither = the
+// open scene.
 play :: proc(scene := "", main := false) {
-	if ed.playing || !save_all() { return } // it would not be what is seen here
+	if !save_all() { return } // it would not be what is seen here
+	if ed.playing { stop_play() }
 	target := scene != "" ? scene : ed.scene_path
-	f, opened := log_open(ed.log_path)
+	f, opened := log_open(own_file("play.log"))
 	if !opened { set_status("cannot create log file"); return }
+	ed.paused = false
+	live_reset()
+	dbg_reset()
+	dbg_save_breaks()
+	tell_game()
 	command := make([dynamic]string, context.temp_allocator)
-	append(&command, ed.exe_path, "run", ed.project_dir, "--control", ed.control_path)
+	append(&command, ed.exe_path, "run", ed.project_dir, "--control", own_file("control"))
 	if !main { append(&command, "--scene", target) }
 	p, err := os.process_start({command = command[:], stdout = f, stderr = f})
 	if err != nil { os.close(f); set_status("cannot start the game"); return }
-	ed.proc_, ed.log_file = p, f
-	ed.playing, ed.paused = true, false
-	live_clear()
-	dbg_reset()
-	dbg_save_breaks()
-	engine.remove_file(fmt.tprintf("%s/.nuvia/live_cmd", ed.project_dir))
-	write_control("run")
-	engine.set_text(&ed.log_text, "")
+	ed.proc_, ed.log_file, ed.playing = p, f, true
+	output_from(own_file("play.log"))
 	set_status("Playing %s", main ? engine.g.project.main_scene : target)
 }
 
@@ -52,78 +58,70 @@ stop_play :: proc() {
 	log_event(.Info, "Game stopped")
 	_ = os.process_kill(ed.proc_)
 	_, _ = os.process_wait(ed.proc_)
-	finish_play()
+	finish_play(0)
 }
 
-write_control :: proc(word: string) { engine.write_file(ed.control_path, transmute([]byte)word) }
+// What the game is told all the time: whether it goes on, and whether somebody is looking at its nodes.
+tell_game :: proc() { own_write("control", fmt.tprintf("%s%s", ed.paused ? "pause" : "run", live.watching ? " tree" : "")) }
 
 toggle_pause :: proc() {
 	if !ed.playing { return }
 	ed.paused = !ed.paused
-	write_control(ed.paused ? "pause" : "run")
+	tell_game()
 	set_status(ed.paused ? "Game paused" : "Game resumed")
 }
 
 @(private = "file")
-finish_play :: proc() {
+finish_play :: proc(code: int) {
 	ed.playing, ed.paused = false, false
 	dbg_reset()
+	live_reset()
 	os.close(ed.log_file)
 	ed.log_file = nil
-	log_look(ed.log_path)
-	engine.set_text(&ed.log_text, fmt.tprintf("%s\n-- game finished --\n", ed.log_text))
-	ed.log_scroll = true
+	output_look()
+	output_add(code == 0 ? T("-- game finished --") : fmt.tprintf(T("-- the game has failed (%s) --"), exit_name(code)))
 }
 
-// Every frame: what the game and the exporter have said, and whether they are over.
-poll_play :: proc() {
+// The numbers of Windows are known as 0xC0000005.
+@(private = "file")
+exit_name :: proc(code: int) -> string { return code > 255 || code < 0 ? fmt.tprintf("0x%X", u32(code)) : fmt.tprintf("%d", code) }
+
+// Every frame, and also while the editor sleeps: what comes from the game and from the exporter. true = there is something to show.
+poll_outside :: proc() -> (news: bool) {
 	if !ed.playing && !xp.on { return }
-	now := SDL.GetTicks64()
-	if now - ed.log_stamp > 250 { ed.log_stamp = now; log_look(ed.playing ? ed.log_path : export_log()) }
-	if ed.playing { if state, err := os.process_wait(ed.proc_, 0); err == nil && state.exited { finish_play() } }
+	news = output_poll()
+	if ed.playing {
+		news |= dbg_poll()
+		news |= live_poll()
+		if state, err := os.process_wait(ed.proc_, 0); err == nil && state.exited { finish_play(state.exit_code); news = true }
+	}
 	if !xp.on { return }
 	state, err := os.process_wait(xp.process, 0)
 	if err != nil || !state.exited { return }
 	xp.on = false
 	os.close(xp.file)
-	if !ed.playing { log_look(export_log()) }
+	if !ed.playing || state.exit_code != 0 { output_from(own_file("export.log")); output_look() }
 	set_status(state.exit_code == 0 ? "Exported for %s (see Output)" : "Export for %s FAILED (see Output)", xp.platform)
+	return true
 }
 
-// Something of ours is running: the window does not sleep for long.
-busy_outside :: proc() -> bool { return ed.playing || xp.on }
+// How long the editor may sleep, in ms, before it looks at them again.
+outside_every :: proc() -> u32 {
+	if ed.playing && dbg.answered { return 10 } // a step is on its way
+	return ed.playing || xp.on ? 50 : 1000
+}
 
 // Exports the open project, while the editor goes on.
 export_platform :: proc(platform: string) {
 	if xp.on { set_status("It is still exporting for %s", xp.platform); return }
 	if !save_all() { return }
-	f, opened := log_open(export_log())
+	f, opened := log_open(own_file("export.log"))
 	if !opened { set_status("cannot create export log"); return }
 	p, err := os.process_start({command = []string{ed.exe_path, "export", platform, ed.project_dir}, stdout = f, stderr = f})
 	if err != nil { os.close(f); set_status("cannot start the exporter"); return }
 	xp.on, xp.process, xp.file = true, p, f
 	engine.set_text(&xp.platform, platform)
-	if !ed.playing { engine.set_text(&ed.log_text, "") }
-	ed.console_tab = 0
+	if !ed.playing { output_from(own_file("export.log")) }
+	ed.console_tab = .Output
 	set_status("Exporting for %s...", platform)
-}
-
-LOG_SEEN :: 64 << 10 // the end of the output, which is what the console shows
-
-@(private = "file")
-log_look :: proc(path: string) {
-	f, err := os.open(path)
-	if err != nil { return }
-	defer os.close(f)
-	size, serr := os.file_size(f)
-	if serr != nil { return }
-	from := max(size - LOG_SEEN, 0)
-	if from > 0 { if _, bad := os.seek(f, from, .Start); bad != nil { return } }
-	data := make([]byte, int(size - from), context.temp_allocator)
-	n, _ := os.read_full(f, data)
-	text := string(data[:n])
-	if from > 0 { text = text[strings.index_byte(text, '\n') + 1:] } // from the start of a line
-	if text == ed.log_text { return }
-	engine.set_text(&ed.log_text, text)
-	ed.log_scroll = true
 }

@@ -28,7 +28,6 @@ selftest_start :: proc() -> (may_sleep: bool) {
 	if v := env("HAND"); v != "" { hand_start(v) }
 	if v := env("SCRIPT"); v != "" { open_script(v) }
 	if env("TAB") == "text" { ed.tab = .Text }
-	if env("LIVE_FAKE") != "" { ed.console_tab = 3; live_sel = 2 }
 	if env("EXPORT") != "" && texts_ready() { for kind in Table_Kind { texts_export(kind) }; ed.quit = true } // write the exchange files
 	if env("CHECK") != "" && texts_ready() { ed.tab = .Text; check_open() } // open the text check
 	if v := env("IMPORT"); v != "" && texts_ready() { ed.tab = .Text; texts_import(v) } // open the import preview
@@ -58,15 +57,10 @@ selftest_bin :: proc(path: string) -> bool {
 selftest_before_frame :: proc() {
 	if st.frame > 5 { hand_before_frame() }
 	switch st.frame {
-	case 4:
-		if env("LOGTEST") != "" { ed.log_text = strings.clone("Nuvia ready. Use arrows/WASD.\nwarning: texture missing: coin.png\nmain.ks:9: error: cannot add Vec2 and String\nplayer.ks:3: runtime error: division by zero\nframe 300 ok\n") }
 	case 5:
 		if n := selftest_node("COLORPICK"); n != nil { ed.selected = n; cp_selftest = true } // open its colour picker
 		if v := env("VAROPEN"); v != "" { var_open[strings.clone(v)] = true } // show the language versions of this file
 		if env("UNDOTEST") != "" { undo_selftest() }
-		if v := strings.split(env("PLAYDBG"), ":", context.temp_allocator); len(v) == 2 { // "script.ks:line": breakpoint there, open it and Play
-			open_script(v[0]); dbg_set(v[0], (strconv.parse_int(v[1]) or_else 1) - 1, true); dbg_save_breaks(); play(main = true)
-		}
 		if v := env("SEARCH"); v != "" { search_open(v) }
 		if env("NODEMENU") != "" { ed.open_node_menu = true }
 	case 8:

@@ -291,24 +291,22 @@ konsole_submit :: proc() {
 	konsole_exec(line)
 }
 
+// The next word of a line, or what goes between quotes. `rest` = what there is after it.
+next_arg :: proc(rest: ^string) -> (arg: string, ok: bool) {
+	s := strings.trim_left(rest^, " ")
+	if s == "" { rest^ = ""; return "", false }
+	quoted := s[0] == '"'
+	if quoted { s = s[1:] }
+	end := strings.index_byte(s, quoted ? '"' : ' ')
+	if end < 0 { end = len(s) }
+	rest^ = s[min(end + 1, len(s)):]
+	return s[:end], true
+}
+
 split_args :: proc(line: string) -> []string {
 	out := make([dynamic]string, context.temp_allocator)
-	i := 0
-	for i < len(line) {
-		for i < len(line) && line[i] == ' ' { i += 1 }
-		if i >= len(line) { break }
-		if line[i] == '"' {
-			j := i + 1
-			for j < len(line) && line[j] != '"' { j += 1 }
-			append(&out, line[i + 1:j])
-			i = j + 1
-		} else {
-			j := i
-			for j < len(line) && line[j] != ' ' { j += 1 }
-			append(&out, line[i:j])
-			i = j
-		}
-	}
+	rest := line
+	for arg in next_arg(&rest) { append(&out, arg) }
 	return out[:]
 }
 
@@ -357,32 +355,29 @@ konsole_exec :: proc(line: string) {
 		if n == nil { konsole_say("No node at '%s'.", a[0]); return }
 		if v, ok := ks.native_get(&g.interp, &n.native, a[1]); ok { konsole_say("%s", ks.to_string(v)) } else { konsole_say("'%s' has no property '%s'.", a[0], a[1]) }
 	case "set":
-		a := split_args(rest)
-		if len(a) < 3 { konsole_say("usage: set <node path> <property> <expression>"); return }
-		n := konsole_node(a[0])
-		if n == nil { konsole_say("No node at '%s'.", a[0]); return }
-		expr := strings.trim_space(rest[strings.index(rest, a[2]):])
-		v, err := ks.eval_expression(&g.interp, expr)
-		if err != "" { konsole_say("%s", err); return }
-		ks.native_set(&g.interp, &n.native, a[1], v, 0)
-		if g.interp.failed {
-			konsole_say("%s", g.interp.error)
-			delete(g.interp.error)
-			g.interp.failed, g.interp.error = false, ""
-		} else { konsole_say("%s.%s = %s", a[0], a[1], ks.to_string(v)) }
+		path, _ := next_arg(&rest)
+		property, _ := next_arg(&rest)
+		rest = strings.trim_space(rest)
+		if rest == "" { konsole_say("usage: set <node path> <property> <expression>"); return }
+		n := konsole_node(path)
+		if n == nil { konsole_say("No node at '%s'.", path); return }
+		if v, problem := node_set_written(n, property, rest); problem != "" { konsole_say("%s", problem) } else { konsole_say("%s.%s = %s", path, property, ks.to_string(v)) }
 	case "eval":
 		if rest == "" { konsole_say("usage: eval <expression>"); return }
 		v, err := ks.eval_expression(&g.interp, rest)
 		if err != "" { konsole_say("%s", err) } else { konsole_say("%s", ks.to_string(v)) }
 	case "scene":
-		if rest == "" { konsole_say("current: %s", g.project.main_scene); return }
+		if rest == "" {
+			for c in g.root.children { if !c.autoload && !c.freed { konsole_say("current: %s", c.scene_path) } }
+			return
+		}
 		if f := scene_file(rest); f.error != "" { konsole_say("%s", f.error); return }
 		set_text(&g.pending_scene, rest)
 	case "reload":
 		if vfs.pack != nil { konsole_say("reload works only while developing."); return }
-		if r, f := reload_scripts(); r + f == 0 { konsole_say("no scripts to reload") }
-	case "pause": g.user_paused = true; audio_pause(true)
-	case "resume": g.user_paused = false; audio_pause(false)
+		live_reload(true)
+	case "pause": user_pause(true)
+	case "resume": user_pause(false)
 	case "quit": g.running = false
 	case: konsole_say("Unknown command '%s'. Type help.", cmd)
 	}

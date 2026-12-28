@@ -1,11 +1,76 @@
-# examples/scenes: playing the game, stopping it and exporting it
+# examples/scenes: playing the game, seeing and changing it while it runs, stopping it at a line, and exporting it
 wait 5
+size 1440 900
 key F5
-wait 1s
-expect screen Playing
+until screen Playing
+
+# its nodes, and where they are; what is changed there is the game, not the scene
+click Live
+until screen 200, 400
+click "200, 400"
+until screen Garden/Bed1
+drag Garden/Bed1+500,0 Garden/Bed1+540,0
+until screen 240, 400
+expect scene position = Vec2(200, 400)
+click "Reload scripts"
+click Output
+until screen no script has changed
+
+# it can be stopped for a moment
+key ctrl+shift+p
+text pause
+key Return
+until status Game paused
+expect file:.nuvia/control pause
+key ctrl+shift+p
+text pause
+key Return
+until status Game resumed
+
+# a script that changes while it runs; its last line cannot work
+write garden.ks extends Node2D\n\nvar turns = 0\n\nfunc _process(delta):\n    turns += 1\n    var twice = double(turns)\n    if twice == 6:\n        print("three turns")\n\nfunc double(n: int) -> int:\n    var result = n * 2\n    return result\n
+until screen scripts reloaded: 1
+key F5
+until screen three turns
+
+# the debugger
+back
+wait 5
+click file:garden.ks
+click "   7"
+until screen Paused at garden.ks:7
+expect screen turns
+key F11
+until screen Paused at garden.ks:12
+key F10
+until screen Paused at garden.ks:13
+expect screen result
+key shift+F11
+until screen Paused at garden.ks:8
+key F8
+until screen Paused at garden.ks:7
+expect file:.nuvia/dbg_breaks garden.ks\t7
+click "   7"
+expect status Breakpoint removed at garden.ks:7
+key F8
+until not screen Paused at
+click Output
+
+# where a line of the output says, and only the errors
+write garden.ks extends Node2D\n\nfunc _process(delta):\n    var a = [1]\n    print(a[5])\n
+until screen garden.ks:5
+until doc print(a[5])
+click "All messages"
+click "Warnings+"
+expect screen Errors only
+expect not screen three turns
+click garden.ks:5
+expect screen Ln 5, Col 1
+click "Errors only"
 key F8
 wait 5
 expect screen -- game finished --
+
 key ctrl+shift+p
 text export windows
 key Return
@@ -13,6 +78,5 @@ expect status Exporting for windows
 # the editor goes on meanwhile
 click tree:Hint
 expect selected Hint
-wait 5s
-expect status Exported for windows
+until status Exported for windows
 expect screen All good

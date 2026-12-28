@@ -266,8 +266,8 @@ poll_events :: proc() {
 		if konsole_event(&e) { continue }
 		#partial switch e.type {
 		case .QUIT: g.running = false
-		case .APP_DIDENTERBACKGROUND: g.paused = true; audio_pause(true); save_write() // the system may close it without a word
-		case .APP_DIDENTERFOREGROUND: g.paused = false; audio_pause(false)
+		case .APP_DIDENTERBACKGROUND: g.paused = true; audio_follow(); save_write() // the system may close it without a word
+		case .APP_DIDENTERFOREGROUND: g.paused = false; audio_follow()
 		case .APP_TERMINATING: g.running = false; save_write()
 		case .RENDER_DEVICE_RESET: g.renderer_lost = true
 		case .WINDOWEVENT:

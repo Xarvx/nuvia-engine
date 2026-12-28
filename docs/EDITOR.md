@@ -114,11 +114,13 @@ Botón derecho = girar alrededor, botón central o `Shift` = desplazar, rueda = 
 
 ## Jugar y la consola
 
-- `F5` juega desde la primera escena, `F6` solo la abierta, `F8` para. La flecha junto a los botones tiene todas las escenas.
+- `F5` juega desde la primera escena, `F6` solo la abierta, `F8` para. Con el juego en marcha, `F5` y `F6` lo empiezan de nuevo. La flecha
+  junto a los botones tiene todas las escenas.
 - Antes se guarda todo. El juego es otro proceso (`nuvia run`), así que si falla, el editor sigue.
-- **Salida**: lo que dice el juego. Una línea con `archivo.ks:12` lleva a ella. Se puede filtrar y copiar.
+- **Salida**: lo que dice el juego, y cómo acabó. Un clic en una línea con `archivo.ks:12` o `escena.nscn:3` lleva allí. Se puede filtrar, ver
+  solo los avisos o los errores, y copiar lo que se ve. Sigue el final mientras esté a la vista; si se sube a leer, se queda donde está.
 - **Problemas**: los del script y la escena abiertos. **Eventos**: lo que se ha ido haciendo.
-- **En vivo**: los nodos del juego en marcha, que se pueden cambiar sin pararlo. **Depurar**: ver [DEBUGGER.md](DEBUGGER.md).
+- **En vivo**: los nodos del juego en marcha y dónde está cada uno, que se puede cambiar sin pararlo. **Depurar**: ver [DEBUGGER.md](DEBUGGER.md).
 
 ## Buscar
 

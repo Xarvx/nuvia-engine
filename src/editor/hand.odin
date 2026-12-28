@@ -18,6 +18,7 @@ import "../engine"
 //   key ctrl+shift+s      text hello      wait 10 (frames)      wait 1.5s      write notes.ks <text>      remove notes.ks
 //   compose ni        letters that are being made with several keys, as in Chinese; the next `text` is what they end up as
 //   expect [not] status|screen|scene|selected|doc|copied|file:<path> <text>      what is there has that text
+//   until ...                                          the same, but it may take a while: up to 20 s
 //   back              the window is in front again, after having been in another program
 //   copy <text>       it has been copied in another program
 //   size <w> <h>      the window has these pixels
@@ -42,6 +43,7 @@ Hand :: struct {
 	texts:   virtual.Arena,   // of `seen`
 	failed:  int,
 	until:   u64,
+	patience: u64, // when it stops waiting for something
 }
 
 @(private = "file")
@@ -267,6 +269,15 @@ hand_step :: proc(line: string) -> (problem: string) {
 	case "quit": hand.at = len(hand.steps)
 	case "say":
 		fmt.printfln("status: %s\nselected: %s\nscene %s%s:\n%s", ed.status, hand_selected(), ed.scene_path, ed.dirty ? " (not saved)" : "", hand_scene())
+	case "until":
+		problem = hand_step(strings.concatenate({"expect ", rest}, context.temp_allocator))
+		now := SDL.GetTicks64()
+		if hand.patience == 0 { hand.patience = now + 20_000 }
+		if problem == "" { hand.patience = 0; return }
+		if now > hand.patience { hand.at = len(hand.steps); return } // the rest makes no sense without it
+		hand.at -= 1 // the same one again
+		append(&hand.todo, Motion{})
+		return ""
 	case "expect":
 		if len(words) < 3 { return "what?" }
 		not := words[1] == "not"

@@ -7701,3 +7701,47 @@ ja = ここから移動できる場所はありません
 zh = 这里没有可以转到的位置
 zh-TW = 這裡沒有可以前往的位置
 ko = 여기에는 갈 곳이 없습니다
+
+[-- game finished --]
+es = -- el juego ha terminado --
+pt = -- o jogo terminou --
+fr = -- le jeu est terminé --
+de = -- Spiel beendet --
+ru = -- игра завершена --
+ja = -- ゲームが終了しました --
+zh = -- 游戏已结束 --
+zh-TW = -- 遊戲已結束 --
+ko = -- 게임이 끝났습니다 --
+
+[-- the game has failed (%s) --]
+es = -- el juego ha fallado (%s) --
+pt = -- o jogo falhou (%s) --
+fr = -- le jeu a planté (%s) --
+de = -- das Spiel ist abgestürzt (%s) --
+ru = -- игра завершилась с ошибкой (%s) --
+ja = -- ゲームが異常終了しました（%s） --
+zh = -- 游戏出错退出（%s） --
+zh-TW = -- 遊戲發生錯誤而結束（%s） --
+ko = -- 게임이 오류로 종료되었습니다 (%s) --
+
+[Do not stop here]
+es = No parar aquí
+pt = Não parar aqui
+fr = Ne plus s'arrêter ici
+de = Hier nicht anhalten
+ru = Не останавливаться здесь
+ja = ここで止めない
+zh = 不在此处停下
+zh-TW = 不在此處停下
+ko = 여기서 멈추지 않기
+
+[Remove all the breakpoints]
+es = Quitar todos los puntos de ruptura
+pt = Remover todos os pontos de interrupção
+fr = Retirer tous les points d'arrêt
+de = Alle Haltepunkte entfernen
+ru = Убрать все точки останова
+ja = ブレークポイントをすべて削除
+zh = 移除所有断点
+zh-TW = 移除所有中斷點
+ko = 중단점 모두 제거

@@ -152,18 +152,17 @@ toolbar :: proc(ctx: ^mu.Context, w: i32) {
 	mu.layout_next(ctx)
 
 	r := mu.layout_next(ctx)
-	status := ""
-	col := C_TEXT_DIM
+	status, col := "", C_TEXT_DIM
 	switch {
 	case ed.status != "" && engine_ticks() < ed.status_until: status = ed.status; col = C_TEXT
-	case ed.playing && ed.paused: status = T("Paused"); col = C_WARN
+	case ed.playing && (ed.paused || dbg.paused): status = T("Paused"); col = C_WARN
 	case ed.playing: status = T("Running"); col = C_OK
 	case: status = fmt.tprintf("%s%s", ed.scene_path, ed.dirty ? " *" : "")
 	}
-	ctx.style.font = mu.Font(&ed.ui.fonts[.Small])
-	mu.draw_control_text(ctx, status, r, .TEXT, {.ALIGN_RIGHT})
-	_ = col
-	ctx.style.font = mu.Font(&ed.ui.fonts[.Sans])
+	small := mu.Font(&ed.ui.fonts[.Small])
+	mu.push_clip_rect(ctx, r)
+	mu.draw_text(ctx, small, status, {max(r.x + r.w - ctx.text_width(small, status) - ctx.style.padding, r.x), r.y + (r.h - ctx.text_height(small)) / 2}, mu_col(col))
+	mu.pop_clip_rect(ctx)
 
 	// ---- the menus
 	if menu_begin(ctx, "menu_scenes", 300) {

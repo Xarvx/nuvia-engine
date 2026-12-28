@@ -5,7 +5,6 @@ import "core:fmt"
 import "core:math/rand"
 import "core:os"
 import "core:strconv"
-import "core:strings"
 import SDL "vendor:sdl2"
 import ks "../kscript"
 
@@ -37,9 +36,10 @@ Engine :: struct {
 	renderer_lost: bool, // the graphics card has forgotten everything (window.odin)
 	problems: int,  // errors and warnings told so far (`nuvia check`)
 	on_report: proc(error: bool, text: string), // hears them too: the editor
-	control_path: string, // editor "Pause": the file holds "pause" or "run" (polled ~5 times a second)
+	control_path: string, // the file where the editor that started the game says what it wants of it (live.odin)
 	game_paused:  bool,   // Game.paused: scripts, physics and tweens stop but for nodes with while_paused
 	user_paused:  bool,   // paused from the editor: the window keeps drawing the last frame, nothing steps
+	held:         bool,   // the debugger has had it stopped in this frame: how long that was is not time of the game
 	time:     f64,
 	fps:      f32,
 	view_size: Vec2,
@@ -196,7 +196,6 @@ step :: proc(dt: f64, rest: ^f64) {
 	if ks.gc_should_collect() { ks.gc_collect(&g.interp) } // safe point: no script is running
 }
 
-// Runs the game until it ends. false = it could not even start: its first scene does not load.
 // At the end of each frame: all that was asked to the temp allocator is given back. It keeps only its first block, of 4 MB, so a
 // frame that needs more would ask the system for the rest again and again: the block gets as big as the last frames needed, and
 // smaller when they no longer do.
@@ -218,6 +217,7 @@ frame_over :: proc() {
 }
 @(private = "file") frame_memory: struct { most: uint, frames: int }
 
+// Runs the game until it ends. false = it could not even start: its first scene does not load.
 run :: proc() -> bool {
 	// NUVIA_FIXED_STEP=1: every frame lasts 1/60 s whatever the clock says, and the dice always fall the same way. Two runs give the
 	// same pictures, so two versions of the engine can be compared.
@@ -241,6 +241,7 @@ run :: proc() -> bool {
 	for g.running {
 		now := SDL.GetPerformanceCounter()
 		dt := fixed ? 1.0 / 60 : f64(now - last) / freq
+		if g.held { g.held = false; audio_follow(); if !fixed { dt = clock.pace > 0 ? clock.pace : 1.0 / 60 } } // it lasted what they do
 		last = now
 		fps_acc += dt; fps_frames += 1
 		if fps_acc >= 0.5 { g.fps = f32(f64(fps_frames) / fps_acc); fps_acc = 0; fps_frames = 0 }
@@ -253,8 +254,7 @@ run :: proc() -> bool {
 			continue
 		}
 		if g.renderer_lost { renderer_again() }
-		if g.control_path != "" && frame % 12 == 0 { poll_control() }
-		if frame % 12 == 6 { live_update() }
+		live_update()
 		if g.user_paused {
 			draw_frame()
 			show_frame()
@@ -269,7 +269,7 @@ run :: proc() -> bool {
 		draw_frame()
 		work := seconds(work_start, freq)
 		show_frame()
-		perf_frame((refresh > 0 ? work : seconds(work_start, freq)) * 1000)
+		if !g.held { perf_frame((refresh > 0 ? work : seconds(work_start, freq)) * 1000) }
 		if !fixed {
 			if frame % 60 == 0 { refresh = screen_refresh() } // the window may have gone to another one
 			most := g.project.max_fps > 0 ? f64(g.project.max_fps) : max(refresh, 240) // when nothing makes it wait it would use the whole computer
@@ -284,15 +284,4 @@ run :: proc() -> bool {
 		frame_over()
 	}
 	return true
-}
-
-// Editor -> game control channel (Pause / Resume). A plain file keeps it portable and dependency free.
-poll_control :: proc() {
-	data, ok := read_file(g.control_path, context.temp_allocator)
-	if !ok { return }
-	want := strings.has_prefix(strings.trim_space(string(data)), "pause")
-	if want != g.user_paused {
-		g.user_paused = want
-		audio_pause(want)
-	}
 }

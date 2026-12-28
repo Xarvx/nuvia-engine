@@ -393,7 +393,8 @@ move_path :: proc(rel, dst: string) -> bool {
 	now :: proc(path, rel, dst: string) -> string { return path == rel ? dst : (under(path, rel) ? fmt.tprintf("%s%s", dst, path[len(rel):]) : path) }
 	engine.set_text(&ed.scene_path, now(ed.scene_path, rel, dst))
 	for &s in ed.scene_tabs { engine.set_text(&s, now(s, rel, dst)) }
-	for d in ed.docs { if p := now(d.path, rel, dst); p != d.path { dbg_moved(d.path, p); engine.set_text(&d.path, p) } }
+	for d in ed.docs { engine.set_text(&d.path, now(d.path, rel, dst)) }
+	dbg_files_moved(rel, dst)
 	if tr.table != nil { texts_moved(now(tr.path, rel, dst)) }
 	scan_files()
 
@@ -488,6 +489,7 @@ delete_path :: proc(rel: string) {
 	#reverse for d in ed.docs { if d.path == rel || under(d.path, rel) { drop_doc(d) } }
 	if tr.table != nil && (tr.path == rel || under(tr.path, rel)) { texts_close() }
 	if !bin(project_path(rel)) { set_status("ERROR: cannot delete %s", rel); scan_files(); return }
+	dbg_files_gone(rel)
 	log_event(.Info, "Deleted %s", rel)
 	scan_files()
 }

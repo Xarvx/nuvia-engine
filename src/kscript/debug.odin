@@ -11,6 +11,8 @@ Debug_Mode :: enum { Run, Step_In, Step_Over, Step_Out }
 
 Debug :: struct {
 	breaks:   map[string]map[int]bool, // script path -> 1-based lines
+	at_script: ^Script,       // the one of the last statement, and
+	at_lines: ^map[int]bool,  // its lines: looking for a path in each statement would make the game twice as slow
 	mode:     Debug_Mode,
 	depth:    int,        // call depth the step started at
 	active:   bool,       // breakpoints exist or a step is pending: statements are checked
@@ -20,10 +22,12 @@ Debug :: struct {
 
 debug_refresh :: proc(it: ^Interp) { it.dbg.active = it.dbg.pause != nil && (len(it.dbg.breaks) > 0 || it.dbg.mode != .Run) }
 
+// They are its own from now on, paths included.
 debug_set_breaks :: proc(it: ^Interp, breaks: map[string]map[int]bool) {
-	for _, m in it.dbg.breaks { delete(m) }
+	for path, lines in it.dbg.breaks { delete(path); delete(lines) }
 	delete(it.dbg.breaks)
 	it.dbg.breaks = breaks
+	it.dbg.at_script, it.dbg.at_lines = nil, nil
 	debug_refresh(it)
 }
 
@@ -59,27 +63,29 @@ debug_hook :: proc(it: ^Interp, s: Stmt) {
 	line := stmt_line(s)
 	if line <= 0 { return }
 	f.line = line
-	path := f.script != nil ? f.script.path : ""
-	stop := false
+	if f.script == nil { return }
+	if d.at_script != f.script { d.at_script, d.at_lines = f.script, &d.breaks[f.script.path] }
+	stop := d.at_lines != nil && line in d.at_lines
 	switch d.mode {
-	case .Run:       stop = false
+	case .Run:
 	case .Step_In:   stop = true
-	case .Step_Over: stop = it.depth <= d.depth
-	case .Step_Out:  stop = it.depth < d.depth
-	}
-	if !stop {
-		if lines, ok := d.breaks[path]; ok && line in lines { stop = true }
+	case .Step_Over: stop ||= it.depth <= d.depth
+	case .Step_Out:  stop ||= it.depth < d.depth
 	}
 	if !stop { return }
 	d.in_pause = true
 	d.mode = .Run // the host sets the next mode with debug_resume
-	d.pause(it, path, line)
+	d.pause(it, f.script.path, line)
 	d.in_pause = false
 }
 
 short_value :: proc(v: Value) -> string {
 	s := to_string(v)
-	if len(s) > 120 { s = strings.concatenate({s[:117], "..."}, context.temp_allocator) }
+	if len(s) > 120 {
+		cut := 117
+		for cut > 0 && s[cut] & 0xC0 == 0x80 { cut -= 1 } // not half a letter
+		s = strings.concatenate({s[:cut], "..."}, context.temp_allocator)
+	}
 	s, _ = strings.replace_all(s, "\t", " ", context.temp_allocator)
 	s, _ = strings.replace_all(s, "\n", " ", context.temp_allocator)
 	return s

@@ -84,6 +84,9 @@ audio_device_changed :: proc(added: bool, which: u32) {
 
 audio_pause :: proc(pause: bool) { if audio.ok { SDL.PauseAudioDevice(audio.dev, SDL.bool(pause)) } }
 
+// The sound stops, and goes on, with the game.
+audio_follow :: proc() { audio_pause(g.paused || g.user_paused) }
+
 audio_shutdown :: proc() {
 	if !audio.ok { return }
 	SDL.CloseAudioDevice(audio.dev) // it waits for its thread

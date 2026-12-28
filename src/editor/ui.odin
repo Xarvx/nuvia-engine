@@ -322,6 +322,17 @@ long_row :: proc(l: Long_List, i: int) -> mu.Rect { return {l.at.x, l.at.y + i32
 
 long_pressed :: proc(ctx: ^mu.Context, l: Long_List) -> bool { return ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == l.id }
 
+// For a list that grows by its end: while the last row is in sight, the ones that come will be too. One goes away by moving it, and
+// comes back by going to the end again.
+Follow :: struct { away: bool, at: i32 }
+
+long_follow :: proc(ctx: ^mu.Context, l: Long_List, f: ^Follow, count: int) {
+	c := mu.get_current_container(ctx)
+	room := c.body.h - 2 * ctx.style.padding
+	f.away = c.scroll.y < c.content_size.y - room && (f.away || c.scroll.y < f.at)
+	if !f.away { f.at = max(i32(count) * l.at.h - room, 0); c.scroll.y = f.at }
+}
+
 drawing_panel: bool // what is being drawn is one of the panels, not a window over them
 
 draw_frame :: proc(ctx: ^mu.Context, rect: mu.Rect, colorid: mu.Color_Type) {
@@ -439,14 +450,17 @@ ui_tip_begin :: proc(ui: ^UI) { ui.tip_seen = false }
 ui_tip_end :: proc(ui: ^UI, win_w, win_h: i32) {
 	if !ui.tip_seen { ui.tip_id = 0; return }
 	if SDL.GetTicks64() - ui.tip_since < 450 || ui.tip_text == "" { return }
-	w := text_width(ui, &ui.fonts[.Sans], ui.tip_text) + 24
-	h: i32 = 32
-	x := clamp(ui.tip_rect.x + ui.tip_rect.w / 2 - w / 2, 4, win_w - w - 4)
+	lines := wrap_text(ui, .Sans, ui.tip_text, win_w * 2 / 3)
+	lines = lines[:min(len(lines), 12)]
+	w: i32
+	for line in lines { w = max(w, text_width(ui, &ui.fonts[.Sans], line) + 24) }
+	h := 14 + 18 * i32(len(lines))
+	x := clamp(ui.tip_rect.x + ui.tip_rect.w / 2 - w / 2, 4, max(win_w - w - 4, 4))
 	y := ui.tip_rect.y + ui.tip_rect.h + 6
 	if y + h > win_h { y = ui.tip_rect.y - h - 6 }
 	fill_round(ui.renderer, x - 1, y - 1, w + 2, h + 2, 5, C_BORDER)
 	fill_round(ui.renderer, x, y, w, h, 4, {14, 16, 21, 250})
-	draw_text(ui, .Sans, x + 12, y + 6, ui.tip_text, C_TEXT)
+	for line, i in lines { draw_text(ui, .Sans, x + 12, y + 6 + 18 * i32(i), line, C_TEXT) }
 }
 
 // ---------------- icon buttons ----------------

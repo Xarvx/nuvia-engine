@@ -39,12 +39,21 @@ Los `print` de los scripts también salen en la consola en Debug. Mientras está
 
 ## Edición en vivo desde el editor
 
-Al jugar desde el editor (F5/F6), la pestaña **En vivo** de la consola del editor muestra el árbol de nodos del juego que corre. Elige un nodo y cambia su posición con los campos: el juego la cambia al instante (es el comando `set`, nada se guarda en la escena). El botón "Recargar scripts" equivale al comando `reload`.
+Al jugar desde el editor (F5/F6), la pestaña **En vivo** de la consola del editor muestra el árbol de nodos del juego que corre, con dónde está cada uno. Elige un nodo, 2D o 3D, y cambia su posición con los campos: el juego la cambia al instante (es el comando `set`, nada se guarda en la escena). El botón "Recargar scripts" equivale al comando `reload`.
 
-El canal son dos archivos en `<proyecto>/.nuvia/` (`live_tree`: juego → editor, `live_cmd`: editor → juego). Solo existe en Debug y con el juego lanzado por el editor; un release no lo lee nunca.
+El canal son archivos en `<proyecto>/.nuvia/`, cada uno escrito entero y siempre por el mismo de los dos:
+
+| Archivo | Quién lo escribe | Qué dice |
+|---|---|---|
+| `control` | editor | `run` o `pause`, y `tree` mientras alguien mira la pestaña: si no, el juego no escribe sus nodos |
+| `live_cmd` | editor | Qué hacer, una cosa por línea. El juego lo borra al leerlo, y hasta entonces el editor no escribe otro: nada se pierde ni se hace dos veces |
+| `live_tree` | juego | Los nodos, cuando cambia algo |
+| `dbg_breaks`, `dbg_state`, `dbg_cmd` | | El depurador ([DEBUGGER.md](DEBUGGER.md)) |
+
+Solo existe en Debug y con el juego lanzado por el editor; un release no lo lee nunca (salvo `control`, que solo puede pausarlo, y solo si se arrancó con `--control`).
 
 ## Recarga de scripts en caliente
 
-Mientras desarrollas (juego sin pack, Debug), si guardas un `.ks` el juego lo recompila y lo aplica a las instancias vivas: **las variables conservan su valor**, las variables y señales nuevas se inicializan, y las funciones nuevas se usan en la siguiente llamada. Si el script nuevo tiene un error se muestra y sigue el viejo. También con el comando `reload`. Límite: las funciones ya guardadas en un Callable (señales conectadas, tweens) siguen con el código viejo hasta volver a conectarlas; los cambios de `extends` no se aplican.
+Mientras desarrollas (juego sin pack, Debug; desde el editor o con `nuvia run`), si guardas un `.ks` el juego lo recompila y lo aplica a las instancias vivas: **las variables conservan su valor**, las variables y señales nuevas se inicializan, y las funciones nuevas se usan en la siguiente llamada. Si el script nuevo tiene un error se muestra y sigue el viejo. También con el comando `reload`. Límite: las funciones ya guardadas en un Callable (señales conectadas, tweens) siguen con el código viejo hasta volver a conectarlas; los cambios de `extends` no se aplican.
 
-Verificado en Windows: edición de posición y recarga con un juego real lanzado con `--control`; la pestaña del editor se vio en captura con un árbol de prueba, sin pulsar sus campos a mano.
+Verificado en Windows con un juego real: `tests/editor/play.hand` cambia una posición, pausa, recarga un script y depura paso a paso.

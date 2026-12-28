@@ -67,17 +67,9 @@ Editor :: struct {
 	proc_:      os.Process,
 	playing:    bool,
 	log_file:   ^os.File,
-	log_path:   string,
-	log_text:   string,
-	log_stamp:  u64,
-	log_scroll: bool,
 
 	paused:     bool,   // game paused from the editor (control file)
-	control_path: string,
-	console_tab: int,   // 0 output, 1 problems
-	log_filter: [64]u8, // text filter of the Output tab
-	log_filter_len: int,
-	log_level: int,     // 0 all, 1 warnings and errors, 2 errors only
+	console_tab: Console_Tab,
 	scene_tabs: [dynamic]string, // scenes shown as chips next to the section tabs (most recent last)
 	side_filter: [64]u8, side_filter_len: int,
 	select_off: bool, // typing in a field replaces its whole value (the cursor does not land at the end)
@@ -119,7 +111,7 @@ Editor :: struct {
 	card_pos:   [2]i32,
 	problems:   [dynamic]Problem, // of the open scene
 	events:     [dynamic]Event_Entry,
-	events_scroll: bool,
+	events_follow: Follow,
 	ev_specific: bool, // a specific event was logged for the pending edit (skip the generic "edited")
 	drag_prev:  Drag_Mode,
 	tree_folded: map[^Node]bool, // what was asked for; the rest, as is_folded says
@@ -161,9 +153,6 @@ run :: proc(exe_path, project_dir: string) {
 	if v := os.get_env("NUVIA_EDITOR_UISCALE", context.temp_allocator); v != "" { ed.ui.want = strconv.parse_f32(v) or_else 1 }
 	cam3_reset()
 	SDL.SetWindowMinimumSize(engine.g.window, 900, 560)
-	ed.log_path = fmt.aprintf("%s/.nuvia/play.log", project_dir)
-	ed.control_path = fmt.aprintf("%s/.nuvia/control", project_dir)
-	os.make_directory_all(fmt.tprintf("%s/.nuvia", project_dir))
 	ui_init(&ed.ui, engine.g.renderer)
 	SDL.StartTextInput()
 
@@ -191,11 +180,15 @@ wait_for_something :: proc(settle: int) -> int {
 	if settle > 0 || mouse_state(nil, nil) & u32(SDL.BUTTON_LMASK | SDL.BUTTON_RMASK | SDL.BUTTON_MMASK) != 0 || ed.lmb_latch { return max(settle - 1, 0) }
 	wait: u32 = 500
 	if ed.tab == .Script { wait = 100 } // caret blink + hover documentation timer
-	if busy_outside() { wait = min(wait, 50) } // what the game says
 	if ed.ui.tip_seen && now - ed.ui.tip_since < 800 { wait = min(wait, 30) } // tooltip delay
 	if anim3_moving() { wait = min(wait, 16) }
 	if ed.status_until > now { wait = min(wait, 200) }
-	return SDL.WaitEventTimeout(nil, i32(wait)) ? 8 : 0
+	for { // a game that is running, or something that is being exported, only wakes it up when it says something
+		if poll_outside() { return 2 }
+		left := i64(now + u64(wait)) - i64(SDL.GetTicks64())
+		if left <= 0 { return 0 }
+		if SDL.WaitEventTimeout(nil, i32(min(left, i64(outside_every())))) { return 8 }
+	}
 }
 
 save_shot :: proc(path: string) {
@@ -254,7 +247,7 @@ frame :: proc() {
 	SDL.SetWindowTitle(engine.g.window, fmt.ctprintf("Nuvia Editor - %s - %s%s", engine.g.project.name, ed.scene_path, ed.dirty ? "*" : ""))
 
 	mn.claimed = false
-	poll_play()
+	poll_outside()
 	ui_tip_begin(&ed.ui)
 	ed.card_on = false
 	ed.cursor = .Arrow
@@ -268,7 +261,6 @@ frame :: proc() {
 	mu.end(ctx)
 	prop_dnd()
 	file_dnd()
-	dbg_poll()
 	commit_if_idle()
 	do_later()
 	disk_watch()

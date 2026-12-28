@@ -22,7 +22,6 @@ log_event :: proc(kind: Event_Kind, format: string, args: ..any) {
 		delete(ed.events[0].text)
 		ordered_remove(&ed.events, 0)
 	}
-	ed.events_scroll = true
 	if kind != .Info && kind != .Error { ed.ev_specific = true }
 }
 
@@ -49,22 +48,19 @@ events_panel :: proc(ctx: ^mu.Context) {
 		mu.label(ctx, T("Nothing yet. Adding, deleting, moving, rotating or renaming nodes shows up here."))
 		return
 	}
-	mu.layout_row(ctx, {-1}, 22)
-	for ev in ed.events {
-		r := mu.layout_next(ctx)
+	mu.layout_row(ctx, {-1}, -1)
+	l := long_begin(ctx, "events", len(ed.events), 22)
+	defer long_end(ctx)
+	th := ctx.text_height(ctx.style.font)
+	for i in l.first ..< l.last {
+		ev, r := ed.events[i], long_row(l, i)
 		secs := ev.ms / 1000
-		stamp := fmt.tprintf("%02d:%02d", secs / 60 % 60, secs % 60)
-		col := event_color(ev.kind)
-		mu_fill_round(ctx, {r.x + 4, r.y + 8, 7, 7}, 3, mu_col(col))
-		th := ctx.text_height(ctx.style.font)
-		mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Small]), stamp, {r.x + 18, r.y + (r.h - 13) / 2}, mu_col(C_TEXT_DIM))
+		mu_fill_round(ctx, {r.x + 4, r.y + 8, 7, 7}, 3, mu_col(event_color(ev.kind)))
+		mu.draw_text(ctx, mu.Font(&ed.ui.fonts[.Small]), fmt.tprintf("%02d:%02d", secs / 60 % 60, secs % 60), {r.x + 18, r.y + (r.h - 13) / 2}, mu_col(C_TEXT_DIM))
 		mu.draw_text(ctx, ctx.style.font, ev.text, {r.x + 70, r.y + (r.h - th) / 2}, mu_col(ev.kind == .Info ? C_TEXT_DIM : C_TEXT))
+		if i == l.over && ctx.text_width(ctx.style.font, ev.text) > r.w - 74 { ui_tip(&ed.ui, l.id + mu.Id(i), r, true, ev.text) }
 	}
-	if ed.events_scroll {
-		cnt := mu.get_current_container(ctx)
-		cnt.scroll.y = cnt.content_size.y
-		ed.events_scroll = false
-	}
+	long_follow(ctx, l, &ed.events_follow, len(ed.events))
 }
 
 clear_events :: proc() {

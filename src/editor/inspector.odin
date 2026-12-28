@@ -566,10 +566,12 @@ Field :: struct { buf: []u8, len: int, was: string, id: mu.Id }
 
 @(private = "file")
 entered: mu.Id // the box that has the keyboard, once its text has been chosen
+@(private = "file")
+entered_at: mu.Frame_Index // ... and the last frame where it was: in a window that opens again it is entered again
 
 // The cursor goes to the end; whole = with all of it chosen, so that what is written takes its place (View > Editing).
 box_enter :: proc(ctx: ^mu.Context, id: mu.Id, length: int, whole := true) {
-	entered = id
+	entered, entered_at = id, ctx.frame
 	ctx.textbox_state.id = u64(id)
 	ctx.textbox_state.selection = {length, whole && !ed.select_off ? 0 : length}
 }
@@ -578,8 +580,10 @@ box_enter :: proc(ctx: ^mu.Context, id: mu.Id, length: int, whole := true) {
 tbox :: proc(ctx: ^mu.Context, buf: []u8, len_: ^int, hint := "", whole := true) -> mu.Result_Set {
 	id := mu.get_id(ctx, uintptr(raw_data(buf)))
 	res := mu.textbox(ctx, buf, len_)
-	if ctx.focus_id == id { if entered != id { box_enter(ctx, id, len_^, whole) } } else if entered == id { entered = 0 }
+	if ctx.focus_id != id && entered == id { entered = 0 }
 	if ctx.focus_id == id {
+		if entered != id || ctx.frame - entered_at > 1 { box_enter(ctx, id, len_^, whole) }
+		entered_at = ctx.frame
 		r, st := ctx.last_rect, ctx.style
 		written := ctx.text_width(st.font, string(buf[:min(ctx.textbox_state.selection[0], len_^)]))
 		writing_at({r.x + st.padding + clamp(written, 0, max(r.w - 2 * st.padding, 0)), r.y, 1, r.h})
