@@ -129,7 +129,7 @@ Ejemplo: la plataforma dorada de `examples/physics3d`.
 ## Physics3D (global)
 - `Physics3D.gravity` (Vec3, por defecto `(0, -9.81, 0)`), se lee y se escribe.
 - `Physics3D.raycast(desde, hasta, mascara)` -> `null` o `{position, normal, distance, node}`. La máscara es opcional.
-- `Physics3D.available` -> `false` si este binario se compiló sin Jolt.
+- `Physics3D.available` -> `false` si este binario se compiló sin Jolt. Un juego con cuerpos 3D lo dice entonces en un aviso.
 
 ## Cómo funciona
 [Como la 2D](PHYSICS.md#cómo-funciona), con Jolt en lugar de Box2D (`engine/physics3d.odin`, `shapes3d.odin`, `walker3d.odin`, `joint3d.odin`): hasta

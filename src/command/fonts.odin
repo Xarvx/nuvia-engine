@@ -2,11 +2,10 @@ package command
 
 import "core:fmt"
 import "core:os"
-import "core:path/filepath"
 import "core:strings"
 
 // `nuvia fonts install`: the Noto Sans of Japanese, Korean and Chinese (SIL Open Font License), for the editor to be shown in
-// those languages (editor/ui_cjk.odin). They are big, from 10 to 18 MB, and so they do not come inside. They go to
+// those languages (editor/letters.odin). They are big, from 10 to 18 MB, and so they do not come inside. They go to
 // <folder of nuvia>/fonts/. NUVIA_FONTS_URL says another place to bring them from.
 
 @(private = "file")
@@ -22,7 +21,7 @@ FONT_PACKS := []Font_Pack{
 
 @(private)
 fonts_command :: proc(c: Call) -> bool {
-	folder := fmt.tprintf("%s/fonts", filepath.dir(c.program))
+	folder := beside(c.program, "fonts")
 	if len(c.words) == 0 {
 		for p in FONT_PACKS { fmt.printfln("  %s  %-22s %s", p.id, p.language, os.exists(fmt.tprintf("%s/%s", folder, p.file)) ? "here" : fmt.tprintf("it is not here: nuvia fonts install %s", p.id)) }
 		return true

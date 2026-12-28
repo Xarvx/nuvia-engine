@@ -2,7 +2,6 @@ package command
 
 import "core:fmt"
 import "core:os"
-import "core:path/filepath"
 import "core:strings"
 import "core:time"
 import "../engine"
@@ -38,7 +37,7 @@ templates_command :: proc(c: Call) -> bool {
 }
 
 @(private)
-templates_folder :: proc(program: string) -> string { return fmt.tprintf("%s/templates", filepath.dir(program)) }
+templates_folder :: proc(program: string) -> string { return beside(program, "templates") }
 
 // It takes the place of the old one when it is complete.
 @(private = "file")

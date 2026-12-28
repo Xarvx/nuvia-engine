@@ -1,13 +1,16 @@
 package engine
 
-// Physics3D in a build without Jolt: there is none. The 3D bodies stay where they are, and the zones still work.
+// Physics3D in a build without Jolt: there is none. The 3D bodies stay where they are, a game that has them is told so, and the
+// zones still work.
 
 when !JOLT {
 
 Rec3 :: struct {}
 Joint3_Rec :: struct { ends: Joint_Ends }
 
-physics3d_prepare :: proc() {}
+physics3d_prepare :: proc() {
+	if len(nodes_of(.Solid_3D)) + len(nodes_of(.Joint_3D)) > 0 { warn("this Nuvia was built without 3D physics: the 3D bodies, walkers and joints do nothing (see tools/jolt/README.md)") }
+}
 physics3d_step :: proc(dt: f32) {}
 physics3d_reset :: proc() {}
 physics3d_trace :: proc() {}

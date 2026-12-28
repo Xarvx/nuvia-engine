@@ -37,6 +37,7 @@ Exportar (docs/EXPORT.md; las plantillas se descargan de [Xarvx/nuvia-export-tem
 build\nuvia.exe export windows examples\sparks               # un .exe con el icono y el nombre del juego
 build\nuvia.exe templates install all                        # para los otros sistemas
 build\nuvia.exe export android examples\gamepad --install    # APK al móvil conectado por adb
+build\nuvia.exe export android examples\sparks --aab --key mi.keystore   # lo que pide Google Play
 ```
 
 `nuvia help` dice todo lo que se le puede pedir, y `nuvia help export` lo de una orden.

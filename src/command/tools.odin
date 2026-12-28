@@ -2,10 +2,16 @@ package command
 
 import "core:fmt"
 import "core:os"
+import "core:path/filepath"
 import "core:strings"
+import "../engine"
 
 // Programs of others that are needed for something: curl and tar to download, the ones of Android's SDK to make an .apk.
 // How they ended is in `exit_code`: in Windows, Odin says `success` of all of them.
+
+// A folder that goes beside nuvia, with what it downloads: "templates", "fonts".
+@(private)
+beside :: proc(program, folder: string) -> string { return fmt.tprintf("%s/%s", engine.normalize_path(filepath.dir(program)), folder) }
 
 // Runs one and waits for it. What it says is only shown when it fails.
 @(private)

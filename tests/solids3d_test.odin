@@ -1113,3 +1113,18 @@ func only_first(): $Drop.mask = 1
 		testing.expectf(t, drop.position.y > 20, "all of them are on the other layer now: %v", drop.position)
 	})
 }
+
+// A Nuvia without Jolt tells it, once, to the games that need it, and only to them.
+@(test)
+without_3d_physics :: proc(t: ^testing.T) {
+	if engine.PHYSICS3D_AVAILABLE { return }
+	with_game(t, proc(t: ^testing.T) {
+		main := play(t, "[Node3D] Main\n    script = \"main.ks\"\n    [Mesh3D] Rock\n", "func add():\n    $Rock.body = \"dynamic\"\n")
+		if !testing.expect(t, main != nil) { return }
+		frames(3)
+		testing.expect_value(t, missing, 0)
+		call(main, "add")
+		frames(3)
+		testing.expect_value(t, missing, 1)
+	})
+}

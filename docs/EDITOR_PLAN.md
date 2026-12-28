@@ -1,4 +1,7 @@
-# Plan de mejora del editor de Nuvia (borrador para aprobar)
+# Plan de mejora del editor de Nuvia
+
+> **Hecho, en lo esencial.** Se guarda porque explica por qué varias cosas son como son, y por las decisiones del final, que siguen en vigor. Cómo es el
+> editor hoy se cuenta en [EDITOR.md](EDITOR.md), y lo que queda por hacer, en [ROADMAP.md](ROADMAP.md).
 
 Objetivo: que hacer un juego entero ocurra **dentro de Nuvia** (textos, fuentes, entradas, ajustes, depuración), sin pelear con
 encodings, CSV, Excel ni herramientas externas, conservando la identidad (ver `docs/IDENTITY.md`: nombres cortos por lo que

@@ -28,21 +28,23 @@ if (-not (Get-Command link.exe -ErrorAction SilentlyContinue)) {
     }
 }
 
-$opt = if ($Release) { "-o:speed" } else { "-o:none -debug" }
-# Physics3D (Jolt): only when the prebuilt libraries are present (tools/jolt/README.md)
-if (Test-Path (Join-Path $root "third_party\jolt\windows\joltc.lib")) { $opt += " -define:NUVIA_JOLT=true" }
-# Complex scripts (HarfBuzz): only when the library is present (tools/harfbuzz/README.md)
-if (Test-Path (Join-Path $root "third_party\harfbuzz\windows\harfbuzz.lib")) { $opt += " -define:NUVIA_HARFBUZZ=true" }
+# What does not come with the repository goes in only when it is there: the 3D physics (Jolt, tools/jolt/README.md) and the letters of
+# Hindi, Thai... (HarfBuzz, tools/harfbuzz/README.md).
+function Get-Extras([string]$system, [string]$jolt, [string]$harfbuzz) {
+    if (Test-Path (Join-Path $root "third_party\jolt\$system\$jolt")) { "-define:NUVIA_JOLT=true" } else { Write-Host "note: without 3D physics (tools\jolt\README.md)" }
+    if (Test-Path (Join-Path $root "third_party\harfbuzz\$system\$harfbuzz")) { "-define:NUVIA_HARFBUZZ=true" }
+}
+$extras = @(Get-Extras "windows" "joltc.lib" "harfbuzz.lib")
+$opt = @(if ($Release) { "-o:speed" } else { "-o:none"; "-debug" }) + $extras
 
 if ($Test) {
-    $jolt = if ($opt -match "NUVIA_JOLT") { "true" } else { "false" }   # 3D physics tests need the library
-    & $odin test (Join-Path $root "tests") "-out:$root\build\tests.exe" "-define:NUVIA_JOLT=$jolt" -define:ODIN_TEST_THREADS=1 -define:ODIN_TEST_TRACK_MEMORY=false
+    & $odin test (Join-Path $root "tests") "-out:$root\build\tests.exe" @extras -define:ODIN_TEST_THREADS=1 -define:ODIN_TEST_TRACK_MEMORY=false
     exit $LASTEXITCODE
 }
 
 if ($Bench) {
     New-Item -ItemType Directory -Force (Join-Path $root "build") | Out-Null
-    & $odin build (Join-Path $root "tests\bench") $opt.Replace("-o:none -debug", "-o:speed").Split(" ") "-out:$root\build\bench.exe"
+    & $odin build (Join-Path $root "tests\bench") -o:speed @extras "-out:$root\build\bench.exe"
     if ($LASTEXITCODE -ne 0) { throw "build failed" }
     Copy-Item (Join-Path $odinDir "vendor\sdl2\SDL2.dll") (Join-Path $root "build") -Force
     & "$root\build\bench.exe"
@@ -56,7 +58,7 @@ if ($TestEditor) {
     # Its own nuvia.exe, so an open editor is not in the way. Each file says in its first line which example it works on: a copy of it.
     $dir = Join-Path $root "build\test_editor"
     New-Item -ItemType Directory -Force $dir | Out-Null
-    & $odin build (Join-Path $root "src") $opt.Split(" ") "-out:$dir\nuvia.exe" $stack
+    & $odin build (Join-Path $root "src") @opt "-out:$dir\nuvia.exe" $stack
     if ($LASTEXITCODE -ne 0) { throw "build failed" }
     Copy-Item (Join-Path $odinDir "vendor\sdl2\SDL2.dll") $dir -Force
     $env:NUVIA_HIDDEN = "1"; $env:NUVIA_EDITOR_LANG = "en"; $env:NUVIA_SAVE_DIR = "$dir\saves"
@@ -95,8 +97,8 @@ if ($TestEditor) {
 
 if ($Template) {
     switch ($Template) {
-        "windows" { $dir = "windows_x86_64"; $args_ = @("-target:windows_amd64", "-resource:$root\src\nuvia.rc", $stack); $out = "nuvia.exe" }
-        "linux"   { $dir = "linux_x86_64";   $args_ = @("-target:linux_amd64");   $out = "nuvia" }
+        "windows" { $dir = "windows_x86_64"; $args_ = @("-target:windows_amd64", "-resource:$root\src\nuvia.rc", $stack) + $extras; $out = "nuvia.exe" }
+        "linux"   { $dir = "linux_x86_64";   $args_ = @("-target:linux_amd64") + @(Get-Extras "linux" "libjoltc.a" "libharfbuzz.a"); $out = "nuvia" }
         "android" { & (Join-Path $root "tools\android\build_template.ps1"); exit $LASTEXITCODE }
         default   { throw "unknown template '$Template'" }
     }
@@ -110,7 +112,7 @@ if ($Template) {
 }
 
 New-Item -ItemType Directory -Force (Join-Path $root "build") | Out-Null
-& $odin build (Join-Path $root "src") $opt.Split(" ") "-out:$root\build\nuvia.exe" "-resource:$root\src\nuvia.rc" $stack -vet -strict-style
+& $odin build (Join-Path $root "src") @opt "-out:$root\build\nuvia.exe" "-resource:$root\src\nuvia.rc" $stack -vet -strict-style
 if ($LASTEXITCODE -ne 0) { throw "build failed" }
 Copy-Item (Join-Path $odinDir "vendor\sdl2\SDL2.dll") (Join-Path $root "build") -Force
 # windows export template = this very binary

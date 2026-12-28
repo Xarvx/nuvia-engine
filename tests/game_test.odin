@@ -8,6 +8,7 @@ import "../src/engine"
 import ks "../src/kscript"
 
 told: strings.Builder // what the engine says while with_game() runs: errors, warnings and print()
+missing: int // times that it said that it has no 3D physics, which is not in `told`: every test with something in 3D would have to expect it
 
 // Runs `body` in a game without a window: with its scripts, its global objects and an empty tree.
 with_game :: proc(t: ^testing.T, body: proc(t: ^testing.T)) {
@@ -24,7 +25,12 @@ with_game :: proc(t: ^testing.T, body: proc(t: ^testing.T)) {
 	engine.register_bindings()
 	engine.actions_setup(g.project)
 	strings.builder_reset(&told)
-	say :: proc(text: string) { strings.write_string(&told, text); strings.write_byte(&told, '\n') }
+	missing = 0
+	say :: proc(text: string) {
+		if !engine.PHYSICS3D_AVAILABLE && strings.contains(text, "without 3D physics") { missing += 1; return }
+		strings.write_string(&told, text)
+		strings.write_byte(&told, '\n')
+	}
 	g.interp.on_print, g.interp.on_error, g.interp.on_warn = say, say, say
 	g.interp.gc_roots = engine.gc_roots
 	g.root = engine.node_new(.Node, "root")
