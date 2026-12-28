@@ -20,12 +20,14 @@ import "../engine"
 //   expect [not] status|screen|scene|selected|doc|copied|file:<path> <text>      what is there has that text
 //   until ...                                          the same, but it may take a while: up to 20 s
 //   back              the window is in front again, after having been in another program
+//   close             the button that closes the window
 //   copy <text>       it has been copied in another program
 //   drop <where> <file> ...      files that are dragged from a folder of the system
 //   copyfile <file> <file>       makes a copy
 //   size <w> <h>      the window has these pixels
 //   say               the status, the selected node and the scene, to see what happened
 //   shot <png>        quit
+//   closed            the editor is not there any more: it can only be the last one
 //
 // A click takes more words: ctrl, shift, alt.
 // A file is of the project; "~/a.png" is out of it, in the folder of NUVIA_EDITOR_USER.
@@ -106,7 +108,7 @@ hand_before_frame :: proc() {
 	ed.ui.told = proc(text: string, r: mu.Rect) { append(&hand.seen, Seen{strings.clone(text, virtual.arena_allocator(&hand.texts)), r}) }
 	if SDL.GetTicks64() < hand.until { return }
 	for len(hand.todo) == 0 {
-		if hand.at >= len(hand.steps) { hand_ends(); return }
+		if hand.at >= len(hand.steps) { ed.quit = true; return }
 		line := strings.trim_space(hand.steps[hand.at])
 		hand.at += 1
 		if line != "" && line[0] != '#' { if problem := hand_step(line); problem != "" { hand_fails(problem) } }
@@ -117,14 +119,15 @@ hand_before_frame :: proc() {
 	hand_does(m)
 }
 
-@(private = "file")
-hand_ends :: proc() {
-	ed.quit = true
-	if hand.failed > 0 {
-		if ed.playing { stop_play() }
-		fmt.printfln("HAND: %d things were not as expected", hand.failed)
-		os.exit(1)
+// The editor closes: because the hand has nothing else to do, or because it was told to. Then all that may be left is `closed`.
+hand_over :: proc() {
+	if !hand.on { return }
+	for hand.at < len(hand.steps) {
+		line := strings.trim_space(hand.steps[hand.at])
+		hand.at += 1
+		if line != "" && line[0] != '#' && line != "closed" { hand_fails("the editor closed before this"); break }
 	}
+	if hand.failed > 0 { fmt.printfln("HAND: %d things were not as expected", hand.failed); os.exit(1) }
 	fmt.println("HAND: all as expected")
 }
 
@@ -269,9 +272,9 @@ hand_step :: proc(line: string) -> (problem: string) {
 		if strings.has_suffix(rest, "s") { hand.until = SDL.GetTicks64() + u64(1000 * (strconv.parse_f64(rest[:len(rest) - 1]) or_else 1)); append(&hand.todo, Motion{}) } else {
 			for _ in 0 ..< (strconv.parse_int(rest) or_else 1) { append(&hand.todo, Motion{}) }
 		}
-	case "back":
+	case "back", "close":
 		e: SDL.Event
-		e.window = {type = .WINDOWEVENT, windowID = HAND_ID, event = .FOCUS_GAINED}
+		e.window = {type = .WINDOWEVENT, windowID = HAND_ID, event = words[0] == "back" ? .FOCUS_GAINED : .CLOSE}
 		SDL.PushEvent(&e)
 		settle()
 	case "copy": hand_copies(hand_text(rest))
@@ -299,6 +302,7 @@ hand_step :: proc(line: string) -> (problem: string) {
 		if !engine.write_file_whole(path, transmute([]u8)hand_text(after[1])) { return fmt.tprintf("cannot write %s", words[1]) }
 	case "remove": os.remove(hand_path(rest))
 	case "quit": hand.at = len(hand.steps)
+	case "closed": return "the editor is still open"
 	case "say":
 		fmt.printfln("status: %s\nselected: %s\nscene %s%s:\n%s", ed.status, hand_selected(), ed.scene_path, ed.dirty ? " (not saved)" : "", hand_scene())
 	case "until":

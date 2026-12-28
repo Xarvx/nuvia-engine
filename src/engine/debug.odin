@@ -63,6 +63,7 @@ debug_pause :: proc(it: ^ks.Interp, path: string, line: int) {
 		SDL.PumpEvents()
 		if SDL.HasEvent(.QUIT) { g.running = false; break }
 		if data, ok := read_file(order, context.temp_allocator); ok && remove_file(order) {
+			debug_load_breaks() // this one may have been taken away right before going on
 			switch strings.trim_space(string(data)) {
 			case "in":   mode = .Step_In
 			case "over": mode = .Step_Over

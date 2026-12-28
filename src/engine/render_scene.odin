@@ -56,12 +56,15 @@ parse_backend :: proc(name: string) -> Renderer_Backend {
 }
 
 // What "auto" means. Phones: the GPU (about 12 times less CPU than the software renderer on the one measured), with the
-// software renderer as the way out when it is not usable. Elsewhere: software.
+// software renderer as the way out when it is not usable. Elsewhere: software. The view of the editor: the GPU too, that has a
+// context for itself there; but on macOS, where nobody has seen it yet.
 AUTO_BACKEND :: Renderer_Backend.GL when ODIN_PLATFORM_SUBTARGET == .Android else Renderer_Backend.Software
+EDITOR_BACKEND :: Renderer_Backend.Software when ODIN_OS == .Darwin else Renderer_Backend.GL
 
+// Which one draws. Never .Auto.
 active_backend :: proc() -> Renderer_Backend {
 	if g == nil { return .Software }
-	return g.backend == .Auto ? .Software : g.backend
+	return g.backend != .Auto ? g.backend : g.edit_mode ? EDITOR_BACKEND : AUTO_BACKEND
 }
 
 scene_lighting :: proc() -> Lighting {

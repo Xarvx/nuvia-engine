@@ -52,8 +52,8 @@ file_out_close :: proc(o: ^File_Out) -> bool {
 		if os.close(o.f) != nil { o.failed = true }
 		o.f = nil
 	}
-	if !o.failed && os.rename(o.aside, o.path) != nil {
-		// something has the old one open (an antivirus, another program): write over it, now that it is known to fit
+	if !o.failed && !move_file(o.aside, o.path) {
+		// another program has the old one open: write over it, now that it is known to fit
 		data, ok := read_file(o.aside)
 		o.failed = !ok || !write_file(o.path, data)
 		delete(data)
@@ -65,12 +65,26 @@ file_out_close :: proc(o: ^File_Out) -> bool {
 // A copy of a file, that is there when all of it is.
 copy_file_whole :: proc(from, to: string) -> bool {
 	aside := strings.concatenate({to, ".new"}, context.temp_allocator)
-	if os.copy_file(aside, from) == nil && os.rename(aside, to) == nil { return true }
+	if os.copy_file(aside, from) == nil && move_file(aside, to) { return true }
 	os.remove(aside)
 	return false
 }
 
-remove_file :: proc(path: string) -> bool { return os.remove(path) == nil }
+// A file or a folder. If there is a file at `to`, this one takes its place.
+move_file :: proc(from, to: string) -> bool { return soon(os.rename, from, to) }
+
+remove_file :: proc(path: string) -> bool { return soon(proc(path, _: string) -> os.Error { return os.remove(path) }, path, "") }
+
+// On Windows a file cannot be moved nor removed while somebody reads it: an antivirus, or the editor what a game says. A moment later, it can.
+@(private = "file")
+soon :: proc(what: proc(a, b: string) -> os.Error, a, b: string) -> bool {
+	for wait in ([]time.Duration{0, 1, 2, 4, 8, 16}) {
+		if wait > 0 { time.sleep(wait * time.Millisecond) }
+		err := what(a, b)
+		if err == nil || err == .Not_Exist { return err == nil }
+	}
+	return false
+}
 
 // A whole file as memory that the system reads when it is used: a big game does not have to fit in memory to start.
 // It is read only, and lasts until the program ends.

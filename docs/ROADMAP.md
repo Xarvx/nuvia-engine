@@ -9,14 +9,14 @@ Está hecho y probado con lo que hay a mano (docs/EXPORT.md, "Estado verificado"
 - **Un móvil**: un juego hecho para Android 16, el icono en dos capas, el botón Atrás, los menús con el dedo (`examples/menus`) y una pantalla de
   120 Hz con `max_fps = 0`. Y uno modesto: cuánto tarda cada imagen, y si con `antialias` bastan los bordes del 3D a media resolución.
 - **Google Play**: subir un `.aab`.
-- **Linux** instalado en un PC (hasta ahora, Ubuntu dentro de Windows) y **macOS** en un Mac.
+- **Linux** instalado en un PC (hasta ahora, Ubuntu dentro de Windows) y **macOS** en un Mac, también su 3D con la GPU: hoy el editor usa allí el
+  software por si acaso (docs/RENDER.md).
 - **Aparatos**: un mando de verdad en los menús, unos auriculares que se enchufan a media partida, un teclado japonés o chino en el editor.
 
 ## Lo siguiente
 
-1. **Las próximas plantillas**, cuando se junten bastantes cambios. Antes hay que subir `ENGINE_VERSION`: un Nuvia anterior no sabe exportar con ellas
-   (docs/EXPORT.md, "Cómo está hecho").
-2. **3D con la GPU** en la vista 3D del editor y en macOS, que hoy van por software (docs/RENDER.md).
+**Las próximas plantillas**, cuando se junten bastantes cambios. Antes hay que subir `ENGINE_VERSION`: un Nuvia anterior no sabe exportar con ellas
+(docs/EXPORT.md, "Cómo está hecho").
 
 ## Ideas sin decidir
 

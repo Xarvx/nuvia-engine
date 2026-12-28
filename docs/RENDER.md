@@ -25,7 +25,7 @@ aceleración, SDL lo hace con el procesador.
 ```
 
 Ninguno de los dos mira el árbol: reciben una descripción de lo que se ve (`engine/render_scene.odin`). Usan las mismas fórmulas, así
-que se parecen: si se cambia una, hay que cambiarla en los dos.
+que se ven igual: si se cambia una, hay que cambiarla en los dos, y una prueba los compara (`the_card_draws_the_same`).
 
 Se elige en `project.nuvia` (o en Project settings): `renderer = "auto" | "gl" | "software"`. `auto` es `gl` en Android y `software` en el
 resto. Si la GPU no sirve, se pasa solo al software y se avisa.
@@ -56,7 +56,14 @@ depende de cuántos haya.
 - **Si la tarjeta lo olvida todo** (un móvil puede quitársela a un juego en segundo plano), se abre otra vez y se le vuelve a dar todo:
   imágenes, letras, mallas y sombreadores (`renderer_again`, `engine/window.odin`).
 
-El editor dibuja siempre el 3D por software.
+### En el editor (`draw_viewport3d`, `editor/viewport3d.odin`)
+
+- Con `auto`, la vista 3D la dibuja la tarjeta gráfica también en el ordenador. Con `renderer = "software"` lo hace el procesador; y también en
+  macOS, o cuando OpenGL no va por una tarjeta de verdad.
+- **Lo nítida que se ve no depende de `render_scale`**: son tantos píxeles como dé tiempo a dibujar, hasta todos los de la pantalla.
+- En Linux el editor ya usa OpenGL para el 2D, y se comparte como en un juego. En Windows usa Direct3D: se abre un OpenGL propio en una
+  ventana que nadie ve, y la imagen vuelve a la memoria para enseñarla. Es lo que más cuesta (de 3 a 4 ms). Prepararlo todo, unas dos décimas de
+  segundo la primera vez que se ve algo en 3D.
 
 ## El ritmo (`engine/clock.odin`)
 
@@ -95,20 +102,29 @@ Milisegundos por imagen de todo el juego (scripts, física y dibujo). Versión `
 | `examples/models3d` (4600 triángulos de terreno con texturas) | 5,9 | 1,3 |
 | 45 personajes de 1950 vértices que se mueven | 8,8 | 3,7 |
 
+La vista 3D del editor, de 1140×740 con todos sus píxeles:
+
+| Escena | software | `gl` |
+|---|---|---|
+| `examples/stage3d` | 4,4 | 3,8 |
+| `examples/sparks` | 5,6 | 3,5 |
+| `examples/lamps3d` | 7,6 | 4,9 |
+| `examples/models3d` | 8,6 | 4,7 |
+| 45 personajes de 1950 vértices | 8,9 (con un tercio de cada lado) | 4,7 |
+
 Para medir el tuyo: `NUVIA_PERF=1` escribe la media y el peor cada 300 imágenes (en Android siempre lo hace, en logcat).
 
 ## Verificado
 
 - Windows: los dos renderizadores. Los ejemplos se comparan imagen a imagen con la versión anterior (`NUVIA_SHOT=<png>`,
-  `NUVIA_FIXED_STEP=1`), y `tests/draw_test.odin` mira píxeles sueltos.
+  `NUVIA_FIXED_STEP=1`). `tests/draw_test.odin` mira píxeles sueltos y dibuja siete ejemplos de las dos maneras: se separan menos de 1 de 255.
 - Android: GPU, en un Galaxy S25 Ultra (Adreno 830, OpenGL ES 3.2) a 60 imágenes por segundo, también al volver de segundo plano. Perder la
   tarjeta entera solo se ha provocado a propósito, en Windows.
 - Linux: Ubuntu dentro de WSL2 (Mesa, por software y con la GPU de Intel). Falta un PC con Linux instalado.
-- **Sin verificar**: móviles con OpenGL ES 2 y otras GPU (Mali, PowerVR). macOS: su contexto 3.3 no acepta `#version 120`, así que hoy usa el
-  software.
+- **Sin verificar**: móviles con OpenGL ES 2 y otras GPU (Mali, PowerVR). `gl` en macOS, que debería ir: SDL pide allí el OpenGL 2.1, que tiene
+  GLSL 1.20. La vista 3D del editor en Linux, que comparte el OpenGL del 2D: probada en Windows obligando a SDL a usarlo.
 
-## Lo que falta y lo que no habrá
+## Lo que no habrá
 
-- Falta: usar la GPU en la vista 3D del editor.
-- No entra en los planes: PBR, efectos de cine, luces diferidas, Vulkan ni trazado de rayos. No encajan con el aspecto de Nuvia (suave, legible,
-  ligero) ni con móviles modestos.
+PBR, efectos de cine, luces diferidas, Vulkan ni trazado de rayos. No encajan con el aspecto de Nuvia (suave, legible, ligero) ni con móviles
+modestos.

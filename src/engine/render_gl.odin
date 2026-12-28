@@ -1,6 +1,7 @@
 package engine
 
 import "core:fmt"
+import "core:mem"
 import "core:simd"
 import "core:strings"
 import gl "vendor:OpenGL"
@@ -9,21 +10,20 @@ import SDL "vendor:sdl2"
 // The 3D view drawn by the graphics card (docs/RENDER.md). It takes the same `Render_Scene` as the software renderer and uses the
 // same formulas (light and fog in the corners, toon bands, the sky as a rectangle at the back), so both look alike.
 //
-// How it shares the window with the 2D: `renderer = "gl"` makes SDL_Renderer use its OpenGL driver, so there is a GL context and
-// the 2D does not notice. For the 3D what SDL has waiting is sent, the scene is drawn in a framebuffer of ours (with 4 samples
-// per pixel when it can), which ends in a texture of SDL that is shown like any other, and what was touched of the state of GL is
-// left as it was.
+// It is drawn in a framebuffer of ours, with 4 samples per pixel when it can. Whose is the card?
+//  - Of SDL, when it draws the 2D with OpenGL: in a game with `renderer = "gl"`, that asks it to, and in the editor on Linux. What SDL has
+//    waiting is sent, the scene ends in a texture of SDL that is shown like any other, and what was touched of the state of GL is left as
+//    it was: the 2D does not notice.
+//  - Otherwise ours, in the editor and in the tests: on Windows the 2D of the editor goes with Direct3D, and nothing else depends on
+//    OpenGL. There is a window that nobody sees, and the image comes back to memory to be shown.
 //
-// Verified on Windows (OpenGL, GLSL 1.20) and on an Android phone (OpenGL ES 3.2). ES 2 devices, Linux and macOS: not verified.
+// Where it has been verified: docs/RENDER.md.
 
 // What is in the graphics card says for which opening of it: when everything is lost (renderer_again), it is made again on its
 // next use, and a name of before is never used for something else.
 GL_Mesh  :: struct { vbo, ebo: u32, count: i32, opening: int }
 GL_Image :: struct { name: u32, opening: int }
 @(private = "file") gl_opening: int
-
-@(private)
-gl_forget :: proc() { glr = {}; gl_opening += 1 }
 
 GL_Locs :: struct {
 	model, nrm, vp, campos, back, color, sun_dir, sun_col, sky_top, sky_bot, ambient, fog, bands, glow: i32,
@@ -37,6 +37,7 @@ GL_Locs :: struct {
 
 GLR :: struct {
 	tried, ok: bool,
+	window: ^SDL.Window, ctx: SDL.GLContext, // ours; nil = the ones of SDL
 	prog, sky_prog, depth_prog, lamp_prog: u32,
 	lm_fbo, lm_tex, lm_rb: u32, // maps of the lamps: 2 x 2 blocks of 3 x 2 faces
 	lm_bad: bool,
@@ -52,16 +53,19 @@ GLR :: struct {
 	samples: i32,
 	no_msaa: bool,      // this GPU cannot
 	fbo_ms, rb_color, rb_depth: u32,
-	fbo_res, tex_res, rb_depth_res: u32,
-	tex: ^SDL.Texture, // SDL texture the result is drawn into (shown with RenderCopyEx; no CPU readback)
+	fbo_res, rb_res, rb_depth_res: u32,
+	pbo: u32,          // gl_bring()
+	tex: ^SDL.Texture, // what is shown: the result is drawn into it or, with a context of ours, copied
 }
 @(private) glr: GLR
 
 // Desktop GL 2.1+ (compatibility context) uses GLSL 1.20; Android uses OpenGL ES 2/3 with GLSL ES 1.00 (same code, + precision).
+// LAMPS: how many times the loop of the lamps goes round. ES only knows loops of a fixed length; a desktop card that is told so writes
+// all of it eight times over, and takes a quarter of a second to start instead of a few hundredths.
 when ODIN_PLATFORM_SUBTARGET == .Android {
-	GLSL_HEADER :: "#version 100\nprecision highp float;\n"
+	GLSL_HEADER :: "#version 100\nprecision highp float;\n#define LAMPS 8\n"
 } else {
-	GLSL_HEADER :: "#version 120\n"
+	GLSL_HEADER :: "#version 120\n#define LAMPS int(u_lamps)\n"
 }
 
 VERT_SRC :: `attribute vec3 a_pos; attribute vec3 a_nrm; attribute vec2 a_uv;
@@ -174,7 +178,7 @@ void main() {
 		col -= u_color * u_sun_col * (s * v_sh.w * min((1.0 - v_keep.y / u_sh_info.z) / 0.2, 1.0));
 	}
 	vec3 sum = vec3(0.0);
-	for (int k = 0; k < 8; k++) {
+	for (int k = 0; k < LAMPS; k++) {
 		if (float(k) >= u_lamps) break;
 		vec3 l = u_lamp_pos[k].xyz - v_wp;
 		float d2 = dot(l, l);
@@ -281,20 +285,56 @@ gl_compile :: proc(vs, fs: string) -> (prog: u32, ok: bool) {
 	return prog, true
 }
 
-// True when the OpenGL path can be used (creates the GPU resources on first call). Prints why when it cannot.
+// Opens a context of our own. Of the version that SDL asks for its 2D: it has GLSL 1.20 everywhere, also on macOS.
+@(private = "file")
+gl_open :: proc() -> bool {
+	if SDL.InitSubSystem({.VIDEO}) != 0 { return false } // the tests have not
+	SDL.GL_SetAttribute(.CONTEXT_PROFILE_MASK, 0)
+	SDL.GL_SetAttribute(.CONTEXT_MAJOR_VERSION, 2)
+	SDL.GL_SetAttribute(.CONTEXT_MINOR_VERSION, 1)
+	glr.window = SDL.CreateWindow("Nuvia 3D", 0, 0, 16, 16, {.OPENGL, .HIDDEN})
+	if glr.window == nil { return false }
+	glr.ctx = SDL.GL_CreateContext(glr.window)
+	return glr.ctx != nil
+}
+
+// Leaves the card, and forgets what it had: it is made again on its next use.
+gl_close :: proc() {
+	if glr.ctx != nil { SDL.GL_DeleteContext(glr.ctx) }
+	if glr.window != nil { SDL.DestroyWindow(glr.window) }
+	glr = {}
+	gl_opening += 1
+}
+
+// What is done next is for our context, if there is one. SDL takes its own again by itself, before it does anything with it.
+@(private = "file")
+gl_here :: proc() -> bool { return glr.ctx == nil || SDL.GL_GetCurrentContext() == glr.ctx || SDL.GL_MakeCurrent(glr.window, glr.ctx) == 0 }
+
+// Can the graphics card draw the 3D? The first time it gets ready, or says why it cannot.
 gl_backend_ready :: proc() -> bool {
-	if glr.tried { return glr.ok }
-	glr.tried = true
+	if glr.tried { return glr.ok && gl_here() }
+	ok := gl_start()
+	if !ok { gl_close() } // no window is left behind
+	glr.tried, glr.ok = true, ok
+	return ok
+}
+
+@(private = "file")
+gl_start :: proc() -> bool {
 	info: SDL.RendererInfo
 	if g.renderer == nil || SDL.GetRendererInfo(g.renderer, &info) != 0 || (string(info.name) != "opengl" && string(info.name) != "opengles2") || SDL.GL_GetCurrentContext() == nil {
-		fmt.eprintln("note: renderer = \"gl\" needs SDL's OpenGL render driver, which is not active; using the software renderer")
-		return false
+		if !g.edit_mode && !g.headless { fmt.eprintln("note: renderer = \"gl\" needs SDL's OpenGL render driver, which is not active; using the software renderer"); return false }
+		if !gl_open() { fmt.eprintfln("note: OpenGL cannot be opened (%s); using the software renderer", SDL.GetError()); return false }
 	}
 	gl.load_up_to(3, 3, SDL.gl_set_proc_address)
 	when ODIN_PLATFORM_SUBTARGET == .Android { SDL.gl_set_proc_address(&gles_clear_depthf, "glClearDepthf") }
 	if gl.CreateShader == nil || gl.GenFramebuffers == nil {
 		fmt.eprintln("note: OpenGL 3.0 functions are missing; using the software renderer")
 		return false
+	}
+	card := string(gl.GetString(gl.RENDERER))
+	if g.backend == .Auto { // it may be there without a card, done by the processor: ours is faster
+		for name in ([]string{"llvmpipe", "softpipe", "SwiftShader", "Software Rasterizer"}) { if strings.contains(card, name) { return false } }
 	}
 	version := string(gl.GetString(gl.VERSION))
 	glr.es2 = strings.has_prefix(version, "OpenGL ES 2")
@@ -328,9 +368,7 @@ gl_backend_ready :: proc() -> bool {
 	gl.BindBuffer(gl.ARRAY_BUFFER, glr.sky_vbo)
 	gl.BufferData(gl.ARRAY_BUFFER, size_of(quad), &quad[0], gl.STATIC_DRAW)
 	gl.BindBuffer(gl.ARRAY_BUFFER, 0); gl.BindBuffer(gl.ELEMENT_ARRAY_BUFFER, 0)
-	glr.ok = true
-	vendor := gl.GetString(gl.RENDERER)
-	fmt.printfln("renderer: OpenGL (%s, %s)", vendor == nil ? cstring("?") : cstring(vendor), version)
+	fmt.printfln("renderer: OpenGL (%s, %s)", card, version)
 	return true
 }
 
@@ -340,26 +378,30 @@ gl_target :: proc(w, h: int, msaa: bool) {
 	if glr.fbo_res != 0 {
 		if glr.fbo_ms != glr.fbo_res { gl.DeleteFramebuffers(1, &glr.fbo_ms); gl.DeleteRenderbuffers(1, &glr.rb_color); gl.DeleteRenderbuffers(1, &glr.rb_depth) }
 		gl.DeleteFramebuffers(1, &glr.fbo_res); gl.DeleteRenderbuffers(1, &glr.rb_depth_res)
+		if glr.rb_res != 0 { gl.DeleteRenderbuffers(1, &glr.rb_res); glr.rb_res = 0 }
 	}
 	glr.w, glr.h = w, h
 	glr.samples = msaa ? 4 : 0
-	// where the samples are put together: what is shown
-	if glr.tex != nil { SDL.DestroyTexture(glr.tex) }
-	glr.tex = SDL.CreateTexture(g.renderer, GL_TEX_FORMAT, .TARGET, i32(w), i32(h))
-	SDL.SetTextureScaleMode(glr.tex, .Linear)
-	tw, th: f32
-	SDL.GL_BindTexture(glr.tex, &tw, &th) // makes SDL's own GL texture current: take its id and attach it to our FBO
-	prev_t: i32
-	gl.GetIntegerv(gl.TEXTURE_BINDING_2D, &prev_t)
-	glr.tex_res = u32(prev_t)
-	SDL.GL_UnbindTexture(glr.tex)
+	// where the samples are put together
 	gl.GenRenderbuffers(1, &glr.rb_depth_res)
 	gl.BindRenderbuffer(gl.RENDERBUFFER, glr.rb_depth_res)
 	gl.RenderbufferStorage(gl.RENDERBUFFER, glr.depth_format, i32(w), i32(h))
+	if glr.ctx != nil {
+		gl.GenRenderbuffers(1, &glr.rb_res)
+		gl.BindRenderbuffer(gl.RENDERBUFFER, glr.rb_res)
+		gl.RenderbufferStorage(gl.RENDERBUFFER, gl.RGBA8, i32(w), i32(h))
+	}
 	gl.GenFramebuffers(1, &glr.fbo_res)
 	gl.BindFramebuffer(gl.FRAMEBUFFER, glr.fbo_res)
-	gl.FramebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, glr.tex_res, 0)
 	gl.FramebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, glr.rb_depth_res)
+	if glr.ctx != nil { gl.FramebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, glr.rb_res) } else {
+		tw, th: f32
+		SDL.GL_BindTexture(glr.tex, &tw, &th) // makes SDL's own GL texture current: take its id and attach it to our FBO
+		theirs: i32
+		gl.GetIntegerv(gl.TEXTURE_BINDING_2D, &theirs)
+		SDL.GL_UnbindTexture(glr.tex)
+		gl.FramebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, u32(theirs), 0)
+	}
 	if msaa {
 		gl.GenRenderbuffers(1, &glr.rb_color); gl.GenRenderbuffers(1, &glr.rb_depth)
 		gl.BindRenderbuffer(gl.RENDERBUFFER, glr.rb_color)
@@ -442,13 +484,13 @@ gl_image :: proc(img: ^Image3) {
 
 @(private)
 gl_pose_free :: proc(m: ^Mesh) {
-	if m.gpu.vbo != 0 && m.gpu.opening == gl_opening { gl.DeleteBuffers(1, &m.gpu.vbo) }
+	if m.gpu.vbo != 0 && m.gpu.opening == gl_opening && gl_here() { gl.DeleteBuffers(1, &m.gpu.vbo) }
 	m.gpu = {}
 }
 
 @(private)
 gl_image_free :: proc(img: ^Image3) {
-	if img.gl.name != 0 && img.gl.opening == gl_opening { gl.DeleteTextures(1, &img.gl.name) }
+	if img.gl.name != 0 && img.gl.opening == gl_opening && gl_here() { gl.DeleteTextures(1, &img.gl.name) }
 	img.gl = {}
 }
 
@@ -500,7 +542,8 @@ gl_map_target :: proc(w, h: i32, fbo, tex, rb: ^u32) -> bool {
 @(private)
 gl_map_begin :: proc(fbo, prog: u32) {
 	// the map must not be bound for reading while it is drawn
-	gl.BindTexture(gl.TEXTURE_2D, 0)
+	gl.ActiveTexture(gl.TEXTURE1); gl.BindTexture(gl.TEXTURE_2D, 0)
+	gl.ActiveTexture(gl.TEXTURE0); gl.BindTexture(gl.TEXTURE_2D, 0)
 	gl.BindFramebuffer(gl.FRAMEBUFFER, fbo)
 	gl.Disable(gl.BLEND); gl.Disable(gl.SCISSOR_TEST)
 	gl.DepthMask(true)
@@ -580,34 +623,107 @@ gl_shadow_pass :: proc(scene: ^Render_Scene, s: ^Shadow_View) -> bool {
 	return true
 }
 
+// What SDL has in the context that it shares with us.
+@(private = "file")
+GL_State :: struct { fbo, prog, vbo, ebo, unit: i32, pics: [3]i32, view: [4]i32, clear: [4]f32, attrs: [3]i32, depth, cull, blend, scissor, mask: bool }
+
+@(private = "file")
+gl_state :: proc() -> (s: GL_State) {
+	gl.GetIntegerv(gl.FRAMEBUFFER_BINDING, &s.fbo); gl.GetIntegerv(gl.CURRENT_PROGRAM, &s.prog)
+	gl.GetIntegerv(gl.ARRAY_BUFFER_BINDING, &s.vbo); gl.GetIntegerv(gl.ELEMENT_ARRAY_BUFFER_BINDING, &s.ebo)
+	gl.GetIntegerv(gl.VIEWPORT, &s.view[0])
+	gl.GetFloatv(gl.COLOR_CLEAR_VALUE, &s.clear[0])
+	gl.GetIntegerv(gl.ACTIVE_TEXTURE, &s.unit)
+	for &pic, i in s.pics { gl.ActiveTexture(gl.TEXTURE0 + u32(i)); gl.GetIntegerv(gl.TEXTURE_BINDING_2D, &pic) }
+	for &attr, i in s.attrs { gl.GetVertexAttribiv(u32(i), gl.VERTEX_ATTRIB_ARRAY_ENABLED, &attr) } // its GLES2 renderer keeps these on
+	s.depth, s.cull, s.blend, s.scissor = gl.IsEnabled(gl.DEPTH_TEST), gl.IsEnabled(gl.CULL_FACE), gl.IsEnabled(gl.BLEND), gl.IsEnabled(gl.SCISSOR_TEST)
+	gl.GetBooleanv(gl.DEPTH_WRITEMASK, &s.mask)
+	return
+}
+
+@(private = "file")
+gl_state_back :: proc(s: ^GL_State) {
+	set :: proc(what: u32, on: bool) { if on { gl.Enable(what) } else { gl.Disable(what) } }
+	gl.BindFramebuffer(gl.FRAMEBUFFER, u32(s.fbo))
+	gl.Viewport(s.view[0], s.view[1], s.view[2], s.view[3])
+	gl.ClearColor(s.clear[0], s.clear[1], s.clear[2], s.clear[3])
+	gl.UseProgram(u32(s.prog))
+	gl.BindBuffer(gl.ARRAY_BUFFER, u32(s.vbo)); gl.BindBuffer(gl.ELEMENT_ARRAY_BUFFER, u32(s.ebo))
+	for pic, i in s.pics { gl.ActiveTexture(gl.TEXTURE0 + u32(i)); gl.BindTexture(gl.TEXTURE_2D, u32(pic)) }
+	gl.ActiveTexture(u32(s.unit))
+	for attr, i in s.attrs { if attr != 0 { gl.EnableVertexAttribArray(u32(i)) } else { gl.DisableVertexAttribArray(u32(i)) } }
+	set(gl.DEPTH_TEST, s.depth); set(gl.CULL_FACE, s.cull); set(gl.BLEND, s.blend); set(gl.SCISSOR_TEST, s.scissor)
+	gl.FrontFace(gl.CCW)
+	gl.DepthMask(s.mask)
+}
+
+// Draws the scene and shows it at dst. false = it cannot.
 render_gl :: proc(scene: ^Render_Scene, dst: ^SDL.Rect, dst_w, dst_h: int, scale: f32) -> bool {
 	if !gl_backend_ready() { return false }
-	w, h := max(int(f32(dst_w) * scale), 16), max(int(f32(dst_h) * scale), 16)
-	SDL.RenderFlush(g.renderer)
+	w, h := clamp(int(f32(dst_w) * scale), 16, int(glr.max_tex)), clamp(int(f32(dst_h) * scale), 16, int(glr.max_tex))
+	ours := glr.ctx != nil
+	tw, th: i32
+	if glr.tex != nil { SDL.QueryTexture(glr.tex, nil, nil, &tw, &th) }
+	if int(tw) != w || int(th) != h {
+		if glr.tex != nil { SDL.DestroyTexture(glr.tex) }
+		glr.tex = SDL.CreateTexture(g.renderer, ours ? .ARGB8888 : GL_TEX_FORMAT, ours ? .STREAMING : .TARGET, i32(w), i32(h))
+		if glr.tex == nil { return false }
+		SDL.SetTextureScaleMode(glr.tex, .Linear)
+		glr.w = 0 // gl_target() has to look at it
+	}
+	if ours {
+		px: rawptr
+		pitch: i32
+		if !gl_here() || !gl_draw(scene, w, h) || SDL.LockTexture(glr.tex, nil, &px, &pitch) != 0 { return false }
+		ok := gl_bring(px, int(pitch))
+		SDL.UnlockTexture(glr.tex)
+		if !ok { return false }
+	} else {
+		SDL.RenderFlush(g.renderer)
+		before := gl_state()
+		ok := gl_draw(scene, w, h)
+		gl_state_back(&before)
+		if !ok { return false }
+	}
+	SDL.RenderCopyEx(g.renderer, glr.tex, nil, dst, 0, nil, .VERTICAL) // GL rows are bottom-up
+	return true
+}
 
-	// ---- save the state we touch
-	prev_fbo, prev_prog, prev_abuf, prev_ebuf, prev_tex: i32
-	vp_prev: [4]i32
-	gl.GetIntegerv(gl.FRAMEBUFFER_BINDING, &prev_fbo); gl.GetIntegerv(gl.CURRENT_PROGRAM, &prev_prog)
-	gl.GetIntegerv(gl.ARRAY_BUFFER_BINDING, &prev_abuf); gl.GetIntegerv(gl.ELEMENT_ARRAY_BUFFER_BINDING, &prev_ebuf)
-	unit: i32
-	gl.GetIntegerv(gl.ACTIVE_TEXTURE, &unit)
-	gl.GetIntegerv(gl.TEXTURE_BINDING_2D, &prev_tex); gl.GetIntegerv(gl.VIEWPORT, &vp_prev[0])
-	was_depth, was_cull, was_blend, was_scissor := gl.IsEnabled(gl.DEPTH_TEST), gl.IsEnabled(gl.CULL_FACE), gl.IsEnabled(gl.BLEND), gl.IsEnabled(gl.SCISSOR_TEST)
-	attr0, attr1, attr2: i32 // SDL's GLES2 renderer keeps these on for its own drawing
-	gl.GetVertexAttribiv(0, gl.VERTEX_ATTRIB_ARRAY_ENABLED, &attr0); gl.GetVertexAttribiv(1, gl.VERTEX_ATTRIB_ARRAY_ENABLED, &attr1); gl.GetVertexAttribiv(2, gl.VERTEX_ATTRIB_ARRAY_ENABLED, &attr2)
-	prev_mask: bool
-	gl.GetBooleanv(gl.DEPTH_WRITEMASK, &prev_mask)
-	cc: [4]f32
-	gl.GetFloatv(gl.COLOR_CLEAR_VALUE, &cc[0])
+// What has been drawn, in memory: 0xAARRGGBB, from the lowest row up. The card leaves it in a buffer of its own that the processor reads
+// well: straight from the image it takes twice as long.
+@(private = "file")
+gl_bring :: proc(to: rawptr, pitch: int) -> bool {
+	if !gl_here() { return false }
+	gl.BindFramebuffer(gl.FRAMEBUFFER, glr.fbo_res)
+	if glr.pbo == 0 { gl.GenBuffers(1, &glr.pbo) }
+	gl.BindBuffer(gl.PIXEL_PACK_BUFFER, glr.pbo)
+	defer gl.BindBuffer(gl.PIXEL_PACK_BUFFER, 0)
+	gl.BufferData(gl.PIXEL_PACK_BUFFER, glr.w * glr.h * 4, nil, gl.STREAM_READ)
+	gl.PixelStorei(gl.PACK_ALIGNMENT, 4)
+	gl.ReadPixels(0, 0, i32(glr.w), i32(glr.h), gl.BGRA, gl.UNSIGNED_BYTE, nil)
+	from := gl.MapBuffer(gl.PIXEL_PACK_BUFFER, gl.READ_ONLY)
+	if from == nil { return false }
+	for y in 0 ..< glr.h { mem.copy_non_overlapping(rawptr(uintptr(to) + uintptr(y * pitch)), rawptr(uintptr(from) + uintptr(y * glr.w * 4)), glr.w * 4) }
+	return gl.UnmapBuffer(gl.PIXEL_PACK_BUFFER)
+}
 
+// For tests: the image of a scene, from the highest row down. false = there is no card.
+@(private)
+gl_to_pixels :: proc(scene: ^Render_Scene, w, h: int, to: []u32) -> bool {
+	if !gl_backend_ready() || glr.ctx == nil || !gl_draw(scene, w, h) || !gl_bring(raw_data(to), w * 4) { return false }
+	for y in 0 ..< h / 2 { for x in 0 ..< w { a, b := &to[y * w + x], &to[(h - 1 - y) * w + x]; a^, b^ = b^, a^ } }
+	return true
+}
+
+// The scene, in the framebuffer that is shown.
+@(private = "file")
+gl_draw :: proc(scene: ^Render_Scene, w, h: int) -> bool {
+	gl.ActiveTexture(gl.TEXTURE0)
 	gl_target(w, h, scene.antialias && !glr.no_msaa && !glr.es2 && gl.BlitFramebuffer != nil && gl.RenderbufferStorageMultisample != nil) // MSAA needs GL 3.0 / ES 3.0
 	gl.BindFramebuffer(gl.FRAMEBUFFER, glr.fbo_ms)
 	if status := gl.CheckFramebufferStatus(gl.FRAMEBUFFER); status != gl.FRAMEBUFFER_COMPLETE {
 		fmt.eprintfln("note: this GPU cannot draw the 3D view (framebuffer status 0x%x); using the software renderer", status)
 		glr.ok = false // render_3d falls back from now on
-		gl.BindFramebuffer(gl.FRAMEBUFFER, u32(prev_fbo))
-		gl.BindTexture(gl.TEXTURE_2D, u32(prev_tex))
 		return false
 	}
 	cam := view_of(&scene.camera, w, h)
@@ -674,27 +790,18 @@ render_gl :: proc(scene: ^Render_Scene, dst: ^SDL.Rect, dst_w, dst_h: int, scale
 		gl.Uniform1f(L.sh_push, shadow_offset(&shadow))
 		gl.Uniform1f(L.sh_cut, shadow.strength)
 		gl.Uniform3f(L.sh_info, shadow.size, 1 / shadow.size, shadow.reach)
-		gl.BindTexture(gl.TEXTURE_2D, glr.sh_tex)
 	} else {
 		gl.Uniform1f(L.sh_cut, 0)
 		gl.Uniform3f(L.sh_info, 0, 0, 1)
 	}
-	gl.Uniform1i(L.sh_map, unit - i32(gl.TEXTURE0))
 	gl.EnableVertexAttribArray(0); gl.EnableVertexAttribArray(1); gl.EnableVertexAttribArray(2)
-	// pictures go in the texture unit after the one SDL uses
-	pic_unit := u32(unit) + 1
-	prev_pic: i32
-	gl.ActiveTexture(pic_unit)
-	gl.GetIntegerv(gl.TEXTURE_BINDING_2D, &prev_pic)
-	gl.Uniform1i(L.tex, i32(pic_unit - gl.TEXTURE0))
-	// and the maps of the lamps in the next one
-	prev_lm: i32
-	gl.ActiveTexture(pic_unit + 1)
-	gl.GetIntegerv(gl.TEXTURE_BINDING_2D, &prev_lm)
-	if lamp_maps_on { gl.BindTexture(gl.TEXTURE_2D, glr.lm_tex) }
-	gl.ActiveTexture(pic_unit)
-	gl.Uniform1i(L.lamp_map, i32(pic_unit + 1 - gl.TEXTURE0))
+	// the map of the sun, the maps of the lamps, and the pictures: each one in its place
+	gl.Uniform1i(L.sh_map, 0); gl.Uniform1i(L.lamp_map, 1); gl.Uniform1i(L.tex, 2)
 	gl.Uniform3f(L.lamp_info, LAMP_MAP_GL, 1.0 / (LAMP_MAP_GL * 6), 1.0 / (LAMP_MAP_GL * 4))
+	gl.BindTexture(gl.TEXTURE_2D, shadow.on ? glr.sh_tex : 0)
+	gl.ActiveTexture(gl.TEXTURE1)
+	gl.BindTexture(gl.TEXTURE_2D, lamp_maps_on ? glr.lm_tex : 0)
+	gl.ActiveTexture(gl.TEXTURE2)
 	bound: ^Mesh // the one whose vertices are in use: many nodes have the same
 	for &m in scene.meshes {
 		if !box_in_view(&m, &cam) { continue }
@@ -742,37 +849,12 @@ render_gl :: proc(scene: ^Render_Scene, dst: ^SDL.Rect, dst_w, dst_h: int, scale
 			gl.DrawElements(gl.TRIANGLES, i32(part.count), gl.UNSIGNED_INT, rawptr(uintptr(part.first * 4)))
 		}
 	}
-	gl.ActiveTexture(pic_unit + 1)
-	gl.BindTexture(gl.TEXTURE_2D, u32(prev_lm))
-	gl.ActiveTexture(pic_unit)
-	gl.BindTexture(gl.TEXTURE_2D, u32(prev_pic))
-	gl.ActiveTexture(u32(unit))
-	gl.FrontFace(gl.CCW)
-	gl.DisableVertexAttribArray(0); gl.DisableVertexAttribArray(1); gl.DisableVertexAttribArray(2)
 
-	// resolve the multisampled image into the SDL texture
+	// the samples of each pixel, together
 	if glr.fbo_ms != glr.fbo_res {
 		gl.BindFramebuffer(gl.READ_FRAMEBUFFER, glr.fbo_ms)
 		gl.BindFramebuffer(gl.DRAW_FRAMEBUFFER, glr.fbo_res)
 		gl.BlitFramebuffer(0, 0, i32(w), i32(h), 0, 0, i32(w), i32(h), gl.COLOR_BUFFER_BIT, gl.NEAREST)
 	}
-
-	// ---- restore
-	gl.BindFramebuffer(gl.FRAMEBUFFER, u32(prev_fbo))
-	gl.Viewport(vp_prev[0], vp_prev[1], vp_prev[2], vp_prev[3])
-	gl.UseProgram(u32(prev_prog))
-	gl.BindBuffer(gl.ARRAY_BUFFER, u32(prev_abuf)); gl.BindBuffer(gl.ELEMENT_ARRAY_BUFFER, u32(prev_ebuf))
-	gl.BindTexture(gl.TEXTURE_2D, u32(prev_tex))
-	if was_depth { gl.Enable(gl.DEPTH_TEST) } else { gl.Disable(gl.DEPTH_TEST) }
-	if was_cull { gl.Enable(gl.CULL_FACE) } else { gl.Disable(gl.CULL_FACE) }
-	if was_blend { gl.Enable(gl.BLEND) } else { gl.Disable(gl.BLEND) }
-	if was_scissor { gl.Enable(gl.SCISSOR_TEST) } else { gl.Disable(gl.SCISSOR_TEST) }
-	gl.DepthMask(prev_mask)
-	if attr0 != 0 { gl.EnableVertexAttribArray(0) }
-	if attr1 != 0 { gl.EnableVertexAttribArray(1) }
-	if attr2 != 0 { gl.EnableVertexAttribArray(2) }
-	gl.ClearColor(cc[0], cc[1], cc[2], cc[3])
-
-	SDL.RenderCopyEx(g.renderer, glr.tex, nil, dst, 0, nil, .VERTICAL) // GL rows are bottom-up
 	return true
 }

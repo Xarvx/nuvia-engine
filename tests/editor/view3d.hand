@@ -1,6 +1,31 @@
-# examples/sparks: choosing and moving things in the 3D view
+# examples/sparks: choosing things in the 3D view, turning it, and closing the window
 wait 5
 click tree:Isle
 expect selected Isle
 click 822,310
 expect selected Lighthouse
+click 566,367
+expect selected nothing
+# the view turns: what is there now is something else
+key q
+drag 500,560 700,560
+key w
+click 566,367
+expect selected Pine1
+click 686,422
+expect selected Nubi
+click 624,442
+expect selected Grump
+# the graphics card has a window of its own, that nobody sees: this one closes all the same
+expect scene Grump
+key Delete
+wait 3
+expect not scene Grump
+close
+until screen Unsaved changes in this scene.
+key Escape
+wait 3
+expect not screen Unsaved changes in this scene.
+close
+click Discard
+closed

@@ -45,7 +45,7 @@ Engine :: struct {
 	time:     f64,
 	fps:      f32,
 	view_size: Vec2,
-	backend:   Renderer_Backend, // 3D backend (render_scene.odin)
+	backend:   Renderer_Backend, // the one that the project asks for (render_scene.odin)
 	antialias: bool,   // 3D edge smoothing (render3d.odin: smooth_edges)
 	render_scale: f32, // internal 3D resolution relative to the window (project.nuvia: render_scale)
 	pending_scene: string,
@@ -78,8 +78,6 @@ init :: proc(headless := false, editor := false, no_project := false) -> bool {
 	warnings := make([dynamic]string, context.temp_allocator)
 	project_use(parse_project(ptext, &warnings))
 	for w in warnings { warn("%s", w); delete(w) }
-	g.backend = parse_backend(g.project.renderer)
-	if g.backend == .Auto && !editor { g.backend = AUTO_BACKEND }
 	i18n_init(g.project)
 	konsole_init()
 
@@ -99,11 +97,12 @@ init :: proc(headless := false, editor := false, no_project := false) -> bool {
 	return true
 }
 
-// Goes on with these settings. The size of the window and the renderer are only looked at when it starts.
+// Goes on with these settings. A game only looks at the size of its window and at the renderer when it starts.
 project_use :: proc(p: Project) {
 	g.project = p
 	g.view_size = {f32(p.width), f32(p.height)}
 	g.render_scale = p.render_scale
+	g.backend = parse_backend(p.renderer)
 	physics2d_set_gravity({0, p.gravity})
 	g.antialias = !p.no_antialias
 	actions_setup(p)
@@ -113,6 +112,7 @@ shutdown :: proc() {
 	if g == nil { return }
 	save_write()
 	audio_shutdown()
+	gl_close()
 	if g.renderer != nil { SDL.DestroyRenderer(g.renderer) }
 	if g.window != nil { SDL.DestroyWindow(g.window) }
 	if !g.headless { SDL.Quit() }

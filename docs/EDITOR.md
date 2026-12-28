@@ -60,6 +60,8 @@ Las barras finas entre los paneles se arrastran. En el menú *Ver* están el tam
   `Shift` para desplazar. `F` mira lo elegido, o toda la escena.
 - Mover, girar y escalar tienen tiradores en los ejes. `Ctrl` ajusta a pasos fijos, y al girar `Shift` va de 15° en 15°. Con varios
   elegidos, como en la 2D.
+- La dibuja la tarjeta gráfica, con todos los píxeles de la pantalla o, si la escena es muy pesada, con los que den tiempo. Si en tu equipo se
+  viera mal: *Project settings*, *Display*, *3D renderer*: `software` ([RENDER.md](RENDER.md)).
 - Lo que no tiene dibujo se ve por sus líneas, y por ellas se elige: una zona con su forma, un personaje con su cápsula; las cámaras, las
   luces y las juntas tienen una marca. Desde lejos, cada cuadro del suelo vale 5 unidades, o 25.
 

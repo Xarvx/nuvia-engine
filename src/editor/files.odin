@@ -422,7 +422,7 @@ move_path :: proc(rel, dst: string) -> bool {
 	}
 	for m, i in moves {
 		os.make_directory_all(project_path(parent_dir(m.new)))
-		if os.rename(project_path(m.old), project_path(m.new)) != nil { set_status("ERROR: cannot rename %s", m.old); if i == 0 { return false } }
+		if !engine.move_file(project_path(m.old), project_path(m.new)) { set_status("ERROR: cannot rename %s", m.old); if i == 0 { return false } }
 	}
 
 	// what the editor has open

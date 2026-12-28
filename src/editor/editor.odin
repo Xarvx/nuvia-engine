@@ -43,7 +43,6 @@ Editor :: struct {
 	viewport:   mu.Rect,
 	drag:       Drag_Mode,
 	corner:     int, // the point being dragged
-	cam3_moving_until: u64, // ticks until which the 3D view renders at low resolution (camera in motion)
 	rclick: bool, rclick_pos: [2]i32, // a right click arrived this frame (from the event, not the polled state)
 	clicks: int, clicked_on: uintptr, // those of the left button in a row, as the system counts them, and what the last one was on
 	marq_a, marq_b: [2]i32, // rectangle selection: start and current mouse (screen)
@@ -168,6 +167,7 @@ run :: proc(exe_path, project_dir: string) {
 	}
 	sound_stop()
 	if ed.playing { stop_play() }
+	hand_over()
 	if ed.to_list { spawn_editor(ed.exe_path, "") }
 }
 
@@ -175,7 +175,8 @@ run :: proc(exe_path, project_dir: string) {
 // is due. Gives how many frames are still to be drawn.
 wait_for_something :: proc(settle: int) -> int {
 	now := SDL.GetTicks64()
-	if settle > 0 || mouse_state(nil, nil) & u32(SDL.BUTTON_LMASK | SDL.BUTTON_RMASK | SDL.BUTTON_MMASK) != 0 || ed.lmb_latch { return max(settle - 1, 0) }
+	held := mouse_state(nil, nil) & u32(SDL.BUTTON_LMASK | SDL.BUTTON_RMASK | SDL.BUTTON_MMASK) != 0 || ed.lmb_latch
+	if settle > 0 || held || sharp_wants_more() { return max(settle - 1, 0) }
 	wait: u32 = 500
 	if ed.tab == .Script { wait = 100 } // caret blink + hover documentation timer
 	if ed.ui.tip_seen && now - ed.ui.tip_since < 800 { wait = min(wait, 30) } // tooltip delay
@@ -230,7 +231,12 @@ frame :: proc() {
 			if e.button.button == SDL.BUTTON_RIGHT { ed.rclick, ed.rclick_pos = true, at } // fast clicks never show in the polled state
 			ed.click_front = dialog_is_open() || pk.mode != .None || menu_at(at.x, at.y)
 		case .QUIT: request_quit()
-		case .WINDOWEVENT: if e.window.event == .FOCUS_GAINED { disk_back() } else if e.window.event == .FOCUS_LOST { compose("") }
+		case .WINDOWEVENT:
+			#partial switch e.window.event {
+			case .FOCUS_GAINED: disk_back()
+			case .FOCUS_LOST: compose("")
+			case .CLOSE: request_quit() // there may be another window, that nobody sees (render_gl.odin), and then there is no .QUIT
+			}
 		case .AUDIODEVICEREMOVED: if e.adevice.iscapture == 0 && engine.audio.ok { engine.audio_device_changed(false, e.adevice.which) } // the headphones
 		case .CONTROLLERDEVICEADDED: engine.pad_added(e.cdevice.which)
 		case .CONTROLLERDEVICEREMOVED: engine.pad_removed(e.cdevice.which)

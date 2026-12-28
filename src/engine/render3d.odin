@@ -206,11 +206,8 @@ find_camera3d :: proc() -> ^Node { return first_shown(.Camera_3D) }
 // The tree is first reduced to a Render_Scene (render_scene.odin); the backend only sees that.
 render_3d :: proc(cam: ^Node, dst: ^SDL.Rect, dst_w, dst_h: int, scale: f32) {
 	scene := extract_render_scene(cam)
-	switch active_backend() {
-	case .GL:
-		if !render_gl(&scene, dst, dst_w, dst_h, scale) { render_software(&scene, dst, dst_w, dst_h, scale) }
-	case .Software, .Auto: render_software(&scene, dst, dst_w, dst_h, scale)
-	}
+	if active_backend() == .GL && render_gl(&scene, dst, dst_w, dst_h, scale) { return }
+	render_software(&scene, dst, dst_w, dst_h, scale)
 }
 
 // What a camera sees, in an image of w x h.

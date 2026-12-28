@@ -96,9 +96,39 @@ a_game_that_is_watched :: proc(t: ^testing.T) {
 	})
 }
 
-// The one that waits for the game to stop, and tells it what to do then.
+// The one that waits for the game to stop, and tells it what to do then. With a "-" before, it takes the places away first.
 @(private = "file")
-Answers :: struct { list: []string, seen: [dynamic]string }
+Answers :: struct { list: []string, seen: [dynamic]string, over: bool }
+
+@(private = "file")
+goes_with :: proc(t: ^testing.T, answers: ^Answers) -> ks.Value {
+	answers.seen = make([dynamic]string, runtime.default_allocator()) // the one of a test is only for its thread
+	person := thread.create_and_start_with_poly_data(answers, proc(a: ^Answers) {
+		last := ""
+		for answer in a.list {
+			state := ""
+			for _ in 0 ..< 500 {
+				if a.over { return }
+				data, err := os.read_entire_file(DIR + "/dbg_state", context.allocator)
+				state = string(data)
+				if err == nil && state != last { break }
+				time.sleep(5 * time.Millisecond)
+			}
+			last = state
+			append(&a.seen, state)
+			if answer[0] == '-' { _ = os.write_entire_file(DIR + "/dbg_breaks", "") }
+			_ = os.write_entire_file(DIR + "/dbg_cmd.new", transmute([]u8)strings.trim_prefix(answer, "-"))
+			os.rename(DIR + "/dbg_cmd.new", DIR + "/dbg_cmd")
+		}
+	})
+	v, _ := ks.call_method(&engine.g.interp, engine.g.root.children[0].native.instance, "go")
+	answers.over = true
+	thread.join(person)
+	thread.destroy(person)
+	testing.expect(t, engine.g.held && there("dbg_state") == "" && there("dbg_cmd") == "")
+	engine.g.held = false
+	return v
+}
 
 @(test)
 a_game_that_stops_at_a_line :: proc(t: ^testing.T) {
@@ -111,29 +141,7 @@ a_game_that_stops_at_a_line :: proc(t: ^testing.T) {
 		testing.expect_value(t, len(engine.g.interp.dbg.breaks), 2)
 
 		answers := Answers{list = {"in", "over", "out", "continue", "continue"}}
-		answers.seen = make([dynamic]string, runtime.default_allocator()) // the one of a test is only for its thread
-		person := thread.create_and_start_with_poly_data(&answers, proc(a: ^Answers) {
-			last := ""
-			for answer in a.list {
-				state := ""
-				for _ in 0 ..< 500 {
-					data, err := os.read_entire_file(DIR + "/dbg_state", context.allocator)
-					state = string(data)
-					if err == nil && state != last { break }
-					time.sleep(5 * time.Millisecond)
-				}
-				last = state
-				append(&a.seen, state)
-				_ = os.write_entire_file(DIR + "/dbg_cmd.new", transmute([]u8)answer)
-				os.rename(DIR + "/dbg_cmd.new", DIR + "/dbg_cmd")
-			}
-		})
-		v, _ := ks.call_method(&engine.g.interp, engine.g.root.children[0].native.instance, "go")
-		thread.join(person)
-		thread.destroy(person)
-		testing.expect_value(t, v.(i64), 30)
-		testing.expect(t, engine.g.held && there("dbg_state") == "" && there("dbg_cmd") == "")
-		engine.g.held = false
+		testing.expect_value(t, goes_with(t, &answers).(i64), 30)
 		for want, i in ([]string{
 			"P\tmain.ks\t6\t1\nF\tgo\tmain.ks\t6\nL\ti\tint\t0\nS\ttotal\tint\t0\n",
 			"P\tmain.ks\t10\t2\nF\tadd\tmain.ks\t10\nF\tgo\tmain.ks\t6\nL\tn\tint\t0\nS\ttotal\tint\t0\n",
@@ -141,6 +149,11 @@ a_game_that_stops_at_a_line :: proc(t: ^testing.T) {
 			"P\tmain.ks\t6\t4\nF\tgo\tmain.ks\t6\nL\ti\tint\t1\nS\ttotal\tint\t0\n",
 			"P\tmain.ks\t6\t5\nF\tgo\tmain.ks\t6\nL\ti\tint\t2\nS\ttotal\tint\t10\n",
 		}) { if i < len(answers.seen) { testing.expect_value(t, answers.seen[i], want) } else { testing.fail_now(t, "it did not stop so many times") } }
+
+		// a place that is taken away right before it goes on: it does not stop there again
+		again := Answers{list = {"-continue", "continue", "continue"}}
+		goes_with(t, &again)
+		testing.expect_value(t, len(again.seen), 1)
 		what_it_said()
 	})
 }

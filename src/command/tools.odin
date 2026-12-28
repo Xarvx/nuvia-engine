@@ -38,7 +38,6 @@ download :: proc(url, path: string) -> bool {
 	if err != nil { fmt.eprintfln("'curl', which is what downloads, cannot be run (%v)", err); return false }
 	state, werr := os.process_wait(p)
 	if werr != nil || state.exit_code != 0 { os.remove(aside); return false }
-	os.remove(path)
-	if rerr := os.rename(aside, path); rerr != nil { fmt.eprintfln("%s cannot be written (%v)", path, rerr); return false }
+	if !engine.move_file(aside, path) { fmt.eprintfln("%s cannot be written: is it being used?", path); return false }
 	return true
 }

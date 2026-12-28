@@ -1,6 +1,7 @@
 package editor
 
 import "core:math"
+import "core:time"
 import SDL "vendor:sdl2"
 import "../engine"
 
@@ -43,7 +44,6 @@ CAM3_NEAREST, CAM3_FARTHEST :: 0.5, 2000
 
 cam3_zoom :: proc(closer: bool) {
 	ed.cam3_dist = clamp(ed.cam3_dist * (closer ? 0.88 : 1.14), CAM3_NEAREST, CAM3_FARTHEST)
-	ed.cam3_moving_until = SDL.GetTicks64() + 250
 }
 
 // Looks at some nodes, with all they have inside, from as far as it takes. Without any, at the whole scene.
@@ -99,7 +99,6 @@ viewport3d_input :: proc(over_vp: bool, mx, my: i32) {
 	switch {
 	case orbit || pan:
 		if moved == {} { return }
-		ed.cam3_moving_until = SDL.GetTicks64() + 250
 		if orbit {
 			ed.cam3_yaw -= moved.x * 0.4
 			ed.cam3_pitch = clamp(ed.cam3_pitch + moved.y * 0.4, -89, 89)
@@ -248,6 +247,31 @@ anim3_moving :: proc() -> bool {
 	return n != nil && !n.freed && n.pose != nil && n.playing && ed.tab == .Scene
 }
 
+// How many pixels the view has for each one of the screen, of each side: as many as can be drawn in time, by the graphics card or by the
+// processor. With every change in the editor the view is drawn again, so nothing in it goes faster than this.
+@(private = "file") SHARPNESS := [?]f32{0.35, 0.5, 0.75, 1}
+@(private = "file") sharp: struct { level, seen: int, ms: f32, last: time.Tick, settled: bool } = {level = 1, ms = max(f32)}
+
+// An image has been drawn since `start`: would there be time for more pixels, or must there be fewer? What counts is the fastest one of a
+// few: anything may hold one of them up.
+@(private = "file")
+sharp_look :: proc(start: time.Tick) {
+	SLOW, FAST :: 14, 8 // milliseconds
+	ms, rest := f32(time.duration_milliseconds(time.tick_since(start))), time.duration_milliseconds(time.tick_diff(sharp.last, start))
+	sharp.last = time.tick_now()
+	if sharp.settled && rest > 100 { return } // a processor that was asleep takes longer
+	sharp.seen += 1
+	if sharp.seen > 1 { sharp.ms = min(sharp.ms, ms) } // the first one has more to do: room for an image of another size, new models
+	if sharp.seen < 5 { return }
+	was, more := sharp.level, SHARPNESS[min(sharp.level + 1, len(SHARPNESS) - 1)] / SHARPNESS[sharp.level]
+	if sharp.ms > SLOW { sharp.level = max(was - 1, 0) } else if sharp.ms * more * more < FAST { sharp.level = min(was + 1, len(SHARPNESS) - 1) }
+	sharp.settled = sharp.level == was
+	sharp.seen, sharp.ms = sharp.settled ? 1 : 0, max(f32)
+}
+
+// It has not made up its mind yet: some more images are wanted, even if nothing happens.
+sharp_wants_more :: proc() -> bool { return ed.tab == .Scene && ed.is3d && !sharp.settled }
+
 draw_viewport3d :: proc() {
 	r := engine.g.renderer
 	vp := SDL.Rect{ed.viewport.x, ed.viewport.y, ed.viewport.w, ed.viewport.h}
@@ -257,11 +281,9 @@ draw_viewport3d :: proc() {
 	cam: Node
 	cam3_fill(&cam)
 	anim3_preview()
-	// While the camera is moving the scene is drawn at a lower resolution (the software rasteriser's cost is per pixel):
-	// navigation stays fluid and the full quality returns a moment after it stops.
-	scale := max(engine.g.render_scale, 0.5)
-	if SDL.GetTicks64() < ed.cam3_moving_until { scale = min(scale, 0.3) }
-	engine.render_3d(&cam, &vp, int(vp.w), int(vp.h), scale)
+	start := time.tick_now()
+	engine.render_3d(&cam, &vp, int(vp.w), int(vp.h), SHARPNESS[sharp.level] * ed.ui.scale)
+	sharp_look(start)
 
 	v := view3()
 	SDL.SetRenderDrawBlendMode(r, .BLEND)

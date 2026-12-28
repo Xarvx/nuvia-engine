@@ -74,10 +74,11 @@ raster_scene :: proc(scene: ^Render_Scene) {
 	if scene.antialias { smooth_edges() }
 }
 
-// For tests: draws what `cam` sees into a w x h image (0xAARRGGBB) without a window.
-render_to_pixels :: proc(cam: ^Node, w, h: int) -> []u32 {
+// For tests: draws what `cam` sees into a w x h image (0xAARRGGBB) without a window. card = the graphics card does it; nil = there is none.
+render_to_pixels :: proc(cam: ^Node, w, h: int, card := false) -> []u32 {
 	r3d_ensure(w, h)
 	scene := extract_render_scene(cam)
+	if card { return gl_to_pixels(&scene, w, h, r3d.color) ? r3d.color : nil }
 	raster_scene(&scene)
 	return r3d.color
 }

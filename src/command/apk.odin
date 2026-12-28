@@ -103,8 +103,7 @@ make_apk :: proc(x: ^Export) -> bool {
 	signed := fmt.tprintf("%s/signed%s", desk, ext)
 	if x.shop { sign_aab(key, unsigned, signed) or_return } else { sign_apk(tools.apksigner, key, unsigned, signed) or_return }
 	path := fmt.tprintf("%s/%s%s", x.out, x.name, ext)
-	os.remove(path)
-	if err := os.rename(signed, path); err != nil { fmt.eprintfln("%s cannot be written (%v)", path, err); return false }
+	if !engine.move_file(signed, path) { fmt.eprintfln("%s cannot be written: is it being used?", path); return false }
 	done(x, path, fmt.tprintf("\n  it is called %s for Android, version %s (%d), and it is signed with %s", id, x.project.version, x.project.version_code,
 		key.own ? fmt.tprintf("your key '%s'", key.name) : "the key for trying things"))
 	if x.shop {

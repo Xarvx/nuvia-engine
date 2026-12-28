@@ -1,5 +1,6 @@
 package tests
 
+import "core:fmt"
 import "core:os"
 import "core:testing"
 import SDL "vendor:sdl2"
@@ -421,6 +422,38 @@ a_mirrored_solid :: proc(t: ^testing.T) {
 				testing.expectf(t, different(as_it_is, look(cam, solid, way, {1, 1, 1})) <= SIDE / 16, "a %v with scale = %v", shape, way)
 				testing.expectf(t, different(as_it_is, look(cam, solid, {1, 1, 1}, way)) <= SIDE / 16, "a %v with size = %v", shape, way)
 			}
+		}
+	})
+}
+
+// The processor and the graphics card have the same formulas written twice. Where there is no card there is nothing to compare.
+@(test)
+the_card_draws_the_same :: proc(t: ^testing.T) {
+	with_game(t, proc(t: ^testing.T) {
+		defer engine.gl_close()
+		engine.g.edit_mode, engine.g.antialias = true, true // no scripts
+		COLUMNS, ROWS :: 320, 200
+		for name in ([]string{"stage3d", "lamps3d", "models3d", "animation3d", "face3d", "physics3d", "sparks"}) {
+			engine.vfs_mount_dir(fmt.tprintf("examples/%s", name))
+			engine.scenes_forget()
+			scene, why := engine.load_scene(name == "sparks" ? "level.nscn" : "main.nscn")
+			if !testing.expectf(t, scene != nil, "%s: %s", name, why) { continue }
+			engine.node_add_child(engine.g.root, scene)
+			defer engine.node_destroy(scene)
+			cam := engine.find_camera3d()
+			if !testing.expectf(t, cam != nil, "%s has no camera", name) { continue }
+			ours := make([]u32, COLUMNS * ROWS, context.temp_allocator)
+			copy(ours, engine.render_to_pixels(cam, COLUMNS, ROWS))
+			theirs := engine.render_to_pixels(cam, COLUMNS, ROWS, card = true)
+			if theirs == nil { return }
+			sum, other: int
+			for c, i in ours {
+				most := 0
+				for shift in ([]u32{0, 8, 16}) { d := abs(int(c >> shift & 255) - int(theirs[i] >> shift & 255)); sum += d; most = max(most, d) }
+				if most > 40 { other += 1 } // the edges are smoothed in another way
+			}
+			apart, part := f32(sum) / (3 * COLUMNS * ROWS), 100 * f32(other) / (COLUMNS * ROWS)
+			testing.expectf(t, apart < 1.5 && part < 1.5, "%s: %.2f of 255 apart, and %.2f %% of the pixels are others", name, apart, part)
 		}
 	})
 }

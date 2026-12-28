@@ -5,8 +5,50 @@ import "core:os"
 import "core:strings"
 import "core:sync"
 import "core:testing"
+import "core:thread"
+import "core:time"
 import "../src/engine"
 import ks "../src/kscript"
+
+// On Windows a file can be neither moved nor removed while somebody reads it: an antivirus, or the editor what a game says.
+@(test)
+a_file_that_somebody_reads :: proc(t: ^testing.T) {
+	DIR :: "build/read_files"
+	os.make_directory_all(DIR)
+	defer os.remove_all(DIR)
+	Reader :: struct { path: string, has: sync.Sema }
+	while_read :: proc(what: proc() -> bool) -> bool {
+		_ = os.write_entire_file(DIR + "/a.txt", "old")
+		r := Reader{path = DIR + "/a.txt"}
+		reader := thread.create_and_start_with_poly_data(&r, proc(r: ^Reader) {
+			f, err := os.open(r.path)
+			sync.sema_post(&r.has)
+			time.sleep(6 * time.Millisecond)
+			if err == nil { os.close(f) }
+		})
+		sync.sema_wait(&r.has)
+		done := what()
+		thread.join(reader)
+		thread.destroy(reader)
+		return done
+	}
+	is :: proc(path: string) -> string { data, _ := os.read_entire_file(path, context.temp_allocator); return string(data) }
+
+	testing.expect(t, while_read(proc() -> bool { return engine.write_file_whole(DIR + "/a.txt", transmute([]u8)string("new")) }))
+	testing.expect_value(t, is(DIR + "/a.txt"), "new")
+	testing.expect(t, while_read(proc() -> bool { return engine.move_file(DIR + "/a.txt", DIR + "/b.txt") }))
+	testing.expect(t, is(DIR + "/b.txt") == "old" && !os.exists(DIR + "/a.txt"))
+	_ = os.write_entire_file(DIR + "/b.txt", "another")
+	testing.expect(t, while_read(proc() -> bool { return engine.copy_file_whole(DIR + "/b.txt", DIR + "/a.txt") }))
+	testing.expect_value(t, is(DIR + "/a.txt"), "another")
+	testing.expect(t, while_read(proc() -> bool { return engine.remove_file(DIR + "/a.txt") }))
+	testing.expect(t, !os.exists(DIR + "/a.txt") && !os.exists(DIR + "/a.txt.new"))
+
+	// one that is not there is not waited for
+	start := time.tick_now()
+	testing.expect(t, !engine.remove_file(DIR + "/a.txt") && !engine.move_file(DIR + "/a.txt", DIR + "/c.txt"))
+	testing.expect(t, time.tick_since(start) < 10 * time.Millisecond)
+}
 
 @(test)
 save_and_pause :: proc(t: ^testing.T) {

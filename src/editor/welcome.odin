@@ -133,6 +133,7 @@ welcome_run :: proc(exe_path: string) {
 		welcome_frame()
 		selftest_after_frame()
 	}
+	hand_over()
 }
 
 // As it is on disk. There is always a chosen one, so that Enter opens the last project.
