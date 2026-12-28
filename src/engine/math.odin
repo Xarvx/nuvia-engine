@@ -16,6 +16,7 @@ Transform2D :: struct {
 TRANSFORM_IDENTITY :: Transform2D{x = {1, 0}, y = {0, 1}, o = {0, 0}}
 
 transform_from :: proc(pos: Vec2, rot: f32, scale: Vec2) -> Transform2D {
+	if rot == 0 { return {x = {scale.x, 0}, y = {0, scale.y}, o = pos} } // most nodes
 	c, s := math.cos(rot), math.sin(rot)
 	return Transform2D{x = {c * scale.x, s * scale.x}, y = {-s * scale.y, c * scale.y}, o = pos}
 }

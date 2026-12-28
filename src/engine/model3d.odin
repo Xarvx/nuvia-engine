@@ -20,7 +20,7 @@ Image3 :: struct {
 	levels: [dynamic]Image_Level,
 	cutout: bool,        // has see-through pixels (alpha < 50% is not drawn)
 	file:   string,      // where it came from ("" = inside a model)
-	gl:     u32,         // OpenGL texture, made on first use (render_gl.odin)
+	gl:     GL_Image,    // made on first use (render_gl.odin)
 }
 Image_Level :: struct { w, h: int, px: []u32 } // 0xAABBGGRR, as decoded
 

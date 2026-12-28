@@ -322,27 +322,24 @@ tm_draw :: proc(t: Transform2D, n: ^Node) {
 	x1, y1 := int(math.floor(clamp(hi.x, -FAR, FAR))), int(math.floor(clamp(hi.y, -FAR, FAR)))
 
 	tex := n.texture
-	handle := tex != nil ? tex.handle : nil
 	cols := tm_columns(n)
 	uv: Vec2 = {1, 1}
 	if tex != nil && tex.size.x > 0 && tex.size.y > 0 { uv = ts / tex.size }
 	tint := draw_color(n.color)
 	right, down := transform_xform_basis(t, {ts.x, 0}), transform_xform_basis(t, {0, ts.y})
 
-	corner :: proc(p, uv: Vec2, col: SDL.Color) -> SDL.Vertex { return {position = {p.x, p.y}, color = col, tex_coord = {uv.x, uv.y}} }
-	QUADS :: 2048 // in each call
-	verts := make([dynamic]SDL.Vertex, 0, min(n.tiles.count, QUADS) * 4, context.temp_allocator)
-	flush :: proc(verts: ^[dynamic]SDL.Vertex, handle: ^SDL.Texture) {
-		if len(verts) == 0 { return }
-		quads := len(verts) / 4
-		SDL.RenderGeometry(g.renderer, handle, raw_data(verts^), i32(len(verts)), raw_data(quad_indices(quads)), i32(quads * 6))
-		clear(verts)
-	}
+	corner :: proc(p, uv: Vec2, col: SDL.Color) -> SDL.Vertex { return {{p.x, p.y}, col, {uv.x, uv.y}} }
 	for b in tile_blocks(&n.tiles) {
 		at := b.at * TILE_BLOCK
 		if at.x > x1 || at.y > y1 || at.x + TILE_BLOCK <= x0 || at.y + TILE_BLOCK <= y0 { continue }
-		for y in max(y0 - at.y, 0) ..= min(y1 - at.y, TILE_BLOCK - 1) {
-			for x in max(x0 - at.x, 0) ..= min(x1 - at.x, TILE_BLOCK - 1) {
+		from, to := [2]int{max(x0 - at.x, 0), max(y0 - at.y, 0)}, [2]int{min(x1 - at.x, TILE_BLOCK - 1), min(y1 - at.y, TILE_BLOCK - 1)}
+		quads := 0
+		for y in from.y ..= to.y { for x in from.x ..= to.x { if b.ids[y][x] >= 0 { quads += 1 } } }
+		if quads == 0 { continue }
+		v, index, first := batch_add(tex, quads * 4, quads * 6)
+		quads_index(index, first)
+		for y in from.y ..= to.y {
+			for x in from.x ..= to.x {
 				id := int(b.ids[y][x])
 				if id < 0 { continue }
 				col := tint
@@ -353,10 +350,10 @@ tm_draw :: proc(t: Transform2D, n: ^Node) {
 					col = SDL.Color{u8(60 + (id * 53) % 180), u8(60 + (id * 97) % 180), u8(60 + (id * 31) % 180), 255}
 				}
 				p := transform_xform(t, Vec2{f32(at.x + x), f32(at.y + y)} * ts)
-				append(&verts, corner(p, a, col), corner(p + right, a + {uv.x, 0}, col), corner(p + right + down, a + uv, col), corner(p + down, a + {0, uv.y}, col))
-				if len(verts) == QUADS * 4 { flush(&verts, handle) }
+				v[0], v[1], v[2], v[3] = corner(p, a, col), corner(p + right, a + {uv.x, 0}, col), corner(p + right + down, a + uv, col), corner(p + down, a + {0, uv.y}, col)
+				v = v[4:]
 			}
 		}
 	}
-	flush(&verts, handle)
+	batch_done()
 }

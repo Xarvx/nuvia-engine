@@ -173,7 +173,7 @@ rig_skin :: proc(r: ^Rig, locals: []Local3, from_pos, from_nrm, pos, nrm: []Vec3
 		for c in 0 ..< 4 { job.bones[i][c] = F4{m[0, c], m[1, c], m[2, c], 0} }
 	}
 	blocks := (len(pos) + SKIN_BLOCK - 1) / SKIN_BLOCK
-	if len(pos) < 2000 { skin_blocks(&job, 0, blocks) } else { parallel_rows(blocks, rawptr(&job), skin_blocks) }
+	if len(pos) < 2000 { skin_blocks(&job, 0, blocks) } else { in_parallel(blocks, rawptr(&job), skin_blocks) }
 }
 
 @(private = "file")

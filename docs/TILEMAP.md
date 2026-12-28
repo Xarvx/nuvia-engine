@@ -1,6 +1,6 @@
 # TileMap
 
-Rejilla de baldosas tomadas de una hoja de tiles. Un tile `id` es la celda `id` de la hoja (por filas, celdas de `tile_size` píxeles). Las celdas son dispersas y admiten coordenadas negativas; `-1` o ausente = vacío. Se dibuja en una sola llamada por TileMap.
+Rejilla de baldosas tomadas de una hoja de tiles. Un tile `id` es la celda `id` de la hoja (por filas, celdas de `tile_size` píxeles). Las celdas son dispersas y admiten coordenadas negativas; `-1` o ausente = vacío. Solo se dibujan las casillas que asoman en la pantalla: el tamaño del mapa no importa.
 
 ```
 [TileMap] Level
@@ -34,4 +34,4 @@ Selecciona el TileMap y usa la herramienta **Paint** (botón o tecla `B`): clic/
 
 ## Estado
 
-Verificado en Windows (`examples/tilemap`): dibujo con los ids correctos (captura), suelo y muro de tiles sólidos, `set_cell/get_cell/world_to_map`, pintado y guardado desde el editor con recarga correcta. Límites: sin selector visual de tiles (se elige el id numérico), sin capas, sin autotiling, sin culling (un TileMap enorme se dibuja entero).
+Verificado en Windows (`examples/tilemap`): dibujo con los ids correctos (captura), suelo y muro de tiles sólidos, `set_cell/get_cell/world_to_map`, pintado y guardado desde el editor con recarga correcta. Límites: sin selector visual de tiles (se elige el id numérico), sin capas, sin autotiling.

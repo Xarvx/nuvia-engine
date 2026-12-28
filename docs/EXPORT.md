@@ -26,7 +26,7 @@ Las plantillas se publican como assets de las *releases* de <https://github.com/
 | `package` | Identificador (Android `applicationId`, macOS `CFBundleIdentifier`). Por defecto `dev.nuvia.<nombre>` |
 | `version`, `version_code` | Versión visible y entera (Android `versionName/versionCode`) |
 | `orientation` | `landscape`, `portrait`, `auto`; si falta se deduce de `width/height` |
-| `max_fps` | Tope de fotogramas. **Android: 60 por defecto** (pantallas de 120 Hz gastarían batería sin ganancia); `0` = solo vsync |
+| `max_fps` | Tope de fotogramas. **Android: 60 por defecto** (pantallas de 120 Hz gastarían batería sin ganancia); `0` = las que dé la pantalla |
 
 ## Estado verificado
 

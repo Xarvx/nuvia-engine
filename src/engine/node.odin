@@ -72,12 +72,25 @@ kind_hint :: proc(name: string) -> string {
 // Every node type shares this struct (data-oriented: fields unused by a kind are ignored). What scripts and scenes see of it
 // is in props.odin.
 Node :: struct {
-	name:     string,
+	// What every frame looks at in every node goes first and together: memory comes in pieces of 64 bytes, and it is slow.
 	kind:     Node_Kind,
+	visible:  bool,
+	freed:    bool,           // queue_free'd: nobody sees it, and it goes away at the end of the frame
+	in_tree:  bool,
+	while_paused: bool,       // goes on (its children too) while Game.paused
+	centered: bool,           // Sprite2D
 	parent:   ^Node,
+	position: Vec2,           // 2D nodes
+	rotation: f32,            // degrees
+	scale:    Vec2,
+	z_index:  int,
+	size:     Vec2,           // of a ColorRect, a Shape2D... (a Sprite2D uses the one of its texture unless set)
+	color:    Color,          // ... or what tints its picture
+	texture:  ^Texture,
+
+	name:     string,
 	children: [dynamic]^Node,
 	native:   ks.Native,      // bridge to KScript (native.instance = attached script)
-	in_tree:  bool,
 	ready:    bool,
 	script_path: string,      // attached .ks (kept even in edit mode, where it is not instantiated)
 	script_vars: map[string]string, // @export values set in the scene: variable name -> KScript expression text
@@ -85,33 +98,18 @@ Node :: struct {
 	from:     ^Node,          // editor: the node with `scene_path` whose file has this one; nil = it is of the scene being edited
 	lost:     [dynamic]string, // editor: lines of its scene that mean nothing now ("speed = 3"), kept for when they do
 	autoload: bool,           // project autoload (Globals-style): survives change_scene
-	freed:    bool,           // queue_free'd: nobody sees it, and it goes away at the end of the frame
 	levels:   int,            // of nodes inside it, itself included, at most (see node_add_child)
 
-	// Node2D
-	position: Vec2,
-	rotation: f32,            // degrees
-	scale:    Vec2,
-	visible:  bool,
-	while_paused: bool,       // goes on (its children too) while Game.paused
 	locked:   bool,           // editor only: cannot be picked or dragged in the viewport
-	z_index:  int,
-
-	// ColorRect / Sprite2D
-	size:     Vec2,           // ColorRect size (Sprite2D uses the texture size unless set)
-	color:    Color,          // ColorRect colour / Sprite2D modulate
-	texture:  ^Texture,
-	centered: bool,
-	no_translate: bool, // Label / TouchButton: show `text` as it is instead of looking it up in the language tables
-
-	// Camera2D
-	zoom:     f32,
+	zoom:     f32,            // Camera2D
 
 	// Label
+	no_translate: bool, // also TouchButton: show `text` as it is instead of looking it up in the language tables
 	text:      string,
 	font_path: string,  // "" = built-in font
 	font_size: int,
 	align:     Text_Align,
+	written:   ^Written, // runtime: its letters in their places (font.odin)
 
 	// Walker2D (runtime only, not serialised)
 	velocity:   Vec2,
@@ -197,7 +195,8 @@ Node :: struct {
 	// 2D shape (shapes2d.odin): Shape2D, Zone2D and the body of a ColorRect / Sprite2D; `size` and `color` are shared
 	outline:     Outline2D,
 	points:      [dynamic]Vec2, // polygon corners, in the user's axes
-	outline_rev: int,           // bumped when the points change (Physics2D rebuilds the body)
+	outline_rev: int,           // goes up when they change
+	cut:         ^Cut,          // runtime: the polygon in triangles, to draw it (shapes2d.odin)
 	outline_err: bool,          // runtime: already warned about a bad outline
 }
 
@@ -280,6 +279,8 @@ node_finalize :: proc(self: ^ks.Native) {
 	tiles_clear(&n.tiles)
 	delete(n.solid_ids)
 	delete(n.points)
+	label_free(n)
+	cut_free(n)
 	free(n)
 }
 

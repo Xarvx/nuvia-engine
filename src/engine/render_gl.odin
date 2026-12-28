@@ -1,26 +1,29 @@
 package engine
 
 import "core:fmt"
-import "core:math"
-import "core:os"
+import "core:simd"
 import "core:strings"
 import gl "vendor:OpenGL"
 import SDL "vendor:sdl2"
 
-// GPU backend for the 3D view (docs/RENDER.md, phase 1). It consumes the same `Render_Scene` as the software
-// rasterizer and uses the same formulas (Gouraud lighting + toon bands + fog in the vertex shader, sky gradient as a
-// full-screen quad), so both backends look alike.
+// The 3D view drawn by the graphics card (docs/RENDER.md). It takes the same `Render_Scene` as the software renderer and uses the
+// same formulas (light and fog in the corners, toon bands, the sky as a rectangle at the back), so both look alike.
 //
-// How it shares the window with the 2D renderer: `renderer = "gl"` makes SDL_Renderer use its OpenGL driver, so the
-// 2D keeps working untouched and there is a GL context current. For the 3D we flush SDL's queue, draw into our own
-// (multisampled) framebuffer, read it back into the same texture the software path uses and restore the GL state we
-// touched. The readback costs a little per frame but keeps this independent of SDL_Renderer's internal state;
-// binding the texture directly (SDL_GL_BindTexture) is the next optimisation.
+// How it shares the window with the 2D: `renderer = "gl"` makes SDL_Renderer use its OpenGL driver, so there is a GL context and
+// the 2D does not notice. For the 3D what SDL has waiting is sent, the scene is drawn in a framebuffer of ours (with 4 samples
+// per pixel when it can), which ends in a texture of SDL that is shown like any other, and what was touched of the state of GL is
+// left as it was.
 //
-// Status: verified on Windows (OpenGL driver, GLSL 1.20) and on an Android phone (OpenGL ES 3.2). ES 2 devices, Linux and
-// macOS: not verified.
+// Verified on Windows (OpenGL, GLSL 1.20) and on an Android phone (OpenGL ES 3.2). ES 2 devices, Linux and macOS: not verified.
 
-GL_Mesh :: struct { vbo, ebo: u32, count: i32 }
+// What is in the graphics card says for which opening of it: when everything is lost (renderer_again), it is made again on its
+// next use, and a name of before is never used for something else.
+GL_Mesh  :: struct { vbo, ebo: u32, count: i32, opening: int }
+GL_Image :: struct { name: u32, opening: int }
+@(private = "file") gl_opening: int
+
+@(private)
+gl_forget :: proc() { glr = {}; gl_opening += 1 }
 
 GL_Locs :: struct {
 	model, nrm, vp, campos, back, color, sun_dir, sun_col, sky_top, sky_bot, ambient, fog, bands, glow: i32,
@@ -47,6 +50,7 @@ GLR :: struct {
 	// offscreen target (resized on demand)
 	w, h: int,
 	samples: i32,
+	no_msaa: bool,      // this GPU cannot
 	fbo_ms, rb_color, rb_depth: u32,
 	fbo_res, tex_res, rb_depth_res: u32,
 	tex: ^SDL.Texture, // SDL texture the result is drawn into (shown with RenderCopyEx; no CPU readback)
@@ -334,12 +338,12 @@ gl_backend_ready :: proc() -> bool {
 gl_target :: proc(w, h: int, msaa: bool) {
 	if glr.w == w && glr.h == h && (glr.samples > 0) == msaa && glr.fbo_res != 0 { return }
 	if glr.fbo_res != 0 {
-		gl.DeleteFramebuffers(1, &glr.fbo_ms); gl.DeleteFramebuffers(1, &glr.fbo_res)
-		gl.DeleteRenderbuffers(1, &glr.rb_color); gl.DeleteRenderbuffers(1, &glr.rb_depth); gl.DeleteRenderbuffers(1, &glr.rb_depth_res)
+		if glr.fbo_ms != glr.fbo_res { gl.DeleteFramebuffers(1, &glr.fbo_ms); gl.DeleteRenderbuffers(1, &glr.rb_color); gl.DeleteRenderbuffers(1, &glr.rb_depth) }
+		gl.DeleteFramebuffers(1, &glr.fbo_res); gl.DeleteRenderbuffers(1, &glr.rb_depth_res)
 	}
 	glr.w, glr.h = w, h
 	glr.samples = msaa ? 4 : 0
-	// resolve target (single sample) = what we read back
+	// where the samples are put together: what is shown
 	if glr.tex != nil { SDL.DestroyTexture(glr.tex) }
 	glr.tex = SDL.CreateTexture(g.renderer, GL_TEX_FORMAT, .TARGET, i32(w), i32(h))
 	SDL.SetTextureScaleMode(glr.tex, .Linear)
@@ -367,8 +371,10 @@ gl_target :: proc(w, h: int, msaa: bool) {
 		gl.FramebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, glr.rb_color)
 		gl.FramebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, glr.rb_depth)
 		if gl.CheckFramebufferStatus(gl.FRAMEBUFFER) != gl.FRAMEBUFFER_COMPLETE {
-			fmt.eprintln("gl: multisampled framebuffer unavailable, edges are not smoothed")
+			fmt.eprintln("gl: this GPU cannot smooth the edges")
+			glr.no_msaa = true
 			glr.samples = 0
+			gl.DeleteFramebuffers(1, &glr.fbo_ms); gl.DeleteRenderbuffers(1, &glr.rb_color); gl.DeleteRenderbuffers(1, &glr.rb_depth)
 			glr.fbo_ms = glr.fbo_res
 		}
 	} else {
@@ -380,6 +386,7 @@ gl_target :: proc(w, h: int, msaa: bool) {
 @(private)
 gl_mesh :: proc(m: ^Mesh) -> GL_Mesh {
 	gm := &m.gpu
+	if gm.opening != gl_opening { gm^ = {opening = gl_opening} }
 	if m.base != nil { // a Pose: its own vertices, the triangles of the model
 		base := gl_mesh(m.base)
 		gm.ebo, gm.count = base.ebo, base.count
@@ -406,9 +413,10 @@ gl_mesh :: proc(m: ^Mesh) -> GL_Mesh {
 // Binds a picture to the active texture unit, uploading it the first time.
 @(private)
 gl_image :: proc(img: ^Image3) {
-	if img.gl != 0 { gl.BindTexture(gl.TEXTURE_2D, img.gl); return }
-	gl.GenTextures(1, &img.gl)
-	gl.BindTexture(gl.TEXTURE_2D, img.gl)
+	if img.gl.name != 0 && img.gl.opening == gl_opening { gl.BindTexture(gl.TEXTURE_2D, img.gl.name); return }
+	img.gl.opening = gl_opening
+	gl.GenTextures(1, &img.gl.name)
+	gl.BindTexture(gl.TEXTURE_2D, img.gl.name)
 	align, row: i32 // SDL leaves its own row length here
 	gl.GetIntegerv(gl.UNPACK_ALIGNMENT, &align); gl.PixelStorei(gl.UNPACK_ALIGNMENT, 4)
 	if !glr.es2 { gl.GetIntegerv(gl.UNPACK_ROW_LENGTH, &row); gl.PixelStorei(gl.UNPACK_ROW_LENGTH, 0) }
@@ -422,7 +430,7 @@ gl_image :: proc(img: ^Image3) {
 		w, h := min(up(top.w), int(glr.max_tex)), min(up(top.h), int(glr.max_tex))
 		px := make([]u32, w * h)
 		defer delete(px)
-		for y in 0 ..< h { for x in 0 ..< w { px[y * w + x] = image_at(top, (f32(x) + 0.5) / f32(w), (f32(y) + 0.5) / f32(h)) } }
+		for y in 0 ..< h { for x in 0 ..< w { px[y * w + x] = simd.extract(texels(&top, F8((f32(x) + 0.5) / f32(w)), F8((f32(y) + 0.5) / f32(h))), 0) } }
 		gl.TexImage2D(gl.TEXTURE_2D, 0, gl.RGBA, i32(w), i32(h), 0, gl.RGBA, gl.UNSIGNED_BYTE, raw_data(px))
 		gl.GenerateMipmap(gl.TEXTURE_2D)
 	} else {
@@ -434,12 +442,14 @@ gl_image :: proc(img: ^Image3) {
 
 @(private)
 gl_pose_free :: proc(m: ^Mesh) {
-	if m.gpu.vbo != 0 { gl.DeleteBuffers(1, &m.gpu.vbo); m.gpu = {} }
+	if m.gpu.vbo != 0 && m.gpu.opening == gl_opening { gl.DeleteBuffers(1, &m.gpu.vbo) }
+	m.gpu = {}
 }
 
 @(private)
 gl_image_free :: proc(img: ^Image3) {
-	if img.gl != 0 { gl.DeleteTextures(1, &img.gl); img.gl = 0 }
+	if img.gl.name != 0 && img.gl.opening == gl_opening { gl.DeleteTextures(1, &img.gl.name) }
+	img.gl = {}
 }
 
 // Scale and offset from (right, up, dir) coordinates to texels and to heights 0..1 (casters use 0.02..0.98).
@@ -554,7 +564,7 @@ gl_shadow_pass :: proc(scene: ^Render_Scene, s: ^Shadow_View) -> bool {
 	gl.Uniform3f(L.d_org, add.x, add.y, add.z)
 	gl.Uniform2f(L.d_range, 1 / s.size, 0)
 	for &m in scene.meshes {
-		if !mesh_casts_shadow(&m) { continue }
+		if !m.casts { continue }
 		model := gl_model_matrix(&m)
 		gm := gl_mesh(m.mesh)
 		gl.UniformMatrix4fv(L.d_model, 1, false, &model[0, 0])
@@ -585,7 +595,7 @@ render_gl :: proc(scene: ^Render_Scene, dst: ^SDL.Rect, dst_w, dst_h: int, scale
 	cc: [4]f32
 	gl.GetFloatv(gl.COLOR_CLEAR_VALUE, &cc[0])
 
-	gl_target(w, h, scene.antialias && !glr.es2 && gl.BlitFramebuffer != nil && gl.RenderbufferStorageMultisample != nil) // MSAA needs GL 3.0 / ES 3.0
+	gl_target(w, h, scene.antialias && !glr.no_msaa && !glr.es2 && gl.BlitFramebuffer != nil && gl.RenderbufferStorageMultisample != nil) // MSAA needs GL 3.0 / ES 3.0
 	gl.BindFramebuffer(gl.FRAMEBUFFER, glr.fbo_ms)
 	if status := gl.CheckFramebufferStatus(gl.FRAMEBUFFER); status != gl.FRAMEBUFFER_COMPLETE {
 		fmt.eprintfln("note: this GPU cannot draw the 3D view (framebuffer status 0x%x); using the software renderer", status)
@@ -594,9 +604,10 @@ render_gl :: proc(scene: ^Render_Scene, dst: ^SDL.Rect, dst_w, dst_h: int, scale
 		gl.BindTexture(gl.TEXTURE_2D, u32(prev_tex))
 		return false
 	}
-	shadow := fit_shadow(scene, f32(w) / f32(h), SHADOW_SIZE_GL)
+	cam := view_of(&scene.camera, w, h)
+	shadow := fit_shadow(scene, cam.aspect, SHADOW_SIZE_GL)
 	if shadow.on { shadow.on = gl_shadow_pass(scene, &shadow) }
-	lamp_maps_on := choose_shadow_lamps(scene, f32(w) / f32(h)) > 0
+	lamp_maps_on := choose_shadow_lamps(scene, cam.aspect) > 0
 	if lamp_maps_on && !gl_lamp_pass(scene) { lamp_maps_on = false; for &lamp in scene.lamps { lamp.slot = -1 } }
 	gl.BindFramebuffer(gl.FRAMEBUFFER, glr.fbo_ms)
 	gl.Viewport(0, 0, i32(w), i32(h))
@@ -618,12 +629,7 @@ render_gl :: proc(scene: ^Render_Scene, dst: ^SDL.Rect, dst_w, dst_h: int, scale
 	gl.DrawArrays(gl.TRIANGLE_STRIP, 0, 4)
 
 	// camera
-	cg := scene.camera.world
-	pos, right, up, back := mat_col(cg, 3), vnorm(mat_col(cg, 0)), vnorm(mat_col(cg, 1)), vnorm(mat_col(cg, 2))
-	fcl := 1 / math.tan(clamp(scene.camera.fov, 5, 170) * DEG * 0.5)
-	near := max(scene.camera.near, 0.001)
-	far := max(scene.camera.far, near + 1)
-	aspect := f32(w) / f32(h)
+	pos, right, up, back, near, far := cam.pos, cam.right, cam.up, cam.back, cam.near, cam.far
 	view := Mat4{
 		right.x, right.y, right.z, -vdot(right, pos),
 		up.x, up.y, up.z, -vdot(up, pos),
@@ -631,8 +637,8 @@ render_gl :: proc(scene: ^Render_Scene, dst: ^SDL.Rect, dst_w, dst_h: int, scale
 		0, 0, 0, 1,
 	}
 	proj := Mat4{
-		fcl / aspect, 0, 0, 0,
-		0, fcl, 0, 0,
+		cam.f / cam.aspect, 0, 0, 0,
+		0, cam.f, 0, 0,
 		0, 0, (far + near) / (near - far), 2 * far * near / (near - far),
 		0, 0, -1, 0,
 	}
@@ -683,12 +689,20 @@ render_gl :: proc(scene: ^Render_Scene, dst: ^SDL.Rect, dst_w, dst_h: int, scale
 	gl.ActiveTexture(pic_unit)
 	gl.Uniform1i(L.lamp_map, i32(pic_unit + 1 - gl.TEXTURE0))
 	gl.Uniform3f(L.lamp_info, LAMP_MAP_GL, 1.0 / (LAMP_MAP_GL * 6), 1.0 / (LAMP_MAP_GL * 4))
+	bound: ^Mesh // the one whose vertices are in use: many nodes have the same
 	for &m in scene.meshes {
-		gl_mesh(m.mesh)
+		if !box_in_view(&m, &cam) { continue }
+		if m.mesh != bound {
+			bound = m.mesh
+			gl_mesh(m.mesh)
+			gl.VertexAttribPointer(0, 3, gl.FLOAT, false, 32, 0)
+			gl.VertexAttribPointer(1, 3, gl.FLOAT, false, 32, 12)
+			gl.VertexAttribPointer(2, 2, gl.FLOAT, false, 32, 24)
+		}
 		gmat := m.world
 		sz := m.size
 		model := gl_model_matrix(&m)
-		lamps: [MAX_LAMPS]Render_Lamp
+		lamps: [MAX_LAMPS]^Render_Lamp
 		count := mesh_lamps(scene, &m, &lamps)
 		gl.Uniform1f(L.lamps, f32(count))
 		if count > 0 {
@@ -711,9 +725,6 @@ render_gl :: proc(scene: ^Render_Scene, dst: ^SDL.Rect, dst_w, dst_h: int, scale
 		gl.UniformMatrix3fv(L.nrm, 1, false, &nm[0, 0])
 		gl.Uniform2f(L.repeat, m.repeat.x, m.repeat.y)
 		gl.Uniform1f(L.glow, m.glow)
-		gl.VertexAttribPointer(0, 3, gl.FLOAT, false, 32, 0)
-		gl.VertexAttribPointer(1, 3, gl.FLOAT, false, 32, 12)
-		gl.VertexAttribPointer(2, 2, gl.FLOAT, false, 32, 24)
 		for part in m.mesh.parts {
 			col := m.color * part.color
 			gl.Uniform3f(L.color, col.x, col.y, col.z)
@@ -755,6 +766,5 @@ render_gl :: proc(scene: ^Render_Scene, dst: ^SDL.Rect, dst_w, dst_h: int, scale
 	gl.ClearColor(cc[0], cc[1], cc[2], cc[3])
 
 	SDL.RenderCopyEx(g.renderer, glr.tex, nil, dst, 0, nil, .VERTICAL) // GL rows are bottom-up
-	_ = os.args
 	return true
 }

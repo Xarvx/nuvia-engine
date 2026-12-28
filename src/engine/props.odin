@@ -578,7 +578,7 @@ set_texture_repeat :: proc(n: ^Node, v: ks.Value) -> string {
 
 @(private = "file")
 label_text_size :: proc(n: ^Node) -> ks.Value {
-	return layout_text(get_font(n.font_path, n.font_size), display_text(n), n.align, n.size.x).size
+	return label_text(n).size
 }
 
 texts_value :: proc(texts: []string) -> ks.Value {

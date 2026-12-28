@@ -1,11 +1,10 @@
 package engine
 
-
 // The seam between the scene tree and the 3D renderers.
 //
 // A renderer never walks the node tree: each frame `extract_render_scene` reduces the tree to a plain description
-// (camera, light, sky, list of mesh instances) and a backend draws that. Today the only backend is the software
-// rasterizer (render3d.odin); a GPU backend will consume the very same description (docs/RENDER.md).
+// (camera, light, sky, list of mesh instances), and that is what is drawn: by the processor (raster3d.odin) or by the graphics
+// card (render_gl.odin). See docs/RENDER.md.
 
 Lighting :: struct {
 	sun_dir:   Vec3,  // direction TOWARDS the sun
@@ -32,6 +31,7 @@ Render_Mesh :: struct {
 	size:  Vec3,   // multiplies the mesh on top of `world`
 	color: Vec3,
 	glow:  f32,    // light of its own
+	casts: bool,   // its shadow of the sun may be seen (fit_shadow)
 }
 
 Render_Scene :: struct {
@@ -93,19 +93,27 @@ extract_render_scene :: proc(cam: ^Node) -> Render_Scene {
 		lamps = make([dynamic]Render_Lamp, context.temp_allocator),
 		antialias = g.antialias,
 	}
-	extract_meshes(g.root, &s, true)
+	Spot :: struct { m: Mat4, shown: bool } // where it is; and whether it and all that holds it are visible
+	all := lists_now().deep[:]
+	spots := make([]Spot, len(all), context.temp_allocator)
+	for h, i in all {
+		n, spot := h.node, &spots[i]
+		if !n.visible || (h.from >= 0 && !spots[h.from].shown) { continue }
+		spot.shown = true
+		if !is_3d(n) { continue }
+		spot.m = node_local_matrix3(n)
+		if h.from >= 0 && is_3d(all[h.from].node) {
+			up := spots[h.from].m
+			if n.bone != "" { if b, found := bone_matrix(n); found { up = up * b } }
+			spot.m = up * spot.m
+		}
+		#partial switch n.kind {
+		case .Mesh3D:
+			append(&s.meshes, Render_Mesh{mesh = node_mesh(n), flat = n.model == nil && n.shape == .Plane, image = texture_image3(n.texture), repeat = n.texture_repeat, world = spot.m, size = n.size3, color = {n.color.r, n.color.g, n.color.b}, glow = n.glow})
+		case .Lamp3D:
+			if n.energy <= 0 || n.radius <= 0 { continue }
+			append(&s.lamps, Render_Lamp{pos = mat_col(spot.m, 3), color = Vec3{n.color.r, n.color.g, n.color.b} * n.energy, reach = n.radius, shadow = n.shadow, slot = -1})
+		}
+	}
 	return s
-}
-
-@(private)
-extract_meshes :: proc(n: ^Node, s: ^Render_Scene, parent_visible: bool) {
-	vis := parent_visible && n.visible && !n.freed
-	if !vis { return }
-	if n.kind == .Mesh3D {
-		append(&s.meshes, Render_Mesh{mesh = node_mesh(n), flat = n.model == nil && n.shape == .Plane, image = texture_image3(n.texture), repeat = n.texture_repeat, world = node_global_matrix3(n), size = n.size3, color = {n.color.r, n.color.g, n.color.b}, glow = n.glow})
-	}
-	if n.kind == .Lamp3D && n.energy > 0 && n.radius > 0 {
-		append(&s.lamps, Render_Lamp{pos = mat_col(node_global_matrix3(n), 3), color = Vec3{n.color.r, n.color.g, n.color.b} * n.energy, reach = n.radius, shadow = n.shadow, slot = -1})
-	}
-	for c in n.children { extract_meshes(c, s, vis) }
 }

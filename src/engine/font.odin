@@ -158,9 +158,24 @@ fonts_tidy :: proc() {
 	fs.full = false
 	if fs.age > 0 && time.duration_seconds(time.tick_since(fs.forgot)) < 2 { fs.most = min(max(fs.most, SHEETS) + 4, SHEETS_TOP) }
 	fs.forgot = time.tick_now()
+	letters_forget()
+}
+
+// The sheets are empty again: whoever has a letter looks at `age` before using it.
+@(private)
+letters_forget :: proc() {
+	fs := &g.fonts
 	fs.age += 1
 	clear(&fs.rows)
-	for &s in fs.sheets { s.bottom = 0 }
+	for &s in fs.sheets { s.bottom = 0; if s.tex.handle == nil { sheet_open(s.tex) } }
+}
+
+@(private = "file")
+sheet_open :: proc(t: ^Texture) {
+	if g.renderer == nil { return }
+	t.handle = SDL.CreateTexture(g.renderer, .RGBA32, .STATIC, SHEET, SHEET)
+	SDL.SetTextureBlendMode(t.handle, .BLEND)
+	SDL.SetTextureScaleMode(t.handle, .Linear)
 }
 
 // Room for a picture of w x h.
@@ -177,11 +192,7 @@ sheet_place :: proc(w, h: i32) -> (tex: ^Texture, x, y: i32, ok: bool) {
 		if where_ < 0 && len(fs.sheets) < max(fs.most, SHEETS) {
 			t := new(Texture)
 			t.size = {SHEET, SHEET}
-			if g.renderer != nil {
-				t.handle = SDL.CreateTexture(g.renderer, .RGBA32, .STATIC, SHEET, SHEET)
-				SDL.SetTextureBlendMode(t.handle, .BLEND)
-				SDL.SetTextureScaleMode(t.handle, .Linear)
-			}
+			sheet_open(t)
 			where_ = len(fs.sheets)
 			append(&fs.sheets, Sheet{tex = t})
 		}
@@ -423,24 +434,70 @@ layout_text :: proc(font: ^Font, text: string, align: Text_Align, box_w: f32) ->
 	return out
 }
 
-draw_layout :: proc(t: Transform2D, layout: Text_Layout, c: Color) {
-	glyphs := layout.glyphs[:]
-	if len(glyphs) == 0 { return }
+draw_layout :: proc(t: Transform2D, layout: Text_Layout, c: Color) { draw_glyphs(t, layout.glyphs[:], c) }
+
+@(private = "file")
+draw_glyphs :: proc(t: Transform2D, glyphs: []Glyph, c: Color) {
 	col := draw_color(c)
-	verts := make([]SDL.Vertex, len(glyphs) * 4, context.temp_allocator)
-	for q, i in glyphs {
-		at := [4]Vec2{q.p0, {q.p1.x, q.p0.y}, q.p1, {q.p0.x, q.p1.y}}
-		uv := [4]Vec2{q.uv0, {q.uv1.x, q.uv0.y}, q.uv1, {q.uv0.x, q.uv1.y}}
-		for k in 0 ..< 4 {
-			p := transform_xform(t, at[k])
-			verts[i * 4 + k] = {position = {p.x, p.y}, color = col, tex_coord = {uv[k].x, uv[k].y}}
-		}
-	}
-	for first := 0; first < len(glyphs); { // the letters that share a sheet go together
-		tex := glyphs[first].tex
+	for rest := glyphs; len(rest) > 0; { // the letters that share a sheet go together
 		n := 1
-		for first + n < len(glyphs) && glyphs[first + n].tex == tex { n += 1 }
-		SDL.RenderGeometry(g.renderer, tex != nil ? tex.handle : nil, &verts[first * 4], i32(n * 4), raw_data(quad_indices(n)), i32(n * 6))
-		first += n
+		for n < len(rest) && rest[n].tex == rest[0].tex { n += 1 }
+		v, index, first := batch_add(rest[0].tex, n * 4, n * 6)
+		for q, i in rest[:n] {
+			at := [4]Vec2{q.p0, {q.p1.x, q.p0.y}, q.p1, {q.p0.x, q.p1.y}}
+			uv := [4]Vec2{q.uv0, {q.uv1.x, q.uv0.y}, q.uv1, {q.uv0.x, q.uv1.y}}
+			for k in 0 ..< 4 {
+				p := transform_xform(t, at[k])
+				v[i * 4 + k] = {{p.x, p.y}, col, {uv[k].x, uv[k].y}}
+			}
+		}
+		quads_index(index, first)
+		rest = rest[n:]
 	}
+	batch_done()
+}
+
+// ---------------- the text of a Label ----------------
+
+// What it says, with the letters in their places. They are only put there again when something of it is not the same.
+Written :: struct {
+	text:   string,         // ours, like the letters
+	font:   ^Font,
+	age, fallback: int,     // of the letters (Fonts.age, fallback_epoch)
+	align:  Text_Align,
+	width:  f32,
+	glyphs: [dynamic]Glyph,
+	size:   Vec2,           // of the box around the text
+	lo, hi: Vec2,           // the box of the letters: they may come out of the other one
+}
+
+label_text :: proc(n: ^Node) -> ^Written {
+	f, text := get_font(n.font_path, n.font_size), display_text(n)
+	fallback_fonts() // they may be others now: the language changed
+	w := n.written
+	if w == nil { w = new(Written); n.written = w } else if w.font == f && w.age == g.fonts.age && w.fallback == fallback_epoch && w.align == n.align && w.width == n.size.x && w.text == text { return w }
+	l := layout_text(f, text, n.align, n.size.x)
+	if w.text != text { delete(w.text); w.text = strings.clone(text) }
+	w.font, w.age, w.fallback, w.align, w.width, w.size = f, g.fonts.age, fallback_epoch, n.align, n.size.x, l.size
+	clear(&w.glyphs)
+	append(&w.glyphs, ..l.glyphs[:])
+	w.lo, w.hi = {}, {}
+	for q, i in w.glyphs {
+		w.lo = i == 0 ? q.p0 : {min(w.lo.x, q.p0.x), min(w.lo.y, q.p0.y)}
+		w.hi = i == 0 ? q.p1 : {max(w.hi.x, q.p1.x), max(w.hi.y, q.p1.y)}
+	}
+	return w
+}
+
+label_free :: proc(n: ^Node) {
+	if n.written == nil { return }
+	delete(n.written.text)
+	delete(n.written.glyphs)
+	free(n.written)
+	n.written = nil
+}
+
+draw_label :: proc(t: Transform2D, n: ^Node) {
+	if n.text == "" { return }
+	if w := label_text(n); batch_sees_box(t, w.lo, w.hi) { draw_glyphs(t, w.glyphs[:], n.color) }
 }

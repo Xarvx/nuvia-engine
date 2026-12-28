@@ -1,6 +1,8 @@
 package engine
 
+import "base:intrinsics"
 import "core:math"
+import "core:simd"
 
 // Lamps and sun shadows, shared by the software and OpenGL renderers (both use these very formulas; see docs/3D.md).
 //
@@ -49,10 +51,10 @@ shadow_weight :: proc(n_dot_sun: f32) -> f32 {
 }
 
 // Toon steps with soft edges.
-light_bands :: proc(t: f32, bands: int) -> f32 {
+light_bands :: #force_inline proc "contextless" (t: f32, bands: int) -> f32 {
 	if bands <= 0 { return t }
 	b := t * f32(bands)
-	fl := math.floor(b)
+	fl := whole(b)
 	fr := clamp((b - fl - 0.35) / 0.3, 0, 1)
 	return (fl + fr * fr * (3 - 2 * fr)) / f32(bands)
 }
@@ -98,6 +100,7 @@ fit_shadow :: proc(scene: ^Render_Scene, aspect: f32, size: int) -> (s: Shadow_V
 		b := none
 		for i in 0 ..< 8 { bounds_add(&b, to_sun(&s, c + x * (i & 1 != 0 ? 1 : -1) + y * (i & 2 != 0 ? 1 : -1) + z * (i & 4 != 0 ? 1 : -1))) }
 		if b.hi.x < seen.lo.x || b.lo.x > seen.hi.x || b.hi.y < seen.lo.y || b.lo.y > seen.hi.y || b.hi.z < seen.lo.z { continue }
+		m.casts = true
 		bounds_add(&all, b.lo); bounds_add(&all, b.hi)
 	}
 	if all.lo.x > all.hi.x { return }
@@ -118,11 +121,11 @@ mesh_middle :: proc(m: ^Render_Mesh) -> (centre, half: Vec3) {
 }
 
 // The lamps that reach a mesh, strongest first (at most MAX_LAMPS).
-mesh_lamps :: proc(scene: ^Render_Scene, m: ^Render_Mesh, out: ^[MAX_LAMPS]Render_Lamp) -> int {
+mesh_lamps :: proc(scene: ^Render_Scene, m: ^Render_Mesh, out: ^[MAX_LAMPS]^Render_Lamp) -> int {
 	count := 0
 	score: [MAX_LAMPS]f32
 	c, half := mesh_middle(m)
-	for lamp in scene.lamps {
+	for &lamp in scene.lamps {
 		// distance to the mesh's box
 		d := lamp.pos - c
 		away: Vec3
@@ -139,22 +142,28 @@ mesh_lamps :: proc(scene: ^Render_Scene, m: ^Render_Mesh, out: ^[MAX_LAMPS]Rende
 		if at >= MAX_LAMPS { continue }
 		count = min(count + 1, MAX_LAMPS)
 		for i := count - 1; i > at; i -= 1 { score[i], out[i] = score[i - 1], out[i - 1] }
-		score[at], out[at] = sc, lamp
+		score[at], out[at] = sc, &lamp
 	}
 	return count
 }
 
-// Light of one lamp on a surface point: 1 next to it, 0 at `reach`, with the same soft wrap-around as the sun.
-lamp_light :: proc(lamp: ^Render_Lamp, p, n: Vec3, bands: int) -> f32 {
-	l := lamp.pos - p
-	d2 := vdot(l, l)
-	r2 := lamp.reach * lamp.reach
-	if d2 >= r2 { return 0 }
-	a := 1 - d2 / r2
-	t := vdot(n, l) / math.sqrt(max(d2, 1e-8)) * 0.75 + 0.25
-	if t <= 0 { return 0 }
-	lit := light_bands(t * a * a, bands)
-	if lamp.slot >= 0 && lit > 0.002 { lit *= 1 - lamp_shadow(lamp, p, n, vdot(n, l) / math.sqrt(max(d2, 1e-8))) }
+// Light of one lamp on eight points of a surface that look towards `n`: 1 next to it, 0 at `reach`, with the same soft wrap-around as
+// the sun.
+@(private)
+lamp_light :: proc "contextless" (lamp: ^Render_Lamp, p, n: [3]F8, bands: int) -> F8 {
+	d := [3]F8{F8(lamp.pos.x) - p.x, F8(lamp.pos.y) - p.y, F8(lamp.pos.z) - p.z}
+	d2 := d.x * d.x + d.y * d.y + d.z * d.z
+	a := simd.max(F8(1) - d2 * F8(1 / (lamp.reach * lamp.reach)), F8(0))
+	if simd.reduce_max(a) <= 0 { return F8(0) }
+	facing := (n.x * d.x + n.y * d.y + n.z * d.z) / simd.sqrt(simd.max(d2, F8(1e-8)))
+	lit := simd.max(facing * F8(0.75) + F8(0.25), F8(0)) * a * a
+	if bands > 0 { // light_bands
+		b := lit * F8(f32(bands))
+		fl := cast(F8)cast(I8)b
+		fr := simd.clamp((b - fl - F8(0.35)) / F8(0.3), F8(0), F8(1))
+		lit = (fl + fr * fr * (F8(3) - F8(2) * fr)) / F8(f32(bands))
+	}
+	if lamp.slot >= 0 && simd.reduce_max(lit) > 0.002 { lit *= F8(1) - lamp_shadow(lamp, p, n, facing) }
 	return lit
 }
 
@@ -250,7 +259,7 @@ draw_lamp_maps :: proc(scene: ^Render_Scene, count: int) {
 		for p, i in m.mesh.pos { pts[i] = o + x * p.x + y * p.y + z * p.z }
 		append(&job.casters, Lamp_Caster{pts, m.mesh.idx[:], c, r})
 	}
-	parallel_rows(count * 6, rawptr(&job), draw_lamp_faces, 1)
+	in_parallel(count * 6, rawptr(&job), draw_lamp_faces, 1)
 }
 
 @(private = "file")
@@ -279,29 +288,31 @@ draw_lamp_faces :: proc(data: rawptr, f0, f1: int) {
 					if (a.z >= LAMP_NEAR) != (b.z >= LAMP_NEAR) { poly[n] = a + (b - a) * ((LAMP_NEAR - a.z) / (b.z - a.z)); n += 1 }
 				}
 				for &p in poly[:n] { iz := 1 / p.z; p = {(p.x * iz * (N - 2) + N) * 0.5, (p.y * iz * (N - 2) + N) * 0.5, iz} }
-				for k in 1 ..< n - 1 { shadow_tri(out, N, poly[0], poly[k], poly[k + 1]) }
+				for k in 1 ..< n - 1 { if tri, ok := shadow_tri(N, poly[0], poly[k], poly[k + 1]); ok { shadow_draw(out, N, &tri, 0, N) } }
 			}
 		}
 	}
 }
 
-// Share of the light of a lamp that something takes from a point. The faces leave a border of one texel, for soft edges.
-@(private)
-lamp_shadow :: proc(lamp: ^Render_Lamp, p, n: Vec3, facing: f32) -> f32 {
-	w := clamp(facing / LAMP_GRAZE, 0, 1)
-	if w <= 0 { return 0 }
+// Share of the light of a lamp that something takes from each point. The faces leave a border of one texel, for soft edges.
+@(private = "file")
+lamp_shadow :: proc "contextless" (lamp: ^Render_Lamp, p, n: [3]F8, facing: F8) -> F8 {
 	N :: LAMP_MAP
-	d := p - lamp.pos
-	d += n * (max(abs(d.x), abs(d.y), abs(d.z)) * (2 * LAMP_PUSH / (N - 2)))
-	a := Vec3{abs(d.x), abs(d.y), abs(d.z)}
-	m, u, v: f32
-	face: int
-	if a.x >= a.y && a.x >= a.z { m, u, v, face = a.x, d.x > 0 ? d.z : -d.z, d.y, d.x > 0 ? 0 : 1 } else if a.y >= a.z { m, u, v, face = a.y, d.x, d.y > 0 ? d.z : -d.z, d.y > 0 ? 2 : 3 } else { m, u, v, face = a.z, d.z > 0 ? -d.x : d.x, d.y, d.z > 0 ? 4 : 5 }
-	if m < LAMP_NEAR { return 0 }
-	first := (lamp.slot * 6 + face) * N * N
-	k := f32(N - 2) / m
-	s := shadow_at(lamp_maps[first:first + N * N], N, {(u * k + N) * 0.5, (v * k + N) * 0.5, 1 / (m * (1 - 1.0 / (N - 2)))})
-	return s * w * w * (3 - 2 * w) * lamp.shadow
+	w := simd.clamp(facing / F8(LAMP_GRAZE), F8(0), F8(1))
+	d := [3]F8{p.x - F8(lamp.pos.x), p.y - F8(lamp.pos.y), p.z - F8(lamp.pos.z)}
+	d += n * (simd.max(simd.abs(d.x), simd.max(simd.abs(d.y), simd.abs(d.z))) * F8(2 * LAMP_PUSH / (N - 2)))
+	x, y, z := simd.abs(d.x), simd.abs(d.y), simd.abs(d.z)
+	by_x := simd.lanes_ge(x, y) & simd.lanes_ge(x, z)
+	by_y := simd.lanes_ge(y, z) // when it is not by_x
+	pick :: #force_inline proc "contextless" (by_x, by_y: U8, x, y, z: $T) -> T { return simd.select(by_x, x, simd.select(by_y, y, z)) }
+	sign :: #force_inline proc "contextless" (d, v: F8) -> F8 { return simd.select(simd.lanes_gt(d, F8(0)), v, -v) }
+	side :: #force_inline proc "contextless" (d: F8, face: i32) -> I8 { return simd.select(simd.lanes_gt(d, F8(0)), I8(face), I8(face + 1)) }
+	m := simd.max(pick(by_x, by_y, x, y, z), F8(LAMP_NEAR))
+	u, v := pick(by_x, by_y, sign(d.x, d.z), d.x, -sign(d.z, d.x)), pick(by_x, by_y, d.y, sign(d.y, d.z), d.y)
+	face := pick(by_x, by_y, side(d.x, 0), side(d.y, 2), side(d.z, 4))
+	k := F8(N - 2) / m
+	s := shadow_at(lamp_maps, N, (I8(i32(lamp.slot * 6)) + face) * I8(N * N), (u * k + F8(N)) * F8(0.5), (v * k + F8(N)) * F8(0.5), k * F8(1.0 / (N - 3)))
+	return s * w * w * (F8(3) - F8(2) * w) * F8(lamp.shadow)
 }
 
 // The pixels a lamp can light: those of a box around its sphere.
@@ -330,63 +341,109 @@ lamp_rect :: proc(lamp: ^Render_Lamp, view: ^View) {
 // ---------------- software shadow map ----------------
 
 @(private) shadow_map: []f32 // height of the nearest caster to the sun; -1e30 = none
+@(private = "file") shadow_tris: [dynamic]Shadow_Tri // of the last image
 
 @(private)
 draw_shadow_map :: proc(scene: ^Render_Scene, s: ^Shadow_View) {
-	n := int(s.size)
-	if len(shadow_map) != n * n { delete(shadow_map); shadow_map = make([]f32, n * n) }
-	#no_bounds_check for i in 0 ..< n * n { shadow_map[i] = -1e30 }
+	Piece :: struct { mesh: ^Mesh, x, y, z, o: Vec3, from, to, first, count, y0, y1: int } // some triangles of a mesh, its axes in the map, and as in raster3d.odin
+	Job :: struct { n: int, pieces: [dynamic]Piece }
+	job := Job{n = int(s.size), pieces = make([dynamic]Piece, 0, len(scene.meshes) + 16, context.temp_allocator)}
+	if len(shadow_map) != job.n * job.n { delete(shadow_map); shadow_map = make([]f32, job.n * job.n) }
+	triangles := 0
 	for &m in scene.meshes {
-		if !mesh_casts_shadow(&m) { continue }
-		mesh := m.mesh
-		x, y, z, o := mat_col(m.world, 0) * m.size.x, mat_col(m.world, 1) * m.size.y, mat_col(m.world, 2) * m.size.z, mat_col(m.world, 3)
-		pts := make([]Vec3, len(mesh.pos), context.temp_allocator)
-		for p, i in mesh.pos { pts[i] = shadow_coord(s, o + x * p.x + y * p.y + z * p.z) }
-		for i := 0; i + 2 < len(mesh.idx); i += 3 { shadow_tri(shadow_map, n, pts[mesh.idx[i]], pts[mesh.idx[i + 1]], pts[mesh.idx[i + 2]]) }
+		if !m.casts { continue }
+		turn :: proc(s: ^Shadow_View, v: Vec3) -> Vec3 { return {vdot(v, s.right) / s.tu, vdot(v, s.up) / s.tv, vdot(v, s.dir)} }
+		p := Piece{mesh = m.mesh, x = turn(s, mat_col(m.world, 0) * m.size.x), y = turn(s, mat_col(m.world, 1) * m.size.y), z = turn(s, mat_col(m.world, 2) * m.size.z), o = shadow_coord(s, mat_col(m.world, 3)), y0 = job.n}
+		count := len(m.mesh.idx) / 3
+		for i := 0; i < count; i += 512 {
+			p.from, p.to, p.first = i, min(i + 512, count), triangles + i
+			append(&job.pieces, p)
+		}
+		triangles += count
 	}
+	non_zero_resize(&shadow_tris, triangles)
+	find :: proc(data: rawptr, from, to: int) {
+		job := cast(^Job)data
+		for &p in job.pieces[from:to] {
+			for i in p.from ..< p.to {
+				v: [3]Vec3
+				for &c, k in v { at := p.mesh.pos[p.mesh.idx[i * 3 + k]]; c = p.o + p.x * at.x + p.y * at.y + p.z * at.z }
+				t := shadow_tri(job.n, v[0], v[1], v[2]) or_continue
+				shadow_tris[p.first + p.count] = t
+				p.count += 1
+				p.y0, p.y1 = min(p.y0, t.y0), max(p.y1, t.y1)
+			}
+		}
+	}
+	if triangles < 1000 { find(&job, 0, len(job.pieces)) } else { in_parallel(len(job.pieces), rawptr(&job), find, max(len(job.pieces) / 64, 1)) }
+	in_parallel(job.n, rawptr(&job), proc(data: rawptr, y0, y1: int) {
+		job := cast(^Job)data
+		#no_bounds_check for i in y0 * job.n ..< y1 * job.n { shadow_map[i] = -1e30 }
+		for &p in job.pieces {
+			if p.count == 0 || p.y1 < y0 || p.y0 >= y1 { continue }
+			for &t in shadow_tris[p.first:][:p.count] { if t.y0 < y1 && t.y1 >= y0 { shadow_draw(shadow_map, job.n, &t, y0, y1) } }
+		}
+	}, 64)
 }
 
 @(private = "file")
-shadow_tri :: proc(out: []f32, n: int, a, b, c: Vec3) {
+Shadow_Tri :: struct { a, b, c: Vec3, zx, zy: f32, x0, x1, y0, y1: int }
+
+// False = it is not seen in a map of n x n: it looks away from the light, or falls between texels.
+@(private = "file")
+shadow_tri :: proc(n: int, a, b, c: Vec3) -> (t: Shadow_Tri, ok: bool) {
 	area := (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
-	if area < 1e-6 { return } // looks away from the light
+	if !(area >= 1e-6) { return }
 	ab, bc, ca := b.xy - a.xy, c.xy - b.xy, a.xy - c.xy
 	// needles (the poles of a sphere): rounding decides which way they look
 	if area < 1e-4 * max(ab.x * ab.x + ab.y * ab.y, bc.x * bc.x + bc.y * bc.y, ca.x * ca.x + ca.y * ca.y) { return }
-	x0, x1 := max(int(math.ceil(min(a.x, b.x, c.x) - 0.5)), 0), min(int(math.floor(max(a.x, b.x, c.x) - 0.5)), n - 1)
-	y0, y1 := max(int(math.ceil(min(a.y, b.y, c.y) - 0.5)), 0), min(int(math.floor(max(a.y, b.y, c.y) - 0.5)), n - 1)
+	t.a, t.b, t.c = a, b, c
+	size := f32(n) // the centre of the first texel is at 0.5
+	t.x0, t.x1 = int(clamp(min(a.x, b.x, c.x) + 0.4999, 0, size)), int(clamp(max(a.x, b.x, c.x) + 0.5, 0, size)) - 1
+	t.y0, t.y1 = int(clamp(min(a.y, b.y, c.y) + 0.4999, 0, size)), int(clamp(max(a.y, b.y, c.y) + 0.5, 0, size)) - 1
 	inv := 1 / area
 	// height is linear over the triangle
-	dzx := ((b.z - a.z) * (c.y - a.y) - (c.z - a.z) * (b.y - a.y)) * inv
-	dzy := ((c.z - a.z) * (b.x - a.x) - (b.z - a.z) * (c.x - a.x)) * inv
-	#no_bounds_check for y in y0 ..= y1 {
+	t.zx = ((b.z - a.z) * (c.y - a.y) - (c.z - a.z) * (b.y - a.y)) * inv
+	t.zy = ((c.z - a.z) * (b.x - a.x) - (b.z - a.z) * (c.x - a.x)) * inv
+	return t, t.x0 <= t.x1 && t.y0 <= t.y1
+}
+
+// Its rows from..<to. n is at least 8.
+@(private = "file")
+shadow_draw :: proc "contextless" (out: []f32, n: int, t: ^Shadow_Tri, from, to: int) {
+	a, b, c := t.a, t.b, t.c
+	dx := [3]f32{b.y - c.y, c.y - a.y, a.y - b.y}
+	px := f32(t.x0) + 0.5
+	#no_bounds_check for y in max(t.y0, from) ..= min(t.y1, to - 1) {
 		py := f32(y) + 0.5
-		row := out[y * n:(y + 1) * n]
-		for x in x0 ..= x1 {
-			px := f32(x) + 0.5
-			if (c.x - b.x) * (py - b.y) - (c.y - b.y) * (px - b.x) < 0 { continue }
-			if (a.x - c.x) * (py - c.y) - (a.y - c.y) * (px - c.x) < 0 { continue }
-			if (b.x - a.x) * (py - a.y) - (b.y - a.y) * (px - a.x) < 0 { continue }
-			z := a.z + dzx * (px - a.x) + dzy * (py - a.y)
-			if z > row[x] { row[x] = z }
+		e := [3]f32{(c.x - b.x) * (py - b.y) + dx[0] * (px - b.x), (a.x - c.x) * (py - c.y) + dx[1] * (px - c.x), (b.x - a.x) * (py - a.y) + dx[2] * (px - a.x)}
+		first, last := row_span(e, dx, t.x1 - t.x0 + 1)
+		z := a.z + t.zx * (px - a.x) + t.zy * (py - a.y)
+		for at := t.x0 + first; at <= t.x0 + last; at += 8 { // eight texels together
+			x := min(at, n - 8)
+			k := F8(f32(x - t.x0)) + COUNT8
+			was := intrinsics.unaligned_load(cast(^F8)&out[y * n + x])
+			inside := simd.lanes_ge(simd.min(F8(e[0]) + F8(dx[0]) * k, simd.min(F8(e[1]) + F8(dx[1]) * k, F8(e[2]) + F8(dx[2]) * k)), F8(0))
+			intrinsics.unaligned_store(cast(^F8)&out[y * n + x], simd.select(inside, simd.max(F8(z) + F8(t.zx) * k, was), was))
 		}
 	}
 }
 
-// 0 = lit, 1 = in shadow; soft edges (2x2 texels). `c` comes from shadow_coord, with the bias already added to c.z.
+// 0 = lit, 1 = in shadow; soft edges (2x2 texels). A map has n x n heights and starts at `first`; u, v = texels in it, h = the height
+// of the point, a little above where it is.
 @(private)
-shadow_at :: #force_inline proc "contextless" (sm: []f32, n: int, c: Vec3) -> f32 {
-	fx, fy := c.x - 0.5, c.y - 0.5
-	if !(fx >= 0 && fy >= 0 && fx < f32(n - 1) && fy < f32(n - 1)) { return 0 }
-	x, y := int(fx), int(fy)
-	tx, ty := fx - f32(x), fy - f32(y)
-	i := y * n + x
-	#no_bounds_check {
-		a: f32 = sm[i] > c.z ? 1 : 0
-		b: f32 = sm[i + 1] > c.z ? 1 : 0
-		d: f32 = sm[i + n] > c.z ? 1 : 0
-		e: f32 = sm[i + n + 1] > c.z ? 1 : 0
-		top := a + (b - a) * tx
-		return top + (d + (e - d) * tx - top) * ty
-	}
+shadow_at :: proc "contextless" (maps: []f32, n: int, first: I8, u, v, h: F8) -> F8 {
+	fx, fy, last := u - F8(0.5), v - F8(0.5), F8(f32(n - 1))
+	inside := simd.lanes_ge(fx, F8(0)) & simd.lanes_ge(fy, F8(0)) & simd.lanes_lt(fx, last) & simd.lanes_lt(fy, last)
+	if simd.reduce_or(inside) == 0 { return F8(0) }
+	fx, fy = simd.select(inside, fx, F8(0)), simd.select(inside, fy, F8(0))
+	x, y := cast(I8)fx, cast(I8)fy
+	tx, ty := fx - cast(F8)x, fy - cast(F8)y
+	a, b, c, d: [8]f32
+	places := simd.to_array(first + y * I8(i32(n)) + x)
+	#no_bounds_check for at, i in places { at := int(at); a[i], b[i], c[i], d[i] = maps[at], maps[at + 1], maps[at + n], maps[at + n + 1] }
+	covers :: #force_inline proc "contextless" (a: [8]f32, h: F8) -> F8 { return simd.select(simd.lanes_gt(simd.from_array(a), h), F8(1), F8(0)) }
+	ca, cb, cc, cd := covers(a, h), covers(b, h), covers(c, h), covers(d, h)
+	top := ca + (cb - ca) * tx
+	return simd.select(inside, top + (cc + (cd - cc) * tx - top) * ty, F8(0))
 }

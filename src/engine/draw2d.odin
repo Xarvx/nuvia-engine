@@ -11,18 +11,6 @@ import stbi "vendor:stb/image"
 // The picture of each frame: the 3D world at the back (render_scene.odin), the 2D nodes over it, by z_index and then in the
 // order of the tree, the on-screen controls and the Konsole.
 
-Draw_Item :: struct { node: ^Node, z: int }
-
-@(private = "file")
-collect_draw :: proc(n: ^Node, items: ^[dynamic]Draw_Item) {
-	if !n.visible || n.freed { return }
-	#partial switch n.kind {
-	case .Sprite2D, .AnimatedSprite2D, .ColorRect, .Label, .TileMap: append(items, Draw_Item{n, n.z_index})
-	case .Shape2D: if n.color.a > 0 { append(items, Draw_Item{n, n.z_index}) }
-	}
-	for c in n.children { collect_draw(c, items) }
-}
-
 // The one that is used: the first of the tree that is visible.
 find_camera :: proc() -> ^Node { return first_shown(.Camera_2D) }
 
@@ -32,7 +20,7 @@ view_middle :: proc() -> (middle: Vec2, zoom: f32) {
 	return g.view_size * 0.5, 1
 }
 
-render :: proc() {
+draw_frame :: proc() {
 	if g.renderer == nil || g.minimized { return }
 	SDL.SetRenderDrawColor(g.renderer, 24, 26, 33, 255)
 	SDL.RenderClear(g.renderer)
@@ -44,85 +32,175 @@ render :: proc() {
 	view := Transform2D{x = {zoom, 0}, y = {0, zoom}, o = g.view_size * 0.5 - middle * zoom}
 	render_world(view, TRANSFORM_IDENTITY) // controls are screen-space: the camera does not move them
 	konsole_draw()
-	SDL.RenderPresent(g.renderer)
 }
+
+// Where a node is, and whether it and all that holds it are visible.
+@(private = "file")
+Spot :: struct { t: Transform2D, shown: bool }
 
 // Draws the node tree with `view` (world -> screen). Used by the game and by the editor viewport.
 render_world :: proc(view: Transform2D, ui_view: Maybe(Transform2D) = nil) {
 	fonts_tidy()
-	items := make([dynamic]Draw_Item, context.temp_allocator)
-	collect_draw(g.root, &items)
-	slice.stable_sort_by(items[:], proc(a, b: Draw_Item) -> bool { return a.z < b.z })
+	batch_open()
+	defer batch_close()
 
-	for it in items {
-		n := it.node
-		t := transform_mul(view, node_global_transform(n))
+	all := lists_now().flat[:]
+	spots := make([]Spot, len(all), context.temp_allocator)
+	order := make([dynamic]u64, 0, len(all), context.temp_allocator) // what is drawn: its z_index, and its place in the tree
+	last: u64
+	sorted := true
+	for h, i in all {
+		n, s := h.node, &spots[i]
+		if !n.visible || (h.from >= 0 && !spots[h.from].shown) { continue }
+		s.shown = true
+		if !is_2d(n) { continue }
+		s.t = node_local_transform(n)
+		if h.from >= 0 && is_2d(all[h.from].node) { s.t = transform_mul(spots[h.from].t, s.t) }
 		#partial switch n.kind {
-		case .TileMap: tm_draw(t, n)
-		case .Shape2D: draw_outline(t, n)
-		case .Label:
-			if n.text == "" { continue }
-			f := get_font(n.font_path, n.font_size)
-			draw_layout(t, layout_text(f, display_text(n), n.align, n.size.x), n.color)
-		case .ColorRect:
-			if n.outline == .Circle { // drawn as a disc
-				draw_disc(t, dir_flip(n.size * 0.5), max(n.size.x, n.size.y) * 0.5, n.color)
-			} else { draw_quad(t, y_up() ? Vec2{0, -n.size.y} : {}, n.size, n.color, nil) } // with an upward axis it grows up from its position
-		case .Sprite2D, .AnimatedSprite2D:
-			if n.texture == nil { continue }
-			texture_look_again(n.texture)
-			size := sprite_cell_size(n)
-			off := n.centered ? -size * 0.5 : (y_up() ? Vec2{0, -size.y} : {})
-			draw_quad(t, off, size, n.color, n.texture, sprite_uv(n))
+		case .Sprite2D, .AnimatedSprite2D, .TileMap:
+			if n.texture != nil { texture_look_again(n.texture) } // now: nothing that is waiting to be drawn uses the old one
+			if n.kind != .TileMap && (n.texture == nil || n.color.a <= 0) { continue }
+		case .Shape2D, .ColorRect, .Label: if n.color.a <= 0 { continue }
+		case: continue
 		}
+		key := u64(clamp(n.z_index, -1 << 31, 1 << 31 - 1) + 1 << 31) << 32 | u64(i)
+		append(&order, key)
+		sorted &&= key > last
+		last = key
 	}
+	if !sorted { slice.sort(order[:]) }
+	for key in order { i := key & (1 << 32 - 1); draw_node(all[i].node, transform_mul(view, spots[i].t)) }
 	draw_controls(ui_view.? or_else view)
+}
+
+@(private = "file")
+draw_node :: proc(n: ^Node, t: Transform2D) {
+	#partial switch n.kind {
+	case .TileMap: tm_draw(t, n)
+	case .Shape2D: draw_outline(t, n)
+	case .Label:   draw_label(t, n)
+	case .ColorRect:
+		if n.outline == .Circle { // drawn as a disc
+			draw_disc(t, dir_flip(n.size * 0.5), max(n.size.x, n.size.y) * 0.5, n.color)
+		} else { draw_quad(t, y_up() ? Vec2{0, -n.size.y} : {}, n.size, n.color, nil) } // with an upward axis it grows up from its position
+	case .Sprite2D, .AnimatedSprite2D:
+		size := sprite_cell_size(n)
+		off := n.centered ? -size * 0.5 : (y_up() ? Vec2{0, -size.y} : {})
+		draw_quad(t, off, size, n.color, n.texture, sprite_uv(n))
+	}
 }
 
 // How big what we draw on is, in the units we draw with.
 draw_area :: proc() -> Vec2 {
 	w, h: i32
 	SDL.RenderGetLogicalSize(g.renderer, &w, &h)
-	if w == 0 || h == 0 { SDL.GetRendererOutputSize(g.renderer, &w, &h) }
-	return {f32(w), f32(h)}
+	if w > 0 && h > 0 { return {f32(w), f32(h)} }
+	scale: Vec2
+	SDL.GetRendererOutputSize(g.renderer, &w, &h)
+	SDL.RenderGetScale(g.renderer, &scale.x, &scale.y) // the editor's
+	return Vec2{f32(w), f32(h)} / {max(scale.x, 0.01), max(scale.y, 0.01)}
+}
+
+// ---------------- the batch ----------------
+
+// Things drawn one after the other with the same picture go to the graphics card together, in one call.
+@(private = "file")
+Batch :: struct {
+	open:  bool, // while it is not, each thing goes on its own: the editor draws its own lines in between
+	tex:   ^SDL.Texture,
+	verts: [dynamic]SDL.Vertex,
+	index: [dynamic]i32,
+	area:  Vec2, // how much is seen, from 0, 0
+}
+@(private = "file") batch: Batch
+@(private = "file") BATCH_MOST :: 16384 // corners
+
+@(private = "file")
+batch_open :: proc() {
+	batch.area = draw_area()
+	batch.open = true
+}
+
+@(private = "file")
+batch_close :: proc() {
+	batch_send()
+	batch.open = false
+}
+
+@(private = "file")
+batch_send :: proc() {
+	if len(batch.index) > 0 {
+		SDL.RenderGeometry(g.renderer, batch.tex, raw_data(batch.verts), i32(len(batch.verts)), raw_data(batch.index), i32(len(batch.index)))
+	}
+	clear(&batch.verts)
+	clear(&batch.index)
+}
+
+// Room for some corners and for the triangles between them, which are to be written at once: `first` is the number of the first
+// corner. After that, batch_done().
+batch_add :: proc(tex: ^Texture, corners, indices: int) -> (v: []SDL.Vertex, index: []i32, first: i32) {
+	b := &batch
+	if b.verts.allocator.procedure == nil { b.verts.allocator, b.index.allocator = runtime.default_allocator(), runtime.default_allocator() }
+	handle := tex != nil ? tex.handle : nil
+	if handle != b.tex || len(b.verts) + corners > BATCH_MOST { batch_send() }
+	b.tex = handle
+	at, from := len(b.verts), len(b.index)
+	non_zero_resize(&b.verts, at + corners)
+	non_zero_resize(&b.index, from + indices)
+	return b.verts[at:], b.index[from:], i32(at)
+}
+
+batch_done :: proc() { if !batch.open { batch_send() } }
+
+// Is any of a box on the screen? Always yes for what is drawn on its own.
+batch_sees :: proc(lo, hi: Vec2) -> bool {
+	return !batch.open || !(hi.x < 0 || hi.y < 0 || lo.x > batch.area.x || lo.y > batch.area.y)
+}
+
+// The same for a box that is turned and moved by `t`.
+batch_sees_box :: proc(t: Transform2D, lo, hi: Vec2) -> bool {
+	middle, half := transform_xform(t, (lo + hi) * 0.5), (hi - lo) * 0.5
+	reach := Vec2{abs(t.x.x * half.x) + abs(t.y.x * half.y), abs(t.x.y * half.x) + abs(t.y.y * half.y)}
+	return batch_sees(middle - reach, middle + reach)
+}
+
+// The two triangles of each group of four corners.
+quads_index :: proc(index: []i32, first: i32) {
+	for i := 0; i + 5 < len(index); i += 6 {
+		a := first + i32(i / 6 * 4)
+		index[i], index[i + 1], index[i + 2], index[i + 3], index[i + 4], index[i + 5] = a, a + 1, a + 2, a, a + 2, a + 3
+	}
 }
 
 draw_quad :: proc(t: Transform2D, off, size: Vec2, c: Color, tex: ^Texture, uv := [2]Vec2{{0, 0}, {1, 1}}) {
-	corners := [4]Vec2{off, off + {size.x, 0}, off + size, off + {0, size.y}}
-	uvs := [4]SDL.FPoint{{uv[0].x, uv[0].y}, {uv[1].x, uv[0].y}, {uv[1].x, uv[1].y}, {uv[0].x, uv[1].y}}
+	if !batch_sees_box(t, off, off + size) { return }
+	p := [4]Vec2{transform_xform(t, off), transform_xform(t, off + {size.x, 0}), transform_xform(t, off + size), transform_xform(t, off + {0, size.y})}
 	col := draw_color(c)
-	verts: [4]SDL.Vertex
-	for i in 0 ..< 4 {
-		p := transform_xform(t, corners[i])
-		verts[i] = SDL.Vertex{position = {p.x, p.y}, color = col, tex_coord = uvs[i]}
-	}
-	SDL.RenderGeometry(g.renderer, tex != nil ? tex.handle : nil, &verts[0], 4, raw_data(quad_indices(1)), 6)
-}
-
-// 0 1 2 0 2 3, 4 5 6 4 6 7...: the two triangles of each group of four corners.
-quad_indices :: proc(quads: int) -> []i32 {
-	@(static) all: [dynamic]i32
-	if all.allocator.procedure == nil { all.allocator = runtime.default_allocator() }
-	for i := i32(len(all) / 6 * 4); len(all) < quads * 6; i += 4 { append(&all, i, i + 1, i + 2, i, i + 2, i + 3) }
-	return all[:quads * 6]
+	v, index, first := batch_add(tex, 4, 6)
+	v[0] = {{p[0].x, p[0].y}, col, {uv[0].x, uv[0].y}}
+	v[1] = {{p[1].x, p[1].y}, col, {uv[1].x, uv[0].y}}
+	v[2] = {{p[2].x, p[2].y}, col, {uv[1].x, uv[1].y}}
+	v[3] = {{p[3].x, p[3].y}, col, {uv[0].x, uv[1].y}}
+	quads_index(index, first)
+	batch_done()
 }
 
 // Filled circle (a triangle fan) of `radius` around `center`, in the node's local space. Bigger ones have more sides.
 draw_disc :: proc(t: Transform2D, center: Vec2, radius: f32, c: Color) {
-	MOST :: 128
-	sides := clamp(int(8 + math.sqrt(max(radius * scale_of(t), 0)) * 4), 12, MOST)
+	if !batch_sees_box(t, center - abs(radius), center + abs(radius)) { return }
+	sides := clamp(int(8 + math.sqrt(max(radius * scale_of(t), 0)) * 4), 12, 128)
 	col := draw_color(c)
-	verts: [MOST + 1]SDL.Vertex
-	idx: [MOST * 3]i32
-	p := transform_xform(t, center)
-	verts[0] = {position = {p.x, p.y}, color = col}
-	for i in 0 ..< sides {
-		a := f32(i) / f32(sides) * math.TAU
-		p = transform_xform(t, center + Vec2{math.cos(a), math.sin(a)} * radius)
-		verts[i + 1] = {position = {p.x, p.y}, color = col}
-		idx[i * 3 + 1], idx[i * 3 + 2] = i32(i + 1), i32((i + 1) % sides + 1)
+	v, index, first := batch_add(nil, sides + 1, sides * 3)
+	put :: proc(t: Transform2D, p: Vec2, col: SDL.Color) -> SDL.Vertex { q := transform_xform(t, p); return {{q.x, q.y}, col, {}} }
+	v[0] = put(t, center, col)
+	cs, sn := math.cos(math.TAU / f64(sides)), math.sin(math.TAU / f64(sides))
+	x, y := f64(1), f64(0)
+	for i in 0 ..< sides { // each corner is the one before, turned
+		v[i + 1] = put(t, center + Vec2{f32(x), f32(y)} * radius, col)
+		x, y = x * cs - y * sn, x * sn + y * cs
+		index[i * 3], index[i * 3 + 1], index[i * 3 + 2] = first, first + i32(i + 1), first + i32((i + 1) % sides + 1)
 	}
-	SDL.RenderGeometry(g.renderer, nil, &verts[0], i32(sides + 1), &idx[0], i32(sides * 3))
+	batch_done()
 }
 
 // 0..1 -> 0..255

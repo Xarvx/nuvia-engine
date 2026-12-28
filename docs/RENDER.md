@@ -1,113 +1,109 @@
-# Render por GPU: cómo lo vamos a plantear
+# Cómo dibuja Nuvia
 
-Estado: **fase 0 hecha** (la costura); el backend GL todavía no existe. Lo escribimos antes para no pintarnos en una esquina.
+Cada imagen se pinta de atrás hacia delante: el mundo 3D, los nodos 2D, los controles en pantalla y la Konsole.
+Para usarlo no hace falta saber nada de esto; aquí está lo que conviene conocer si un juego va lento o si vas a tocar el motor.
 
-## Dónde estamos
+## 2D (`engine/draw2d.odin`)
 
-- **2D**: ya va por GPU. Todo pasa por `SDL_Renderer` (Direct3D / OpenGL / OpenGL ES / Metal según plataforma) con `RenderGeometry`
-  (quads, discos, tiles, texto, mandos táctiles). Sólo cae a software si no hay aceleración.
-- **3D**: rasterizador **por software** (`engine/render3d.odin`) que escribe en un buffer de CPU y lo sube cada frame como textura.
-  Es lo que explica el coste en móviles flojos. Lo bueno: es igual en todas las plataformas, sin drivers, y sirve en el CI sin pantalla.
+Va siempre por la tarjeta gráfica, con `SDL_Renderer` (Direct3D, OpenGL, OpenGL ES o Metal, según la plataforma). Si no hay
+aceleración, SDL lo hace con el procesador.
 
-Así que el trabajo real es el 3D (y que 2D y 3D convivan en la misma GPU).
+- **Un solo paseo por el árbol**: dónde está cada nodo, si se ve, y en qué orden va (`z_index`, y a igualdad el orden del árbol).
+- **Lo que no se ve no cuesta**: ni nodos fuera de la pantalla ni casillas de un `TileMap` que no asoman.
+- **Se envía por tandas**: todo lo seguido que usa la misma imagen va junto. Las letras de todas las fuentes y tamaños comparten
+  láminas. Una tanda se corta al cambiar de imagen: si mil sprites alternan dos imágenes con el mismo `z_index`, ponlas en una hoja
+  (`hframes`, `vframes`) o sepáralas con `z_index`.
+- **Lo que no cambia no se repite**: las letras colocadas de un `Label` y los triángulos de un polígono se guardan hasta que cambian.
 
-## Qué ofrece Godot y qué nos llevamos
+## 3D: dos renderizadores, una escena
 
-| Godot | Idea | Para Nuvia |
+```
+árbol de nodos --> Render_Scene --> software  (engine/raster3d.odin)
+                   cámara, luces,   gl        (engine/render_gl.odin)
+                   cielo, mallas
+```
+
+Ninguno de los dos mira el árbol: reciben una descripción de lo que se ve (`engine/render_scene.odin`). Usan las mismas fórmulas, así
+que se parecen: si se cambia una, hay que cambiarla en los dos.
+
+Se elige en `project.nuvia` (o en Project settings): `renderer = "auto" | "gl" | "software"`. `auto` es `gl` en Android y `software` en el
+resto. Si la GPU no sirve, se pasa solo al software y se avisa.
+
+`render_scale` (0.25–1, 0.5 por defecto) es el tamaño de la imagen 3D respecto a la ventana, en los dos.
+
+### Por software
+
+Se ve igual en todas partes, no necesita drivers y funciona sin pantalla (pruebas, CI). En tres pasos:
+
+1. Las esquinas de las mallas: dónde caen en la pantalla y cuánta luz del sol reciben. Las mallas que la cámara no ve se saltan.
+2. Las filas de la imagen, en dos rondas: primero, qué triángulo se ve en cada píxel; después, el color de cada tramo de píxeles
+   seguidos del mismo triángulo. Lo que queda detrás de otra cosa cuesta poco y no se colorea nunca. Los píxeles van de ocho en ocho.
+3. Se suavizan los bordes (`antialias`).
+
+Todo ello, y los mapas de sombras, se reparte entre los núcleos del procesador (`engine/parallel.odin`, hasta 8 hilos). El resultado no
+depende de cuántos haya.
+
+### Con la GPU
+
+- `SDL_Renderer` se crea con su driver de OpenGL, así que el 2D no cambia y hay un contexto activo. Si no lo hay, o falta GL 3.0
+  (GL ES 2 en Android), se usa el software.
+- El 3D se dibuja en un framebuffer propio (MSAA x4 con `antialias`) que acaba en una textura de SDL y se enseña como cualquier otra.
+  Nada vuelve al procesador. Lo que se toca del estado de GL se deja como estaba.
+- Luz, niebla y bandas se calculan en las esquinas; sombras y lámparas, en cada píxel. Los mapas de sombras van en texturas RGBA8 con la
+  altura repartida en los cuatro canales: vale también en OpenGL ES 2, que no asegura texturas de profundidad.
+- GLSL 1.20 en escritorio y GLSL ES 1.00 en Android, con el mismo código.
+- **Si la tarjeta lo olvida todo** (un móvil puede quitársela a un juego en segundo plano), se abre otra vez y se le vuelve a dar todo:
+  imágenes, letras, mallas y sombreadores (`renderer_again`, `engine/window.odin`).
+
+El editor dibuja siempre el 3D por software.
+
+## El ritmo (`engine/clock.odin`)
+
+- **`_process(delta)` recibe un tiempo parejo.** La pantalla enseña las imágenes a ritmo constante, pero el reloj se lee un poco antes
+  o después; mover cosas con esas diferencias las hace temblar. Un fotograma que llega cuando se le espera dura lo que los demás, y lo que
+  sobra o falta se devuelve poco a poco: el tiempo del juego nunca se separa del real.
+- **`_physics_process` va a 60 pasos por segundo.** En una pantalla de 60 Hz cada imagen lleva un paso, sin imágenes con dos ni con
+  ninguno. Si el juego se atasca, una imagen lleva 5 como mucho: va más lento en lugar de atascarse más.
+- **`max_fps`** (0 = lo que dé la pantalla; 60 en Android) reparte las imágenes a distancias iguales, también cuando la pantalla va más
+  deprisa. Sin `max_fps` y sin espera de la pantalla, el tope es 240.
+
+La ventana de un juego más grande que la pantalla se encoge al abrirse, con la misma forma.
+
+## Cuánto cuesta
+
+Milisegundos por imagen de todo el juego (scripts, física y dibujo). Versión `-Release`, Core i7-7700HQ con Intel HD 630, ventana de 960×540:
+
+| | |
+|---|---|
+| 5000 rectángulos girados, en tres `z_index` | 1,4 |
+| los mismos, casi todos fuera de la pantalla | 0,5 |
+| 400 textos | 2,4 |
+| un mapa de 200×100 casillas que cambia, con 100 bolas | 0,8 |
+| 1000 cajas que caen (2D) | 1,2 |
+| 600 cajas que caen (3D, software) | 3,1 |
+
+| Ejemplo | software | `gl` |
 |---|---|---|
-| Compatibility (OpenGL 3.3 / GLES 3 / WebGL2) | Un solo pase, pocas luces, funciona en todo | **El primer objetivo.** Cubre Windows, Linux, Android y (más adelante) web |
-| Mobile (Vulkan, un pase) | Pocas luces por objeto, ahorra ancho de banda | Sólo si GL se queda corto en móviles |
-| Forward+ (Vulkan, luces en clusters) | Muchas luces, efectos caros | No lo necesitamos: nuestro aspecto es suave/toon (`docs/IDENTITY.md`) |
+| `examples/stage3d` | 2,2 | 0,8 |
+| `examples/animation3d` | 3,2 | 1,2 |
+| `examples/lamps3d` (lámparas con sombra) | 4,2 | 1,4 |
+| `examples/models3d` (4600 triángulos de terreno con texturas) | 5,9 | 1,3 |
+| 45 personajes de 1950 vértices que se mueven | 8,8 | 3,7 |
 
-No copiamos los tres: **software + GL** y, si algún día hace falta, un tercero (Vulkan). Lo que sí copiamos es la idea de que sea
-una opción del proyecto, no del código del juego: `renderer = "auto" | "gl" | "software"` en `project.nuvia`. `auto` = `gl` en Android,
-`software` en el resto (`AUTO_BACKEND` en `render_scene.odin`).
+Para medir el tuyo: `NUVIA_PERF=1` escribe la media y el peor cada 300 imágenes (en Android siempre lo hace, en logcat).
 
-## API gráfica: por qué OpenGL primero
+## Verificado
 
-1. Es el único que corre igual en Windows, Linux, Android (GLES 3.0, Android 5+) y macOS (obsoleto pero funcional), y en web luego.
-2. SDL2 ya crea el contexto; Odin trae `vendor:OpenGL`. Sin dependencias nuevas.
-3. Un subconjunto común GL 3.3 core / GLES 3.0 (mismos shaders con una cabecera `#version` distinta) evita escribir dos backends.
-4. Vulkan/wgpu: más potencia pero mucho más código y binarios más grandes; no aporta a nuestro estilo visual. Queda como opción futura.
+- Windows: los dos renderizadores. Los ejemplos se comparan imagen a imagen con la versión anterior (`NUVIA_SHOT=<png>`,
+  `NUVIA_FIXED_STEP=1`), y `tests/draw_test.odin` mira píxeles sueltos.
+- Android: GPU, en un Galaxy S25 Ultra (Adreno 830, OpenGL ES 3.2) a 60 imágenes por segundo, también al volver de segundo plano. Perder la
+  tarjeta entera solo se ha provocado a propósito, en Windows.
+- Linux: Ubuntu dentro de WSL2 (Mesa, por software y con la GPU de Intel). Falta un PC con Linux instalado.
+- **Sin verificar**: móviles con OpenGL ES 2 y otras GPU (Mali, PowerVR). macOS: su contexto 3.3 no acepta `#version 120`, así que hoy usa el
+  software.
 
-Riesgo conocido a verificar pronto: que `vendor:OpenGL` cargue bien el subconjunto GLES en Android (si no, un cargador propio de ~40 funciones).
+## Lo que falta y lo que no habrá
 
-## La pieza clave: una costura entre escena y render
-
-Hoy `render3d.odin` recorre el árbol y rasteriza. Antes de escribir nada de GPU hay que **separar** esas dos cosas:
-
-```
-árbol de nodos --(extraer)--> Escena de render --(consumir)--> backend
-                              cámara, luz solar, cielo/niebla,   software (el de hoy)
-                              lista de mallas (forma, matriz,    gl (nuevo)
-                              color, material)
-```
-
-- Paso sin cambios visibles: el rasterizador actual pasa a leer la «escena de render» en vez del árbol. Es verificable con
-  capturas (`NUVIA_SHOT`) antes/después.
-- Mismas formas básicas (caja, esfera, plano, cilindro, cono): se generan una vez como buffers de vértices en GL.
-- El backend software **se queda**: CI sin GPU, tests deterministas, equipos sin drivers decentes y como referencia visual.
-
-## Fases
-
-0. **Costura** (arriba) + opción `renderer` en el proyecto. Sin cambios visibles. **HECHO**: `engine/render_scene.odin` define
-   `Render_Scene` (cámara, `Lighting`, lista de `Render_Mesh`) y `extract_render_scene`; `render3d.odin` sólo consume eso
-   (`render_software`). `renderer = "auto" | "software"` en `project.nuvia` (`"gl"` avisa y cae a software). Comprobado: una
-   escena fija (`tests/render3d`) da una captura idéntica byte a byte antes y después (`NUVIA_SHOT`, 30 frames).
-   Para comparar tras tocar el render: `$env:NUVIA_QUIT_AFTER_FRAMES=30; $env:NUVIA_SHOT="a.png"; build\nuvia.exe run tests\render3d`
-   y `Get-FileHash` (la escena no tiene scripts ni tiempo: es determinista).
-1. **Backend GL 3D** — **HECHO en Windows** (`engine/render_gl.odin`, `renderer = "gl"`): ver «Estado de la fase 1» abajo. Un pase hacia delante, sol + ambiente + niebla + cielo, `bands` (toon) en el shader, suavizado de bordes
-   (MSAA en un FBO, o el filtro actual como pasada). Objetivo: mismo aspecto que el software. Comparar capturas.
-2. **2D sobre el mismo contexto**: hoy `SDL_Renderer` y un contexto GL propio no se llevan bien. Dos caminos:
-   - (a) forzar el driver OpenGL de `SDL_Renderer` y dibujar el 3D entre `SDL_RenderFlush`, restaurando estado (rápido, frágil), o
-   - (b) un *batcher* 2D propio en GL (un shader, un buffer dinámico) que sustituya a `RenderGeometry` (limpio; hay unos 6 sitios que
-     lo usan: sprites, discos, tiles, texto, mandos, editor).
-   Recomendación: **(b)**, dejando `SDL_Renderer` sólo para el backend software.
-3. **Editor**: su viewport pinta el motor dentro del `SDL_Renderer` del editor. Con GL, el viewport 3D se dibuja en un FBO que se
-   muestra como textura; el editor puede seguir en `SDL_Renderer` hasta que haga falta moverlo.
-4. **Lo que sólo tiene sentido en GPU**: luces puntuales, sombras (mapa de sombras del sol), texturas y mallas importadas,
-   más resolución en móvil sin perder FPS.
-
-## Cosas a decidir / medir antes de empezar
-
-- Medir el coste real del 3D por software en un móvil de gama media (`NUVIA_PERF=1`) para saber cuánta urgencia hay.
-- Verificar GLES en Android con un triángulo mínimo (antes de portar nada).
-- GPU en el CI: en Linux se puede con Mesa (`llvmpipe`) bajo Xvfb; Windows/macOS sólo compilan. Android: lo prueba una persona.
-- Pérdida de contexto en Android (al ir a segundo plano hay que recrear buffers y texturas): diseñar los recursos GPU como
-  «recreables» desde el principio.
-- Aspecto: los degradados/toon del software son exactos; en GL hay que igualarlos (mismas fórmulas en el shader).
-
-## Qué NO vamos a hacer (por ahora)
-
-PBR, post-proceso estilo cine, deferred, Vulkan, ray tracing. No encajan con la identidad (suave, legible, ligero) ni con móviles flojos.
-
-## Estado de la fase 1 (backend GL 3D)
-
-`renderer = "gl"` en `project.nuvia` (también en Project settings). Se eligió el camino (a) de la fase 2 en versión mínima:
-
-- Con `gl`, `SDL_Renderer` se crea con su driver **OpenGL** (`SDL_HINT_RENDER_DRIVER`), así el 2D no cambia y hay un contexto GL activo.
-  Si el driver no es GL (o falta GL 3.0) avisa y usa el software.
-- Cada frame: `SDL_RenderFlush`, dibujar el 3D en un FBO propio (MSAA x4 si `smooth_edges`, resuelto con `glBlitFramebuffer`)
-  **directamente en una textura de SDL** (`SDL_GL_BindTexture` da su id GL, que se engancha al FBO) y mostrarla con `RenderCopyEx`
-  (volteo vertical). Sin lectura a CPU. Se guarda y restaura el estado GL tocado (FBO, programa, buffers, viewport,
-  depth/cull/blend/scissor, máscara de profundidad, color de limpieza, textura enlazada).
-- Sombras y lámparas (`engine/light3d.odin`): el mapa de sombras es una textura RGBA8 de 1024x1024 con la altura empaquetada (vale
-  en OpenGL ES 2, que no garantiza texturas de profundidad); el *fragment shader* lo consulta y suma hasta 8 lámparas por malla.
-- Sombras de lámparas: hasta 4 mapas de seis caras en una sola textura RGBA8 (`gl_lamp_pass`), con las fórmulas de `lamp_shadow` en `light3d.odin`.
-- Mismas fórmulas que el software, en el *vertex shader* (GLSL 1.20): sol, ambiente hemisférico, niebla, `bands` toon; el cielo es un
-  quad con el mismo degradado suavizado. Geometría = las mismas primitivas (`get_mesh`).
-- El editor sigue con el software (su viewport 3D no usa GL todavía).
-
-Medido en esta máquina (Intel HD 630, Windows): `examples/stage3d` 44.8 ms/frame (software, 23 fps) → **8.4 ms (GL, 120 fps)**;
-`examples/physics3d` 46.4 → 8.4 ms. Diferencia con el software en `tests/render3d`: 0.15/255 de media por canal; 1385 de 230400
-píxeles difieren >12 (bordes, donde MSAA no es igual que el filtro del software).
-
-La captura con la ruta sin lectura a CPU es idéntica byte a byte a la que tenía con lectura.
-
-**Android: verificado** en un Galaxy S25 Ultra (Adreno 830, OpenGL ES 3.2) con `examples/lamps3d`: 60 fps y **0,86 ms de CPU por
-imagen, frente a 11 ms del software**; colores, 2D encima, salir a inicio y volver. Diferencias con el escritorio: GLSL ES 1.00,
-`glClearDepthf`, textura ABGR (SDL intercambia rojo y azul en las ARGB) y restaurar los atributos 0 y 1, que SDL deja activos.
-En OpenGL ES 2 se dibuja sin MSAA y con profundidad de 16 bits.
-
-**Sin verificar:** móviles con OpenGL ES 2 y otras GPU (Mali, PowerVR). Linux: verificado en Ubuntu dentro de WSL2 (Mesa, por software y con la GPU de Intel); falta un PC con Linux instalado. macOS: su contexto 3.3 core no acepta `#version 120` (haría falta `#version 150`
-y VAO). Pendiente: fase 2 (batcher 2D propio) y usarlo en el editor.
+- Falta: usar la GPU en la vista 3D del editor, y dibujar entre dos pasos de la física en pantallas de más de 60 Hz.
+- No entra en los planes: PBR, efectos de cine, luces diferidas, Vulkan ni trazado de rayos. No encajan con el aspecto de Nuvia (suave, legible,
+  ligero) ni con móviles modestos.

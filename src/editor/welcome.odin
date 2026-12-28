@@ -130,7 +130,7 @@ welcome_run :: proc(exe_path: string) {
 	shot := os.get_env("NUVIA_EDITOR_SHOT", context.allocator)
 	n_frames := 0
 	for !wl.done {
-		free_all(context.temp_allocator)
+		engine.frame_over()
 		welcome_frame()
 		n_frames += 1
 		if shot != "" && n_frames == 30 { save_shot(shot); wl.done = true }

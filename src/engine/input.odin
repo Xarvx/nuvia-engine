@@ -263,6 +263,7 @@ poll_events :: proc() {
 		case .APP_DIDENTERBACKGROUND: g.paused = true; audio_pause(true); save_write() // the system may close it without a word
 		case .APP_DIDENTERFOREGROUND: g.paused = false; audio_pause(false)
 		case .APP_TERMINATING: g.running = false; save_write()
+		case .RENDER_DEVICE_RESET: g.renderer_lost = true
 		case .WINDOWEVENT:
 			#partial switch e.window.event {
 			case .MINIMIZED: g.minimized = true

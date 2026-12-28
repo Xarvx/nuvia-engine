@@ -1,6 +1,7 @@
 package tests
 
 import "base:runtime"
+import "core:math"
 import "core:strings"
 import "core:sync"
 import "core:testing"
@@ -38,7 +39,7 @@ lamps_and_shadows_3d :: proc(t: ^testing.T) {
 	floor.shape, floor.size3, floor.color = .Plane, {40, 1, 40}, {0.5, 0.5, 0.5, 1}
 	box := add(root, .Mesh3D, {0, 2, 0}) // its shadow falls on x = -2
 
-	at :: proc(x: f32) -> int { return W / 2 + int(x / 10 / 0.7002 * H / 2) } // column of a floor point
+	at :: proc(x: f32) -> int { return W / 2 + int(math.floor(x / 10 / 0.7002 * H / 2)) } // column of a floor point; the ones of x and -x are as far from the middle
 	px := engine.render_to_pixels(cam, W, H)
 	lit, dark := light_of(px, at(2), H / 2), light_of(px, at(-2), H / 2)
 	testing.expectf(t, f32(dark) < f32(lit) * 0.75, "the box shades the floor: %v against %v", dark, lit)

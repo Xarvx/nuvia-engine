@@ -176,7 +176,7 @@ run :: proc(exe_path, project_dir: string) {
 	may_sleep := selftest_start()
 	settle := 8 // frames still to draw after the last input (hover, popups and layouts need a couple to settle)
 	for !ed.quit {
-		free_all(context.temp_allocator)
+		engine.frame_over()
 		if may_sleep { settle = wait_for_something(settle) }
 		selftest_before_frame()
 		frame()

@@ -18,7 +18,7 @@ renombra sin motivo; la excepción fue la física 2D, que adoptó el modelo y lo
   cualquier calculadora de programador; `deg_to_rad` y `rad_to_deg` convierten.
 
 ## Aspecto: suave por defecto
-- 3D: render por software de baja resolución (0.5x por defecto) con cielo en degradado, luz de hemisferio, niebla hacia el
+- 3D: imagen de baja resolución (0.5x por defecto) con cielo en degradado, luz de hemisferio, niebla hacia el
   horizonte y bandas "toon" opcionales. Se ve igual en Windows, Linux, macOS y Android.
 - Editor: tema oscuro, tipografía IBM Plex, iconos propios, menús agrupados, tarjetas de ayuda al pasar el ratón.
 

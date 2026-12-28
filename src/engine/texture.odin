@@ -57,7 +57,7 @@ texture_fill :: proc(t: ^Texture) -> bool {
 	defer stbi.image_free(pixels)
 	if pixels == nil {
 		t.problem = found ? "is not a picture that can be read (PNG and JPEG work)" : "is not there"
-		if t.size == {} {
+		if t.size == {} || (t.handle == nil && g.renderer != nil) {
 			t.missing, t.size = true, {MISSING_SIZE, MISSING_SIZE}
 			squares: [MISSING_SIZE * MISSING_SIZE]u32
 			for &p, i in squares { p = (i % MISSING_SIZE / 8 + i / MISSING_SIZE / 8) % 2 == 0 ? 0xFFC45CFF : 0xFF33212B } // ABGR

@@ -2,7 +2,6 @@ package engine
 
 import "core:fmt"
 import "core:math"
-import SDL "vendor:sdl2"
 import b2 "vendor:box2d"
 import ks "../kscript"
 
@@ -173,15 +172,44 @@ world_pieces :: proc(n: ^Node) -> []Piece2D {
 
 // ---- drawing ----
 
+// A polygon cut into triangles, to draw it. It is cut again when its points change.
+Cut :: struct { rev: int, y_up: bool, tris: [dynamic][3]Vec2, lo, hi: Vec2 }
+
+@(private = "file")
+outline_cut :: proc(n: ^Node) -> ^Cut {
+	if n.cut == nil { n.cut = new(Cut) } else if n.cut.rev == n.outline_rev && n.cut.y_up == y_up() { return n.cut }
+	k := n.cut
+	k.rev, k.y_up = n.outline_rev, y_up()
+	clear(&k.tris)
+	corners := outline_corners(n)
+	tris, _ := triangulate(corners)
+	append(&k.tris, ..tris)
+	k.lo, k.hi = corners[0], corners[0]
+	for p in corners { k.lo, k.hi = {min(k.lo.x, p.x), min(k.lo.y, p.y)}, {max(k.hi.x, p.x), max(k.hi.y, p.y)} }
+	return k
+}
+
+cut_free :: proc(n: ^Node) {
+	if n.cut == nil { return }
+	delete(n.cut.tris)
+	free(n.cut)
+	n.cut = nil
+}
+
 draw_outline :: proc(t: Transform2D, n: ^Node) {
 	if n.outline == .Circle { draw_disc(t, {}, outline_radius(n), n.color); return }
-	c := n.color
-	col := SDL.Color{u8(clamp(c.r, 0, 1) * 255), u8(clamp(c.g, 0, 1) * 255), u8(clamp(c.b, 0, 1) * 255), u8(clamp(c.a, 0, 1) * 255)}
-	tris, _ := triangulate(outline_corners(n))
-	if len(tris) == 0 { return }
-	verts := make([]SDL.Vertex, len(tris) * 3, context.temp_allocator)
-	for tri, i in tris {
-		for p, k in tri { q := transform_xform(t, p); verts[i * 3 + k] = SDL.Vertex{position = {q.x, q.y}, color = col} }
+	if n.outline == .Box || len(n.points) < 3 {
+		size := Vec2{abs(n.size.x), abs(n.size.y)}
+		draw_quad(t, size * -0.5, size, n.color, nil)
+		return
 	}
-	SDL.RenderGeometry(g.renderer, nil, raw_data(verts), i32(len(verts)), nil, 0)
+	k := outline_cut(n)
+	if len(k.tris) == 0 || !batch_sees_box(t, k.lo, k.hi) { return }
+	col := draw_color(n.color)
+	v, index, first := batch_add(nil, len(k.tris) * 3, len(k.tris) * 3)
+	for tri, i in k.tris {
+		for p, c in tri { q := transform_xform(t, p); v[i * 3 + c] = {{q.x, q.y}, col, {}} }
+	}
+	for &x, i in index { x = first + i32(i) }
+	batch_done()
 }
