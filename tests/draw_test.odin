@@ -2,6 +2,7 @@ package tests
 
 import "core:fmt"
 import "core:os"
+import "core:strings"
 import "core:testing"
 import SDL "vendor:sdl2"
 import "../src/engine"
@@ -15,14 +16,16 @@ import ks "../src/kscript"
 
 // A game that draws in memory, without a window.
 @(private = "file")
-with_screen :: proc(t: ^testing.T, body: proc(t: ^testing.T)) {
+with_screen :: proc(t: ^testing.T, body: proc(t: ^testing.T), background := "") {
 	@(static) todo: proc(t: ^testing.T)
-	todo = body
+	@(static) back: string
+	todo, back = body, background
 	with_game(t, proc(t: ^testing.T) {
 		g := engine.g
 		surface := SDL.CreateRGBSurfaceWithFormat(0, SIDE, SIDE, 32, u32(SDL.PixelFormatEnum.ARGB8888))
 		g.renderer = SDL.CreateSoftwareRenderer(surface)
 		SDL.SetRenderDrawBlendMode(g.renderer, .BLEND)
+		if back != "" { engine.project_use({width = SIDE, height = SIDE, background = back}) }
 		g.view_size = {SIDE, SIDE}
 		todo(t)
 		SDL.DestroyRenderer(g.renderer)
@@ -426,6 +429,98 @@ a_mirrored_solid :: proc(t: ^testing.T) {
 	})
 }
 
+// The square of a particle is there, with its colour, over what is behind. What glows adds up to it instead of covering it.
+@(test)
+particles_on_the_screen :: proc(t: ^testing.T) {
+	with_screen(t, proc(t: ^testing.T) {
+		root := engine.g.root
+		behind := add(root, .ColorRect, "Behind", 0xFF404040)
+		behind.size = {SIDE, SIDE}
+		n := add(root, .Particles2D, "Dust", 0xFFFF8000)
+		n.position, n.playing = {20, 30}, false
+		n.spray.life, n.spray.speed, n.spray.size, n.spray.shape = 10, 0, 10, .Box
+		n.spray.colors.count = 1
+		engine.particles_burst(n, 1)
+		testing.expect_value(t, pixel(20, 30), 0xFFFF8000)
+		testing.expect_value(t, pixel(16, 26), 0xFFFF8000)
+		testing.expect_value(t, pixel(28, 30), 0xFF404040)
+		n.glow = 1
+		testing.expect_value(t, pixel(20, 30), 0xFFFFC040)
+		testing.expect_value(t, pixel(28, 30), 0xFF404040)
+		n.glow = 0.5 // half of it covers and half is light
+		half := pixel(20, 30)
+		testing.expectf(t, half >> 16 & 255 > 200 && abs(int(half >> 8 & 255) - 0xA0) < 4 && half & 255 < 0x40, "%x", half)
+		n.glow = 0
+
+		// each one goes through the colours, and gets bigger or smaller
+		n.spray.colors = {of = {0 = {1, 1, 1, 1}, 1 = {0, 0, 1, 1}, 2 = {1, 1, 1, 0}}, count = 3}
+		n.spray.grow = 3
+		p := &n.cloud.all[0]
+		n.color = {1, 1, 1, 1}
+		p.age = 5.01
+		middle := pixel(20, 30)
+		testing.expectf(t, middle >> 16 & 255 < 8 && middle & 255 > 248, "%x", middle)
+		testing.expect(t, pixel(28, 30) != 0xFF404040)
+		p.age = 9.99
+		testing.expectf(t, pixel(20, 30) == 0xFF404040, "%x", pixel(20, 30))
+
+		// one that leaves a trail goes from where it is back to where it was
+		n.spray.colors.count, n.spray.grow, n.spray.trail = 1, 1, 0.1
+		p.age, p.vel = 5, {200, 0, 0}
+		testing.expect_value(t, pixel(5, 30), 0xFFFFFFFF)
+		testing.expect_value(t, pixel(27, 30), 0xFF404040)
+		p.age = 0.01 // but not before it was born
+		testing.expect_value(t, pixel(5, 30), 0xFF404040)
+
+		// a round one has no corners, and a soft one fades from its middle
+		n.spray.trail, n.spray.shape = 0, .Circle
+		testing.expect(t, pixel(20, 30) == 0xFFFFFFFF && pixel(15, 25) == 0xFF404040)
+		n.spray.shape = .Soft
+		soft := picture()
+		testing.expect(t, soft[30 * SIDE + 20] & 255 > soft[30 * SIDE + 22] & 255 && soft[30 * SIDE + 22] & 255 > 0x40)
+
+		// its node may be gone from the screen: they are where they came out
+		n.position = {-500, 0}
+		testing.expect(t, pixel(20, 30) != 0xFF404040)
+		n.visible = false
+		testing.expect_value(t, pixel(20, 30), 0xFF404040)
+	})
+}
+
+// In 3D they face the camera, what is in front hides them, and they hide nothing that is in front of them.
+@(test)
+particles_in_the_world :: proc(t: ^testing.T) {
+	with_game(t, proc(t: ^testing.T) {
+		defer engine.gl_close()
+		W, H :: 160, 100
+		root := engine.g.root
+		cam := engine.node_new(.Camera3D, "Camera")
+		cam.pos3 = {0, 0, 5}
+		engine.node_add_child(root, cam)
+		wall := engine.node_new(.Mesh3D, "Wall")
+		wall.size3, wall.pos3 = {1, 1, 0.1}, {-1, 0, 1}
+		engine.node_add_child(root, wall)
+		n := engine.node_new(.Particles3D, "Dust")
+		n.playing, n.color = false, {1, 0, 0, 1}
+		n.spray.life, n.spray.speed, n.spray.size, n.spray.shape = 10, 0, 1, .Box
+		n.spray.colors.count = 1
+		engine.node_add_child(root, n)
+		engine.particles_burst(n, 1, engine.Vec3{1, 0, 0})
+		engine.particles_burst(n, 1, engine.Vec3{-1, 0, 0})
+		engine.particles_step(n, 0.001)
+		for card in ([]bool{false, true}) {
+			px := engine.render_to_pixels(cam, W, H, card)
+			if card && px == nil { continue }
+			red :: proc(c: u32) -> bool { return c >> 16 & 255 > 240 && c >> 8 & 255 < 16 }
+			view := engine.camera_view(cam, W, H)
+			look :: proc(view: ^engine.View, px: []u32, at: engine.Vec3) -> u32 { p, _ := engine.view_point(view, at); return px[int(p.y) * W + int(p.x)] }
+			testing.expectf(t, red(look(&view, px, {1, 0, 0})), "card %v: %x", card, look(&view, px, {1, 0, 0}))
+			testing.expect(t, red(look(&view, px, {1.45, 0.45, 0})) && !red(look(&view, px, {1.6, 0, 0})))
+			testing.expect(t, !red(look(&view, px, {-1, 0, 0}))) // it is behind the wall
+		}
+	})
+}
+
 // The processor and the graphics card have the same formulas written twice. Where there is no card there is nothing to compare.
 @(test)
 the_card_draws_the_same :: proc(t: ^testing.T) {
@@ -433,13 +528,14 @@ the_card_draws_the_same :: proc(t: ^testing.T) {
 		defer engine.gl_close()
 		engine.g.edit_mode, engine.g.antialias = true, true // no scripts
 		COLUMNS, ROWS :: 320, 200
-		for name in ([]string{"stage3d", "lamps3d", "models3d", "animation3d", "face3d", "physics3d", "sparks"}) {
+		for name in ([]string{"stage3d", "lamps3d", "models3d", "animation3d", "face3d", "physics3d", "particles3d", "sparks"}) {
 			engine.vfs_mount_dir(fmt.tprintf("examples/%s", name))
 			engine.scenes_forget()
 			scene, why := engine.load_scene(name == "sparks" ? "level.nscn" : "main.nscn")
 			if !testing.expectf(t, scene != nil, "%s: %s", name, why) { continue }
 			engine.node_add_child(engine.g.root, scene)
 			defer engine.node_destroy(scene)
+			for _ in 0 ..< 30 { engine.update_particles(1.0 / 30) }
 			cam := engine.find_camera3d()
 			if !testing.expectf(t, cam != nil, "%s has no camera", name) { continue }
 			ours := make([]u32, COLUMNS * ROWS, context.temp_allocator)
@@ -456,4 +552,22 @@ the_card_draws_the_same :: proc(t: ^testing.T) {
 			testing.expectf(t, apart < 1.5 && part < 1.5, "%s: %.2f of 255 apart, and %.2f %% of the pixels are others", name, apart, part)
 		}
 	})
+}
+
+// project.nuvia says which color there is where nothing is drawn, and a script can change it. What is no color leaves it as it was.
+@(test)
+the_color_behind_everything :: proc(t: ^testing.T) {
+	with_screen(t, proc(t: ^testing.T) {
+		play(t, "[Node2D] Main\n    script = \"main.ks\"\n", `extends Node2D
+func _ready():
+    print(Game.background)
+    Game.background = "#ff0000"
+func bad(): Game.background = "reddish"
+`)
+		said(t, "[0.0627451, 0.1254902, 0.1882353, 1]")
+		testing.expect_value(t, pixel(5, 5), RED)
+		call(engine.node_find_child(engine.g.root, "Main"), "bad")
+		testing.expect(t, strings.contains(what_it_said(), "must be a color like"))
+		testing.expect_value(t, pixel(5, 5), RED)
+	}, background = "#102030")
 }

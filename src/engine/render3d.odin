@@ -222,13 +222,15 @@ view_of :: proc(c: ^Render_Camera, w, h: int) -> View {
 	}
 }
 
-// False when the box of the mesh is completely outside what the camera sees.
 @(private)
-box_in_view :: proc(m: ^Render_Mesh, view: ^View) -> bool {
-	lo, hi := m.mesh.lo * m.size, m.mesh.hi * m.size
+mesh_in_view :: proc(m: ^Render_Mesh, view: ^View) -> bool { return box_in_view(m.world, m.mesh.lo * m.size, m.mesh.hi * m.size, view) }
+
+// False when a box is completely outside what the camera sees.
+@(private)
+box_in_view :: proc(world: Mat4, lo, hi: Vec3, view: ^View) -> bool {
 	out: [6]int
 	for i in 0 ..< 8 {
-		c := mat_col(m.world, 0) * (i & 1 != 0 ? hi.x : lo.x) + mat_col(m.world, 1) * (i & 2 != 0 ? hi.y : lo.y) + mat_col(m.world, 2) * (i & 4 != 0 ? hi.z : lo.z) + mat_col(m.world, 3) - view.pos
+		c := mat_col(world, 0) * (i & 1 != 0 ? hi.x : lo.x) + mat_col(world, 1) * (i & 2 != 0 ? hi.y : lo.y) + mat_col(world, 2) * (i & 4 != 0 ? hi.z : lo.z) + mat_col(world, 3) - view.pos
 		x, y, z := vdot(c, view.right) * view.f / view.aspect, vdot(c, view.up) * view.f, -vdot(c, view.back)
 		if x < -z { out[0] += 1 }
 		if x > z { out[1] += 1 }

@@ -35,6 +35,7 @@ node_info :: proc(k: engine.Node_Kind) -> NODE_INFO {
 	case .ColorRect:        return {"A flat coloured rectangle. Perfect for prototypes, backgrounds, health bars and panels.", "rectangle box colour color panel"}
 	case .Label:            return {"Draws text. Its text is translated automatically if you use language files. Supports TTF fonts.", "text font string ui"}
 	case .TileMap:          return {"A grid of tiles painted with the Paint tool. Can mark tiles as solid for collisions.", "tiles grid level paint map"}
+	case .Particles2D:      return {"Many small pictures that come out of it and last for a moment: fire, smoke, rain, sparks, explosions.", "fire smoke rain snow sparks dust explosion magic effect emitter vfx"}
 	case .Camera2D:         return {"Decides which part of the 2D world is visible. Follows its parent and can zoom.", "view follow zoom"}
 	case .Shape2D:          return {"A flat box, circle or polygon with a colour. Can be solid for physics: floors, slopes, crates, balls.", "wall floor ramp ground solid box circle polygon collider hitbox physics"}
 	case .Walker2D:         return {"A 2D character controller: set its velocity and it walks, jumps, climbs slopes and stops at walls.", "player enemy character controller platformer movement physics"}
@@ -45,6 +46,7 @@ node_info :: proc(k: engine.Node_Kind) -> NODE_INFO {
 	case .Walker3D:         return {"A 3D character controller: walks, jumps and slides along floors and walls using Jolt physics.", "player character controller physics 3d"}
 	case .Joint3D:          return {"Connects two 3D bodies: hinge, ball, spring, rope, slider or weld.", "hinge door spring rope chain physics connect 3d"}
 	case .Zone3D:           return {"A 3D zone that detects bodies entering or leaving (signals body_entered / body_exited).", "trigger area sensor 3d"}
+	case .Particles3D:      return {"Many small pictures that come out of it and last for a moment, always facing the camera: fire, smoke, rain, sparks.", "fire smoke rain snow sparks dust explosion magic effect emitter vfx 3d"}
 	case .Camera3D:         return {"The point of view of the 3D world: position, direction and field of view.", "view fov 3d"}
 	case .Lamp3D:           return {"A lamp: lights what is around it, up to its range.", "light bulb point torch fire glow omni 3d"}
 	case .Sun3D:            return {"The main light of the scene: direction, colour and strength.", "light lamp shadow 3d"}

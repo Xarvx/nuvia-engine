@@ -20,9 +20,12 @@ view_middle :: proc() -> (middle: Vec2, zoom: f32) {
 	return g.view_size * 0.5, 1
 }
 
+BACKGROUND :: Color{24.0 / 255, 26.0 / 255, 33.0 / 255, 1} // of a game that does not choose another
+
 draw_frame :: proc() {
 	if g.renderer == nil || g.minimized { return }
-	SDL.SetRenderDrawColor(g.renderer, 24, 26, 33, 255)
+	back := draw_color(g.background)
+	SDL.SetRenderDrawColor(g.renderer, back.r, back.g, back.b, 255)
 	SDL.RenderClear(g.renderer)
 
 	if cam3 := find_camera3d(); cam3 != nil { // the 3D layer sits under everything 2D (UI, HUD, sprites)
@@ -62,6 +65,9 @@ render_world :: proc(view: Transform2D, still: Maybe(Transform2D) = nil) {
 		case .Sprite2D, .AnimatedSprite2D, .TileMap:
 			if n.texture != nil { texture_look_again(n.texture) } // now: nothing that is waiting to be drawn uses the old one
 			if n.kind != .TileMap && (n.texture == nil || n.color.a <= 0) { continue }
+		case .Particles2D:
+			if n.texture != nil { texture_look_again(n.texture) }
+			if n.color.a <= 0 { continue }
 		case .Shape2D, .ColorRect, .Label: if n.color.a <= 0 { continue }
 		case .TouchButton, .Joystick:
 			if n.texture != nil { texture_look_again(n.texture) }
@@ -77,7 +83,11 @@ render_world :: proc(view: Transform2D, still: Maybe(Transform2D) = nil) {
 	for &r, i in rounds {
 		v := i == 0 ? view : still.? or_else view
 		if r.mixed { slice.sort(r.order[:]) }
-		for key in r.order { at := key & (1 << 32 - 1); draw_node(all[at].node, transform_mul(v, spots[at].t)) }
+		for key in r.order {
+			at := key & (1 << 32 - 1)
+			n := all[at].node
+			if n.kind == .Particles2D { draw_particles(n.spray.follow ? transform_mul(v, spots[at].t) : v, n) } else { draw_node(n, transform_mul(v, spots[at].t)) }
+		}
 	}
 }
 
@@ -118,6 +128,7 @@ draw_area :: proc() -> Vec2 {
 Batch :: struct {
 	open:  bool, // while it is not, each thing goes on its own: the editor draws its own lines in between
 	tex:   ^SDL.Texture,
+	adds:  bool, // it is light: it adds to what is behind instead of covering it
 	verts: [dynamic]SDL.Vertex,
 	index: [dynamic]i32,
 	area:  Vec2, // how much is seen, from 0, 0
@@ -140,7 +151,10 @@ batch_close :: proc() {
 @(private = "file")
 batch_send :: proc() {
 	if len(batch.index) > 0 {
+		blend :: proc(mode: SDL.BlendMode) { if batch.tex != nil { SDL.SetTextureBlendMode(batch.tex, mode) } else { SDL.SetRenderDrawBlendMode(g.renderer, mode) } }
+		if batch.adds { blend(.ADD) }
 		SDL.RenderGeometry(g.renderer, batch.tex, raw_data(batch.verts), i32(len(batch.verts)), raw_data(batch.index), i32(len(batch.index)))
+		if batch.adds { blend(.BLEND) }
 	}
 	clear(&batch.verts)
 	clear(&batch.index)
@@ -148,12 +162,12 @@ batch_send :: proc() {
 
 // Room for some corners and for the triangles between them, which are to be written at once: `first` is the number of the first
 // corner. After that, batch_done().
-batch_add :: proc(tex: ^Texture, corners, indices: int) -> (v: []SDL.Vertex, index: []i32, first: i32) {
+batch_add :: proc(tex: ^Texture, corners, indices: int, adds := false) -> (v: []SDL.Vertex, index: []i32, first: i32) {
 	b := &batch
 	if b.verts.allocator.procedure == nil { b.verts.allocator, b.index.allocator = runtime.default_allocator(), runtime.default_allocator() }
 	handle := tex != nil ? tex.handle : nil
-	if handle != b.tex || len(b.verts) + corners > BATCH_MOST { batch_send() }
-	b.tex = handle
+	if handle != b.tex || adds != b.adds || len(b.verts) + corners > BATCH_MOST { batch_send() }
+	b.tex, b.adds = handle, adds
 	at, from := len(b.verts), len(b.index)
 	non_zero_resize(&b.verts, at + corners)
 	non_zero_resize(&b.index, from + indices)

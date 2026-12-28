@@ -14,6 +14,8 @@ aceleración, SDL lo hace con el procesador.
 - **Se envía por tandas**: todo lo seguido que usa la misma imagen va junto. Las letras de todas las fuentes y tamaños comparten
   láminas. Una tanda se corta al cambiar de imagen: si mil sprites alternan dos imágenes con el mismo `z_index`, ponlas en una hoja
   (`hframes`, `vframes`) o sepáralas con `z_index`.
+- **Partículas** (`engine/particles.odin`): todas las de un nodo van en la misma tanda. La parte que es luz (`glow`) se suma a lo que hay detrás
+  y va en otra: `1 - glow` tapa y `glow` se suma.
 - **Lo que no cambia no se repite**: las letras colocadas de un `Label` y los triángulos de un polígono se guardan hasta que cambian.
 
 ## 3D: dos renderizadores, una escena
@@ -117,7 +119,7 @@ Para medir el tuyo: `NUVIA_PERF=1` escribe la media y el peor cada 300 imágenes
 ## Verificado
 
 - Windows: los dos renderizadores. Los ejemplos se comparan imagen a imagen con la versión anterior (`NUVIA_SHOT=<png>`,
-  `NUVIA_FIXED_STEP=1`). `tests/draw_test.odin` mira píxeles sueltos y dibuja siete ejemplos de las dos maneras: se separan menos de 1 de 255.
+  `NUVIA_FIXED_STEP=1`). `tests/draw_test.odin` mira píxeles sueltos y dibuja ocho ejemplos de las dos maneras: se separan menos de 1 de 255.
 - Android: GPU, en un Galaxy S25 Ultra (Adreno 830, OpenGL ES 3.2) a 60 imágenes por segundo, también al volver de segundo plano. Perder la
   tarjeta entera solo se ha provocado a propósito, en Windows.
 - Linux: Ubuntu dentro de WSL2 (Mesa, por software y con la GPU de Intel). Falta un PC con Linux instalado.

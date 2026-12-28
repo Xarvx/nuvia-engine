@@ -40,6 +40,7 @@ Render_Scene :: struct {
 	light:     Lighting,
 	meshes:    [dynamic]Render_Mesh, // visible Mesh3Ds, in tree order
 	lamps:     [dynamic]Render_Lamp,
+	clouds:    [dynamic]Render_Cloud, // of particles (particles3d.odin)
 	antialias: bool,
 }
 
@@ -98,6 +99,7 @@ extract_render_scene :: proc(cam: ^Node) -> Render_Scene {
 		light = scene_lighting(),
 		meshes = make([dynamic]Render_Mesh, context.temp_allocator),
 		lamps = make([dynamic]Render_Lamp, context.temp_allocator),
+		clouds = make([dynamic]Render_Cloud, context.temp_allocator),
 		antialias = g.antialias,
 	}
 	Spot :: struct { m: Mat4, shown: bool } // where it is; and whether it and all that holds it are visible
@@ -120,6 +122,7 @@ extract_render_scene :: proc(cam: ^Node) -> Render_Scene {
 			for &size, axis in m.size { if size < 0 { size = -size; for k in 0 ..< 3 { m.world[k, axis] = -m.world[k, axis] } } } // it mirrors, as a scale does
 			m.mirrored = mat_volume(m.world) < 0
 			append(&s.meshes, m)
+		case .Particles3D: if c, some := cloud_seen(n, spot.m); some { append(&s.clouds, c) }
 		case .Lamp3D:
 			if n.energy <= 0 || n.radius <= 0 { continue }
 			append(&s.lamps, Render_Lamp{pos = mat_col(spot.m, 3), color = Vec3{n.color.r, n.color.g, n.color.b} * n.energy, reach = n.radius, shadow = n.shadow, slot = -1})

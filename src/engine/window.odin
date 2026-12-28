@@ -78,6 +78,7 @@ renderer_open :: proc(editor: bool) -> bool {
 renderer_again :: proc() {
 	if g.renderer != nil { SDL.DestroyRenderer(g.renderer) } // and its textures
 	for _, t in g.textures { t.handle = nil }
+	g.specks.handle = nil
 	for s in g.fonts.sheets { s.tex.handle = nil }
 	r3d.tex = nil
 	gl_close()

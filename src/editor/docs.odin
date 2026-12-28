@@ -170,7 +170,7 @@ set_texture,load_texture|set_texture(path) -> bool|Sprites, TileMap, Mesh3D: cha
 stop|stop()|AnimatedSprite2D, Mesh3D: stops the animation where it is. In 3D, animation = "" goes back to rest.|stop()
 animations|mesh.animations|Mesh3D: names of the animations of its model (a list). animation is the one playing; loop, play_speed (1 = normal, negative = backwards), blend, animation_time and animation_length control it. AnimatedSprite2D: which frames each one has, as "idle:0-1,run:2-5".|print(get_node("Hero").animations)
 animation|animation = "run"|AnimatedSprite2D, Mesh3D: the one that is playing. Changing it starts it from the beginning. In a Mesh3D "" goes back to rest.|if animation == "": play("idle")
-playing|playing (bool)|AnimatedSprite2D, Mesh3D: whether the animation moves on; with false it stays where it is.|playing = not playing
+playing|playing (bool)|AnimatedSprite2D, Mesh3D: whether the animation moves on; with false it stays where it is. Particles: whether more of them come out; with false the ones that are out last until their end.|playing = not playing
 play_speed|play_speed (float)|Mesh3D: how fast its animations go: 1 is normal, 2 twice as fast, and with less than 0 they go backwards.|hero.play_speed = 1.5
 blend|blend (seconds)|Mesh3D: how long it takes to change from one animation to another when play() does not say it (0.2).|hero.blend = 0.4
 animation_time,animation_length|animation_time / animation_length|Mesh3D: the second its animation is at, which can be changed, and how many it lasts.|hero.animation_time = hero.animation_length / 2
@@ -183,6 +183,33 @@ morphs|mesh.morphs|Mesh3D: names of the shapes its model can take (shape keys in
 set_morph|set_morph(name, value)|Mesh3D: how much of a shape the model takes: 0 = none, 1 = all of it. It adds to what the animation does with it. To change it little by little, tween the property "morph.name".|get_node("Face").set_morph("smile", 1)\nGame.tween(get_node("Face"), "morph.smile", 1.0, 0.3)
 get_morph|get_morph(name) -> float|Mesh3D: the value that set_morph gave to a shape of the model.|if get_node("Face").get_morph("smile") > 0.5: print("happy")
 animation_finished|signal animation_finished|AnimatedSprite2D, Mesh3D: emitted when an animation that does not loop ends.|animation_finished.connect(self.on_anim_done)
+Particles2D,Particles3D|Particles2D / Particles3D|Many small pictures that come out of it and last for a moment: fire, smoke, rain, sparks, an explosion. They come out while playing is true, rate of them each second, and burst lets many out at once. They touch nothing, and they are not nodes. In 3D they always face the camera.|var dust = Particles2D.new()\nadd_child(dust)\ndust.playing = false\ndust.burst(20)
+rate|rate (float)|Particles: how many come out each second, while it is playing.|$Fire.rate = 80
+life|life (seconds)|Particles: how long each one lasts. A number, or a Vec2 with the least and the most to give each one something in between.|$Fire.life = Vec2(0.5, 1.2)
+direction|direction (Vec2 / Vec3)|Particles: where they go, in the axes of the node: if it turns, they go another way. With all zeros, to every side.|$Fire.direction = Vec2(0, -1)
+spread|spread (degrees)|Particles: how open the fan in which they come out is, or the cone in 3D. 0 = all the same way, 360 = to every side.|$Fire.spread = 20
+Particles2D.speed,Particles3D.speed|speed (pixels or meters per second)|Particles: how fast they come out. A number, or a Vec2 with the least and the most.|$Fire.speed = Vec2(60, 140)
+Particles2D.gravity,Particles3D.gravity|gravity (float)|Particles: how much faster they fall each second. With less than 0 they go up.|$Sparks.gravity = 400
+drag|drag (float)|Particles: how much the air stops them. With 1 they lose two thirds of their speed each second; with 0, nothing.|$Smoke.drag = 0.5
+Particles2D.area,Particles3D.area|area (Vec2 / Vec3)|Particles: the size of the box, with the node in its middle, where they come out. Vec2(0, 0) = all of them at the same point.|$Rain.area = Vec2(960, 0)
+Particles2D.size,Particles3D.size|size (pixels or meters)|Particles: how big each one is when it comes out. A number, or a Vec2 with the least and the most.|$Fire.size = Vec2(20, 40)
+grow|grow (float)|Particles: how many times its size each one is at its end: with 0 it gets smaller until it is gone, with 1 it stays the same and with 3 it grows like smoke.|$Smoke.grow = 3
+Particles2D.angle,Particles3D.angle|angle (degrees)|Particles: how each one is turned when it comes out. A number, or a Vec2 with the least and the most. Not with a trail, that goes the way it moves.|$Leaves.angle = Vec2(0, 360)
+Particles2D.spin,Particles3D.spin|spin (degrees per second)|Particles: how fast each one turns. A number, or a Vec2 with the least and the most.|$Leaves.spin = Vec2(-90, 90)
+trail|trail (seconds)|Particles: each one is as long as the way it goes in this time: sparks, rain, stars. 0 = no trail.|$Sparks.trail = 0.05
+Particles2D.shape,Particles3D.shape|shape = "circle"|Particles: what they are like when they have no texture: "soft", "circle" or "box".|$Snow.shape = "circle"
+Particles2D.texture,Particles3D.texture|texture = "leaf.png"|Particles: their picture. With hframes and vframes it is a sheet, and each one goes through its pictures along its life. "" = none, only their shape.|$Leaves.texture = "leaf.png"
+Particles2D.color,Particles3D.color|color = "#ff8800"|Particles: a tint for all of them, also for those that are already out. The ones they go through are in colors.|$Smoke.color = "#ffffff80"
+colors|colors = ["#ffcc00", "#ff000000"]|Particles: the colors that each one goes through from its birth to its end, up to 8, or only one. When the last one cannot be seen, they fade away.|$Fire.colors = ["#ffd070", "#ff6a20", "#c0200000"]
+Particles2D.glow,Particles3D.glow|glow (0 to 1)|Particles: how much of them is light, that adds to what is behind instead of covering it: 0 for smoke, 1 for fire.|$Fire.glow = 1
+follow|follow (bool)|Particles: whether the ones that are out go on moving with the node. With false they stay in the world, and what moves leaves a trail of them.|$Halo.follow = true
+head_start|head_start (seconds)|Particles: how long it has been going when it starts: rain that is already falling everywhere, a chimney with its smoke.|$Rain.head_start = 2
+Particles2D.count,Particles3D.count|count (int)|Particles: how many are out now (read only).|print($Fire.count)
+Particles2D.finished,Particles3D.finished|signal finished|Particles: nothing more comes out, and the last one has just gone.|$Boom.finished.connect(self.queue_free)
+burst|burst(count, at = null, color = null)|Particles: lets that many out at once, whether it is playing or not. at is a place of the world; without it, where the node is. color tints only these. One node is enough for all the hits of a game.|$Hits.burst(12, enemy.global_position, "#ff5040")
+Particles2D.play,Particles3D.play|play()|Particles: they come out from now on. The same as playing = true.|$Fire.play()
+Particles2D.stop,Particles3D.stop|stop()|Particles: no more come out; the ones that are out last until their end, and then it emits finished. The same as playing = false.|$Fire.stop()
+Particles2D.clear,Particles3D.clear|clear()|Particles: takes away the ones that are out. Also useful after moving the node far away, so that the next ones do not come out on the way.|$Trail.clear()
 overlay|overlay (bool)|2D nodes: with true it stays on the screen with all it has inside, over the world, wherever the camera is: a score, a life bar, a dialog. Its position is measured from the corner of the screen. What is inside a TouchButton, a Joystick or a Menu is already like that.|score.overlay = true\nscore.position = Vec2(16, 16)
 TouchButton|TouchButton|A button on the screen, for a finger or the mouse: with a text, and a plain box or a picture (texture, texture_down, border). While it is down its action is too, as if a key pressed it. Signals pressed and released.|get_node("Jump").pressed.connect(self.on_jump)
 Joystick|Joystick|A stick on the screen, for a finger or the mouse. It moves the four actions of its action property, and value says where it is. With an area it comes to the finger; texture and texture_stick are its pictures.|velocity = get_node("Stick").value * 200
@@ -234,6 +261,7 @@ Game.quit|Game.quit()|Closes the game.|if Input.is_action_pressed("ui_cancel"): 
 Game.change_scene|Game.change_scene(path)|Loads another scene at the end of the frame.|Game.change_scene("level2.nscn")
 Game.instantiate|Game.instantiate(path) -> Node|Creates the nodes of a scene file. Add the result with add_child.|var coin = Game.instantiate("coin.nscn")\nadd_child(coin)
 Game.tween|Game.tween(node, "property", target, seconds, ease = "linear") -> Flux|Takes a property to a value little by little: a number, a vector, a color or a variable of its script. It gives a Flux of one step; for sequences use Flux.new().|Game.tween(self, "position", Vec2(200, 100), 1.0, "out")
+Game.background|Game.background = "#181a21"|The color that is seen where nothing is drawn. At the start it is the one of the project settings.|Game.background = "#141a2a" if night else "#8ac6ff"
 Game.time|Game.time -> float|Seconds since the game started.|print(Game.time)
 Game.fps|Game.fps -> float|Current frames per second.|print(Game.fps)
 Game.screen_size|Game.screen_size -> Vec2|Size of the game view in game units.|position = Game.screen_size / 2

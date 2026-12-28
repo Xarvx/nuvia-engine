@@ -107,7 +107,7 @@ drop_plan :: proc(path: string, mx, my: i32) -> (p: Plan) {
 		p.node, p.placed = root, true
 		under: ^Node
 		if ed.is3d { under, p.deep = view3d_at(mx, my) } else { under, p.flat = view_at(mx, my) }
-		if prop := file_prop(under, sort); prop != "" && (sort != .Picture || ed.is3d || under.kind == .TouchButton || under.kind == .Joystick) { p.act, p.node, p.prop = .Give, under, prop; return }
+		if prop := file_prop(under, sort); prop != "" && (sort != .Picture || ed.is3d || under.kind in engine.KINDS_PARTICLES || under.kind == .TouchButton || under.kind == .Joystick) { p.act, p.node, p.prop = .Give, under, prop; return }
 		if ed.is3d && (sort == .Picture || sort == .Font) || !ed.is3d && sort == .Model { p.why = ed.is3d ? T("Drop it on a Mesh3D") : T("A model goes in the 3D view"); return }
 	} else { return }
 

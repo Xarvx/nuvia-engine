@@ -419,7 +419,8 @@ known_prop :: proc(kind: engine.Node_Kind, name: string) -> (k: Known, ok: bool)
 	case .Text, .Choice: k.type = .String
 	case .Vec2:          k.type = .Vec2
 	case .Vec3:          k.type = .Vec3
-	case .Color:         k.type = .Array
+	case .Color, .Colors: k.type = .Array
+	case .Range:         k.type = .Any
 	case .Signal:        k.type = .Signal
 	case .Own:           if name == "parent" { k = known_node(nil) }
 	}

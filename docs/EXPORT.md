@@ -37,6 +37,7 @@ Las plantillas se publican en las *releases* de <https://github.com/Xarvx/nuvia-
 | `version`, `version_code` | La versión que se ve, y el número entero que Android compara al actualizar |
 | `orientation` | `landscape`, `portrait`, `auto`; si falta se deduce de `width/height` |
 | `export_skip` | Lo que se queda fuera del juego: `*.psd, borradores` ([cómo se escribe](#dejar-archivos-fuera-del-juego)) |
+| `background` | El color de donde no se dibuja nada: `#141a2a`. Un script lo cambia con `Game.background` |
 | `max_fps` | Tope de fotogramas. **Android: 60 por defecto**, que gasta menos batería; `0` = las que dé la pantalla: a 120 Hz todo se mueve más suave |
 | `smooth_motion` | `false` = lo que mueve la física no se ve de camino entre dos de sus pasos ([por qué se hace](PHYSICS.md#en-pantallas-de-más-de-60-hz)) |
 

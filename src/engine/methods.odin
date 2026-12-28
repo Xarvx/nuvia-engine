@@ -85,8 +85,8 @@ NODE_METHODS := [?]Node_Method{
 	{kinds = {.Zone3D}, use = "overlapping() -> Array", run = proc(n: ^Node, a: []ks.Value) -> ks.Value { return nodes_value(zone3d_inside(n)) }},
 
 	// ---- pictures and animations
-	{kinds = KINDS_SPRITE + {.TileMap, .TouchButton, .Joystick, .Mesh3D}, use = "set_texture(path: String) -> bool", run = node_load_picture},
-	{kinds = KINDS_SPRITE + {.TileMap, .TouchButton, .Joystick, .Mesh3D}, use = "load_texture(path: String) -> bool", run = node_load_picture},
+	{kinds = KINDS_SPRITE + KINDS_PARTICLES + {.TileMap, .TouchButton, .Joystick, .Mesh3D}, use = "set_texture(path: String) -> bool", run = node_load_picture},
+	{kinds = KINDS_SPRITE + KINDS_PARTICLES + {.TileMap, .TouchButton, .Joystick, .Mesh3D}, use = "load_texture(path: String) -> bool", run = node_load_picture},
 	{kinds = {.AnimatedSprite2D}, use = "play(name: String = null)", run = proc(n: ^Node, a: []ks.Value) -> ks.Value {
 		name, given := a[0].(string)
 		if !given { name = n.animation }
@@ -109,7 +109,7 @@ NODE_METHODS := [?]Node_Method{
 		if !mesh_play_once(n, name, mesh_fade(n, a[1])) { mesh_no_clip(n, name) }
 		return nil
 	}},
-	{kinds = {.AnimatedSprite2D, .Mesh3D}, use = "stop()", run = proc(n: ^Node, a: []ks.Value) -> ks.Value { // it stays as it is. A Mesh3D goes back to rest with animation = ""
+	{kinds = {.AnimatedSprite2D, .Mesh3D} + KINDS_PARTICLES, use = "stop()", run = proc(n: ^Node, a: []ks.Value) -> ks.Value { // it stays as it is. A Mesh3D goes back to rest with animation = ""
 		n.playing = false
 		if n.pose != nil { n.pose.once = false }
 		return nil
@@ -120,6 +120,12 @@ NODE_METHODS := [?]Node_Method{
 		return nil
 	}},
 	{kinds = {.Mesh3D}, use = "get_morph(name: String) -> float", run = proc(n: ^Node, a: []ks.Value) -> ks.Value { f, _ := node_get_morph(n, a[0].(string)); return f64(f) }},
+
+	// ---- particles
+	{kinds = KINDS_PARTICLES, use = "play()", run = proc(n: ^Node, a: []ks.Value) -> ks.Value { n.playing = true; return nil }},
+	{kinds = {.Particles2D}, use = "burst(count: int, at: Vec2 = null, color = null)", run = node_burst},
+	{kinds = {.Particles3D}, use = "burst(count: int, at: Vec3 = null, color = null)", run = node_burst},
+	{kinds = KINDS_PARTICLES, use = "clear()", run = proc(n: ^Node, a: []ks.Value) -> ks.Value { particles_clear(n); return nil }},
 
 	// ---- tiles. A cell is a Vec2 of whole numbers
 	{kinds = {.TileMap}, use = "set_cell(x: int, y: int, id: int)", run = proc(n: ^Node, a: []ks.Value) -> ks.Value {
@@ -158,6 +164,23 @@ nodes_value :: proc(nodes: []^Node) -> ks.Value {
 node_load_picture :: proc(n: ^Node, a: []ks.Value) -> ks.Value {
 	node_set(n, "texture", a[0])
 	return n.texture != nil && !n.texture.missing
+}
+
+@(private = "file")
+node_burst :: proc(n: ^Node, a: []ks.Value) -> ks.Value {
+	at: Maybe(Vec3)
+	#partial switch x in a[1] {
+	case ks.Vec2: p := world_flip(x); at = Vec3{p.x, p.y, 0}
+	case ks.Vec3: at = x
+	}
+	tint := WHITE
+	if a[2] != nil {
+		c, ok := color_of(a[2])
+		if !ok { ks.rt_error(&g.interp, 0, "burst: the color %s", ks.must_be("like \"#ff8800\" or [1.0, 0.5, 0.0, 1.0]", a[2])); return nil }
+		tint = transmute(Tint)draw_color(c)
+	}
+	particles_burst(n, int(a[0].(i64)), at, tint)
+	return nil
 }
 
 @(private = "file")

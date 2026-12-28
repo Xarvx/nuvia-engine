@@ -74,7 +74,7 @@ texture_fill :: proc(t: ^Texture) -> bool {
 	return true
 }
 
-@(private = "file")
+@(private)
 texture_upload :: proc(t: ^Texture, pixels: rawptr, w, h: i32) {
 	if g.renderer == nil { return }
 	surface := SDL.CreateRGBSurfaceWithFormatFrom(pixels, w, h, 32, w * 4, u32(SDL.PixelFormatEnum.RGBA32))

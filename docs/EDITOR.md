@@ -52,6 +52,7 @@ Las barras finas entre los paneles se arrastran. En el menú *Ver* están el tam
 - El **imán**, abajo a la izquierda, ajusta a una cuadrícula de 4 a 64 px. `Ctrl` lo invierte mientras se arrastra. Sin él, lo que se
   arrastra queda en un píxel entero.
 - Los botones de un `Menu` los coloca él: al arrastrar uno, o con las flechas, se mueve el menú. *Añadir un botón* está en su inspector.
+- Las partículas del nodo elegido se mueven como en el juego; las demás, quietas ([PARTICLES.md](PARTICLES.md)).
 - Los puntos de un `Shape2D` de tipo polígono se arrastran; `Ctrl+clic` en un borde añade uno y en un punto lo quita.
 
 ## La vista 3D

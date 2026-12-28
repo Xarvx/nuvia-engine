@@ -1,0 +1,111 @@
+[Node2D] Main
+    script = "main.ks"
+    [ColorRect] Ground
+        position = Vec2(0, 490)
+        size = Vec2(960, 50)
+        color = "#24324a"
+    [ColorRect] Trunk
+        position = Vec2(764, 330)
+        size = Vec2(22, 170)
+        color = "#4a3428"
+    [Shape2D] Crown
+        position = Vec2(775, 300)
+        shape = "circle"
+        size = Vec2(190, 150)
+        color = "#8a4a26"
+    [Particles2D] Leaves
+        position = Vec2(775, 310)
+        rate = 5
+        life = Vec2(5, 7)
+        direction = Vec2(-0.6, 1)
+        spread = 40
+        speed = Vec2(20, 45)
+        area = Vec2(150, 80)
+        size = Vec2(14, 22)
+        angle = Vec2(0, 360)
+        spin = Vec2(-60, 60)
+        texture = "leaf.png"
+        hframes = 4
+        color = "#e08a3a"
+        colors = ["#ffffff00", "#ffffff", "#ffffff", "#ffffff00"]
+        head_start = 6
+    [Node2D] Fire
+        position = Vec2(300, 492)
+        [Particles2D] Smoke
+            position = Vec2(0, -40)
+            rate = 14
+            life = Vec2(3, 4.5)
+            spread = 18
+            speed = Vec2(50, 80)
+            drag = 0.3
+            size = Vec2(24, 36)
+            grow = 4
+            colors = ["#8a94a800", "#8a94a850", "#5a647800"]
+            head_start = 4
+        [Particles2D] Flames
+            rate = 70
+            life = Vec2(0.5, 1.1)
+            spread = 14
+            speed = Vec2(70, 150)
+            area = Vec2(44, 0)
+            size = Vec2(30, 54)
+            grow = 0
+            colors = ["#ffb04070", "#ff6a2060", "#c0200000"]
+            glow = 1
+            head_start = 1
+        [Particles2D] Sparks
+            rate = 12
+            life = Vec2(0.8, 1.8)
+            spread = 40
+            speed = Vec2(120, 260)
+            gravity = 120
+            drag = 0.6
+            area = Vec2(40, 0)
+            size = Vec2(2, 4)
+            trail = 0.04
+            shape = "circle"
+            colors = ["#fff0b0", "#ff9030", "#ff400000"]
+            glow = 1
+        [ColorRect] Log
+            position = Vec2(-44, 0)
+            size = Vec2(88, 14)
+            color = "#3a2820"
+    [Particles2D] Snow
+        position = Vec2(480, -20)
+        rate = 40
+        life = 12
+        direction = Vec2(0.15, 1)
+        spread = 20
+        speed = Vec2(40, 80)
+        area = Vec2(1100, 0)
+        size = Vec2(3, 8)
+        colors = ["#ffffffc0"]
+        head_start = 12
+    [Particles2D] Wand
+        playing = false
+        rate = 120
+        life = Vec2(0.4, 0.9)
+        direction = Vec2(0, 0)
+        speed = Vec2(5, 40)
+        gravity = 60
+        size = Vec2(4, 12)
+        grow = 0
+        colors = ["#ffffff", "#80c0ff", "#6040ff"]
+        glow = 1
+    [Particles2D] Party
+        playing = false
+        life = Vec2(1.2, 2.2)
+        direction = Vec2(0, 0)
+        speed = Vec2(60, 420)
+        drag = 2
+        gravity = 260
+        size = Vec2(6, 10)
+        angle = Vec2(0, 360)
+        spin = Vec2(-500, 500)
+        shape = "box"
+        colors = ["#ffffff", "#ffffff", "#ffffff00"]
+    [Label] Help
+        position = Vec2(16, 14)
+        text = "Move the mouse or a finger, and press"
+        color = "#c0cce0"
+        font_size = 16

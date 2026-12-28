@@ -240,6 +240,13 @@ draw_viewport :: proc() {
 	SDL.SetRenderDrawColor(r, 36, 38, 46, 255)
 	SDL.RenderFillRect(r, &vp)
 	SDL.RenderSetClipRect(r, &vp)
+	half := engine.g.view_size * 0.5
+	if back, own := engine.color_from_hex(engine.g.project.background); own { // where the game would be seen, as it would be seen
+		c := engine.draw_color(back)
+		a, b := world_to_screen(game_center() - half), world_to_screen(game_center() + half)
+		SDL.SetRenderDrawColor(r, c.r, c.g, c.b, 255)
+		SDL.RenderFillRectF(r, &SDL.FRect{min(a.x, b.x), min(a.y, b.y), abs(b.x - a.x), abs(b.y - a.y)})
+	}
 
 	// grid
 	step: f32 = 100
@@ -260,10 +267,10 @@ draw_viewport :: proc() {
 	line(world_to_screen({0, tl.y}), world_to_screen({0, br.y}))
 
 	// the game window frame: what the Camera2D shows, or from the top-left corner down without one
-	half := engine.g.view_size * 0.5
 	SDL.SetRenderDrawColor(r, 90, 110, 160, 255)
 	frame_rect(game_center() - half, game_center() + half)
 
+	particles_preview()
 	engine.render_world(view_transform())
 
 	if root := scene_root(); root != nil { draw_overlays(root) }
@@ -394,6 +401,7 @@ draw_overlays :: proc(n: ^Node, inside_hidden := false) {
 			for i in 0 ..< 4 { line(box[i], box[(i + 1) % 4]) }
 		}
 		if n.kind == .Joint2D { draw_joint_links(n, t, selected) }
+		if n.kind == .Particles2D && selected { draw_spray(n, t) }
 		if n == brush_map() { draw_brush(n) }
 		if n == ed.selected { draw_gizmo(t.o) }
 		if !area || selected {

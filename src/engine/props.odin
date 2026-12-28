@@ -14,8 +14,8 @@ import ks "../kscript"
 
 Kinds :: bit_set[Node_Kind]
 
-KINDS_2D     :: Kinds{.Node2D, .Sprite2D, .ColorRect, .Camera2D, .Label, .Shape2D, .Walker2D, .Zone2D, .AnimatedSprite2D, .TileMap, .TouchButton, .Joystick, .Menu, .Joint2D}
-KINDS_3D     :: Kinds{.Node3D, .Mesh3D, .Camera3D, .Sun3D, .Lamp3D, .Sky3D, .Walker3D, .Zone3D, .Joint3D}
+KINDS_2D     :: Kinds{.Node2D, .Sprite2D, .ColorRect, .Camera2D, .Label, .Shape2D, .Walker2D, .Zone2D, .AnimatedSprite2D, .TileMap, .Particles2D, .TouchButton, .Joystick, .Menu, .Joint2D}
+KINDS_3D     :: Kinds{.Node3D, .Mesh3D, .Camera3D, .Sun3D, .Lamp3D, .Sky3D, .Walker3D, .Zone3D, .Particles3D, .Joint3D}
 KINDS_ALL    :: Kinds{.Node} + KINDS_2D + KINDS_3D
 KINDS_BODY2D :: Kinds{.ColorRect, .Sprite2D, .AnimatedSprite2D, .Shape2D}
 KINDS_BODY   :: KINDS_BODY2D + Kinds{.Mesh3D}
@@ -26,12 +26,15 @@ KINDS_LAYERS :: KINDS_BODY + KINDS_WALKER + KINDS_ZONE + Kinds{.TileMap}
 KINDS_SPRITE :: Kinds{.Sprite2D, .AnimatedSprite2D}
 KINDS_TEXT   :: Kinds{.Label, .TouchButton}
 KINDS_CONTROL :: Kinds{.TouchButton, .Joystick, .Menu}
-KINDS_OVERLAY :: KINDS_BODY2D + Kinds{.Node2D, .Label, .TileMap}
+KINDS_OVERLAY :: KINDS_BODY2D + Kinds{.Node2D, .Label, .TileMap, .Particles2D}
+KINDS_PARTICLES :: Kinds{.Particles2D, .Particles3D}
 
 Prop_Type :: enum u8 {
 	Bool, Int, Float, Text, Vec2, Vec3, Color,
 	Choice, // one of a few names; kept as an enum
 	Layers, // a set of layers: a number, a name or a list of both
+	Range,  // a number, or a Vec2 with a least and a most; kept as a Vec2
+	Colors, // a list of colors, or a single one
 	Signal, // made when somebody asks for it
 	Own,    // `get` and `set` know what it is
 }
@@ -59,6 +62,7 @@ Prop :: struct {
 
 @(private = "file") ENDLESS :: max(f32)
 @(private = "file") JOINT :: offset_of(Node, joint)
+@(private = "file") SPRAY :: offset_of(Node, spray)
 
 PROPS := [?]Prop{
 	// ---- all the nodes
@@ -193,6 +197,37 @@ PROPS := [?]Prop{
 		get = proc(n: ^Node) -> ks.Value { return physics3d_get_spin(n) },
 		set = proc(n: ^Node, v: ks.Value) -> string { physics3d_set_spin(n, v.(ks.Vec3)); return "" }},
 
+	// ---- particles
+	{name = "playing", kinds = KINDS_PARTICLES, type = .Bool, at = offset_of(Node, playing)},
+	{name = "rate", kinds = KINDS_PARTICLES, type = .Float, at = SPRAY + offset_of(Spray, rate), hi = 100_000},
+	{name = "life", kinds = KINDS_PARTICLES, type = .Range, at = SPRAY + offset_of(Spray, life), hi = ENDLESS, flags = {.Above}},
+	{name = "direction", kinds = {.Particles2D}, type = .Vec2,
+		get = proc(n: ^Node) -> ks.Value { return dir_flip(n.spray.direction.xy) },
+		set = proc(n: ^Node, v: ks.Value) -> string { n.spray.direction.xy = dir_flip(v.(ks.Vec2)); return "" }},
+	{name = "direction", kinds = {.Particles3D}, type = .Vec3, at = SPRAY + offset_of(Spray, direction)},
+	{name = "spread", kinds = KINDS_PARTICLES, type = .Float, at = SPRAY + offset_of(Spray, spread), hi = 360},
+	{name = "speed", kinds = KINDS_PARTICLES, type = .Range, at = SPRAY + offset_of(Spray, speed)},
+	{name = "gravity", kinds = KINDS_PARTICLES, type = .Float, at = offset_of(Node, gravity)},
+	{name = "drag", kinds = KINDS_PARTICLES, type = .Float, at = SPRAY + offset_of(Spray, drag), hi = ENDLESS},
+	{name = "area", kinds = {.Particles2D}, type = .Vec2, at = SPRAY + offset_of(Spray, area), hi = ENDLESS},
+	{name = "area", kinds = {.Particles3D}, type = .Vec3, at = SPRAY + offset_of(Spray, area), hi = ENDLESS},
+	{name = "size", kinds = KINDS_PARTICLES, type = .Range, at = SPRAY + offset_of(Spray, size), hi = ENDLESS},
+	{name = "grow", kinds = KINDS_PARTICLES, type = .Float, at = SPRAY + offset_of(Spray, grow), hi = ENDLESS},
+	{name = "angle", kinds = KINDS_PARTICLES, type = .Range, at = SPRAY + offset_of(Spray, angle)},
+	{name = "spin", kinds = KINDS_PARTICLES, type = .Range, at = SPRAY + offset_of(Spray, spin)},
+	{name = "trail", kinds = KINDS_PARTICLES, type = .Float, at = SPRAY + offset_of(Spray, trail), hi = ENDLESS},
+	{name = "shape", kinds = KINDS_PARTICLES, type = .Choice, at = SPRAY + offset_of(Spray, shape), names = speck_names},
+	{name = "texture", kinds = KINDS_PARTICLES, type = .Text, get = node_picture, set = node_set_picture},
+	{name = "hframes", kinds = KINDS_PARTICLES, type = .Int, at = offset_of(Node, hframes), lo = 1, hi = 1024},
+	{name = "vframes", kinds = KINDS_PARTICLES, type = .Int, at = offset_of(Node, vframes), lo = 1, hi = 1024},
+	{name = "color", also = "modulate", kinds = KINDS_PARTICLES, type = .Color, at = offset_of(Node, color)},
+	{name = "colors", kinds = KINDS_PARTICLES, type = .Colors, at = SPRAY + offset_of(Spray, colors)},
+	{name = "glow", kinds = KINDS_PARTICLES, type = .Float, at = offset_of(Node, glow), hi = 1},
+	{name = "follow", kinds = KINDS_PARTICLES, type = .Bool, at = SPRAY + offset_of(Spray, follow), after = proc(n: ^Node) { if n.in_tree { particles_clear(n) } }}, // the ones that are out are counted from another place
+	{name = "head_start", kinds = KINDS_PARTICLES, type = .Float, at = SPRAY + offset_of(Spray, head_start), hi = ENDLESS},
+	{name = "count", kinds = KINDS_PARTICLES, type = .Own, flags = {.Read, .Unsaved}, get = proc(n: ^Node) -> ks.Value { return i64(n.cloud != nil ? len(n.cloud.all) : 0) }},
+	{name = "finished", kinds = KINDS_PARTICLES, type = .Signal, at = offset_of(Node, sig_finished)},
+
 	// ---- texts and controls
 	{name = "text", kinds = KINDS_TEXT, type = .Text, at = offset_of(Node, text)},
 	{name = "translate", kinds = KINDS_TEXT, type = .Bool, get = proc(n: ^Node) -> ks.Value { return !n.no_translate }, set = proc(n: ^Node, v: ks.Value) -> string { n.no_translate = !v.(bool); return "" }},
@@ -303,6 +338,11 @@ prop_get :: proc(n: ^Node, p: ^Prop) -> ks.Value {
 	case .Color:  return color_value((^Color)(at)^)
 	case .Choice: return p.names()[(^int)(at)^]
 	case .Layers: return i64((^u32)(at)^)
+	case .Range:
+		r := (^Vec2)(at)^
+		return r.x == r.y ? f64(r.x) : r
+	case .Colors:
+		return colors_value((^Colors)(at)^)
 	case .Signal:
 		s := (^^ks.Signal)(at)
 		if s^ == nil { s^ = ks.new_signal(p.name) }
@@ -373,6 +413,16 @@ prop_set :: proc(n: ^Node, p: ^Prop, value: ks.Value, soft := false) -> (problem
 		m, bad := layers_of(v)
 		if bad != "" { return bad }
 		if mine { (^u32)(at)^ = m }
+	case .Range:
+		x, ok := v.(ks.Vec2)
+		if f, is_number := ks.to_f64(v); is_number { x, ok = f32(f), true }
+		if !ok || x - x != {} { return ks.must_be("a number, or a Vec2 with the least and the most", v) }
+		if !within(p, x[:], soft) { return ks.must_be(limits_text(p), v) }
+		(^Vec2)(at)^ = x
+	case .Colors:
+		ramp, bad := colors_of(v)
+		if bad != "" { return bad }
+		(^Colors)(at)^ = ramp
 	}
 	if !mine { problem = p.set(n, v) }
 	if problem == "" && p.after != nil { p.after(n) }
@@ -389,10 +439,11 @@ prop_same :: proc(a, b: ^Node, p: ^Prop) -> bool {
 	case .Int, .Choice: return (^int)(x)^ == (^int)(y)^
 	case .Float:        return (^f32)(x)^ == (^f32)(y)^
 	case .Text:         return (^string)(x)^ == (^string)(y)^
-	case .Vec2:         return (^Vec2)(x)^ == (^Vec2)(y)^
+	case .Vec2, .Range: return (^Vec2)(x)^ == (^Vec2)(y)^
 	case .Vec3:         return (^Vec3)(x)^ == (^Vec3)(y)^
 	case .Color:        return (^Color)(x)^ == (^Color)(y)^
 	case .Layers:       return (^u32)(x)^ == (^u32)(y)^
+	case .Colors:       return (^Colors)(x)^ == (^Colors)(y)^
 	}
 	return true
 }
@@ -412,11 +463,23 @@ prop_write :: proc(sb: ^strings.Builder, n: ^Node, p: ^Prop) {
 		f, _ := ks.to_f64(prop_get(n, p))
 		ks.write_number(sb, f, 32)
 	case .Color:
-		c := (^Color)(uintptr(n) + p.at)^
-		for x in c { if x < 0 || x > 1 { ks.write_literal(sb, color_value(c)); return } } // brighter than what a "#" can say
-		fmt.sbprintf(sb, "\"%s\"", color_to_hex(c))
+		color_write(sb, (^Color)(uintptr(n) + p.at)^)
+	case .Colors:
+		ramp := (^Colors)(uintptr(n) + p.at)
+		strings.write_byte(sb, '[')
+		for c, i in ramp.of[:ramp.count] { if i > 0 { strings.write_string(sb, ", ") }; color_write(sb, c) }
+		strings.write_byte(sb, ']')
+	case .Range:
+		r := (^Vec2)(uintptr(n) + p.at)^
+		if r.x == r.y { ks.write_number(sb, f64(r.x), 32) } else { ks.write_literal(sb, r) }
 	case: ks.write_literal(sb, prop_get(n, p))
 	}
+}
+
+@(private = "file")
+color_write :: proc(sb: ^strings.Builder, c: Color) {
+	for x in c { if x < 0 || x > 1 { ks.write_literal(sb, color_value(c)); return } } // brighter than what a "#" can say
+	fmt.sbprintf(sb, "\"%s\"", color_to_hex(c))
 }
 
 // found = false: this kind of node has nothing with that name.
@@ -493,6 +556,7 @@ one_of :: proc(names: []string) -> string {
 @(private = "file") outline_names :: proc() -> []string { return slice.enumerated_array(&OUTLINE_NAMES) }
 @(private = "file") shape_names :: proc() -> []string { return slice.enumerated_array(&SHAPE_NAMES) }
 @(private = "file") body_names :: proc() -> []string { return slice.enumerated_array(&BODY_NAMES) }
+@(private = "file") speck_names :: proc() -> []string { return slice.enumerated_array(&SPECK_NAMES) }
 @(private = "file") align_names :: proc() -> []string { return slice.enumerated_array(&ALIGN_NAMES) }
 @(private = "file") joint_names :: proc() -> []string { return slice.enumerated_array(&JOINT_NAMES) }
 @(private = "file") joint3d_names :: proc() -> []string {
@@ -635,6 +699,28 @@ color_of :: proc(v: ks.Value) -> (Color, bool) {
 		return c, true
 	}
 	return {}, false
+}
+
+colors_value :: proc(ramp: Colors) -> ks.Value {
+	a := ks.new_array(ramp.count)
+	for i in 0 ..< ramp.count { append(&a.items, color_value(ramp.of[i])) }
+	return a
+}
+
+// A list of colors, or a single one.
+colors_of :: proc(v: ks.Value) -> (ramp: Colors, problem: string) {
+	if c, ok := color_of(v); ok { ramp.of[0], ramp.count = c, 1; return }
+	a, is_list := v.(^ks.Array)
+	if is_list && len(a.items) == 0 { return {}, "needs at least one color" }
+	if !is_list { return {}, ks.must_be("a color, or a list of them like [\"#ffcc00\", \"#ff000000\"]", v) }
+	if len(a.items) > COLORS_MOST { return {}, fmt.tprintf("can have up to %d colors, and there are %d", COLORS_MOST, len(a.items)) }
+	for item, i in a.items {
+		c, ok := color_of(item)
+		if !ok { return {}, fmt.tprintf("has something else among its colors: each one %s", ks.must_be("like \"#ff8800\" or [1.0, 0.5, 0.0, 1.0]", item)) }
+		ramp.of[i] = c
+	}
+	ramp.count = len(a.items)
+	return
 }
 
 color_value :: proc(c: Color) -> ks.Value {

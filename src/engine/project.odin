@@ -38,6 +38,7 @@ Project :: struct {
 	format:       int,    // project.nuvia: format = N (files written by older/newer editors; 0 = none)
 	max_fps:      int,    // frame cap (0 = unlimited, i.e. vsync only). Default: 60 on Android, 0 elsewhere
 	no_smooth_motion: bool, // project.nuvia: smooth_motion = false shows what the physics moves only where each step leaves it (between.odin)
+	background:   string, // project.nuvia: background = #181a21 (what is seen where nothing is drawn). Scripts can change it with Game.background
 	icon_background: string, // project.nuvia: icon_background = #2a3050 (what is behind an icon that has holes, where the system paints it whole: Android)
 	export_skip:  []string, // project.nuvia: export_skip = *.psd, drafts (files that are not in the exported game: left_out)
 }
@@ -74,8 +75,8 @@ parse_project :: proc(source: string, warnings: ^[dynamic]string = nil) -> Proje
 		case "width":           p.width = setting_int(warnings, line, key, val, p.width, 1, MAX_VIEW)
 		case "height":          p.height = setting_int(warnings, line, key, val, p.height, 1, MAX_VIEW)
 		case "icon":            set_text(&p.icon, val)
-		case "icon_background":
-			if _, is_color := color_from_hex(val); is_color || val == "" { set_text(&p.icon_background, val) } else { warn_setting(warnings, line, "%s must be a colour like #2a3050, not '%s'", key, val) }
+		case "background", "icon_background":
+			if _, is_color := color_from_hex(val); is_color || val == "" { set_text(key == "background" ? &p.background : &p.icon_background, val) } else { warn_setting(warnings, line, "%s must be a colour like #2a3050, not '%s'", key, val) }
 		case "package":         set_text(&p.package_name, val)
 		case "orientation":     set_text(&p.orientation, setting_choice(warnings, line, key, val, {"landscape", "portrait", "auto"}))
 		case "version":         set_text(&p.version, val)
@@ -117,7 +118,7 @@ parse_project :: proc(source: string, warnings: ^[dynamic]string = nil) -> Proje
 // Of a project that nobody else has.
 project_destroy :: proc(p: ^Project) {
 	drop :: proc(list: []string) { for s in list { delete(s) }; delete(list) }
-	for s in ([]string{p.name, p.main_scene, p.icon, p.icon_background, p.package_name, p.orientation, p.version, p.translations, p.locale, p.fallback_locale, p.renderer, p.konsole, p.konsole_key, p.konsole_pass}) { delete(s) }
+	for s in ([]string{p.name, p.main_scene, p.background, p.icon, p.icon_background, p.package_name, p.orientation, p.version, p.translations, p.locale, p.fallback_locale, p.renderer, p.konsole, p.konsole_key, p.konsole_pass}) { delete(s) }
 	drop(p.font_fallback)
 	drop(p.export_skip)
 	for code, font in p.font_lang { delete(code); delete(font) }
@@ -228,6 +229,7 @@ project_text :: proc(p: Project, before := "") -> string {
 	text(&lines, "main_scene", p.main_scene)
 	put(&lines, "width", fmt.tprint(p.width))
 	put(&lines, "height", fmt.tprint(p.height))
+	text(&lines, "background", p.background)
 	text(&lines, "icon", p.icon)
 	text(&lines, "icon_background", p.icon_background)
 	text(&lines, "package", p.package_name)
@@ -286,7 +288,7 @@ sorted_keys :: proc(m: map[string]$V) -> []string {
 @(private = "file")
 setting_known :: proc(key: string) -> bool {
 	switch key {
-	case "name", "main_scene", "width", "height", "icon", "icon_background", "package", "orientation", "version", "version_code", "gravity", "render_scale",
+	case "name", "main_scene", "width", "height", "background", "icon", "icon_background", "package", "orientation", "version", "version_code", "gravity", "render_scale",
 	     "renderer", "translations", "locale", "fallback_locale", "font_fallback", "y_axis", "konsole", "konsole_key", "konsole_pass",
 	     "format", "antialias", "max_fps", "smooth_motion", "export_skip":
 		return true

@@ -15,6 +15,7 @@ Color_Picker :: struct {
 	open:  bool,
 	node:  ^Node,         // the picker closes when another node is chosen
 	prop:  ^engine.Prop,
+	index: int,           // which one, when it is a list of colors
 	h, s, v: f32,         // hue 0..360, saturation 0..1, value 0..1 (kept apart so greys do not lose their hue)
 	last:  engine.Color,  // the colour the HSV was derived from: when it changes from outside the HSV is recomputed
 	fresh: bool,
@@ -69,7 +70,29 @@ parse_hex :: proc(s: string, c: ^engine.Color) -> bool {
 	return true
 }
 
-color_now :: proc(n: ^Node, p: ^engine.Prop) -> engine.Color { return (^engine.Color)(uintptr(n) + p.at)^ }
+color_now :: proc(n: ^Node, p: ^engine.Prop, index := 0) -> engine.Color {
+	if p.type != .Colors { return (^engine.Color)(uintptr(n) + p.at)^ }
+	ramp := (^engine.Colors)(uintptr(n) + p.at)
+	return ramp.of[min(index, ramp.count - 1)]
+}
+
+color_picker_open :: proc(n: ^Node, p: ^engine.Prop, index := 0) { cp = {open = true, node = n, prop = p, index = index, fresh = true, last = {-1, -1, -1, -1}} }
+
+// The next cell, with a color in it. true = it has been clicked.
+color_swatch :: proc(ctx: ^mu.Context, c: engine.Color, open := false) -> bool {
+	id := mu.get_id(ctx, "swatch")
+	r := mu.layout_next(ctx)
+	mu.update_control(ctx, id, r, {})
+	mu_fill_round(ctx, r, 4, mu_col(open ? C_ACCENT : ctx.hover_id == id ? C_TEXT_DIM : C_BORDER))
+	// checker behind the alpha so transparency shows
+	inner := mu.Rect{r.x + 1, r.y + 1, r.w - 2, r.h - 2}
+	mu_fill_round(ctx, inner, 3, mu.Color{200, 200, 200, 255})
+	mu.draw_rect(ctx, {inner.x + inner.w / 2, inner.y, inner.w / 2, inner.h / 2}, mu.Color{150, 150, 150, 255})
+	mu.draw_rect(ctx, {inner.x, inner.y + inner.h / 2, inner.w / 2, inner.h / 2}, mu.Color{150, 150, 150, 255})
+	mu.draw_rect(ctx, inner, mu.Color{u8(clamp(c.r, 0, 1) * 255), u8(clamp(c.g, 0, 1) * 255), u8(clamp(c.b, 0, 1) * 255), u8(clamp(c.a, 0, 1) * 255)})
+	if ctx.hover_id == id { ed.cursor = .Hand }
+	return ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id
+}
 
 // A colour as a value for a property: "#ff8800", or a list when it is brighter than what that can say.
 color_said :: proc(c: engine.Color) -> ks.Value {
@@ -82,20 +105,9 @@ color_row :: proc(ctx: ^mu.Context, label: string, n: ^Node, p: ^engine.Prop) {
 	c := color_now(n, p)
 	mu.layout_row(ctx, {LABEL_W, 44, -1}, 0)
 	prop_label(ctx, label, n, p)
-	id := mu.get_id(ctx, "swatch")
-	r := mu.layout_next(ctx)
-	mu.update_control(ctx, id, r, {})
-	mu_fill_round(ctx, r, 4, mu_col(ctx.hover_id == id ? C_TEXT_DIM : C_BORDER))
-	// checker behind the alpha so transparency shows
-	inner := mu.Rect{r.x + 1, r.y + 1, r.w - 2, r.h - 2}
-	mu_fill_round(ctx, inner, 3, mu.Color{200, 200, 200, 255})
-	mu.draw_rect(ctx, {inner.x + inner.w / 2, inner.y, inner.w / 2, inner.h / 2}, mu.Color{150, 150, 150, 255})
-	mu.draw_rect(ctx, {inner.x, inner.y + inner.h / 2, inner.w / 2, inner.h / 2}, mu.Color{150, 150, 150, 255})
-	mu.draw_rect(ctx, inner, mu.Color{u8(clamp(c.r, 0, 1) * 255), u8(clamp(c.g, 0, 1) * 255), u8(clamp(c.b, 0, 1) * 255), u8(clamp(c.a, 0, 1) * 255)})
-	if ctx.hover_id == id { ed.cursor = .Hand }
-	if cp_selftest || (ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == id) {
+	if color_swatch(ctx, c, cp.open && cp.node == n && cp.prop == p) || cp_selftest {
 		cp_selftest = false
-		cp = {open = true, node = n, prop = p, fresh = true, last = {-1, -1, -1, -1}}
+		color_picker_open(n, p)
 	}
 	if text, given := text_field(ctx, p.name, color_hex(c)); given {
 		if parse_hex(text, &c) { put(n, p, color_said(c), true) } else { set_status("'%s' is not a color: write it like #FF8800", text) }
@@ -117,8 +129,15 @@ drag_area :: proc(ctx: ^mu.Context, name: string, r: mu.Rect) -> (x, y: f32, act
 color_picker_window :: proc(ctx: ^mu.Context, w, h: i32) {
 	if !cp.open { return }
 	if cp.node != ed.selected || cp.node == nil || cp.node.kind not_in cp.prop.kinds { cp.open = false; return }
-	c := color_now(cp.node, cp.prop)
-	give :: proc(c: engine.Color) { put(cp.node, cp.prop, color_said(c)); cp.last = color_now(cp.node, cp.prop) }
+	c := color_now(cp.node, cp.prop, cp.index)
+	give :: proc(c: engine.Color) {
+		if cp.prop.type == .Colors {
+			ramp := (^engine.Colors)(uintptr(cp.node) + cp.prop.at)^
+			ramp.of[min(cp.index, ramp.count - 1)] = c
+			put(cp.node, cp.prop, engine.colors_value(ramp))
+		} else { put(cp.node, cp.prop, color_said(c)) }
+		cp.last = color_now(cp.node, cp.prop, cp.index)
+	}
 	title := T("Color")
 	cnt := mu.get_container(ctx, title)
 	if cp.fresh {

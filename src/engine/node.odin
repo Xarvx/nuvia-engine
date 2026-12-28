@@ -19,6 +19,7 @@ Node_Kind :: enum {
 	Zone2D,
 	AnimatedSprite2D,
 	TileMap,
+	Particles2D,
 	TouchButton,
 	Joystick,
 	Menu,
@@ -30,6 +31,7 @@ Node_Kind :: enum {
 	Sky3D,
 	Walker3D,
 	Zone3D,
+	Particles3D,
 	Joint2D,
 	Joint3D,
 }
@@ -38,8 +40,8 @@ NODE_KIND_NAMES := [Node_Kind]string{
 	.Node = "Node", .Node2D = "Node2D", .Sprite2D = "Sprite2D",
 	.ColorRect = "ColorRect", .Camera2D = "Camera2D", .Label = "Label",
 	.Shape2D = "Shape2D", .Walker2D = "Walker2D", .Zone2D = "Zone2D", .AnimatedSprite2D = "AnimatedSprite2D",
-	.TileMap = "TileMap", .TouchButton = "TouchButton", .Joystick = "Joystick", .Menu = "Menu",
-	.Node3D = "Node3D", .Mesh3D = "Mesh3D", .Camera3D = "Camera3D", .Sun3D = "Sun3D", .Lamp3D = "Lamp3D", .Sky3D = "Sky3D", .Walker3D = "Walker3D", .Zone3D = "Zone3D",
+	.TileMap = "TileMap", .Particles2D = "Particles2D", .TouchButton = "TouchButton", .Joystick = "Joystick", .Menu = "Menu",
+	.Node3D = "Node3D", .Mesh3D = "Mesh3D", .Camera3D = "Camera3D", .Sun3D = "Sun3D", .Lamp3D = "Lamp3D", .Sky3D = "Sky3D", .Walker3D = "Walker3D", .Zone3D = "Zone3D", .Particles3D = "Particles3D",
 	.Joint2D = "Joint2D", .Joint3D = "Joint3D",
 }
 
@@ -69,6 +71,8 @@ kind_hint :: proc(name: string) -> string {
 	case "Button", "TextureButton", "TouchScreenButton": return "TouchButton"
 	case "VBoxContainer", "HBoxContainer", "GridContainer", "ItemList", "PopupMenu": return "Menu (with a TouchButton for each option)"
 	case "NinePatchRect", "TextureRect", "Panel", "PanelContainer": return "Sprite2D (with a 'border' that does not stretch)"
+	case "GPUParticles2D", "CPUParticles2D": return "Particles2D"
+	case "GPUParticles3D", "CPUParticles3D": return "Particles3D"
 	case "CanvasLayer", "Control": return "Node2D (with overlay = true: the camera does not move it)"
 	}
 	return ""
@@ -185,7 +189,7 @@ Node :: struct {
 	bone_turn: Mat4,           // runtime: undoes the turn the bone has at rest
 	play_speed, blend: f32,    // Mesh3D: animation speed (1 = normal) / seconds to change from one to another
 	texture_repeat: Vec2,      // Mesh3D: how many times the picture repeats
-	glow:      f32,            // Mesh3D: light of its own (it does not light other things)
+	glow:      f32,            // Mesh3D: light of its own (it does not light other things). Particles: how much of them is light
 	fov:       f32,            // Camera3D: vertical field of view
 	near_clip, far_clip: f32,  // Camera3D
 	color2:    Color,          // Sky3D: horizon colour (colour = zenith). TouchButton: the one of its text
@@ -210,6 +214,10 @@ Node :: struct {
 	joint:     Joint_Cfg,
 	joint_told: bool,          // runtime: it was already told what is wrong with a / b, or nothing was
 	joint_broken: bool,        // runtime: snapped by more than joint.break_force
+
+	// Particles2D, Particles3D (particles.odin). They also use `playing`, `texture`, `hframes`, `vframes`, `color`, `glow` and `gravity`
+	spray:     Spray,
+	cloud:     ^Cloud,         // runtime: the ones that are out
 
 	// 2D shape (shapes2d.odin): Shape2D, Zone2D and the body of a ColorRect / Sprite2D; `size` and `color` are shared
 	outline:     Outline2D,
@@ -269,6 +277,11 @@ node_init_defaults :: proc(n: ^Node, kind: Node_Kind) {
 		n.energy, n.fog = 0.45, 0.012
 	case .Joint2D, .Joint3D:
 		n.joint.damping = 0.5
+	case .Particles2D, .Particles3D:
+		n.playing = true
+		n.spray = {rate = 30, life = 1, spread = 30, grow = 1}
+		n.spray.colors = {of = {0 = {1, 1, 1, 1}, 1 = {1, 1, 1, 0}}, count = 2}
+		if kind == .Particles2D { n.spray.direction, n.spray.speed, n.spray.size = {0, -1, 0}, 100, 16 } else { n.spray.direction, n.spray.speed, n.spray.size = {0, 1, 0}, 2, 0.2 }
 	}
 	n.native = ks.Native{class_name = NODE_KIND_NAMES[kind], data = n, vt = &node_vtable}
 }
@@ -290,6 +303,7 @@ node_finalize :: proc(self: ^ks.Native) {
 	for k, v in n.script_vars { delete(k); delete(v) }
 	for line in n.lost { delete(line) }
 	pose_free(n)
+	cloud_free(n)
 	for v in n.morph_values { delete(v.name) }
 	delete(n.lost)
 	delete(n.morph_values)
@@ -437,6 +451,7 @@ node_destroy :: proc(n: ^Node) {
 	for c in inside { c.parent = nil; node_destroy(c) }
 	delete(inside)
 	pose_free(n)
+	cloud_free(n)
 	tree_changed()
 }
 

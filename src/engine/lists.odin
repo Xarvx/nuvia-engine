@@ -10,6 +10,7 @@ Role :: enum u8 {
 	Process,   // its script has a _process
 	Physics,   // ... or a _physics_process
 	Animated,  // it may be moving by itself: AnimatedSprite2D, Mesh3D
+	Particles,
 	Control,   // TouchButton, Joystick
 	Menu,
 	Solid_2D,  // Physics2D keeps a body for it: anything with a `body`, Walker2D, TileMap
@@ -99,6 +100,9 @@ list_branch :: proc(l: ^Lists, n: ^Node, up: ^Above) {
 	case .TileMap:
 		hang_flat(l, &here)
 		if len(n.solid_ids) > 0 { append(&l.of[.Solid_2D], n) }
+	case .Particles2D:
+		hang_flat(l, &here)
+		append(&l.of[.Particles], n)
 	case .Zone2D:                  append(&l.of[.Zone_2D], n)
 	case .Joint2D:                 append(&l.of[.Joint_2D], n)
 	case .TouchButton, .Joystick:
@@ -111,6 +115,9 @@ list_branch :: proc(l: ^Lists, n: ^Node, up: ^Above) {
 		hang_deep(l, &here)
 		append(&l.of[.Animated], n)
 		if n.body != .None { append(&l.of[.Solid_3D], n) }
+	case .Particles3D:
+		hang_deep(l, &here)
+		append(&l.of[.Particles], n)
 	case .Walker3D:                append(&l.of[.Solid_3D], n)
 	case .Zone3D:                  append(&l.of[.Zone_3D], n)
 	case .Joint3D:                 append(&l.of[.Joint_3D], n)

@@ -1,0 +1,111 @@
+[Node3D] Main
+    script = "main.ks"
+    [Sky3D] Sky
+        top = "#0b1026"
+        bottom = "#26304f"
+        ambient = 0.3
+        fog = 0.02
+    [Sun3D] Moon
+        rotation = Vec3(-40, 30, 0)
+        color = "#8ea6dd"
+        energy = 0.4
+    [Camera3D] Camera
+        position = Vec3(0, 3, 8)
+        rotation = Vec3(-14, 0, 0)
+        fov = 60
+    [Mesh3D] Ground
+        shape = "plane"
+        size = Vec3(40, 1, 40)
+        color = "#7f8fa6"
+    [Mesh3D] Rock
+        position = Vec3(-1.7, 0.4, 0.9)
+        rotation = Vec3(0, 30, 12)
+        size = Vec3(1.3, 0.9, 1)
+        color = "#8b8f9c"
+    [Mesh3D] Stump
+        position = Vec3(1.8, 0.3, 0.6)
+        shape = "cylinder"
+        size = Vec3(0.9, 0.6, 0.9)
+        color = "#8a6242"
+    [Node3D] Fire
+        [Mesh3D] Log1
+            position = Vec3(0, 0.12, 0)
+            rotation = Vec3(90, 35, 0)
+            shape = "cylinder"
+            size = Vec3(0.24, 1.5, 0.24)
+            color = "#5a4030"
+        [Mesh3D] Log2
+            position = Vec3(0, 0.2, 0)
+            rotation = Vec3(90, -40, 0)
+            shape = "cylinder"
+            size = Vec3(0.24, 1.5, 0.24)
+            color = "#5a4030"
+        [Lamp3D] Light
+            position = Vec3(0, 1, 0)
+            color = "#ffa050"
+            range = 7
+            shadow = 0.7
+        [Particles3D] Smoke
+            position = Vec3(0, 1.2, 0)
+            rate = 12
+            life = Vec2(3, 4.5)
+            spread = 20
+            speed = Vec2(0.6, 1)
+            drag = 0.2
+            size = Vec2(0.5, 0.7)
+            grow = 4
+            colors = ["#8a94a800", "#8a94a840", "#5a647800"]
+            head_start = 4
+        [Particles3D] Flames
+            position = Vec3(0, 0.2, 0)
+            rate = 70
+            life = Vec2(0.5, 1.1)
+            spread = 14
+            speed = Vec2(0.9, 2)
+            area = Vec3(0.5, 0, 0.5)
+            size = Vec2(0.4, 0.8)
+            grow = 0
+            colors = ["#ffb04070", "#ff6a2060", "#c0200000"]
+            glow = 1
+            head_start = 1
+        [Particles3D] Sparks
+            position = Vec3(0, 0.4, 0)
+            rate = 14
+            life = Vec2(0.8, 2)
+            spread = 50
+            speed = Vec2(1.5, 3.4)
+            gravity = 1.2
+            drag = 0.6
+            size = Vec2(0.02, 0.05)
+            trail = 0.05
+            shape = "circle"
+            colors = ["#fff0b0", "#ff9030", "#ff400000"]
+            glow = 1
+    [Particles3D] Snow
+        position = Vec3(0, 7, 0)
+        rate = 90
+        life = 7
+        direction = Vec3(0.2, -1, 0.1)
+        spread = 20
+        speed = Vec2(0.7, 1.3)
+        area = Vec3(18, 0, 18)
+        size = Vec2(0.05, 0.1)
+        colors = ["#ffffffc0"]
+        head_start = 7
+    [Particles3D] Party
+        playing = false
+        life = Vec2(1.2, 2.2)
+        direction = Vec3(0, 0, 0)
+        speed = Vec2(1, 7)
+        drag = 2
+        gravity = 4
+        size = Vec2(0.08, 0.16)
+        angle = Vec2(0, 360)
+        spin = Vec2(-500, 500)
+        shape = "box"
+        colors = ["#ffffff", "#ffffff", "#ffffff00"]
+    [Label] Help
+        position = Vec2(16, 14)
+        text = "Press for a party"
+        color = "#c0cce0"
+        font_size = 16

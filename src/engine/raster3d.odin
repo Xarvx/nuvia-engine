@@ -11,6 +11,7 @@ import SDL "vendor:sdl2"
 //  2. The rows of the image, in two rounds: which triangle is seen in each pixel, and then the colour of each stretch of pixels of
 //     the same triangle. What is behind something else costs little, and never gets a colour.
 //  3. The edges are smoothed.
+//  4. The particles, over all that (particles3d.odin). Not before: a small one would be taken for an edge.
 //
 // All of it is shared out between threads (parallel.odin), and pixels go in groups of eight, which every processor of today does at
 // once or in two halves.
@@ -72,6 +73,7 @@ raster_scene :: proc(scene: ^Render_Scene) {
 	list := find_triangles(scene, &view, &shadow)
 	in_parallel(r3d.h, rawptr(&list), draw_rows)
 	if scene.antialias { smooth_edges() }
+	if dots := find_dots(scene, &view); len(dots.all) > 0 { in_parallel(r3d.h, rawptr(&dots), draw_dot_rows) }
 }
 
 // For tests: draws what `cam` sees into a w x h image (0xAARRGGBB) without a window. card = the graphics card does it; nil = there is none.
@@ -149,7 +151,7 @@ find_triangles :: proc(scene: ^Render_Scene, view: ^View, shadow: ^Shadow_View) 
 	list.corners, list.pieces = make([dynamic]Piece, 0, len(scene.meshes) + 16, context.temp_allocator), make([dynamic]Piece, 0, len(scene.meshes) + 16, context.temp_allocator)
 	corners, triangles := 0, 0
 	for &m in scene.meshes {
-		if !box_in_view(&m, view) { continue }
+		if !mesh_in_view(&m, view) { continue }
 		all := Shading{
 			mesh = m.mesh, o = mat_col(m.world, 3), push = shadow_offset(shadow), bias = shadow_bias(shadow), glow = m.glow, repeat = m.repeat,
 			fog = light.sky_bottom, bands = light.bands, shadow = shadow, map_size = int(shadow.size), mirrored = m.mirrored,

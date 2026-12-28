@@ -115,12 +115,13 @@ flux_go :: proc(f: ^Flux, n: ^Node, name: string, target: ks.Value, seconds: f32
 	now, found := flux_value(n, p, name)
 	if !found { return fmt.tprintf("a %s has no '%s'%s", NODE_KIND_NAMES[n.kind], name, did_you_mean_prop(n, name)) }
 	if p != nil && .Read in p.flags { return fmt.tprintf("'%s' %s", name, ks.READ_ONLY) }
-	_, count := parts_of(now)
+	range := p != nil && p.type == .Range // it goes from a least and a most to others
+	_, count := parts_of(now, range)
 	if count == 0 { return fmt.tprintf("'%s' cannot change little by little: only numbers, vectors and colors can", name) }
-	to, given := parts_of(target)
+	to, given := parts_of(target, range)
 	if given != count {
 		WANTED := [5]string{"", "a number", "a Vec2", "a Vec3", "a color like \"#ff8800\" or [1.0, 0.5, 0.0, 1.0]"}
-		return fmt.tprintf("'%s' %s", name, ks.must_be(WANTED[count], target))
+		return fmt.tprintf("'%s' %s", name, ks.must_be(range ? "a number or a Vec2" : WANTED[count], target))
 	}
 	append(&f.steps, Flux_Step{kind = .Go, stage = f.last, node = n, prop = p, name = p != nil ? "" : strings.clone(name), count = count, to = to, dur = max(seconds, 0)})
 	f.changes += 1
@@ -145,7 +146,8 @@ tween :: proc(n: ^Node, name: string, target: ks.Value, seconds: f32, ease := "l
 
 // The numbers of a value that can change little by little. 0 = it is not one of those.
 @(private = "file")
-parts_of :: proc(v: ks.Value) -> (x: [4]f32, count: int) {
+parts_of :: proc(v: ks.Value, range := false) -> (x: [4]f32, count: int) {
+	if one, ok := ks.to_f64(v); ok && range { return {f32(one), f32(one), 0, 0}, one - one == 0 ? 2 : 0 }
 	#partial switch t in v {
 	case i64:     return {f32(t), 0, 0, 0}, 1
 	case f64:     return {f32(t), 0, 0, 0}, t - t == 0 ? 1 : 0
@@ -263,7 +265,7 @@ flux_update :: proc(f: ^Flux, dt: f32) {
 flux_move :: proc(s: ^Flux_Step, t: f32, back: bool) {
 	if !s.has_from {
 		now, _ := flux_value(s.node, s.prop, s.name)
-		from, count := parts_of(now)
+		from, count := parts_of(now, s.prop != nil && s.prop.type == .Range)
 		if count != s.count { s.done = true; return } // the variable is something else now
 		s.from, s.has_from = from, true
 	}

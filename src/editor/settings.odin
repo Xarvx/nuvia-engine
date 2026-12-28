@@ -62,6 +62,7 @@ SETTINGS := []Setting{
 	{section = 1, kind = .Title, label = "WINDOW / GAME SIZE"},
 	{section = 1, kind = .Whole, label = "Width x Height", at = offset_of(engine.Project, width), count = 2, step = 1, least = 16, most = engine.MAX_VIEW, format = "%.0f"},
 	{section = 1, kind = .Choice, label = "Orientation", at = offset_of(engine.Project, orientation), words = {"auto", "landscape", "portrait"}},
+	{section = 1, kind = .Text, label = "Background", at = offset_of(engine.Project, background), hint = "#181a21"},
 	{section = 1, kind = .Title, label = "Y AXIS"},
 	{section = 1, kind = .Switch, label = "Y axis", at = offset_of(engine.Project, y_up), words = {"down", "up"}},
 	{section = 1, kind = .Note, label = "Down: y grows towards the bottom of the screen (like most 2D engines). Up: y grows upwards, the origin is the bottom-left corner and positive rotation is counterclockwise. Changing it moves every node: choose it when the project starts."},
@@ -223,7 +224,7 @@ settings_problem :: proc() -> string {
 		if r.path == "" { return fmt.tprintf(T("Global '%s' needs a script or scene"), r.name) }
 	}
 	if s.p.package_name != "" { if problem := engine.package_problem(s.p.package_name); problem != "" { return fmt.tprintf("%s: %s", T("Android package"), problem) } }
-	if _, ok := engine.color_from_hex(s.p.icon_background); !ok && s.p.icon_background != "" { return fmt.tprintf(T("'%s' is not a colour: write it like #2a3050"), s.p.icon_background) }
+	for color in ([]string{s.p.background, s.p.icon_background}) { if _, ok := engine.color_from_hex(color); !ok && color != "" { return fmt.tprintf(T("'%s' is not a colour: write it like #2a3050"), color) } }
 	files := make([dynamic]string, context.temp_allocator)
 	append(&files, s.p.main_scene, s.p.icon)
 	append(&files, ..parts(s.p.translations))

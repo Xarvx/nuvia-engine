@@ -18,6 +18,7 @@ Row :: struct {
 	prop:   string,
 	step:   f32,     // what a number changes for each pixel it is dragged
 	format: string,  // of a number
+	long:   bool,    // a length: in 3D it is in meters and not in pixels
 	live:   bool,    // a text that reaches the node with each letter, and not once it is written
 	files:  []string, // a text that is the path of a file, which ends in one of these
 	node:   bool,    // a text that is the path of another node
@@ -112,6 +113,36 @@ INSPECTOR := []Section{
 		{label = "Solid ids", prop = "solid_tiles"},
 		{label = "Modulate", prop = "modulate"},
 		{draw = tile_rows},
+	}},
+	{kinds = engine.KINDS_PARTICLES, rows = {
+		{label = "Playing", prop = "playing"},
+		{draw = burst_row},
+		{label = "Rate", prop = "rate", step = 0.5, format = "%.1f /s"},
+		{label = "Life", prop = "life", step = 0.01, format = "%.2f s"},
+		{label = "Direction", prop = "direction", step = 0.01, format = "%.2f"},
+		{label = "Spread", prop = "spread", step = 0.5, format = "%.0f deg"},
+		{label = "Speed", prop = "speed", step = 1, format = "%.0f", long = true},
+		{label = "Gravity", prop = "gravity", step = 2, format = "%.0f", long = true},
+		{label = "Drag", prop = "drag", step = 0.01, format = "%.2f"},
+		{label = "Area", prop = "area", step = 1, format = "%.0f", long = true},
+		{label = "Follow", prop = "follow"},
+		{label = "Head start", prop = "head_start", step = 0.02, format = "%.1f s"},
+		{label = "Two numbers are a least and a most: each particle gets something in between."},
+	}},
+	{title = "Look", kinds = engine.KINDS_PARTICLES, rows = {
+		{label = "Shape", prop = "shape", only = proc(n: ^Node) -> bool { return !pictured(n) }},
+		{label = "Texture", prop = "texture", files = PICTURE_FILES, choose = "Choose an image"},
+		{label = "H frames", prop = "hframes", step = 0.1, format = "%.0f", only = pictured},
+		{label = "V frames", prop = "vframes", step = 0.1, format = "%.0f", only = pictured},
+		{label = "Size", prop = "size", step = 0.5, format = "%.1f", long = true},
+		{label = "Grow", prop = "grow", step = 0.01, format = "x %.2f"},
+		{label = "Angle", prop = "angle", step = 1, format = "%.0f deg"},
+		{label = "Spin", prop = "spin", step = 2, format = "%.0f deg"},
+		{label = "Trail", prop = "trail", step = 0.001, format = "%.3f s"},
+		{label = "Color", prop = "color"},
+		{label = "Colors", prop = "colors"},
+		{label = "The colors that each one goes through, from its birth to its end."},
+		{label = "Glow", prop = "glow", step = 0.01, format = "%.2f"},
 	}},
 	{kinds = {.Camera2D}, rows = {{label = "Zoom", prop = "zoom", step = 0.01, format = "%.2f"}}},
 	{kinds = {.Shape2D, .Zone2D}, rows = {
@@ -329,6 +360,10 @@ row :: proc(ctx: ^mu.Context, n: ^Node, r: ^Row) {
 		if picked := choice(ctx, names, value.(string)); picked >= 0 { put(n, p, names[picked], true) }
 	case .Layers: layers_rows(ctx, label, n, p)
 	case .Text:   text_row(ctx, n, p, r, label, value.(string))
+	case .Colors: colors_row(ctx, n, p, label)
+	case .Range:
+		step, format := step_of(n, r)
+		range_row(ctx, n, p, label, step, format)
 	case: numbers_row(ctx, n, p, r, label, value)
 	}
 	if r.after != nil { for t in targets(n, p) { r.after(t) } }
@@ -347,7 +382,6 @@ note :: proc(ctx: ^mu.Context, text: string) {
 // ---------------- giving a value ----------------
 
 // The nodes a change goes to: this one, and the others that are chosen and have the same.
-@(private = "file")
 targets :: proc(n: ^Node, p: ^engine.Prop) -> []^Node {
 	out := make([dynamic]^Node, context.temp_allocator)
 	append(&out, n)
@@ -359,7 +393,6 @@ targets :: proc(n: ^Node, p: ^engine.Prop) -> []^Node {
 	return out[:]
 }
 
-@(private = "file")
 set_or_say :: proc(n: ^Node, p: ^engine.Prop, v: ks.Value) -> bool {
 	problem := engine.prop_set(n, p, v, soft = true) // a number past its limit stays at the limit
 	if problem != "" { set_status("'%s' %s", p.name, problem) }
@@ -467,9 +500,12 @@ field_widths :: proc(ctx: ^mu.Context, n: int, out: []i32) {
 }
 
 @(private = "file")
+step_of :: proc(n: ^Node, r: ^Row) -> (step: f32, format: string) { return r.long && engine.is_3d(n) ? r.step * 0.02 : r.step, r.long && engine.is_3d(n) ? "%.2f" : r.format }
+
+@(private = "file")
 numbers_row :: proc(ctx: ^mu.Context, n: ^Node, p: ^engine.Prop, r: ^Row, label: string, value: ks.Value) {
 	x, count := numbers_of(value)
-	step, format := r.step, r.format
+	step, format := step_of(n, r)
 	if n.kind == .Joint3D && (r.prop == "length" || r.prop == "motor_speed" && n.joint.type == .Slider || r.prop == "limit" && n.joint.type == .Slider) { step *= 0.02 } // metres, not pixels
 	if n.kind == .Mesh3D && r.prop == "velocity" { step *= 0.1 }
 	w: [4]i32

@@ -20,7 +20,6 @@ Está hecho y probado con lo que hay a mano (docs/EXPORT.md, "Estado verificado"
 
 ## Ideas sin decidir
 
-- Un nodo de **partículas** (humo, chispas, polvo), en 2D y en 3D.
 - Círculos y polígonos 2D con los bordes suaves, y modelos con colores por vértice.
 - Que `Locale` escriba los números y las fechas como en cada país.
 - Un medidor en el editor: qué nodos y qué funciones cuestan más.

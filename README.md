@@ -10,6 +10,7 @@ Motor de videojuegos **2D y 3D** (el 3D acaba de nacer) escrito en [Odin](https:
 - **KScript**: clases por archivo, `signal`, `match`, tipado verificado en runtime, GC propio ([docs/KSCRIPT.md](docs/KSCRIPT.md), [docs/GC.md](docs/GC.md)).
 - **Nodos y escenas** `.nscn`: Node2D, Sprite2D, AnimatedSprite2D, TileMap, Label, Camera2D... y unas escenas dentro de otras ([docs/SCENES.md](docs/SCENES.md)).
 - **Sonido** con música larga en poca memoria y sonidos que vienen de un sitio ([docs/AUDIO.md](docs/AUDIO.md)), y animaciones con `Flux` ([docs/FLUX.md](docs/FLUX.md)).
+- **Partículas** en 2D y en 3D: fuego, humo, chispas, nieve ([docs/PARTICLES.md](docs/PARTICLES.md)).
 - **3D** (primera luz): `Mesh3D` con modelos `.glb`/`.gltf`/`.obj` animados y texturas, `Camera3D`, `Sun3D` con sombras, `Lamp3D`, `Sky3D`, `Vec3`, vista 3D en el editor, mezclable con UI 2D: [docs/3D.md](docs/3D.md). Cómo pensamos Nuvia: [docs/IDENTITY.md](docs/IDENTITY.md).
 - **Física 2D** con Box2D (ejemplos `physics2d` y `slopes`) (`ColorRect`/`Sprite2D` con `body`, tiles, rampas, rebotes): [docs/PHYSICS.md](docs/PHYSICS.md).
 - **Física 3D** con Jolt: `Mesh3D` con `body`, `Walker3D`, `Zone3D`, `Joint3D`, capas, `Physics3D.raycast`: [docs/PHYSICS3D.md](docs/PHYSICS3D.md).

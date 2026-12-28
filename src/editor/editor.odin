@@ -180,7 +180,7 @@ wait_for_something :: proc(settle: int) -> int {
 	wait: u32 = 500
 	if ed.tab == .Script { wait = 100 } // caret blink + hover documentation timer
 	if ed.ui.tip_seen && now - ed.ui.tip_since < 800 { wait = min(wait, 30) } // tooltip delay
-	if anim3_moving() { wait = min(wait, 16) }
+	if anim3_moving() || particles_moving() { wait = min(wait, 16) }
 	if sounds_go_on() { wait = min(wait, 50) }
 	if ed.status_until > now { wait = min(wait, 200) }
 	for { // a game that is running, or something that is being exported, only wakes it up when it says something

@@ -105,3 +105,4 @@ group	accepted		Cuatro cuadrados unidos con corchete (grupo de nodos)
 touch-app	accepted		Dedo pulsando una pantalla de móvil
 tilemap-paint	accepted		Cuadrícula con pincel (pintar baldosas)
 menu	accepted		Lista de opciones con la primera elegida (nodo Menu)
+particles	accepted		Puntos que salen de abajo en abanico (nodos Particles2D y Particles3D)

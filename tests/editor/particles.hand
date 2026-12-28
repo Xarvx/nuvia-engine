@@ -1,0 +1,62 @@
+# examples/particles: their settings, their colors, and how they are seen in the view
+size 1440 1700
+wait 5
+click tree:Snow
+# a single number changes both; the second one makes them a least and a most, and then each one is on its own
+expect scene life = 12\n
+click "Life+130,0"
+text 9
+key Return
+expect scene life = 9\n
+click "Life+260,0"
+text 11
+key Return
+expect scene life = Vec2(9, 11)\n
+click "Life+130,0"
+text 8
+key Return
+expect scene life = Vec2(8, 11)\n
+key ctrl+z
+expect scene life = Vec2(9, 11)\n
+# the colors, as text, one more and one less
+expect scene colors = ["#ffffffc0"]
+click #FFFFFFC0
+text #ff0000, #00ff0080
+key Return
+expect scene colors = ["#ff0000", "#00ff0080"]
+click "Colors+141,0"
+expect scene colors = ["#ff0000", "#00ff0080", "#00ff0080"]
+click "Colors+186,0"
+expect scene colors = ["#ff0000", "#00ff0080"]
+click #FF0000
+text #ff0000, reddish
+key Return
+expect status 'reddish' is not a color
+expect scene colors = ["#ff0000", "#00ff0080"]
+# the picker is about the one that was clicked
+click "Colors+96,0"
+wait 3
+expect screen Color
+drag "A+60,0" "A+140,0"
+expect not scene colors = ["#ff0000"
+expect scene "#00ff0080"]
+key Escape
+key ctrl+z
+expect scene colors = ["#ff0000", "#00ff0080"]
+# what it looks like without a picture is only asked when it has none
+expect screen Shape
+click tree:Leaves
+expect not screen Shape
+expect screen H frames
+# a new one
+click tree:.
+key ctrl+a
+wait 3
+text particles
+key Return
+expect scene [Particles2D] Particles2D
+expect scene rate = 5
+click "Try a burst"
+wait 10
+key ctrl+z
+expect not scene [Particles2D] Particles2D

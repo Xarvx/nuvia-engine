@@ -33,12 +33,13 @@ GL_Locs :: struct {
 	lamp_map, lamp_info, l_model, l_vp, l_reach: i32, // lamp shadows
 	tex, tex_on, repeat: i32,
 	d_model, d_right, d_up, d_dir, d_org, d_tex, d_range: i32, // shadow map pass
+	dot_shape, dot_tex: i32, // particles
 }
 
 GLR :: struct {
 	tried, ok: bool,
 	window: ^SDL.Window, ctx: SDL.GLContext, // ours; nil = the ones of SDL
-	prog, sky_prog, depth_prog, lamp_prog: u32,
+	prog, sky_prog, depth_prog, lamp_prog, dot_prog: u32,
 	lm_fbo, lm_tex, lm_rb: u32, // maps of the lamps: 2 x 2 blocks of 3 x 2 faces
 	lm_bad: bool,
 	sh_fbo, sh_tex, sh_rb: u32, // shadow map: heights packed in RGBA8, so that it works on OpenGL ES 2 too
@@ -48,6 +49,8 @@ GLR :: struct {
 	loc: GL_Locs,
 	max_tex: i32,
 	sky_vbo: u32,
+	dot_vbo, dot_ebo: u32, // the particles of a frame; the triangles of so many squares
+	dot_room: int,
 	// offscreen target (resized on demand)
 	w, h: int,
 	samples: i32,
@@ -240,6 +243,26 @@ void main() {
 }
 `
 
+// The particles (particles3d.odin). Each corner brings its place in the image; a_uv = where it is in the square, from -1 to 1, and in the picture.
+DOT_VERT :: `attribute vec4 a_pos; attribute vec4 a_nrm; attribute vec4 a_uv;
+varying vec4 v_color, v_at;
+varying float v_edge;
+void main() { v_color = a_nrm; v_at = a_uv; v_edge = a_pos.w; gl_Position = vec4(a_pos.xyz, 1.0); }
+`
+DOT_FRAG :: `varying vec4 v_color, v_at;
+varying float v_edge;
+uniform float u_shape; // 0 = soft, 1 = circle, 2 = box, 3 = picture
+uniform sampler2D u_tex;
+void main() {
+	float left = 1.0 - dot(v_at.xy, v_at.xy);
+	vec4 p = vec4(1.0);
+	if (u_shape < 0.5) { left = max(left, 0.0); p.a = left * left; }
+	else if (u_shape < 1.5) p.a = clamp(left * v_edge, 0.0, 1.0);
+	else if (u_shape > 2.5) p = texture2D(u_tex, v_at.zw);
+	gl_FragColor = vec4(v_color.rgb * p.rgb, v_color.a) * p.a;
+}
+`
+
 // OpenGL ES only has the float version; desktop GL only has the double one before 4.1.
 when ODIN_PLATFORM_SUBTARGET == .Android {
 	@(private) gles_clear_depthf: proc "c" (d: f32)
@@ -347,7 +370,9 @@ gl_start :: proc() -> bool {
 	if !ok3 { return false }
 	lm, ok4 := gl_compile(LAMP_VERT, LAMP_FRAG)
 	if !ok4 { return false }
-	glr.prog, glr.sky_prog, glr.depth_prog, glr.lamp_prog = var_prog, sky, dp, lm
+	dot, ok5 := gl_compile(DOT_VERT, DOT_FRAG)
+	if !ok5 { return false }
+	glr.prog, glr.sky_prog, glr.depth_prog, glr.lamp_prog, glr.dot_prog = var_prog, sky, dp, lm, dot
 	u :: proc(p: u32, n: cstring) -> i32 { return gl.GetUniformLocation(p, n) }
 	glr.loc = GL_Locs{
 		model = u(var_prog, "u_model"), nrm = u(var_prog, "u_nrm"), vp = u(var_prog, "u_vp"), campos = u(var_prog, "u_campos"),
@@ -360,7 +385,7 @@ gl_start :: proc() -> bool {
 		lamp_map = u(var_prog, "u_lamp_map"), lamp_info = u(var_prog, "u_lamp_info"), l_model = u(lm, "u_model"), l_vp = u(lm, "u_vp"), l_reach = u(lm, "u_reach"),
 		tex = u(var_prog, "u_tex"), tex_on = u(var_prog, "u_tex_on"), repeat = u(var_prog, "u_repeat"),
 		d_model = u(dp, "u_model"), d_right = u(dp, "u_sh_right"), d_up = u(dp, "u_sh_up"), d_dir = u(dp, "u_sh_dir"), d_org = u(dp, "u_sh_org"),
-		d_tex = u(dp, "u_sh_tex"), d_range = u(dp, "u_range"),
+		d_tex = u(dp, "u_sh_tex"), d_range = u(dp, "u_range"), dot_shape = u(dot, "u_shape"), dot_tex = u(dot, "u_tex"),
 	}
 	gl.GetIntegerv(gl.MAX_TEXTURE_SIZE, &glr.max_tex)
 	quad := [8]f32{-1, -1, 1, -1, -1, 1, 1, 1}
@@ -625,7 +650,7 @@ gl_shadow_pass :: proc(scene: ^Render_Scene, s: ^Shadow_View) -> bool {
 
 // What SDL has in the context that it shares with us.
 @(private = "file")
-GL_State :: struct { fbo, prog, vbo, ebo, unit: i32, pics: [3]i32, view: [4]i32, clear: [4]f32, attrs: [3]i32, depth, cull, blend, scissor, mask: bool }
+GL_State :: struct { fbo, prog, vbo, ebo, unit: i32, pics: [3]i32, view, func: [4]i32, clear: [4]f32, attrs: [3]i32, depth, cull, blend, scissor, mask: bool }
 
 @(private = "file")
 gl_state :: proc() -> (s: GL_State) {
@@ -638,6 +663,7 @@ gl_state :: proc() -> (s: GL_State) {
 	for &attr, i in s.attrs { gl.GetVertexAttribiv(u32(i), gl.VERTEX_ATTRIB_ARRAY_ENABLED, &attr) } // its GLES2 renderer keeps these on
 	s.depth, s.cull, s.blend, s.scissor = gl.IsEnabled(gl.DEPTH_TEST), gl.IsEnabled(gl.CULL_FACE), gl.IsEnabled(gl.BLEND), gl.IsEnabled(gl.SCISSOR_TEST)
 	gl.GetBooleanv(gl.DEPTH_WRITEMASK, &s.mask)
+	for what, i in ([4]u32{gl.BLEND_SRC_RGB, gl.BLEND_DST_RGB, gl.BLEND_SRC_ALPHA, gl.BLEND_DST_ALPHA}) { gl.GetIntegerv(what, &s.func[i]) }
 	return
 }
 
@@ -653,6 +679,7 @@ gl_state_back :: proc(s: ^GL_State) {
 	gl.ActiveTexture(u32(s.unit))
 	for attr, i in s.attrs { if attr != 0 { gl.EnableVertexAttribArray(u32(i)) } else { gl.DisableVertexAttribArray(u32(i)) } }
 	set(gl.DEPTH_TEST, s.depth); set(gl.CULL_FACE, s.cull); set(gl.BLEND, s.blend); set(gl.SCISSOR_TEST, s.scissor)
+	gl.BlendFuncSeparate(u32(s.func[0]), u32(s.func[1]), u32(s.func[2]), u32(s.func[3]))
 	gl.FrontFace(gl.CCW)
 	gl.DepthMask(s.mask)
 }
@@ -713,6 +740,45 @@ gl_to_pixels :: proc(scene: ^Render_Scene, w, h: int, to: []u32) -> bool {
 	if !gl_backend_ready() || glr.ctx == nil || !gl_draw(scene, w, h) || !gl_bring(raw_data(to), w * 4) { return false }
 	for y in 0 ..< h / 2 { for x in 0 ..< w { a, b := &to[y * w + x], &to[(h - 1 - y) * w + x]; a^, b^ = b^, a^ } }
 	return true
+}
+
+// The particles, over all the rest.
+@(private = "file")
+gl_dots :: proc(dots: ^Dots, view: ^View) {
+	count := len(dots.all)
+	corners := non_zero_make([][12]f32, count * 4, context.temp_allocator)
+	near, far := view.near, view.far
+	for &d, i in dots.all {
+		z := (far + near) / (far - near) - 2 * far * near / (far - near) * d.iz
+		for side, k in ([4]Vec2{{-1, -1}, {1, -1}, {1, 1}, {-1, 1}}) {
+			p := d.at + d.a * side.x + d.b * side.y
+			uv := Vec2{side.x < 0 ? d.uv[0].x : d.uv[1].x, side.y < 0 ? d.uv[0].y : d.uv[1].y}
+			corners[i * 4 + k] = {p.x / view.w * 2 - 1, 1 - p.y / view.h * 2, z, d.edge, d.color.r, d.color.g, d.color.b, d.color.a, side.x, side.y, uv.x, uv.y}
+		}
+	}
+	if glr.dot_vbo == 0 { gl.GenBuffers(1, &glr.dot_vbo); gl.GenBuffers(1, &glr.dot_ebo) }
+	gl.BindBuffer(gl.ARRAY_BUFFER, glr.dot_vbo)
+	gl.BufferData(gl.ARRAY_BUFFER, len(corners) * size_of([12]f32), raw_data(corners), gl.STREAM_DRAW)
+	gl.BindBuffer(gl.ELEMENT_ARRAY_BUFFER, glr.dot_ebo)
+	if glr.dot_room < count {
+		glr.dot_room = max(count, 256) * 2
+		index := non_zero_make([]i32, glr.dot_room * 6, context.temp_allocator)
+		quads_index(index, 0)
+		gl.BufferData(gl.ELEMENT_ARRAY_BUFFER, len(index) * 4, raw_data(index), gl.STATIC_DRAW)
+	}
+	for i in 0 ..< 3 { gl.EnableVertexAttribArray(u32(i)); gl.VertexAttribPointer(u32(i), 4, gl.FLOAT, false, 48, uintptr(i * 16)) }
+	gl.UseProgram(glr.dot_prog)
+	gl.Uniform1i(glr.loc.dot_tex, 2)
+	gl.Disable(gl.CULL_FACE); gl.Enable(gl.BLEND)
+	gl.BlendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
+	gl.DepthMask(false)
+	for run in dots.runs {
+		if run.image != nil { gl_image(run.image) }
+		gl.Uniform1f(glr.loc.dot_shape, run.image != nil ? 3 : f32(run.shape))
+		gl.DrawElements(gl.TRIANGLES, i32(run.count * 6), gl.UNSIGNED_INT, rawptr(uintptr(run.first * 24)))
+	}
+	gl.DepthMask(true)
+	gl.Disable(gl.BLEND)
 }
 
 // The scene, in the framebuffer that is shown.
@@ -804,7 +870,7 @@ gl_draw :: proc(scene: ^Render_Scene, w, h: int) -> bool {
 	gl.ActiveTexture(gl.TEXTURE2)
 	bound: ^Mesh // the one whose vertices are in use: many nodes have the same
 	for &m in scene.meshes {
-		if !box_in_view(&m, &cam) { continue }
+		if !mesh_in_view(&m, &cam) { continue }
 		if m.mesh != bound {
 			bound = m.mesh
 			gl_mesh(m.mesh)
@@ -849,6 +915,8 @@ gl_draw :: proc(scene: ^Render_Scene, w, h: int) -> bool {
 			gl.DrawElements(gl.TRIANGLES, i32(part.count), gl.UNSIGNED_INT, rawptr(uintptr(part.first * 4)))
 		}
 	}
+
+	if dots := find_dots(scene, &cam); len(dots.all) > 0 { gl_dots(&dots, &cam) }
 
 	// the samples of each pixel, together
 	if glr.fbo_ms != glr.fbo_res {

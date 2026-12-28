@@ -30,6 +30,7 @@ Engine :: struct {
 	scenes:   map[string]^Scene_File, // the ones already read (scene.odin)
 	scenes_rev: int,          // goes up each time one is read
 	textures: map[string]^Texture,
+	specks:   Texture,        // for the particles without a picture (particles.odin)
 	fonts:    Fonts,          // and their letters, once drawn (font.odin)
 	input:    Input_State,
 	running:  bool,
@@ -47,6 +48,7 @@ Engine :: struct {
 	view_size: Vec2,
 	backend:   Renderer_Backend, // the one that the project asks for (render_scene.odin)
 	antialias: bool,   // 3D edge smoothing (render3d.odin: smooth_edges)
+	background: Color, // where nothing is drawn (project.nuvia: background)
 	render_scale: f32, // internal 3D resolution relative to the window (project.nuvia: render_scale)
 	pending_scene: string,
 	headless: bool, // no window (used by tests / CI)
@@ -101,6 +103,7 @@ init :: proc(headless := false, editor := false, no_project := false) -> bool {
 project_use :: proc(p: Project) {
 	g.project = p
 	g.view_size = {f32(p.width), f32(p.height)}
+	g.background = color_from_hex(p.background) or_else BACKGROUND
 	g.render_scale = p.render_scale
 	g.backend = parse_backend(p.renderer)
 	physics2d_set_gravity({0, p.gravity})
@@ -201,6 +204,7 @@ step :: proc(dt: f64, rest: ^f64) {
 	scripts_run(.Process, dt)
 	update_fluxes(dt)
 	update_animations(dt)
+	update_particles(dt)
 	audio_update(dt)
 	flush_freed()
 	if ks.gc_should_collect() { ks.gc_collect(&g.interp) } // safe point: no script is running

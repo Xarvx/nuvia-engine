@@ -8570,3 +8570,234 @@ ja = %s を使っている場所はありません。ただし、スクリプト
 zh = 没有任何地方引用 %s。但脚本仍可能用片段拼出它的名称
 zh-TW = 沒有任何地方引用 %s。但腳本仍可能用片段拼出它的名稱
 ko = %s을(를) 가리키는 곳이 없습니다. 하지만 스크립트가 이름을 조각으로 만들 수도 있습니다
+
+[Background]
+es = Fondo
+pt = Fundo
+fr = Fond
+de = Hintergrund
+ru = Фон
+ja = 背景
+zh = 背景
+zh-TW = 背景
+ko = 배경
+
+[Rate]
+es = Ritmo
+pt = Ritmo
+fr = Débit
+de = Rate
+ru = Частота
+ja = 発生数
+zh = 速率
+zh-TW = 速率
+ko = 발생량
+
+[Life]
+es = Vida
+pt = Vida
+fr = Durée de vie
+de = Lebensdauer
+ru = Время жизни
+ja = 寿命
+zh = 寿命
+zh-TW = 壽命
+ko = 수명
+
+[Direction]
+es = Dirección
+pt = Direção
+fr = Direction
+de = Richtung
+ru = Направление
+ja = 方向
+zh = 方向
+zh-TW = 方向
+ko = 방향
+
+[Spread]
+es = Apertura
+pt = Abertura
+fr = Ouverture
+de = Streuung
+ru = Разброс
+ja = 広がり
+zh = 散开角度
+zh-TW = 散開角度
+ko = 퍼짐
+
+[Drag]
+es = Freno del aire
+pt = Freio do ar
+fr = Frein de l'air
+de = Luftwiderstand
+ru = Сопротивление
+ja = 空気抵抗
+zh = 空气阻力
+zh-TW = 空氣阻力
+ko = 공기 저항
+
+[Follow]
+es = Seguir al nodo
+pt = Seguir o nó
+fr = Suivre le nœud
+de = Node folgen
+ru = За узлом
+ja = ノードに追従
+zh = 跟随节点
+zh-TW = 跟隨節點
+ko = 노드 따라가기
+
+[Head start]
+es = Ventaja
+pt = Adiantamento
+fr = Avance
+de = Vorlauf
+ru = Фора
+ja = 先行時間
+zh = 预先运行
+zh-TW = 預先執行
+ko = 미리 진행
+
+[Look]
+es = Aspecto
+pt = Aparência
+fr = Apparence
+de = Aussehen
+ru = Вид
+ja = 見た目
+zh = 外观
+zh-TW = 外觀
+ko = 외형
+
+[Grow]
+es = Crecer
+pt = Crescer
+fr = Grandir
+de = Wachsen
+ru = Рост
+ja = 拡大
+zh = 变大
+zh-TW = 變大
+ko = 커지기
+
+[Angle]
+es = Ángulo
+pt = Ângulo
+fr = Angle
+de = Winkel
+ru = Угол
+ja = 角度
+zh = 角度
+zh-TW = 角度
+ko = 각도
+
+[Trail]
+es = Estela
+pt = Rastro
+fr = Traînée
+de = Schweif
+ru = След
+ja = 軌跡
+zh = 拖尾
+zh-TW = 拖尾
+ko = 꼬리
+
+[Colors]
+es = Colores
+pt = Cores
+fr = Couleurs
+de = Farben
+ru = Цвета
+ja = 色の変化
+zh = 颜色变化
+zh-TW = 顏色變化
+ko = 색 변화
+
+[Try a burst]
+es = Probar una ráfaga
+pt = Testar uma rajada
+fr = Essayer une salve
+de = Einen Schwall testen
+ru = Проверить вспышку
+ja = 一度に出してみる
+zh = 试一次爆发
+zh-TW = 試一次爆發
+ko = 한꺼번에 내보내 보기
+
+[One more color]
+es = Un color más
+pt = Mais uma cor
+fr = Une couleur de plus
+de = Eine Farbe mehr
+ru = Ещё один цвет
+ja = 色を増やす
+zh = 多一个颜色
+zh-TW = 多一個顏色
+ko = 색 하나 더
+
+[One color less]
+es = Un color menos
+pt = Uma cor a menos
+fr = Une couleur de moins
+de = Eine Farbe weniger
+ru = На один цвет меньше
+ja = 色を減らす
+zh = 少一个颜色
+zh-TW = 少一個顏色
+ko = 색 하나 빼기
+
+[There can be up to %d colors]
+es = Puede haber hasta %d colores
+pt = Pode haver até %d cores
+fr = Il peut y avoir jusqu'à %d couleurs
+de = Es sind bis zu %d Farben möglich
+ru = Цветов может быть не больше %d
+ja = 色は %d 個までです
+zh = 最多可以有 %d 个颜色
+zh-TW = 最多可以有 %d 個顏色
+ko = 색은 %d개까지입니다
+
+[Two numbers are a least and a most: each particle gets something in between.]
+es = Dos números son un mínimo y un máximo: a cada partícula le toca algo entre los dos.
+pt = Dois números são um mínimo e um máximo: cada partícula recebe algo entre os dois.
+fr = Deux nombres sont un minimum et un maximum : chaque particule reçoit quelque chose entre les deux.
+de = Zwei Zahlen sind ein Minimum und ein Maximum: Jeder Partikel bekommt etwas dazwischen.
+ru = Два числа — это минимум и максимум: каждой частице достаётся что-то между ними.
+ja = 2つの数は最小と最大です。それぞれの粒はその間の値になります。
+zh = 两个数字是最小值和最大值：每个粒子会得到两者之间的某个值。
+zh-TW = 兩個數字是最小值和最大值：每個粒子會得到兩者之間的某個值。
+ko = 두 숫자는 최솟값과 최댓값입니다. 입자마다 그 사이의 값을 갖습니다.
+
+[The colors that each one goes through, from its birth to its end.]
+es = Los colores por los que pasa cada una, desde que sale hasta que se acaba.
+pt = As cores por que cada uma passa, do nascimento ao fim.
+fr = Les couleurs par lesquelles passe chacune, de sa naissance à sa fin.
+de = Die Farben, die jeder durchläuft, von der Entstehung bis zum Ende.
+ru = Цвета, через которые проходит каждая частица от появления до конца.
+ja = それぞれの粒が、出てから消えるまでに通る色です。
+zh = 每个粒子从出现到消失依次经过的颜色。
+zh-TW = 每個粒子從出現到消失依次經過的顏色。
+ko = 입자마다 나와서 사라질 때까지 거치는 색입니다.
+
+[Many small pictures that come out of it and last for a moment: fire, smoke, rain, sparks, explosions.]
+es = Muchos dibujos pequeños que salen de él y duran un momento: fuego, humo, lluvia, chispas, explosiones.
+pt = Muitos desenhos pequenos que saem dele e duram um momento: fogo, fumaça, chuva, faíscas, explosões.
+fr = Beaucoup de petites images qui en sortent et durent un instant : feu, fumée, pluie, étincelles, explosions.
+de = Viele kleine Bilder, die aus ihm herauskommen und einen Moment bleiben: Feuer, Rauch, Regen, Funken, Explosionen.
+ru = Много маленьких картинок, которые вылетают из него и живут мгновение: огонь, дым, дождь, искры, взрывы.
+ja = そこから出てきて少しの間だけ残る、たくさんの小さな絵：火、煙、雨、火花、爆発。
+zh = 从它那里冒出并短暂存在的许多小图：火、烟、雨、火花、爆炸。
+zh-TW = 從它那裡冒出並短暫存在的許多小圖：火、煙、雨、火花、爆炸。
+ko = 여기서 나와 잠깐 머무는 많은 작은 그림: 불, 연기, 비, 불꽃, 폭발.
+
+[Many small pictures that come out of it and last for a moment, always facing the camera: fire, smoke, rain, sparks.]
+es = Muchos dibujos pequeños que salen de él y duran un momento, siempre de cara a la cámara: fuego, humo, lluvia, chispas.
+pt = Muitos desenhos pequenos que saem dele e duram um momento, sempre de frente para a câmera: fogo, fumaça, chuva, faíscas.
+fr = Beaucoup de petites images qui en sortent et durent un instant, toujours face à la caméra : feu, fumée, pluie, étincelles.
+de = Viele kleine Bilder, die aus ihm herauskommen und einen Moment bleiben, immer zur Kamera gedreht: Feuer, Rauch, Regen, Funken.
+ru = Много маленьких картинок, которые вылетают из него и живут мгновение, всегда лицом к камере: огонь, дым, дождь, искры.
+ja = そこから出てきて少しの間だけ残る、いつもカメラを向くたくさんの小さな絵：火、煙、雨、火花。
+zh = 从它那里冒出并短暂存在的许多小图，始终面向摄像机：火、烟、雨、火花。
+zh-TW = 從它那裡冒出並短暫存在的許多小圖，始終面向攝影機：火、煙、雨、火花。
+ko = 여기서 나와 잠깐 머무는 많은 작은 그림, 언제나 카메라를 향함: 불, 연기, 비, 불꽃.

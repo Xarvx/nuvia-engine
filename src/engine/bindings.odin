@@ -343,6 +343,12 @@ game_props := [?]ks.Host_Prop{
 		g.game_paused = b
 		return ""
 	}},
+	{name = "background", get = proc(self: ^ks.Native) -> ks.Value { return color_value(g.background) }, set = proc(self: ^ks.Native, v: ks.Value) -> string {
+		c, ok := color_of(v)
+		if !ok { return ks.must_be("a color like \"#ff8800\" or [1.0, 0.5, 0.0, 1.0]", v) }
+		g.background = c
+		return ""
+	}},
 	{name = "fps", get = proc(self: ^ks.Native) -> ks.Value { return f64(g.fps) }},
 	{name = "screen_size", get = proc(self: ^ks.Native) -> ks.Value { return g.view_size }},
 	{name = "touch_available", get = proc(self: ^ks.Native) -> ks.Value { return SDL.GetNumTouchDevices() > 0 }},

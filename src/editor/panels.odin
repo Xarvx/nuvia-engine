@@ -89,6 +89,7 @@ kind_icon :: proc(k: engine.Node_Kind) -> (mu.Icon, [4]u8) {
 	case .Walker2D:         return IC_WALKER, {255, 150, 110, 255}
 	case .Zone2D:           return IC_ZONE, {255, 150, 110, 255}
 	case .TileMap:          return IC_TILES, {120, 170, 255, 255}
+	case .Particles2D:      return IC_PARTICLES, {120, 170, 255, 255}
 	case .TouchButton:      return IC_TOUCH, {120, 220, 160, 255}
 	case .Joystick:         return IC_STICK, {120, 220, 160, 255}
 	case .Menu:             return IC_MENU, {120, 220, 160, 255}
@@ -96,6 +97,7 @@ kind_icon :: proc(k: engine.Node_Kind) -> (mu.Icon, [4]u8) {
 	case .Mesh3D:           return IC_CUBE, {190, 160, 255, 255}
 	case .Walker3D:         return IC_WALKER, {120, 220, 160, 255}
 	case .Zone3D:           return IC_ZONE, {120, 200, 255, 255}
+	case .Particles3D:      return IC_PARTICLES, {190, 160, 255, 255}
 	case .Joint2D, .Joint3D: return IC_JOINT, {255, 200, 90, 255}
 	case .Camera3D:         return IC_CAMERA, {190, 160, 255, 255}
 	case .Sun3D:            return IC_SUN, {255, 220, 120, 255}
@@ -107,9 +109,9 @@ kind_icon :: proc(k: engine.Node_Kind) -> (mu.Icon, [4]u8) {
 
 NODE_MENU :: [?]struct{ title: string, kinds: []engine.Node_Kind }{
 	{"Core", {.Node, .Node2D}},
-	{"Visual", {.Sprite2D, .AnimatedSprite2D, .ColorRect, .Label, .TileMap, .Camera2D}},
+	{"Visual", {.Sprite2D, .AnimatedSprite2D, .ColorRect, .Label, .TileMap, .Particles2D, .Camera2D}},
 	{"Physics", {.Shape2D, .Walker2D, .Zone2D, .Joint2D}},
-	{"3D", {.Node3D, .Mesh3D, .Walker3D, .Zone3D, .Joint3D, .Camera3D, .Sun3D, .Lamp3D, .Sky3D}},
+	{"3D", {.Node3D, .Mesh3D, .Walker3D, .Zone3D, .Joint3D, .Particles3D, .Camera3D, .Sun3D, .Lamp3D, .Sky3D}},
 	{"Controls", {.TouchButton, .Joystick, .Menu}},
 }
 

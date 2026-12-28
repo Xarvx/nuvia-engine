@@ -215,7 +215,7 @@ edges3 :: proc(n: ^Node) -> [][2]Vec3 {
 @(private = "file")
 has_mark3 :: proc(n: ^Node) -> bool {
 	#partial switch n.kind {
-	case .Camera3D, .Sun3D, .Lamp3D, .Joint3D: return true
+	case .Camera3D, .Sun3D, .Lamp3D, .Joint3D, .Particles3D: return true
 	case .Node3D: return len(n.children) == 0
 	}
 	return false
@@ -281,6 +281,7 @@ draw_viewport3d :: proc() {
 	cam: Node
 	cam3_fill(&cam)
 	anim3_preview()
+	particles_preview()
 	start := time.tick_now()
 	engine.render_3d(&cam, &vp, int(vp.w), int(vp.h), SHARPNESS[sharp.level] * ed.ui.scale)
 	sharp_look(start)
@@ -353,6 +354,7 @@ draw_overlays3 :: proc(v: ^engine.View, n: ^Node, inside_hidden := false) {
 		}
 		#partial switch n.kind {
 		case .Camera3D, .Sun3D: line3(v, o, o + ahead * (chosen ? 2.5 : 1.5), chosen ? {255, 230, 120, 255} : c) // where it looks
+		case .Particles3D: if chosen { draw_spray3(v, n, {120, 220, 160, 220}) }
 		case .Lamp3D: // how far it reaches
 			if !chosen { break }
 			for plane in 0 ..< 3 {
