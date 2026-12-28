@@ -23,7 +23,12 @@ who_is_inside :: proc(z: ^Node, bodies: []Solid3) -> []^Node {
 }
 
 // overlapping()
-zone3d_inside :: proc(z: ^Node) -> []^Node { return node_here(z) ? who_is_inside(z, solids_to_find()) : nil }
+zone3d_inside :: proc(z: ^Node) -> []^Node {
+	if !node_here(z) { return nil }
+	away := between_back()
+	defer if away { between_put() }
+	return who_is_inside(z, solids_to_find())
+}
 
 // After each physics step: tells the zones what is new. The ones that nobody hears are not even looked at.
 update_zones3d :: proc() {

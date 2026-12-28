@@ -24,6 +24,7 @@ Engine :: struct {
 	doomed:   [dynamic]^Node, // freed, but still here until the frame ends
 	tree_rev: int,            // another each time that a node enters, leaves or moves (tree_changed)
 	lists:    Lists,          // the nodes by what is done with them (lists.odin)
+	between:  Between,        // what is seen on its way between two steps of the physics (between.odin)
 	silent:   bool,           // the scene goes away: nobody is told who stops touching whom (touch.odin)
 	scenes:   map[string]^Scene_File, // the ones already read (scene.odin)
 	scenes_rev: int,          // goes up each time one is read
@@ -161,6 +162,7 @@ scripts_run :: proc(role: Role, delta: f64) {
 
 // Advance the simulation by `dt` seconds (also used by headless tests). `rest` = the time of the physics that has no step yet.
 step :: proc(dt: f64, rest: ^f64) {
+	between_back()
 	save_update(dt)
 	if !g.game_paused { g.time += dt }
 	if g.pending_scene != "" {
@@ -172,11 +174,16 @@ step :: proc(dt: f64, rest: ^f64) {
 	if !g.edit_mode { controls_update() }
 	phys_dt := 1.0 / f64(PHYSICS_FPS)
 	steps := 0
-	if g.game_paused { // what is pressed meanwhile (the button that ends the pause) is not a new press for the physics
+	paused := g.game_paused
+	if paused { // what is pressed meanwhile (the button that ends the pause) is not a new press for the physics
 		phys_input_seen()
-	} else { steps = steps_for(rest, dt, phys_dt) }
+	} else {
+		between_begin(dt, rest^)
+		steps = steps_for(rest, dt, phys_dt, !g.between.on)
+	}
 	if steps == 0 && !g.game_paused { phys_input_keep() }
 	for left := min(steps, MAX_STEPS); left > 0 && !g.game_paused; left -= 1 {
+		between_step()
 		physics2d_prepare()
 		physics3d_prepare()
 		g.input.in_physics = true
@@ -187,7 +194,9 @@ step :: proc(dt: f64, rest: ^f64) {
 		physics3d_step(f32(phys_dt))
 		update_zones2d()
 		update_zones3d()
+		between_step_over()
 	}
+	if paused { between_put() } else { between_show(dt, rest^) }
 	scripts_run(.Process, dt)
 	update_fluxes(dt)
 	update_animations(dt)

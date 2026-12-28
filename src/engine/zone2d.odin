@@ -50,7 +50,12 @@ who_is_inside :: proc(z: ^Node, bodies: []Form) -> []^Node {
 }
 
 // overlapping()
-zone2d_inside :: proc(z: ^Node) -> []^Node { return node_here(z) ? who_is_inside(z, forms_to_find()) : nil }
+zone2d_inside :: proc(z: ^Node) -> []^Node {
+	if !node_here(z) { return nil }
+	away := between_back() // it is about where things are, and not about where they are seen
+	defer if away { between_put() }
+	return who_is_inside(z, forms_to_find())
+}
 
 // After each physics step: tells the zones what is new. The ones that nobody hears are not even looked at.
 update_zones2d :: proc() {

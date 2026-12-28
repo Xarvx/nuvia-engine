@@ -184,6 +184,8 @@ Node :: struct {
 	lock_rotation: bool,       // bodies: never rotate
 	layer, mask: u32,          // collision layers (bit n-1 = layer n): what I am / what I collide with
 	tm_rev:    int,            // TileMap: bumped when tiles change (Physics2D rebuilds its shapes)
+	between:   int,            // runtime: its place in g.between.list, plus one (between.odin). 0 = nothing moves it during the steps
+	entered:   int,            // runtime: the step in which it entered the game
 	vel3:      Vec3,           // Walker3D velocity (y is managed while airborne). Bodies: speed to start with (2D ones use `velocity`)
 	spin0:     Vec3,           // bodies: spin to start with, degrees per second (2D ones use z)
 
@@ -362,6 +364,7 @@ node_remove_child :: proc(parent, child: ^Node) {
 node_enter_tree :: proc(n: ^Node) {
 	if n.in_tree || n.freed { return }
 	n.in_tree = true
+	n.entered = g.between.step
 	for c in children_now(n) { if c.parent == n { node_enter_tree(c) } }
 	// `_ready` comes once in a lifetime, and after the ones of its children
 	if !n.in_tree || n.ready { return }
@@ -382,6 +385,7 @@ node_exit_tree :: proc(n: ^Node) {
 // It is not anywhere any more: nothing touches it, and it has no body.
 @(private = "file")
 node_let_go :: proc(n: ^Node) {
+	between_forget(n)
 	touch_leave(n)
 	physics2d_leave(n)
 	physics3d_leave(n)

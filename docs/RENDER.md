@@ -64,6 +64,10 @@ El editor dibuja siempre el 3D por software.
   sobra o falta se devuelve poco a poco: el tiempo del juego nunca se separa del real.
 - **`_physics_process` va a 60 pasos por segundo.** En una pantalla de 60 Hz cada imagen lleva un paso, sin imágenes con dos ni con
   ninguno. Si el juego se atasca, una imagen lleva 5 como mucho: va más lento en lugar de atascarse más.
+- **A otros ritmos, lo que mueve la física se ve de camino entre dos pasos** (`engine/between.odin`; qué nota un script, en
+  docs/PHYSICS.md). Después de los pasos, cada nodo que se movió en ellos se pone de verdad donde se va a ver: así `_process`, la cámara,
+  el sonido y el dibujo están de acuerdo sin saber nada de esto. Al empezar la imagen siguiente vuelve a su sitio. Lo que se ve va por
+  detrás del juego justo lo que hace falta para que siempre haya un paso ya dado: a 120 Hz, medio paso. A 60 no se hace nada.
 - **`max_fps`** (0 = lo que dé la pantalla; 60 en Android) reparte las imágenes a distancias iguales, también cuando la pantalla va más
   deprisa. Sin `max_fps` y sin espera de la pantalla, el tope es 240.
 
@@ -104,6 +108,6 @@ Para medir el tuyo: `NUVIA_PERF=1` escribe la media y el peor cada 300 imágenes
 
 ## Lo que falta y lo que no habrá
 
-- Falta: usar la GPU en la vista 3D del editor, y dibujar entre dos pasos de la física en pantallas de más de 60 Hz.
+- Falta: usar la GPU en la vista 3D del editor.
 - No entra en los planes: PBR, efectos de cine, luces diferidas, Vulkan ni trazado de rayos. No encajan con el aspecto de Nuvia (suave, legible,
   ligero) ni con móviles modestos.

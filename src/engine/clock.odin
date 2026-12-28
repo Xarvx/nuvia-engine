@@ -46,11 +46,12 @@ clock_tick :: proc(c: ^Clock, dt: f64) -> f64 {
 }
 
 // How many steps of `step` seconds go in a frame of `dt`. `rest` = the time that has no step yet; it goes a little below zero when
-// a step came early, so that frames that last about as long as a step have one each.
-steps_for :: proc(rest: ^f64, dt, step: f64) -> int {
+// a step came early, so that frames that last about as long as a step have one each. When what is seen does not depend on it
+// (between.odin), `each` = false: a step as soon as its time has come.
+steps_for :: proc(rest: ^f64, dt, step: f64, each := true) -> int {
 	rest^ += dt
-	n := int(math.floor(rest^ / step))
-	if even := int(math.round(dt / step)); even > 0 {
+	n := int(math.floor(rest^ / step + 1e-6))
+	if even := int(math.round(dt / step)); each && even > 0 {
 		if left := rest^ - f64(even) * step; left >= step * -0.5 && left < step { n = even }
 	}
 	n = max(n, 0)

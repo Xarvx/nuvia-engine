@@ -38,6 +38,7 @@ Prop_Flag :: enum u8 {
 	Read,    // only to be looked at
 	Unsaved, // it means nothing in a scene file: it only exists while the game runs
 	Above,   // `lo` itself is already too small
+	Place,   // it is where the node is, or how it is turned
 }
 
 Prop :: struct {
@@ -68,17 +69,17 @@ PROPS := [?]Prop{
 
 	// ---- where it is
 	{name = "bone", kinds = KINDS_3D, type = .Text, at = offset_of(Node, bone), set = proc(n: ^Node, v: ks.Value) -> string { node_set_bone(n, v.(string)); return "" }},
-	{name = "position", kinds = KINDS_3D, type = .Vec3, at = offset_of(Node, pos3)},
-	{name = "rotation", kinds = KINDS_3D, type = .Vec3, at = offset_of(Node, rot3)},
+	{name = "position", kinds = KINDS_3D, type = .Vec3, flags = {.Place}, at = offset_of(Node, pos3)},
+	{name = "rotation", kinds = KINDS_3D, type = .Vec3, flags = {.Place}, at = offset_of(Node, rot3)},
 	{name = "scale", kinds = KINDS_3D, type = .Vec3, at = offset_of(Node, scale3)},
-	{name = "position", kinds = KINDS_2D, type = .Vec2, at = offset_of(Node, position)},
-	{name = "rotation", kinds = KINDS_2D, type = .Float, at = offset_of(Node, rotation)},
+	{name = "position", kinds = KINDS_2D, type = .Vec2, flags = {.Place}, at = offset_of(Node, position)},
+	{name = "rotation", kinds = KINDS_2D, type = .Float, flags = {.Place}, at = offset_of(Node, rotation)},
 	{name = "scale", kinds = KINDS_2D, type = .Vec2, at = offset_of(Node, scale)},
 	{name = "z_index", kinds = KINDS_2D, type = .Int, at = offset_of(Node, z_index)},
-	{name = "global_position", kinds = KINDS_2D, type = .Vec2, flags = {.Unsaved},
+	{name = "global_position", kinds = KINDS_2D, type = .Vec2, flags = {.Unsaved, .Place},
 		get = proc(n: ^Node) -> ks.Value { return world_flip(node_global_transform(n).o) },
 		set = proc(n: ^Node, v: ks.Value) -> string { node_put_at(n, v.(ks.Vec2)); return "" }},
-	{name = "global_position", kinds = KINDS_3D, type = .Vec3, flags = {.Unsaved},
+	{name = "global_position", kinds = KINDS_3D, type = .Vec3, flags = {.Unsaved, .Place},
 		get = proc(n: ^Node) -> ks.Value { return mat_col(node_global_matrix3(n), 3) },
 		set = proc(n: ^Node, v: ks.Value) -> string { node3d_put_at(n, v.(ks.Vec3)); return "" }},
 	{name = "forward", kinds = KINDS_3D, type = .Vec3, flags = {.Read, .Unsaved}, get = proc(n: ^Node) -> ks.Value { return -vnorm(mat_col(node_global_matrix3(n), 2)) }},
@@ -298,6 +299,7 @@ prop_get :: proc(n: ^Node, p: ^Prop) -> ks.Value {
 // moves by itself (tweens, Flux): a number beyond the limits stays at the limit.
 prop_set :: proc(n: ^Node, p: ^Prop, value: ks.Value, soft := false) -> (problem: string) {
 	if .Read in p.flags || p.type == .Signal || (p.type == .Own && p.set == nil) { return ks.READ_ONLY }
+	if .Place in p.flags { between_note(n) }
 	at := rawptr(uintptr(n) + p.at)
 	mine := p.set == nil // or it is `set` who keeps it
 	v := value

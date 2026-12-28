@@ -29,6 +29,17 @@ text 640
 click Apply
 wait 2
 expect file:project.nuvia width = 640
+# one that is on unless the file says otherwise
+click Physics
+wait 2
+click "Smooth motion+186,0"
+click Apply
+wait 2
+expect file:project.nuvia smooth_motion = false
+click "Smooth motion+186,0"
+click Apply
+wait 2
+expect not file:project.nuvia smooth_motion
 # looking for one, whatever its section
 click "Search settings..."
 text icon

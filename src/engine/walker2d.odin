@@ -179,6 +179,7 @@ walker2d_step :: proc(r: ^Rec2, dt: f32) {
 	at = sane(at, FAR_2D)
 	keep := n.rotation // the script owns the rotation; the capsule stays upright
 	up: Above
+	between_note(n, true)
 	node2d_put(n, at, {1, 0}, &up)
 	n.rotation = keep
 	r.pos, r.above = n.position, up.t

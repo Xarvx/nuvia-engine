@@ -331,6 +331,7 @@ poses3d_out :: proc() {
 		if !was && !r.awake && !r.stray && above == r.above { continue }
 		r.stray = false
 		at, turn := pose3_of(r)
+		between_note(r.node, true)
 		node3d_put(r.node, at, turn, &up)
 		r.pos, r.rot, r.above = r.node.pos3, r.node.rot3, above
 	}
@@ -411,12 +412,18 @@ on_news :: proc "c" (pair: [2]Body_ID) {
 }
 
 // What a ray or a walker looks at.
-Filter3 :: struct { mask: u32, me: ^Rec3 } // `me`: the walker. The others are not in its way
+Filter3 :: struct {
+	mask: u32,
+	me:   ^Rec3,    // the walker: the others are not in its way
+	only: ^Rec3,    // nothing else counts
+	but:  [8]^Rec3, // or everything but these, until the first nil
+}
 
 @(private = "file")
 on_filter :: proc "c" (user: rawptr, body: rawptr) -> bool {
 	f, r := (^Filter3)(user), (^Rec3)(uintptr(Body_GetUserData(body)))
-	if r == nil || r.node == nil || r.node.freed || r.node.layer & f.mask == 0 { return false }
+	if r == nil || r.node == nil || r.node.freed || r.node.layer & f.mask == 0 || (f.only != nil && r != f.only) { return false }
+	for x in f.but { if x == nil { break } else if x == r { return false } }
 	if f.me != nil {
 		if r.node.kind == .Walker3D { return false }
 		for x in f.me.apart { if x == r { return false } }
@@ -641,9 +648,7 @@ still :: proc(r: ^Rec3) {
 	BodyInterface_SetAngularVelocity(p3.bi, r.id, {})
 }
 
-// Faster than this nobody goes: a script put it somewhere else, and it takes nobody there nor sweeps what is in between.
-LEAP_3D      :: f32(40)   // meters per second
-LEAP_TURN_3D :: f32(0.75) // radians in a step
+LEAP_TURN_3D :: f32(0.75) // radians in a step. The same as LEAP_3D (between.odin), with what it turns
 
 // A kinematic body goes there during the next step, pushing what it finds. When there is nowhere else to go it stops.
 kinematic3d_go :: proc(r: ^Rec3, at: Vec3, turn: Quat, last: bool) {
@@ -702,7 +707,7 @@ wake_around3 :: proc(r: ^Rec3) {
 dynamic3d :: proc(n: ^Node) -> ^Rec3 {
 	r := n.rec3
 	if r == nil || n.body != .Dynamic || r.mode != .Dynamic { return nil }
-	if n.pos3 != r.pos || n.rot3 != r.rot { up: Above3; rec3_sync(r, &up) }
+	if !between_untouched(n) && (n.pos3 != r.pos || n.rot3 != r.rot) { up: Above3; rec3_sync(r, &up) }
 	return r
 }
 
@@ -739,23 +744,43 @@ physics3d_set_spin :: proc(n: ^Node, v: Vec3) {
 	wake(r)
 }
 
+@(private = "file")
+cast3 :: proc(start, way: Vec3, how: Ray_Settings, what: Filter3) -> (hit: Ray_Hit) {
+	nearest :: proc "c" (user: rawptr, hit: ^Ray_Hit) { (^Ray_Hit)(user)^ = hit^ }
+	hit.body = NO_BODY
+	p3.ray = what
+	NarrowPhaseQuery_CastRay3(PhysicsSystem_GetNarrowPhaseQueryNoLock(p3.sys), start, way, how, CLOSEST_HIT, nearest, &hit, nil, nil, jolt.ray_filter, nil)
+	return
+}
+
 // The first thing on the way, but for the one it starts in.
 physics3d_raycast :: proc(from, to: Vec3, mask := ALL_LAYERS) -> (pos, normal: Vec3, node: ^Node, ok: bool) {
-	if p3.root != g.root || p3.rev != g.tree_rev { p3_sync() } // before the first step, or about something that has just arrived
+	if p3.root != g.root || p3.rev != g.tree_rev { // before the first step, or about something that has just arrived
+		away := between_back()
+		p3_sync()
+		if away { between_put() }
+	}
 	start := sane(from, FAR_3D)
 	way := sane(to - from, FAR_3D)
 	if p3.sys == nil || g.edit_mode || way == {} { return }
-	nearest :: proc "c" (user: rawptr, hit: ^Ray_Hit) { (^Ray_Hit)(user)^ = hit^ }
-	hit := Ray_Hit{body = NO_BODY}
-	p3.ray = {mask = mask}
-	query := PhysicsSystem_GetNarrowPhaseQueryNoLock(p3.sys)
-	NarrowPhaseQuery_CastRay3(query, start, way, {back_triangles = 1}, CLOSEST_HIT, nearest, &hit, nil, nil, jolt.ray_filter, nil)
-	r := hit.body != NO_BODY ? rec3_of(hit.body) : nil
-	if r == nil { return }
-	pos = start + way * hit.fraction
-	Body_GetWorldSpaceSurfaceNormal(r.body, hit.sub_shape, pos, &normal)
-	if vdot(normal, way) > 0 { normal = -normal } // the back of a triangle
-	return pos, normal, r.node, true
+	what := Filter3{mask = mask}
+	for skip := 0;; skip += 1 {
+		hit := cast3(start, way, {back_triangles = 1}, what)
+		r := hit.body != NO_BODY ? rec3_of(hit.body) : nil
+		if r == nil { return }
+		pos = start + way * hit.fraction
+		Body_GetWorldSpaceSurfaceNormal(r.body, hit.sub_shape, pos, &normal)
+		if vdot(normal, way) > 0 { normal = -normal } // the back of a triangle
+		if between_away(r.node) { // what it starts in, or runs into, is where it is seen
+			at, _ := pose3_of(r)
+			off := mat_col(node_global_matrix3(r.node), 3) - at
+			if skip < len(what.but) {
+				if h := cast3(start - off, way, {convex_is_solid = true}, {mask = mask, only = r}); h.body != NO_BODY && h.fraction == 0 { what.but[skip] = r; continue }
+			}
+			pos += off
+		}
+		return pos, normal, r.node, true
+	}
 }
 
 physics3d_gravity :: proc() -> Vec3 { return p3.gravity }

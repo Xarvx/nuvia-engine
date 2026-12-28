@@ -265,6 +265,7 @@ poses2d_out :: proc() {
 		if !moved && !r.stray && t == r.above { continue }
 		r.stray = false
 		body := b2.Body_GetTransform(r.body)
+		between_note(n, true)
 		node2d_put(n, body.p, body.q, &up)
 		r.pos, r.rot, r.above = n.position, n.rotation, t
 	}
@@ -570,9 +571,7 @@ body2d_put :: proc(r: ^Rec2, at: Vec2, turn: f32) {
 	b2.Body_SetAngularVelocity(r.body, 0)
 }
 
-// Faster than this nobody goes: a script put it somewhere else, and it takes nobody there nor sweeps what is in between.
-LEAP_2D   :: f32(4000) // pixels per second
-LEAP_TURN :: f32(1)    // radians in a step
+LEAP_TURN :: f32(1) // radians in a step. The same as LEAP_2D (between.odin), with what it turns
 
 // A kinematic body goes there during the next step, pushing what it finds. When there is nowhere else to go it stops.
 kinematic2d_go :: proc(r: ^Rec2, at: Vec2, turn: f32, last: bool) {
@@ -655,7 +654,7 @@ wake_box :: proc(lo, hi: Vec2) {
 dynamic2d :: proc(n: ^Node) -> ^Rec2 {
 	r := n.rec2
 	if r == nil || n.body != .Dynamic || r.mode != .Dynamic { return nil }
-	if n.position != r.pos || n.rotation != r.rot { up: Above; rec2_sync(r, &up) }
+	if !between_untouched(n) && (n.position != r.pos || n.rotation != r.rot) { up: Above; rec2_sync(r, &up) }
 	return r
 }
 
@@ -679,21 +678,34 @@ physics2d_set_spin :: proc(n: ^Node, v: f32) {
 	if r := dynamic2d(n); r != nil { b2.Body_SetAngularVelocity(r.body, sane(v, BIG_2D) * DEG); b2.Body_SetAwake(r.body, true) } else { n.spin0.z = v }
 }
 
+// How far it is seen from where its body is, between two steps.
+@(private = "file")
+seen_off2 :: proc(n: ^Node, shape: b2.ShapeId) -> Vec2 {
+	return between_away(n) ? node_global_transform(n).o - b2.Body_GetPosition(b2.Shape_GetBody(shape)) : {}
+}
+
 // The first thing on the way, but for the one it starts in.
 physics2d_raycast :: proc(from, to: Vec2, mask := ALL_LAYERS) -> (pos, normal: Vec2, node: ^Node, ok: bool) {
-	if p2.root != g.root || p2.rev != g.tree_rev { p2_sync() } // before the first step, or about something that has just arrived
+	if p2.root != g.root || p2.rev != g.tree_rev { // before the first step, or about something that has just arrived
+		away := between_back()
+		p2_sync()
+		if away { between_put() }
+	}
 	start := sane(from, FAR_2D)
 	way := sane(to - from, FAR_2D)
 	if !p2.ready || g.edit_mode || way == {} { return }
-	Hit :: struct { mask: u32, pos, normal: Vec2, node: ^Node }
+	Hit :: struct { mask: u32, start, pos, normal: Vec2, node: ^Node }
 	nearest :: proc "c" (shape: b2.ShapeId, point, normal: Vec2, fraction: f32, user: rawptr) -> f32 {
+		context = runtime.default_context()
 		n := cast(^Node)b2.Shape_GetUserData(shape)
 		h := (^Hit)(user)
 		if fraction == 0 || n == nil || n.freed || n.layer & h.mask == 0 { return -1 }
-		h.pos, h.normal, h.node = point, normal, n
+		off := seen_off2(n, shape) // what it starts in, or runs into, is where it is seen
+		if off != {} && b2.Shape_TestPoint(shape, h.start - off) { return -1 }
+		h.pos, h.normal, h.node = point + off, normal, n
 		return fraction
 	}
-	hit := Hit{mask = mask}
+	hit := Hit{mask = mask, start = start}
 	_ = b2.World_CastRay(p2.world, start, way, {categoryBits = max(u64), maskBits = max(u64)}, nearest, &hit)
 	return hit.pos, hit.normal, hit.node, hit.node != nil
 }

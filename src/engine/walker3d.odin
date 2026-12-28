@@ -179,6 +179,7 @@ walker3d_step :: proc(r: ^Rec3, dt: f32) {
 	}
 
 	at = sane(at, FAR_3D)
+	between_note(n, true)
 	node3d_put_at(n, at) // the script owns the rotation; the capsule stays upright
 	r.pos = n.pos3
 	kinematic3d_go(r, at, QUAT_IDENTITY, true)

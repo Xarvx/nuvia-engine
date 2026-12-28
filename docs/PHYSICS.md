@@ -202,6 +202,21 @@ Cada paso fijo (60 Hz, tras `_physics_process`), en el orden del árbol, para qu
 4. Se cuentan los contactos y se avisa a los scripts.
 
 Box2D sólo se pone en marcha si la escena tiene algo sólido, y cada escena empieza con un mundo nuevo. En el editor la física no corre.
+
+### En pantallas de más de 60 Hz
+La física da siempre 60 pasos por segundo, y muchas pantallas enseñan 75, 120 o 144 imágenes. Para que lo que mueve no se quede quieto en
+una y salte en la siguiente, entre dos pasos cada cosa se ve de camino entre donde estaba y donde está. Vale para los cuerpos, los
+personajes y cualquier nodo que un script mueva en `_physics_process`, en 2D y en 3D. No hay que hacer nada:
+
+- En **`_process`** las cosas están **donde se ven**: una cámara, una etiqueta o un `look_at` que siguen a alguien desde ahí van a la par.
+- En **`_physics_process`** están **donde las tiene la física**. El juego sale igual en cualquier pantalla.
+- Si un script pone algo en otro sitio, está ahí desde ese momento y no se ve por el camino. Lo que `_process` va moviendo por su cuenta
+  (una coordenada, el giro) se queda como lo deja.
+- Con 60 imágenes por segundo cada una lleva su paso y no hay nada que hacer.
+
+A cambio, lo que mueve la física se ve como mucho un paso más tarde (16 ms; a 120 Hz, la mitad). Si un juego no lo quiere:
+`smooth_motion = false` en `project.nuvia`, o *Movimiento suave* en los ajustes del proyecto.
+
 Cualquier número vale: lo que se pasa de lo que se puede calcular (5 millones de píxeles, un millón por segundo) se recorta.
 
 ## Si vienes de Godot (o de una versión anterior de Nuvia)

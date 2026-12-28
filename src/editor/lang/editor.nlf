@@ -7789,3 +7789,25 @@ ja = タイル %d (ソリッド)。クリック: これで描く。右クリッ�
 zh = 图块 %d，实心。点击：用它绘制。右键点击：切换是否实心。
 zh-TW = 圖塊 %d，實心。點擊：用它繪製。右鍵點擊：切換是否實心。
 ko = 타일 %d, 솔리드. 클릭: 이 타일로 그리기. 오른쪽 클릭: 솔리드 전환.
+
+[Smooth motion]
+es = Movimiento suave
+pt = Movimento suave
+fr = Mouvement fluide
+de = Flüssige Bewegung
+ru = Плавное движение
+ja = なめらかな動き
+zh = 平滑移动
+zh-TW = 平滑移動
+ko = 부드러운 움직임
+
+[The physics takes 60 steps per second. On a faster screen, what it moves is also seen on its way between two of them.]
+es = La física da 60 pasos por segundo. En una pantalla más rápida, lo que mueve se ve también de camino entre uno y otro.
+pt = A física dá 60 passos por segundo. Numa tela mais rápida, o que ela move também é visto a caminho entre um e outro.
+fr = La physique fait 60 pas par seconde. Sur un écran plus rapide, ce qu'elle déplace se voit aussi en chemin entre deux pas.
+de = Die Physik macht 60 Schritte pro Sekunde. Auf einem schnelleren Bildschirm sieht man, was sie bewegt, auch unterwegs zwischen zwei Schritten.
+ru = Физика делает 60 шагов в секунду. На более быстром экране то, что она двигает, видно и на пути между двумя шагами.
+ja = 物理は毎秒60ステップで進みます。より速い画面では、物理が動かすものはステップの間の途中の位置にも表示されます。
+zh = 物理每秒计算 60 步。在刷新率更高的屏幕上，它移动的东西在两步之间的途中也会显示出来。
+zh-TW = 物理每秒計算 60 步。在更新率更高的螢幕上，它移動的東西在兩步之間的途中也會顯示出來。
+ko = 물리는 초당 60단계로 진행됩니다. 더 빠른 화면에서는 물리가 움직이는 것이 두 단계 사이를 지나는 모습도 보입니다.

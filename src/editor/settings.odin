@@ -73,6 +73,8 @@ SETTINGS := []Setting{
 
 	{section = 2, kind = .Title, label = "PHYSICS"},
 	{section = 2, kind = .Number, label = "2D gravity (px/s²)", at = offset_of(engine.Project, gravity), step = 5, least = -1e6, most = 1e6, format = "%.0f"},
+	{section = 2, kind = .Unless, label = "Smooth motion", at = offset_of(engine.Project, no_smooth_motion)},
+	{section = 2, kind = .Note, label = "The physics takes 60 steps per second. On a faster screen, what it moves is also seen on its way between two of them."},
 	{section = 2, kind = .Rows, label = "COLLISION LAYER NAMES", rows = layer_rows},
 
 	{section = 3, kind = .Rows, label = "INPUT ACTIONS", rows = action_rows},

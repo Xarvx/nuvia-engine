@@ -14,4 +14,4 @@ Lista viva de lo que queremos hacer, en orden aproximado.
 6. Un juego entero: `examples/sparks` (3D, menú, nivel, partida guardada y final). De él salieron `Save`, `Game.paused` y las plataformas que llevan al personaje. De las carencias que dejó a la vista ya están las escenas dentro de escenas (`docs/SCENES.md`) y el tono y el sitio de los sonidos (`docs/AUDIO.md`). Faltan imágenes en los `TouchButton` y una columna de botones ya hecha (`panel.ks` la hace a mano).
 7. Exportar: Google Play pide un `.aab` a las aplicaciones nuevas y hoy solo sale un `.apk`. Un ajuste para dejar archivos fuera del juego (los `.psd`, por ejemplo). Al publicar las
    próximas plantillas hay que subir `ENGINE_VERSION`: un Nuvia de antes no sabe exportar con ellas (docs/EXPORT.md, "Cómo está hecho").
-8. Dibujar entre dos pasos de la física en pantallas de más de 60 Hz: hoy lo que mueve la física cambia de sitio 60 veces por segundo, aunque la pantalla enseñe 120 imágenes.
+8. Pantallas de más de 60 Hz: hecho. Lo que mueve la física se ve de camino entre dos pasos (`engine/between.odin`, docs/PHYSICS.md). Falta verlo en un móvil de 120 Hz con `max_fps = 0`.

@@ -123,7 +123,8 @@ func on_died(reason):                 # puede dejarse los últimos argumentos qu
 ## Ciclo de vida
 
 `_ready()` al entrar en el juego (los hijos antes que su padre), `_process(delta)` en cada fotograma, `_physics_process(delta)` 60 veces por
-segundo y `_exit_tree()` al salir. Se llaman en el orden del árbol. El nodo que entra durante un fotograma empieza a recibirlos en el
+segundo y `_exit_tree()` al salir. Lo que mueve la física se dirige en `_physics_process`; en `_process` está donde se ve, que en una
+pantalla de más de 60 Hz es a medio camino entre dos pasos (docs/PHYSICS.md). Se llaman en el orden del árbol. El nodo que entra durante un fotograma empieza a recibirlos en el
 siguiente, y el que sale ya no los recibe.
 
 ## Nodos

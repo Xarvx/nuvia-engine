@@ -132,8 +132,8 @@ continue|continue|Skips to the next loop iteration.|if x % 2 == 0: continue
 pass|pass|Does nothing; placeholder for an empty block.|func _ready():\n    pass
 self|self|The node this script is attached to.|self.position = Vec2(0, 0)
 _ready|func _ready():|Called once when the node and all its children entered the tree (children first).|func _ready():\n    print("hello")
-_process|func _process(delta):|Called every frame. delta = seconds since the last frame.|func _process(delta):\n    position.x += 100 * delta
-_physics_process|func _physics_process(delta):|Called at a fixed 60 Hz. Use it to steer walkers and bodies.|func _physics_process(delta):\n    velocity.x = Input.get_axis("ui_left", "ui_right") * 220
+_process|func _process(delta):|Called every frame. delta = seconds since the last frame. What the physics moves is where it is seen, so a camera or a label that follows it goes along smoothly.|func _process(delta):\n    position.x += 100 * delta
+_physics_process|func _physics_process(delta):|Called at a fixed 60 Hz, whatever the screen shows. Use it to steer walkers and bodies.|func _physics_process(delta):\n    velocity.x = Input.get_axis("ui_left", "ui_right") * 220
 _exit_tree|func _exit_tree():|Called when the node leaves the tree (freed or removed).|func _exit_tree():\n    print("bye")
 get_node|get_node(path) -> Node|Finds a child node by path ("Player", "UI/Score").|var label = get_node("UI/Score")
 get_parent|get_parent() -> Node|The parent node.|get_parent().queue_free()

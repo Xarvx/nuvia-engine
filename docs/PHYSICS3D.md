@@ -133,7 +133,8 @@ Ejemplo: la plataforma dorada de `examples/physics3d`.
 
 ## Cómo funciona
 [Como la 2D](PHYSICS.md#cómo-funciona), con Jolt en lugar de Box2D (`engine/physics3d.odin`, `shapes3d.odin`, `walker3d.odin`, `joint3d.odin`): hasta
-65536 cuerpos y 32768 contactos a la vez. La malla de triángulos de un modelo se prepara una vez y la comparten todos los que lo usan.
+65536 cuerpos y 32768 contactos a la vez. En pantallas de más de 60 Hz también [se ve lo que hay entre dos pasos](PHYSICS.md#en-pantallas-de-más-de-60-hz).
+La malla de triángulos de un modelo se prepara una vez y la comparten todos los que lo usan.
 Jolt reparte su trabajo entre el hilo del juego y otro del motor.
 
 ## Estado

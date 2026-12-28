@@ -9,6 +9,7 @@ import ks "../kscript"
 
 Node_Method :: struct {
 	kinds: Kinds,
+	moves: bool, // it changes where the node is, or how it is turned
 	use:   string,
 	run:   proc(n: ^Node, a: []ks.Value) -> ks.Value, // `a`: all the arguments, already checked
 	host:  ks.Host_Method, // worked out from `use`
@@ -45,25 +46,25 @@ NODE_METHODS := [?]Node_Method{
 	{kinds = KINDS_ALL, use = "is_inside_tree() -> bool", run = proc(n: ^Node, a: []ks.Value) -> ks.Value { return n.in_tree }},
 
 	// ---- moving
-	{kinds = KINDS_2D, use = "translate(by: Vec2)", run = proc(n: ^Node, a: []ks.Value) -> ks.Value { give(n, &n.position, n.position + a[0].(ks.Vec2)); return nil }},
-	{kinds = KINDS_2D, use = "rotate(degrees: float)", run = proc(n: ^Node, a: []ks.Value) -> ks.Value { give(n, &n.rotation, n.rotation + f32(a[0].(f64))); return nil }},
-	{kinds = KINDS_2D, use = "look_at(target: Vec2)", run = proc(n: ^Node, a: []ks.Value) -> ks.Value {
+	{kinds = KINDS_2D, moves = true, use = "translate(by: Vec2)", run = proc(n: ^Node, a: []ks.Value) -> ks.Value { give(n, &n.position, n.position + a[0].(ks.Vec2)); return nil }},
+	{kinds = KINDS_2D, moves = true, use = "rotate(degrees: float)", run = proc(n: ^Node, a: []ks.Value) -> ks.Value { give(n, &n.rotation, n.rotation + f32(a[0].(f64))); return nil }},
+	{kinds = KINDS_2D, moves = true, use = "look_at(target: Vec2)", run = proc(n: ^Node, a: []ks.Value) -> ks.Value {
 		d := a[0].(ks.Vec2) - world_flip(node_global_transform(n).o) // both in the user's space
 		if d != {} { n.rotation = math.atan2(d.y, d.x) / DEG }
 		return nil
 	}},
-	{kinds = KINDS_3D, use = "translate(by: Vec3)", run = proc(n: ^Node, a: []ks.Value) -> ks.Value { give(n, &n.pos3, n.pos3 + a[0].(ks.Vec3)); return nil }}, // in the axes of its parent
-	{kinds = KINDS_3D, use = "translate_local(by: Vec3)", run = proc(n: ^Node, a: []ks.Value) -> ks.Value { // in its own axes
+	{kinds = KINDS_3D, moves = true, use = "translate(by: Vec3)", run = proc(n: ^Node, a: []ks.Value) -> ks.Value { give(n, &n.pos3, n.pos3 + a[0].(ks.Vec3)); return nil }}, // in the axes of its parent
+	{kinds = KINDS_3D, moves = true, use = "translate_local(by: Vec3)", run = proc(n: ^Node, a: []ks.Value) -> ks.Value { // in its own axes
 		by, m := a[0].(ks.Vec3), rot_matrix(n.rot3)
 		give(n, &n.pos3, n.pos3 + mat_col(m, 0) * by.x + mat_col(m, 1) * by.y + mat_col(m, 2) * by.z)
 		return nil
 	}},
-	{kinds = KINDS_3D, use = "rotate(degrees: Vec3)", run = proc(n: ^Node, a: []ks.Value) -> ks.Value { give(n, &n.rot3, n.rot3 + a[0].(ks.Vec3)); return nil }},
-	{kinds = KINDS_3D, use = "look_at(target: Vec3, up: Vec3 = null)", run = proc(n: ^Node, a: []ks.Value) -> ks.Value {
+	{kinds = KINDS_3D, moves = true, use = "rotate(degrees: Vec3)", run = proc(n: ^Node, a: []ks.Value) -> ks.Value { give(n, &n.rot3, n.rot3 + a[0].(ks.Vec3)); return nil }},
+	{kinds = KINDS_3D, moves = true, use = "look_at(target: Vec3, up: Vec3 = null)", run = proc(n: ^Node, a: []ks.Value) -> ks.Value {
 		n.rot3 = look_rotation(mat_col(node_global_matrix3(n), 3), a[0].(ks.Vec3), a[1].(ks.Vec3) or_else {0, 1, 0})
 		return nil
 	}},
-	{kinds = KINDS_3D, use = "orbit(target: Vec3, yaw: float, pitch: float, distance: float)", run = proc(n: ^Node, a: []ks.Value) -> ks.Value { // around it and looking at it: for cameras
+	{kinds = KINDS_3D, moves = true, use = "orbit(target: Vec3, yaw: float, pitch: float, distance: float)", run = proc(n: ^Node, a: []ks.Value) -> ks.Value { // around it and looking at it: for cameras
 		t := a[0].(ks.Vec3)
 		yaw, pitch := f32(a[1].(f64)) * DEG, clamp(f32(a[2].(f64)), -89, 89) * DEG
 		if !give(n, &n.pos3, t + Vec3{math.sin(yaw) * math.cos(pitch), math.sin(pitch), math.cos(yaw) * math.cos(pitch)} * f32(max(a[3].(f64), 0.01))) { return nil }
@@ -207,7 +208,10 @@ node_vtable := ks.Native_VTable{
 		if m == nil { return nil, false }
 		top := it.top
 		a, ok := ks.host_args(it, &m.host, args)
-		if ok { v = m.run(n, a) }
+		if ok {
+			if m.moves { between_note(n) }
+			v = m.run(n, a)
+		}
 		it.top = top
 		return v, true
 	},
