@@ -1,0 +1,9 @@
+[foes/gloom.nscn] Scarecrow
+    hp = 40.0
+    speed = 32.0
+    harm = 9.0
+    worth = 2
+    $Sprite.position = Vec2(0, -23)
+    $Sprite.texture = "art/scarecrow.png"
+    $Sprite.hframes = 8
+    $Sprite.fps = 9

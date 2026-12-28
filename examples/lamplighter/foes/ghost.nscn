@@ -1,0 +1,10 @@
+[foes/gloom.nscn] Ghost
+    hp = 24.0
+    speed = 48.0
+    harm = 8.0
+    worth = 2
+    mask = 2
+    $Sprite.position = Vec2(0, -23)
+    $Sprite.texture = "art/ghost.png"
+    $Sprite.hframes = 8
+    $Sprite.fps = 9

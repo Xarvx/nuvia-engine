@@ -10,6 +10,7 @@ Motor de videojuegos **2D y 3D** (el 3D acaba de nacer) escrito en [Odin](https:
 - **KScript**: clases por archivo, `signal`, `match`, tipado verificado en runtime, GC propio ([docs/KSCRIPT.md](docs/KSCRIPT.md), [docs/GC.md](docs/GC.md)).
 - **Nodos y escenas** `.nscn`: Node2D, Sprite2D, AnimatedSprite2D, TileMap, Label, Camera2D... y unas escenas dentro de otras ([docs/SCENES.md](docs/SCENES.md)).
 - **Sonido** con música larga en poca memoria y sonidos que vienen de un sitio ([docs/AUDIO.md](docs/AUDIO.md)), y animaciones con `Flux` ([docs/FLUX.md](docs/FLUX.md)).
+- **Dibujo en 2D**: destellos, luz, lo que está más abajo delante (`y_sort`), píxeles grandes y pantalla completa ([docs/2D.md](docs/2D.md)).
 - **Partículas** en 2D y en 3D: fuego, humo, chispas, nieve ([docs/PARTICLES.md](docs/PARTICLES.md)).
 - **3D** (primera luz): `Mesh3D` con modelos `.glb`/`.gltf`/`.obj` animados y texturas, `Camera3D`, `Sun3D` con sombras, `Lamp3D`, `Sky3D`, `Vec3`, vista 3D en el editor, mezclable con UI 2D: [docs/3D.md](docs/3D.md). Cómo pensamos Nuvia: [docs/IDENTITY.md](docs/IDENTITY.md).
 - **Física 2D** con Box2D (ejemplos `physics2d` y `slopes`) (`ColorRect`/`Sprite2D` con `body`, tiles, rampas, rebotes): [docs/PHYSICS.md](docs/PHYSICS.md).
@@ -25,6 +26,8 @@ Requisitos para compilar: [Odin](https://github.com/odin-lang/Odin/releases) (pr
 ```powershell
 .\build.ps1                          # build\nuvia.exe
 build\nuvia.exe run examples\hello   # ejecutar un proyecto
+build\nuvia.exe run examples\lamplighter   # un juego entero en 2D: aguantar una noche con cientos de sombras alrededor
+build\nuvia.exe run examples\sparks        # y otro en 3D
 build\nuvia.exe edit examples\platformer   # abrir el editor
 build\nuvia.exe new MiJuego
 build\nuvia.exe check examples\hello  # busca errores en scripts, escenas y ajustes sin ejecutar nada
@@ -59,3 +62,4 @@ tests/          pruebas del motor, de KScript y del editor
 
 ## Licencia
 [zlib](LICENSE). Terceros incluidos: SDL2 (zlib), stb (dominio público/MIT) y las fuentes IBM Plex del editor (SIL OFL 1.1, `src/editor/fonts/OFL.txt`).
+Los dibujos de `examples/lamplighter` se hicieron con Retro Diffusion y no pueden usarse para entrenar modelos (`examples/lamplighter/art/ORIGIN.txt`).

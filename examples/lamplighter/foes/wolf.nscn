@@ -1,0 +1,10 @@
+[foes/gloom.nscn] Wolf
+    hp = 44.0
+    speed = 80.0
+    harm = 11.0
+    worth = 5
+    size = Vec2(22, 22)
+    $Sprite.position = Vec2(0, -19)
+    $Sprite.texture = "art/wolf.png"
+    $Sprite.hframes = 8
+    $Sprite.fps = 14

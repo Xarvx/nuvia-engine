@@ -1,0 +1,17 @@
+name = "Lamplighter"
+main_scene = "menu.nscn"
+width = 640
+height = 360
+background = "#0b1a20"
+translations = "lang/game.nlf"
+locale = "auto"
+font.en = "font.ttf"
+font.es = "font.ttf"
+layer.1 = "wall"
+layer.2 = "foe"
+layer.3 = "hero"
+input.pause = P, Escape, Pad Start
+input.fullscreen = F11
+autoload.Things = things.ks
+autoload.Run = run.ks
+format = 1

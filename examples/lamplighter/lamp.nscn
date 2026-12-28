@@ -1,0 +1,27 @@
+[Shape2D] Lamp
+    script = "lamp.ks"
+    shape = "circle"
+    size = Vec2(12, 12)
+    color = "#00000000"
+    body = "static"
+    [AnimatedSprite2D] Sprite
+        position = Vec2(0, -36)
+        texture = "art/lamp.png"
+        hframes = 2
+    [Sprite2D] Halo
+        z_index = 1
+        position = Vec2(0, -30)
+        size = Vec2(300, 300)
+        modulate = "#ffb050"
+        glow = 1
+        texture = "art/glow.png"
+    [Node2D] Wait
+        position = Vec2(-12, 6)
+        z_index = 1
+        [ColorRect] Back
+            position = Vec2(-1, -1)
+            size = Vec2(26, 5)
+            color = "#120a1c"
+        [ColorRect] Done
+            size = Vec2(24, 3)
+            color = "#ffc860"

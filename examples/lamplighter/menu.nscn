@@ -1,0 +1,79 @@
+[Node2D] Title
+    script = "menu.ks"
+    [Sprite2D] Picture
+        position = Vec2(320, 180)
+        texture = "art/title.png"
+    [Sprite2D] Halo
+        position = Vec2(320, 232)
+        size = Vec2(260, 260)
+        modulate = "#ffb05070"
+        glow = 1
+        texture = "art/glow.png"
+    [Particles2D] Fireflies
+        position = Vec2(320, 290)
+        rate = 5
+        life = Vec2(3, 6)
+        direction = Vec2(0, 0)
+        speed = Vec2(4, 14)
+        area = Vec2(560, 110)
+        size = Vec2(3, 5)
+        grow = 1
+        colors = ["#d0ff7000", "#d0ff70", "#d0ff7040", "#d0ff70", "#d0ff7000"]
+        glow = 1
+        head_start = 5
+    [Sprite2D] Logo
+        position = Vec2(320, 56)
+        texture = "art/logo.png"
+    [Menu] Panel
+        position = Vec2(320, 112)
+        gap = 0
+        picked_color = "#ffc86040"
+        [TouchButton] Play
+            size = Vec2(180, 18)
+            color = "#00000000"
+            text = "menu.play"
+            text_color = "#c8d4ec"
+            font_size = 11
+            outline = 1
+            outline_color = "#060a18"
+        [TouchButton] Sound
+            size = Vec2(180, 18)
+            color = "#00000000"
+            text = "menu.sound"
+            text_color = "#c8d4ec"
+            font_size = 11
+            outline = 1
+            outline_color = "#060a18"
+        [TouchButton] Language
+            size = Vec2(180, 18)
+            color = "#00000000"
+            text = "English"
+            text_color = "#c8d4ec"
+            font_size = 11
+            outline = 1
+            outline_color = "#060a18"
+            translate = false
+        [TouchButton] Screen
+            size = Vec2(180, 18)
+            color = "#00000000"
+            text = "menu.screen"
+            text_color = "#c8d4ec"
+            font_size = 11
+            outline = 1
+            outline_color = "#060a18"
+        [TouchButton] Quit
+            size = Vec2(180, 18)
+            color = "#00000000"
+            text = "menu.quit"
+            text_color = "#c8d4ec"
+            font_size = 11
+            outline = 1
+            outline_color = "#060a18"
+    [Label] Best
+        position = Vec2(120, 340)
+        size = Vec2(400, 0)
+        align = "center"
+        color = "#ffd890"
+        font_size = 11
+        outline = 1
+        outline_color = "#0a0e1c"

@@ -1,0 +1,10 @@
+[Node2D] Firefly
+    [Sprite2D] Halo
+        size = Vec2(64, 64)
+        modulate = "#70ff7060"
+        glow = 1
+        texture = "art/glow.png"
+    [AnimatedSprite2D] Sprite
+        texture = "art/pickups.png"
+        hframes = 8
+        frame = 7

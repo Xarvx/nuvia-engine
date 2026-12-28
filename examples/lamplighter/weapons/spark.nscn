@@ -1,0 +1,16 @@
+[Zone2D] Spark
+    script = "weapons/shot.ks"
+    shape = "circle"
+    size = Vec2(12, 12)
+    mask = 2
+    [Sprite2D] Halo
+        size = Vec2(56, 56)
+        modulate = "#ffa84060"
+        glow = 1
+        texture = "art/glow.png"
+    [AnimatedSprite2D] Sprite
+        texture = "art/shots.png"
+        hframes = 6
+        fps = 16
+        animations = "fly:0-3"
+        animation = "fly"

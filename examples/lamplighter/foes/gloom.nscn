@@ -1,0 +1,16 @@
+[Shape2D] Gloom
+    script = "foes/foe.ks"
+    shape = "circle"
+    size = Vec2(18, 18)
+    color = "#00000000"
+    body = "dynamic"
+    friction = 0
+    gravity_scale = 0
+    lock_rotation = true
+    layer = 2
+    mask = 3
+    [AnimatedSprite2D] Sprite
+        position = Vec2(0, -17)
+        texture = "art/gloom.png"
+        hframes = 6
+        fps = 9

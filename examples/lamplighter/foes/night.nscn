@@ -1,0 +1,16 @@
+[foes/gloom.nscn] Night
+    hp = 2300.0
+    speed = 46.0
+    harm = 20.0
+    worth = 0
+    size = Vec2(44, 44)
+    mass = 40
+    boss = true
+    mask = 2
+    $Sprite.vframes = 2
+    $Sprite.position = Vec2(0, -52)
+    $Sprite.texture = "art/night.png"
+    $Sprite.hframes = 4
+    $Sprite.fps = 9
+    [Node2D] Orbs
+        script = "foes/orbs.ks"

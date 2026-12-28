@@ -1,0 +1,24 @@
+[Node2D] Fire
+    script = "weapons/fire.ks"
+    [Node2D] Fire
+        [Sprite2D] Halo
+            modulate = "#ff7020"
+            glow = 1
+            texture = "art/glow.png"
+        [Particles2D] Flames
+            playing = false
+            rate = 34
+            life = Vec2(0.4, 0.9)
+            spread = 16
+            speed = Vec2(18, 46)
+            size = Vec2(10, 20)
+            grow = 0
+            colors = ["#ffe080", "#ff8a28", "#c0300000"]
+            glow = 1
+    [AnimatedSprite2D] Bottle
+        z_index = 1
+        texture = "art/icons.png"
+        hframes = 4
+        vframes = 4
+        frame = 3
+        size = Vec2(20, 20)

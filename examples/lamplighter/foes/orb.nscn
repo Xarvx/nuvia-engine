@@ -1,0 +1,16 @@
+[Zone2D] Orb
+    script = "foes/orb.ks"
+    shape = "circle"
+    size = Vec2(9, 9)
+    mask = 4
+    [Sprite2D] Halo
+        size = Vec2(48, 48)
+        modulate = "#8040ff50"
+        glow = 1
+        texture = "art/glow.png"
+    [AnimatedSprite2D] Sprite
+        texture = "art/shots.png"
+        hframes = 6
+        fps = 8
+        animations = "turn:4-5"
+        animation = "turn"

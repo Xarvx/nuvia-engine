@@ -1,0 +1,15 @@
+[Zone2D] Moon
+    script = "weapons/moon.ks"
+    shape = "circle"
+    size = Vec2(26, 26)
+    mask = 2
+    [Sprite2D] Halo
+        size = Vec2(80, 80)
+        modulate = "#90b8ff50"
+        glow = 1
+        texture = "art/glow.png"
+    [AnimatedSprite2D] Sprite
+        texture = "art/icons.png"
+        hframes = 4
+        vframes = 4
+        frame = 5

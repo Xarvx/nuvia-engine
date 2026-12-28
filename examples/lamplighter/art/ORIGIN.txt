@@ -1,0 +1,12 @@
+Where these pictures come from
+------------------------------
+
+Drawn with Retro Diffusion (https://retrodiffusion.ai) for this example, and then cut, recolored and put in sheets:
+hero, gloom, moth, scarecrow, ghost, wolf, king, night, lamp, trees, props, ground, icons, pickups, hud, panel, button, title
+and logo.
+
+Made with numbers by tools/gen_lamplighter.py: shots, bolt and small (which is icons at half its size). And from nothing, too:
+glow, ring and dark.
+
+They can be used in a game like the rest of the examples. What the terms of Retro Diffusion do not allow is to train a model with
+its pictures.

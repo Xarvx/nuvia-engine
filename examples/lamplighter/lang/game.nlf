@@ -1,0 +1,253 @@
+# Nuvia Language File - edit with any text editor (docs/I18N.md)
+nlf = 1
+languages = en, es
+name.en = English
+name.es = Español
+
+[menu.play]
+en = Light the first lamp
+es = Encender el primer farol
+
+[menu.sound]
+en = Sound: {n}%
+es = Sonido: {n} %
+
+[menu.screen]
+en = Full screen
+es = Pantalla completa
+
+[menu.quit]
+en = Quit
+es = Salir
+
+[menu.best]
+en = Best night: until {time}, {n} gone
+es = Mejor noche: hasta las {time}, {n} fuera
+
+[pause.title]
+en = The night waits
+es = La noche espera
+
+[pause.continue]
+en = Go on
+es = Seguir
+
+[pause.leave]
+en = Leave
+es = Dejarlo
+
+[hud.level]
+en = Level {n}
+es = Nivel {n}
+
+[say.king]
+en = The Pumpkin King is here
+es = Llega el Rey Calabaza
+
+[say.night]
+en = The Lady of the Night is here
+es = Llega la Dama de la Noche
+
+[choose.level]
+en = One more level
+es = Un nivel más
+
+[choose.chest]
+en = There is something inside
+es = Hay algo dentro
+
+[choose.new]
+en = New
+es = Nuevo
+
+[end.won]
+en = It is dawn
+es = Amanece
+
+[end.lost]
+en = The lamp went out
+es = El farol se apagó
+
+[end.time]
+en = It was {time}
+es = Eran las {time}
+
+[end.level]
+en = Level {n}
+es = Nivel {n}
+
+[end.again]
+en = Another night
+es = Otra noche
+
+[thing.spark]
+en = Sparks
+es = Chispas
+
+[thing.fireflies]
+en = Fireflies
+es = Luciérnagas
+
+[thing.bell]
+en = Bell
+es = Campana
+
+[thing.flask]
+en = Bottles of oil
+es = Botellas de aceite
+
+[thing.lightning]
+en = Lightning
+es = Relámpagos
+
+[thing.crescent]
+en = Piece of moon
+es = Trozo de luna
+
+[thing.lantern]
+en = Lantern
+es = Candil
+
+[thing.wind]
+en = Gust
+es = Ráfaga
+
+[thing.boots]
+en = Boots
+es = Botas
+
+[thing.soup]
+en = Hot soup
+es = Sopa caliente
+
+[thing.magnet]
+en = Magnet
+es = Imán
+
+[thing.watch]
+en = Watch
+es = Reloj
+
+[thing.cloak]
+en = Cloak
+es = Capa
+
+[thing.oil]
+en = Good oil
+es = Aceite del bueno
+
+[thing.candle]
+en = Candle
+es = Vela
+
+[thing.book]
+en = Book
+es = Libro
+
+[thing.rest]
+en = A rest
+es = Un descanso
+
+[about.spark]
+en = They fly to whoever is nearest.
+es = Vuelan hacia quien esté más cerca.
+
+[about.fireflies]
+en = They circle around you and burn whoever they touch.
+es = Dan vueltas a tu alrededor y queman a quien tocan.
+
+[about.bell]
+en = It hurts and pushes back whoever hears it.
+es = Hiere y echa atrás a todos los que la oyen de cerca.
+
+[about.flask]
+en = You throw them, and the ground burns where they fall.
+es = Las lanzas, y el suelo arde donde caen.
+
+[about.lightning]
+en = It strikes some of those that you see.
+es = Cae sobre algunos de los que ves.
+
+[about.crescent]
+en = It flies out, cuts whoever it meets, and comes back.
+es = Va, corta a quien encuentra y vuelve.
+
+[about.lantern]
+en = Its light burns and slows whoever comes near.
+es = Su luz quema a quien se acerca, que además va más lento.
+
+[about.wind]
+en = It blows away whoever is in front of you.
+es = Se lleva a los que tienes delante.
+
+[about.rest]
+en = Life +{n}
+es = Vida +{n}
+
+[what.count]
+en = How many
+es = Cuántas
+
+[what.damage]
+en = Damage
+es = Daño
+
+[what.every]
+en = Seconds between uses
+es = Segundos entre dos
+
+[what.through]
+en = How many each one hurts
+es = A cuántos hiere cada una
+
+[what.size]
+en = Reach
+es = Alcance
+
+[what.lasts]
+en = Seconds that it burns
+es = Segundos que arde
+
+[what.speed]
+en = You walk {n}% faster
+es = Andas un {n} % más deprisa
+
+[what.life]
+en = {n}% more life
+es = Un {n} % más de vida
+
+[what.pull]
+en = You pick things up from {n}% further
+es = Recoges las cosas un {n} % más lejos
+
+[what.haste]
+en = Everything you carry goes {n}% faster
+es = Todo lo que llevas va un {n} % más deprisa
+
+[what.guard]
+en = Each blow hurts {n} less
+es = Cada golpe hace {n} menos
+
+[what.power]
+en = Everything you carry hurts {n}% more
+es = Todo lo que llevas hiere un {n} % más
+
+[what.reach]
+en = Everything you carry reaches {n}% further
+es = Todo lo que llevas llega un {n} % más lejos
+
+[what.learns]
+en = You learn {n}% faster
+es = Aprendes un {n} % más deprisa
+
+[end.kills]
+en.one = {n} of them is gone
+en.other = {n} of them are gone
+es.one = {n} de ellos ya no está
+es.other = {n} de ellos ya no están
+
+[end.lamps]
+en.one = You lit {n} lamp
+en.other = You lit {n} lamps
+es.one = Encendiste {n} farol
+es.other = Encendiste {n} faroles

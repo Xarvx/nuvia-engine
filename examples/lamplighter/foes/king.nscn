@@ -1,0 +1,14 @@
+[foes/gloom.nscn] King
+    hp = 900.0
+    speed = 40.0
+    harm = 18.0
+    worth = 0
+    size = Vec2(48, 48)
+    mass = 40
+    boss = true
+    mask = 2
+    $Sprite.vframes = 2
+    $Sprite.position = Vec2(0, -44)
+    $Sprite.texture = "art/king.png"
+    $Sprite.hframes = 4
+    $Sprite.fps = 9
