@@ -354,8 +354,8 @@ hand_where :: proc(word: string) -> (at: [2]i32, problem: string) {
 		switch {
 		case strings.has_prefix(name, "tree:"):
 			n := name[5:] == "." ? scene_root() : engine.node_get(scene_root(), name[5:])
-			for row, i in ed.tree_rows { if n != nil && row.node == n { rect, found = long_row(ed.tree_list, i), true } }
-		case strings.has_prefix(name, "file:"): for row, i in ed.files_shown { if row.path == name[5:] { rect, found = long_row(ed.files_list, i), true } }
+			for row, i in ed.tree_rows { if n != nil && row.node == n { rect, found = long_row(ed.tree_list, i), long_seen(ed.tree_list, i) } }
+		case strings.has_prefix(name, "file:"): for row, i in ed.files_shown { if row.path == name[5:] { rect, found = long_row(ed.files_list, i), long_seen(ed.files_list, i) } }
 		case: rect, found = hand_written(hand_text(name))
 		}
 		if !found { return {}, fmt.tprintf("%s is not on the screen", word) }

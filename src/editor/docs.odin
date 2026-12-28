@@ -183,7 +183,22 @@ morphs|mesh.morphs|Mesh3D: names of the shapes its model can take (shape keys in
 set_morph|set_morph(name, value)|Mesh3D: how much of a shape the model takes: 0 = none, 1 = all of it. It adds to what the animation does with it. To change it little by little, tween the property "morph.name".|get_node("Face").set_morph("smile", 1)\nGame.tween(get_node("Face"), "morph.smile", 1.0, 0.3)
 get_morph|get_morph(name) -> float|Mesh3D: the value that set_morph gave to a shape of the model.|if get_node("Face").get_morph("smile") > 0.5: print("happy")
 animation_finished|signal animation_finished|AnimatedSprite2D, Mesh3D: emitted when an animation that does not loop ends.|animation_finished.connect(self.on_anim_done)
-pressed|signal pressed|TouchButton: emitted when a finger presses the button.|pressed.connect(self.on_jump)
+overlay|overlay (bool)|2D nodes: with true it stays on the screen with all it has inside, over the world, wherever the camera is: a score, a life bar, a dialog. Its position is measured from the corner of the screen. What is inside a TouchButton, a Joystick or a Menu is already like that.|score.overlay = true\nscore.position = Vec2(16, 16)
+TouchButton|TouchButton|A button on the screen, for a finger or the mouse: with a text, and a plain box or a picture (texture, texture_down, border). While it is down its action is too, as if a key pressed it. Signals pressed and released.|get_node("Jump").pressed.connect(self.on_jump)
+Joystick|Joystick|A stick on the screen, for a finger or the mouse. It moves the four actions of its action property, and value says where it is. With an area it comes to the finger; texture and texture_stick are its pictures.|velocity = get_node("Stick").value * 200
+Menu|Menu|Puts the TouchButtons that are right inside it in a column, or in several (columns, gap), and lets the player choose one: with the arrows and Enter, a gamepad, a finger or the mouse. The last Menu that is seen has the keys. Signals chosen(button) and moved(button).|func _ready():\n    get_node("Menu").chosen.connect(self.on_chosen)\nfunc on_chosen(button):\n    match button.name:\n        "Play": Game.change_scene("level.nscn")\n        "Quit": Game.quit()
+chosen|signal chosen(button)|Menu: the player has chosen that button: with Enter or the gamepad, as soon as it is pressed; with a finger or the mouse, when it lifts on it.|menu.chosen.connect(self.on_chosen)
+moved|signal moved(button)|Menu: the arrows or the mouse have gone to another of its buttons. For a sound.|menu.moved.connect(self.on_moved)
+picked,picked_color|picked / picked_color|Menu: the button that Enter would press now, and the color it is seen with.|menu.picked = get_node("Menu/Continue")
+columns,gap|columns / gap|Menu: how many columns its buttons are in (1 = one under another), and how many pixels there are between them.|levels.columns = 5
+alone|alone (bool)|Menu: while it is seen, the fingers and the mouse only reach it, and what comes after it in the tree. For a question over other buttons, or a pause over the controls of the game.|pause_menu.alone = true
+enabled|enabled (bool)|TouchButton, Joystick: with false it is seen paler, nothing can press it, and its Menu skips it.|get_node("Levels/Level3").enabled = Save.get("level2_done", false)
+texture_down|texture_down = "down.png"|TouchButton: its picture while it is down. Without one, its texture is seen darker.|button.texture_down = "art/button_down.png"
+texture_stick|texture_stick = "stick.png"|Joystick: the picture of the part that moves, at the same scale as its texture, which is the base.|stick.texture_stick = "art/stick.png"
+text_color|text_color = "#ffffff"|TouchButton: the color of its text. Its color is the one of the box, or the tint of the picture.|button.text_color = "#2a2433"
+border|border (int)|Sprite2D, TouchButton: how many pixels at the four sides of its picture do not stretch. So a frame, or a button with round corners, looks right at any size.|panel.border = 12\npanel.size = Vec2(300, 180)
+area|area (Vec2)|Joystick: a finger that lands in this box around it brings the stick there until it lifts. Vec2(0, 0) = it stays in its place.|stick.area = Vec2(500, 600)
+pressed|signal pressed|TouchButton: emitted when a finger presses the button, or a key when it is in a Menu.|pressed.connect(self.on_jump)
 released|signal released|TouchButton: emitted when the finger lifts.|released.connect(self.on_release)
 down|down (bool)|TouchButton, Joystick: there is a finger on it (read only).|if get_node("Fire").down: shoot()
 value|value (Vec2)|Joystick: where the stick is, from Vec2(0, 0) to length 1 (read only).|velocity = get_node("Stick").value * 200
@@ -210,6 +225,7 @@ Input.mouse_delta|Input.mouse_delta -> Vec2|Mouse movement since the last frame 
 Input.mouse_mode|Input.mouse_mode = "visible"|Cursor mode: visible, hidden, confined (kept inside the window) or captured (endless movement, read it with mouse_delta).|Input.mouse_mode = "captured"
 Input.touch_count|Input.touch_count -> int|Number of fingers on the screen.|if Input.touch_count >= 2: zoom_out()
 Input.is_touch_down|Input.is_touch_down(finger) -> bool|True while that finger is down.|if Input.is_touch_down(1): second_finger()
+Input.is_touch_free|Input.is_touch_free(finger) -> bool|True while that finger is down and no TouchButton or Joystick has it: to look around with it, for example.|if Input.is_touch_free(0): aim_at(Input.get_touch_position(0))
 Input.is_touch_just_pressed|Input.is_touch_just_pressed(finger) -> bool|True on the frame the finger touched.|if Input.is_touch_just_pressed(0): tap()
 Input.is_touch_just_released|Input.is_touch_just_released(finger) -> bool|True on the frame the finger lifted.|if Input.is_touch_just_released(0): release()
 Input.get_touch_position|Input.get_touch_position(finger) -> Vec2|Finger position in game coordinates.|var p = Input.get_touch_position(0)
@@ -286,7 +302,7 @@ erase|erase(value) -> bool|Array: removes the first match. Dict: removes the key
 clear|clear()|Empties an Array, Dict or TileMap.|items.clear()
 is_empty|is_empty() -> bool|True when it has no elements.|if items.is_empty(): return
 front|front()|Array: first element.|var f = items.front()
-back|back()|Array: last element.|var l = items.back()
+back|back()|Array: its last element. Menu: a signal, for Esc, the B of a gamepad or the Back button of a phone while it is the last Menu that is seen; if nobody listens to it, the key is for the game.|var l = items.back()\nmenu.back.connect(self.close)
 duplicate|duplicate()|Array / Dict: a copy. The lists inside it are still shared.|var copy = items.duplicate()
 reverse|reverse()|Array: reverses it in place.|items.reverse()
 sort|sort()|Array of numbers or of texts: puts it in order, from least to greatest. For the opposite, reverse() afterwards.|scores.sort()\nscores.reverse()

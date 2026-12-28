@@ -1,0 +1,127 @@
+[Node2D] Level
+    script = "level.ks"
+    [ColorRect] Grass
+        position = Vec2(-600, -400)
+        size = Vec2(3200, 2000)
+        color = "#4d8f7c"
+    [ColorRect] Field
+        size = Vec2(2000, 1200)
+        color = "#6fae9a"
+    [Node2D] Flowers
+    [Node2D] Stars
+    [Node2D] Hero
+        script = "hero.ks"
+        position = Vec2(1000, 600)
+        [ColorRect] Body
+            position = Vec2(-24, -24)
+            shape = "circle"
+            size = Vec2(48, 48)
+            color = "#f0a63c"
+        [ColorRect] Eye1
+            position = Vec2(-12, -10)
+            shape = "circle"
+            size = Vec2(8, 12)
+            color = "#24405c"
+        [ColorRect] Eye2
+            position = Vec2(4, -10)
+            shape = "circle"
+            size = Vec2(8, 12)
+            color = "#24405c"
+        [Camera2D] Camera
+    [Node2D] Hud
+        overlay = true
+        [Sprite2D] Star
+            position = Vec2(36, 36)
+            texture = "star.png"
+            color = "#ffe27a"
+        [Label] Count
+            position = Vec2(60, 20)
+            font_size = 28
+        [Label] Name
+            position = Vec2(330, 20)
+            font_size = 28
+            align = "center"
+            size = Vec2(300, 0)
+    [Joystick] Stick
+        position = Vec2(240, 330)
+        radius = 64
+        area = Vec2(480, 420)
+        texture = "stick_base.png"
+        texture_stick = "stick.png"
+        color = "#ffffffc0"
+        action = "ui_left,ui_right,ui_up,ui_down"
+    [TouchButton] PauseButton
+        position = Vec2(916, 40)
+        size = Vec2(56, 52)
+        texture = "button.png"
+        texture_down = "button_down.png"
+        border = 16
+        color = "#5d7fb5"
+        text = "II"
+        font_size = 22
+        action = "pause"
+    [Menu] Pause
+        visible = false
+        while_paused = true
+        position = Vec2(480, 270)
+        gap = 12
+        alone = true
+        picked_color = "#f0a63c"
+        [ColorRect] Shade
+            position = Vec2(-480, -270)
+            size = Vec2(960, 540)
+            color = "#14243690"
+        [Label] Title
+            position = Vec2(-300, -110)
+            text = "Pause"
+            font_size = 40
+            align = "center"
+            size = Vec2(600, 0)
+        [TouchButton] Resume
+            size = Vec2(260, 56)
+            texture = "button.png"
+            texture_down = "button_down.png"
+            border = 16
+            color = "#5d7fb5"
+            text = "Go on"
+            font_size = 22
+        [TouchButton] Leave
+            size = Vec2(260, 56)
+            texture = "button.png"
+            texture_down = "button_down.png"
+            border = 16
+            color = "#5d7fb5"
+            text = "Leave"
+            font_size = 22
+    [Menu] Won
+        visible = false
+        position = Vec2(480, 270)
+        gap = 12
+        alone = true
+        picked_color = "#f0a63c"
+        [ColorRect] Shade
+            position = Vec2(-480, -270)
+            size = Vec2(960, 540)
+            color = "#14243690"
+        [Label] Title
+            position = Vec2(-300, -110)
+            text = "All of them!"
+            font_size = 40
+            align = "center"
+            size = Vec2(600, 0)
+        [TouchButton] Next
+            size = Vec2(260, 56)
+            texture = "button.png"
+            texture_down = "button_down.png"
+            border = 16
+            color = "#5d7fb5"
+            text = "Next level"
+            font_size = 22
+        [TouchButton] Leave
+            size = Vec2(260, 56)
+            texture = "button.png"
+            texture_down = "button_down.png"
+            border = 16
+            color = "#5d7fb5"
+            text = "Levels"
+            font_size = 22

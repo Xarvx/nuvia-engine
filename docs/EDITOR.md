@@ -49,7 +49,9 @@ Las barras finas entre los paneles se arrastran. En el menú *Ver* están el tam
 - Arrastrar en un sitio vacío elige todo lo que toca el rectángulo. `Shift+clic` o `Ctrl+clic` suman uno, o lo quitan.
 - Con **varios elegidos** se mueven juntos, y giran y crecen a la vez, cada uno en su sitio. `Esc` antes de soltar deja todo como estaba.
 - Las flechas empujan lo elegido un píxel, o un paso del imán si está puesto; con `Shift`, más.
-- El **imán**, abajo a la izquierda, ajusta a una cuadrícula de 4 a 64 px. `Ctrl` lo invierte mientras se arrastra.
+- El **imán**, abajo a la izquierda, ajusta a una cuadrícula de 4 a 64 px. `Ctrl` lo invierte mientras se arrastra. Sin él, lo que se
+  arrastra queda en un píxel entero.
+- Los botones de un `Menu` los coloca él: al arrastrar uno, o con las flechas, se mueve el menú. *Añadir un botón* está en su inspector.
 - Los puntos de un `Shape2D` de tipo polígono se arrastran; `Ctrl+clic` en un borde añade uno y en un punto lo quita.
 
 ## La vista 3D

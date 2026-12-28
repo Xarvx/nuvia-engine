@@ -129,6 +129,7 @@ input_methods := [?]ks.Host_Method{
 	}},
 	// Fingers: 0 is the first one that touched the screen
 	{use = "is_touch_down(finger: int) -> bool", run = proc(it: ^ks.Interp, self: ^ks.Native, a: []ks.Value) -> ks.Value { t := touch_at(a[0].(i64)); return t.active && t.down }},
+	{use = "is_touch_free(finger: int) -> bool", run = proc(it: ^ks.Interp, self: ^ks.Native, a: []ks.Value) -> ks.Value { t := touch_at(a[0].(i64)); return t.active && t.down && !t.taken }},
 	{use = "is_touch_just_pressed(finger: int) -> bool", run = proc(it: ^ks.Interp, self: ^ks.Native, a: []ks.Value) -> ks.Value { t := touch_at(a[0].(i64)); return t.active && t.pressed }},
 	{use = "is_touch_just_released(finger: int) -> bool", run = proc(it: ^ks.Interp, self: ^ks.Native, a: []ks.Value) -> ks.Value { t := touch_at(a[0].(i64)); return t.active && t.released }},
 	{use = "get_touch_position(finger: int) -> Vec2", run = proc(it: ^ks.Interp, self: ^ks.Native, a: []ks.Value) -> ks.Value { return world_flip(touch_at(a[0].(i64)).pos) }},

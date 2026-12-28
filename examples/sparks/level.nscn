@@ -512,89 +512,98 @@
                 text = "pad.jump"
                 action = "jump"
                 font_size = 28
-        [Node2D] Pause
+        [Menu] Pause
             script = "panel.ks"
             visible = false
-            position = Vec2(640, 330)
+            while_paused = true
+            position = Vec2(640, 290)
+            gap = 18
+            picked_color = "#e0a040"
+            alone = true
             [ColorRect] Shade
-                position = Vec2(-640, -330)
+                position = Vec2(-640, -290)
                 size = Vec2(1280, 720)
                 color = "#0a0c1cb0"
             [Label] Title
-                position = Vec2(-400, -170)
+                position = Vec2(-400, -130)
                 text = "pause.title"
                 font_size = 46
                 align = "center"
                 size = Vec2(800, 0)
                 color = "#ffe9b0"
             [TouchButton] Resume
-                position = Vec2(0, -40)
                 size = Vec2(360, 58)
+                color = "#5a628f"
                 text = "pause.resume"
                 font_size = 28
             [TouchButton] Sound
-                position = Vec2(0, 36)
                 size = Vec2(360, 58)
+                color = "#5a628f"
                 text = "menu.sound"
                 font_size = 28
             [TouchButton] Menu
-                position = Vec2(0, 112)
                 size = Vec2(360, 58)
+                color = "#5a628f"
                 text = "pause.menu"
                 font_size = 28
-        [Node2D] Rest
+        [Menu] Rest
             script = "panel.ks"
             visible = false
-            position = Vec2(640, 330)
+            position = Vec2(640, 290)
+            gap = 18
+            picked_color = "#e0a040"
+            alone = true
             [ColorRect] Shade
-                position = Vec2(-640, -330)
+                position = Vec2(-640, -290)
                 size = Vec2(1280, 720)
                 color = "#0a0c1cb0"
             [Label] Title
-                position = Vec2(-400, -170)
+                position = Vec2(-400, -130)
                 text = "rest.title"
                 font_size = 46
                 align = "center"
                 size = Vec2(800, 0)
                 color = "#ffe9b0"
             [TouchButton] Again
-                position = Vec2(0, -40)
                 size = Vec2(360, 58)
+                color = "#5a628f"
                 text = "rest.again"
                 font_size = 28
             [TouchButton] Menu
-                position = Vec2(0, 36)
                 size = Vec2(360, 58)
+                color = "#5a628f"
                 text = "pause.menu"
                 font_size = 28
-        [Node2D] End
+        [Menu] End
             script = "panel.ks"
             visible = false
-            position = Vec2(330, 330)
+            position = Vec2(330, 290)
+            gap = 18
+            picked_color = "#e0a040"
             [ColorRect] Shade
-                position = Vec2(-330, -330)
+                position = Vec2(-330, -290)
                 size = Vec2(660, 720)
                 color = "#0a0c1c60"
             [Label] Title
-                position = Vec2(-300, -240)
+                position = Vec2(-300, -200)
                 text = "end.title"
                 font_size = 46
                 align = "center"
                 size = Vec2(600, 0)
                 color = "#ffe9b0"
             [TouchButton] Menu
-                position = Vec2(0, -40)
                 size = Vec2(360, 58)
+                color = "#5a628f"
                 text = "pause.menu"
                 font_size = 28
             [Label] Time
-                position = Vec2(-300, -160)
+                position = Vec2(-300, -120)
                 translate = false
                 font_size = 32
                 align = "center"
                 size = Vec2(600, 0)
             [Label] Record
-                position = Vec2(-300, -112)
+                position = Vec2(-300, -72)
                 translate = false
                 font_size = 26
                 align = "center"

@@ -1,6 +1,7 @@
 # Cómo dibuja Nuvia
 
-Cada imagen se pinta de atrás hacia delante: el mundo 3D, los nodos 2D, los controles en pantalla y la Konsole.
+Cada imagen se pinta de atrás hacia delante: el mundo 3D, los nodos 2D, lo que se queda fijo en la pantalla (`overlay` y los
+controles) y la Konsole.
 Para usarlo no hace falta saber nada de esto; aquí está lo que conviene conocer si un juego va lento o si vas a tocar el motor.
 
 ## 2D (`engine/draw2d.odin`)

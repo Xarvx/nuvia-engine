@@ -61,6 +61,7 @@ IC_INSTANCE :: mu.Icon(203)
 IC_GROUP :: mu.Icon(204)
 IC_TOUCH_APP :: mu.Icon(205)
 IC_TILEMAP_PAINT :: mu.Icon(206)
+IC_MENU :: mu.Icon(207)
 
 svg_icon_name :: proc(id: mu.Icon) -> string {
 	#partial switch id {
@@ -169,6 +170,7 @@ svg_icon_name :: proc(id: mu.Icon) -> string {
 	case IC_GROUP: return "group"
 	case IC_TOUCH_APP: return "touch-app"
 	case IC_TILEMAP_PAINT: return "tilemap-paint"
+	case IC_MENU: return "menu"
 	case IC_DOWN: return "chevron-down"
 	}
 	return ""

@@ -147,10 +147,13 @@ Las letras integradas son finas y sencillas, y tienen los signos de los idiomas 
 
 ## Globales
 
-`Input` (`is_action_pressed/just_pressed/just_released`, `is_key_pressed("A")`, `get_axis`, `get_vector`, `mouse_position`, `is_mouse_button_pressed`, táctil: `touch_count`, `is_touch_down(i)`, `is_touch_just_pressed(i)`, `is_touch_just_released(i)`, `get_touch_position(i)`; nodos `Joystick`/`TouchButton`, ver INPUT.md), `Flux` (líneas de tiempo de animación, ver FLUX.md), `Save` (guardar partidas, ver SAVE.md), `Game` (`quit()`, `paused` (ver SAVE.md), `time`, `fps`, `screen_size`, `root`, `gc_collect()`, `gc_objects`, `gc_collections`). La memoria de arrays, dicts, strings y demás valores la gestiona un recolector automático (ver GC.md); no hay que liberar nada a mano.
-Acciones por defecto: `ui_left/right/up/down` (flechas + WASD), `ui_accept`, `ui_cancel` (Esc / botón Atrás de Android), `click` (ratón o primer dedo; `just_pressed/just_released` solo en el fotograma del cambio).
+- `Input`: acciones, teclas, ratón, dedos y mandos (INPUT.md, con los nodos `TouchButton`, `Joystick` y `Menu`).
+- `Game`: `quit()`, `change_scene(archivo)`, `instantiate(archivo)`, `paused` (SAVE.md), `time`, `fps`, `screen_size`, `touch_available`, `root`,
+  `gc_collect()`, `gc_objects`, `gc_collections` (GC.md; la memoria se libera sola).
+- `Flux`: animar cualquier cosa a lo largo del tiempo (FLUX.md). `Save`: guardar partidas (SAVE.md). `Audio`: sonido (AUDIO.md).
+- `Physics2D` y `Physics3D`: rayos y gravedad (PHYSICS.md, PHYSICS3D.md). `Locale`, `tr()` y `tr_n()`: idiomas (I18N.md).
 
-`Nuvia` tiene datos de solo lectura del motor y del juego en marcha: `Nuvia.version`, `Nuvia.platform` ("windows" | "linux" | "macos" | "android" | "other"), `Nuvia.project_name`, `Nuvia.fps`, `Nuvia.is_editor`. El nombre es corto y propio del motor para no reservar palabras comunes como `Globals` o `Config`. Las globales del proyecto se declaran con autoloads (Ajustes del proyecto), con el nombre que elija cada desarrollador.
+`Nuvia` tiene datos de solo lectura del motor y del juego en marcha: `Nuvia.version`, `Nuvia.platform` ("windows" | "linux" | "macos" | "android" | "other"), `Nuvia.project_name`, `Nuvia.fps`, `Nuvia.is_editor`. El nombre es corto y propio del motor para no reservar palabras comunes como `Globals` o `Config`. Las del proyecto se declaran en sus ajustes, con el nombre que cada uno elija (SCENES.md, "Lo que no se pierde al cambiar de escena").
 
 ## Errores
 

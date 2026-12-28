@@ -1,11 +1,13 @@
 package engine
 
 import "core:math"
+import "core:slice"
 import "core:strings"
+import SDL "vendor:sdl2"
 import ks "../kscript"
 
 // On-screen controls: TouchButton and Joystick. They live in SCREEN space (viewport pixels, the camera does not
-// move them): a node's global position is where the control is drawn and hit-tested. Fingers (and the mouse,
+// move them): they are drawn, and touched, where their nodes are, with their turn and their scale. Fingers (and the mouse,
 // so they can be tried on a desktop) capture a control on press and keep it until release, like a real pad.
 // Controls feed the action system: a pressed TouchButton / a pushed Joystick direction counts as
 // Input.is_action_pressed(<action>), so existing keyboard-driven games work with them unchanged.
@@ -47,13 +49,18 @@ virt_rotate :: proc() {
 
 // ---------------- update ----------------
 
-Pointer :: struct { key: int, pos: Vec2, pressed: bool } // key: touch slot, or -1 for the mouse
+Pointer :: struct { key: int, pos: Vec2, pressed: bool } // key: touch slot, -1 for the mouse, or MENU_KEYS
 
-// The ones that are seen, and the ones that are not.
+// The ones that are seen, from the one below to the one on top, and the ones that are not.
 @(private = "file")
 controls_now :: proc() -> (seen, hidden: []^Node) {
 	yes, no := make([dynamic]^Node, context.temp_allocator), make([dynamic]^Node, context.temp_allocator)
-	for n in nodes_of(.Control) { append(node_shown(n) ? &yes : &no, n) }
+	mixed := false
+	for n in nodes_of(.Control) {
+		mixed ||= len(yes) > 0 && n.z_index != yes[0].z_index
+		append(node_shown(n) ? &yes : &no, n)
+	}
+	if mixed { slice.stable_sort_by(yes[:], proc(a, b: ^Node) -> bool { return a.z_index < b.z_index }) }
 	return yes[:], no[:]
 }
 
@@ -74,18 +81,45 @@ joystick_set_actions :: proc(n: ^Node, v: ks.Value) -> string {
 	return ""
 }
 
+// How big a button is, before its scale: like a Sprite2D, without a size it takes the one of its picture.
+control_size :: proc(c: ^Node) -> Vec2 { return c.size == {} && c.texture != nil ? c.texture.size : c.size }
+
+// A place of the screen as a control sees it: its middle is 0, 0. ok = false: it is so small that there is nothing to touch.
+@(private = "file")
+control_point :: proc(c: ^Node, p: Vec2) -> (at: Vec2, ok: bool) {
+	t := node_global_transform(c)
+	if abs(t.x.x * t.y.y - t.x.y * t.y.x) < 1e-9 { return }
+	return transform_xform(transform_inverse(t), p), true
+}
+
 control_hit :: proc(c: ^Node, p: Vec2) -> bool {
-	o := node_global_transform(c).o
-	if c.kind == .Joystick { return linalg_len(p - o) <= c.radius * 1.5 }
-	h := c.size * 0.5
-	return abs(p.x - o.x) <= h.x && abs(p.y - o.y) <= h.y
+	at := control_point(c, p) or_return
+	if c.kind == .Joystick { return linalg_len(at) <= c.radius * 1.5 }
+	h := control_size(c) * 0.5
+	return abs(at.x) <= abs(h.x) && abs(at.y) <= abs(h.y)
+}
+
+// Does a finger there bring this Joystick to it?
+@(private = "file")
+control_calls :: proc(c: ^Node, p: Vec2) -> bool {
+	if c.kind != .Joystick || c.area == {} { return false }
+	at := control_point(c, p) or_return
+	return abs(at.x) <= c.area.x * 0.5 && abs(at.y) <= c.area.y * 0.5
 }
 
 linalg_len :: proc(v: Vec2) -> f32 { return math.sqrt(v.x * v.x + v.y * v.y) }
 
+// A finger or a click that is for a control is not a click for the game.
+@(private = "file")
+pointer_take :: proc(key: int) {
+	in_ := &g.input
+	if key >= 0 { in_.touches[key].taken = true }
+	if key <= 0 { in_.mouse_taken = true; code_use(SDL.Scancode(PSEUDO_MOUSE)) } // the first finger is also the mouse
+}
+
 control_release :: proc(c: ^Node) {
 	was := c.ctl_down
-	c.ctl_held, c.ctl_down, c.stick = false, false, {}
+	c.ctl_held, c.ctl_down, c.stick, c.ctl_at = false, false, {}, {}
 	if was && c.kind == .TouchButton { ks.emit_signal(&g.interp, c.sig_exited) }
 }
 
@@ -94,43 +128,60 @@ control_hold :: proc(c: ^Node, p: Pointer) {
 	c.ctl_down = true
 	if c.kind == .TouchButton {
 		if !was { ks.emit_signal(&g.interp, c.sig_entered) }
-	} else { c.stick = stick_shape((p.pos - node_global_transform(c).o) / max(c.radius, 1), c.deadzone) }
+		return
+	}
+	at, _ := control_point(c, p.pos)
+	if !was && c.area != {} { c.ctl_at = at }
+	c.stick = stick_shape((at - c.ctl_at) / max(c.radius, 1), c.deadzone)
 }
 
 // Runs once per frame before scripts: captures/releases controls and publishes their virtual actions.
-controls_update :: proc() {
-	ctls, hidden := controls_now()
-	for c in hidden { if c.ctl_held { control_release(c) } } // hidden while a finger was on it
+controls_update :: proc(dt: f64) {
+	in_ := &g.input
+	menus_place()
+	seen, hidden := controls_now()
+	reach, alone := menu_reach(seen)
+	ctls := seen[reach:]
+	for list in ([][]^Node{hidden, seen[:reach]}) { for c in list { if c.ctl_held { control_release(c) } } } // hidden, or covered, while a finger was on it
 
 	ps := make([dynamic]Pointer, context.temp_allocator)
-	for t, i in g.input.touches { if t.active && t.down { append(&ps, Pointer{i, t.pos, t.pressed}) } }
-	if g.input.mouse_down && !(g.input.touches[0].active && g.input.touches[0].down) {
-		append(&ps, Pointer{-1, g.input.mouse_pos, !g.input.mouse_prev})
+	for t, i in in_.touches { if t.active && t.down { append(&ps, Pointer{i, t.pos, t.pressed}) } }
+	if in_.mouse_down && !(in_.touches[0].active && in_.touches[0].down) {
+		append(&ps, Pointer{-1, in_.mouse_pos, !in_.mouse_prev})
 	}
+	if keys_used("ui_accept") { append(&ps, Pointer{key = MENU_KEYS}) }
 
 	claimed := make([dynamic]int, context.temp_allocator)
 	for c in ctls {
 		if !c.ctl_held { continue }
+		if !c.enabled { control_release(c); continue }
 		found := false
 		for p in ps {
 			if p.key == c.ctl_ptr && !p.pressed { found = true; append(&claimed, p.key); control_hold(c, p); break }
 		}
-		if !found { control_release(c) }
+		if found { continue }
+		where_ := c.ctl_ptr >= 0 ? in_.touches[c.ctl_ptr].pos : in_.mouse_pos
+		on_it := c.ctl_ptr != MENU_KEYS && control_hit(c, where_) // a finger that goes away before it is lifted chooses nothing
+		control_release(c)
+		if on_it { menu_chosen(c) }
 	}
 	for p in ps {
 		if !p.pressed { continue }
 		taken := false
 		for k in claimed { if k == p.key { taken = true } }
 		if taken { continue }
-		for i := len(ctls) - 1; i >= 0; i -= 1 { // topmost (last in tree order) first
-			c := ctls[i]
-			if c.ctl_held || c.freed || !control_hit(c, p.pos) { continue }
-			c.ctl_held, c.ctl_ptr = true, p.key
-			append(&claimed, p.key)
-			control_hold(c, p)
-			break
+		on: ^Node
+		for hit in ([]proc(c: ^Node, p: Vec2) -> bool{control_hit, control_calls}) { // the ones that are there go before those that would come
+			#reverse for c in ctls { if on == nil && !c.ctl_held && !c.freed && hit(c, p.pos) { on = c } } // the topmost one is the last of the tree
 		}
+		if on != nil || alone { pointer_take(p.key) } // also when it is not enabled: whoever touches it does not want to touch what is behind
+		if on == nil || !on.enabled { continue }
+		on.ctl_held, on.ctl_ptr = true, p.key
+		append(&claimed, p.key)
+		if m := menu_of(on); m != nil { m.picked = on }
+		control_hold(on, p)
 	}
+	menus_update(dt, ctls)
 
 	for c in ctls {
 		if !c.ctl_held || c.freed { continue }
@@ -148,28 +199,36 @@ controls_update :: proc() {
 
 with_alpha :: proc(c: Color, a: f32) -> Color { return {c.r, c.g, c.b, c.a * a} }
 
-// Draws every visible control. `view` maps node positions to screen pixels (identity in the game: controls are
-// screen-space; the editor passes its own view so they can be placed in the viewport).
-draw_controls :: proc(view: Transform2D) {
-	ctls, _ := controls_now()
-	s := view.x.x
-	for c in ctls {
-		center := transform_xform(view, node_global_transform(c).o)
-		t := Transform2D{x = {s, 0}, y = {0, s}, o = center}
-		if c.kind == .Joystick {
-			draw_disc(t, {}, c.radius, with_alpha(c.color, 0.22))
-			draw_disc(t, {}, c.radius * 0.97, with_alpha(c.color, 0.12))
-			draw_disc(t, c.stick * c.radius * 0.7, c.radius * 0.42, with_alpha(c.color, c.ctl_held ? 0.75 : 0.45))
-			continue
-		}
-		half := c.size * 0.5
-		draw_quad(t, -half - {2, 2}, c.size + {4, 4}, with_alpha(c.color, 0.25), nil)
-		draw_quad(t, -half, c.size, with_alpha(c.color, c.ctl_down ? 0.7 : 0.3), nil)
-		if c.text != "" {
-			f := get_font(c.font_path, c.font_size)
-			lay := layout_text(f, display_text(c), .Left, 0)
-			tt := Transform2D{x = {s, 0}, y = {0, s}, o = center - lay.size * 0.5 * s}
-			draw_layout(tt, lay, {1, 1, 1, c.ctl_down ? 1 : 0.85})
-		}
+@(private = "file") DISABLED :: 0.4 // how much is seen of one that cannot be used
+
+draw_joystick :: proc(t: Transform2D, c: ^Node) {
+	at, r, color := c.ctl_at, c.radius, with_alpha(c.color, c.enabled ? 1 : DISABLED)
+	if c.texture != nil { draw_quad(t, at - r, {r, r} * 2, color, c.texture) } else {
+		draw_disc(t, at, r, with_alpha(color, 0.22))
+		draw_disc(t, at, r * 0.97, with_alpha(color, 0.12))
+	}
+	at += c.stick * r * 0.7
+	if c.texture2 != nil { // both pictures are seen at the same scale
+		size := Vec2{r, r} * 0.84
+		if c.texture != nil && min(c.texture.size.x, c.texture.size.y) > 0 { size = c.texture2.size / c.texture.size * r * 2 }
+		draw_quad(t, at - size * 0.5, size, color, c.texture2)
+	} else { draw_disc(t, at, r * 0.42, with_alpha(color, c.ctl_held ? 0.75 : 0.45)) }
+}
+
+draw_button :: proc(t: Transform2D, c: ^Node) {
+	size, color, ink := control_size(c), c.color, with_alpha(c.color2, c.ctl_down ? 1 : 0.85)
+	picked := menu_shows(c)
+	if picked { color = c.parent.color }
+	if !c.enabled { color.a *= DISABLED; ink.a *= DISABLED }
+	if picture := c.ctl_down && c.texture2 != nil ? c.texture2 : c.texture; picture != nil {
+		if c.ctl_down && c.texture2 == nil { color.rgb *= 0.7 } // it has none for when it is down: darker
+		draw_picture(t, size * -0.5, size, color, picture, c.border)
+	} else {
+		draw_quad(t, size * -0.5 - {2, 2}, size + {4, 4}, with_alpha(color, picked ? 0.9 : 0.25), nil)
+		draw_quad(t, size * -0.5, size, with_alpha(color, c.ctl_down ? 0.7 : 0.3), nil)
+	}
+	if c.text != "" {
+		w := button_text(c, abs(size.x) - 8)
+		draw_written(transform_mul(t, {x = {1, 0}, y = {0, 1}, o = w.size * -0.5}), w, ink)
 	}
 }

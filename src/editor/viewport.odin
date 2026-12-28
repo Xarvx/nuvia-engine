@@ -55,7 +55,19 @@ node_bounds :: proc(n: ^Node) -> (off, size: Vec2, area: bool) {
 		for p in c { lo = {min(lo.x, p.x), min(lo.y, p.y)}; hi = {max(hi.x, p.x), max(hi.y, p.y)} }
 		return lo, hi - lo, true
 	case .TouchButton:
-		return -n.size * 0.5, n.size, true
+		s := engine.control_size(n)
+		return -s * 0.5, s, true
+	case .Menu: // around its buttons
+		engine.menu_place(n)
+		for b, i in engine.menu_buttons(n) {
+			half := engine.control_size(b) * b.scale * 0.5
+			half = {abs(half.x), abs(half.y)}
+			at := engine.dir_flip(b.position)
+			lo, hi := at - half, at + half
+			if i > 0 { lo, hi = {min(lo.x, off.x), min(lo.y, off.y)}, {max(hi.x, off.x + size.x), max(hi.y, off.y + size.y)} }
+			off, size, area = lo, hi - lo, true
+		}
+		return
 	case .Joystick:
 		return {-n.radius, -n.radius}, {n.radius * 2, n.radius * 2}, true
 	case .Label:
@@ -86,10 +98,12 @@ hit_test :: proc(n: ^Node, world: Vec2) -> bool {
 }
 
 // The node that is on top at a place. What is hidden is not there, with all it holds; a scene that is locked, neither.
-pick :: proc(n: ^Node, world: Vec2, best: ^^Node, best_z: ^int) {
+pick :: proc(n: ^Node, world: Vec2, best: ^^Node, best_z: ^int, on_screen := false) {
 	if !n.visible || (n.locked && n.scene_path != "") { return }
-	if engine.is_2d(n) && !n.locked && hit_test(n, world) && n.z_index >= best_z^ { best^ = n; best_z^ = n.z_index }
-	for c in n.children { pick(c, world, best, best_z) }
+	still := on_screen || n.overlay || n.kind in engine.KINDS_CONTROL
+	z := n.z_index + (still ? 1 << 40 : 0) // what stays on the screen is over the world
+	if engine.is_2d(n) && !n.locked && z >= best_z^ && hit_test(n, world) { best^ = n; best_z^ = z }
+	for c in n.children { pick(c, world, best, best_z, still) }
 }
 
 // What a click on a node chooses. When another scene brought it, the whole of that scene; from there, each double click goes one
@@ -108,8 +122,7 @@ view_at :: proc(mx, my: i32) -> (under: ^Node, world: Vec2) {
 	world = screen_to_world({f32(mx), f32(my)})
 	z := min(int)
 	if root := scene_root(); root != nil { pick(root, world, &under, &z) }
-	if st := snap_step(); st > 0 { world = {math.round(world.x / st) * st, math.round(world.y / st) * st} } else { world = {math.round(world.x), math.round(world.y)} }
-	return pick_level(under, false), world
+	return pick_level(under, false), snapped(world)
 }
 
 viewport_input :: proc(over_vp: bool, mx, my: i32) {
@@ -187,18 +200,20 @@ drag_start :: proc(mode: Drag_Mode, world: Vec2) {
 
 @(private = "file")
 drag_go :: proc(world: Vec2) {
+	if from := grip.chosen.place.xy + grip.from; ed.drag != .Rotate && ed.drag != .Scale && grip_menu() { grip.from = from - grip.chosen.place.xy }
 	c := &grip.chosen
 	at, st := world - c.place.xy, snap_step()
 	#partial switch ed.drag {
 	case .Move, .MoveX, .MoveY:
 		by := at - grip.from
-		if st > 0 { by = {math.round((c.place.x + by.x) / st) * st - c.place.x, math.round((c.place.y + by.y) / st) * st - c.place.y} }
+		if by != {} { by = snapped(c.place.xy + by) - c.place.xy }
 		grip_move({ed.drag == .MoveY ? 0 : by.x, ed.drag == .MoveX ? 0 : by.y, 0})
 	case .Rotate:
 		by := engine.angle_flip(math.atan2(at.y, at.x) - math.atan2(grip.from.y, grip.from.x)) / engine.DEG // upward axis: counterclockwise is positive
 		by += math.round((grip.turned - by) / 360) * 360
 		grip.turned = by
-		if ed.shift_down || st > 0 { by = math.round((c.own[1].x + by) / 15) * 15 - c.own[1].x }
+		step: f32 = ed.shift_down || st > 0 ? 15 : 0.1
+		if by != 0 { by = math.round((c.own[1].x + by) / step) * step - c.own[1].x }
 		grip_turn(by)
 	case .Scale: grip_scale(max(linalg_length(at), 1) / max(linalg_length(grip.from), 1), {0, 1}, st > 0)
 	}
@@ -260,6 +275,13 @@ draw_viewport :: proc() {
 SNAP_VALUES := [?]f32{0, 4, 8, 16, 32, 64}
 
 // Grid step that applies right now: the chosen one (Ctrl turns it off), or 8 px while Ctrl is held with snapping off.
+// The place for something that is put there by hand: one of the steps of the grid, or at least a whole pixel (from very near, a tenth).
+snapped :: proc(p: Vec2) -> Vec2 {
+	st := snap_step()
+	if st == 0 { st = ed.cam_zoom > 8 ? 0.1 : 1 }
+	return {math.round(p.x / st) * st, math.round(p.y / st) * st}
+}
+
 snap_step :: proc() -> f32 {
 	base := SNAP_VALUES[ed.snap_idx]
 	if base > 0 { return ed.ctrl_down ? 0 : base }
@@ -363,6 +385,13 @@ draw_overlays :: proc(n: ^Node, inside_hidden := false) {
 			seen := [4]Vec2{-half, {half.x, -half.y}, half, {-half.x, half.y}}
 			for &p in seen { p = world_to_screen(engine.transform_xform(t, p)) }
 			for i in 0 ..< 4 { line(seen[i], seen[(i + 1) % 4]) }
+		}
+		if n.kind == .Joystick && selected && n.area != {} { // where it comes to the finger
+			SDL.SetRenderDrawColor(r, 120, 220, 160, 200)
+			h := n.area * 0.5
+			box := [4]Vec2{-h, {h.x, -h.y}, h, {-h.x, h.y}}
+			for &p in box { p = world_to_screen(engine.transform_xform(t, p)) }
+			for i in 0 ..< 4 { line(box[i], box[(i + 1) % 4]) }
 		}
 		if n.kind == .Joint2D { draw_joint_links(n, t, selected) }
 		if n == brush_map() { draw_brush(n) }

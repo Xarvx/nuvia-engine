@@ -398,7 +398,7 @@ shortcut :: proc(sym: SDL.Keycode) -> bool {
 			case .UP:    by.y = -step
 			case .DOWN:  by.y = step
 			}
-			grip_take()
+			if !grip_menu() { grip_take() }
 			grip_move(by)
 			grip_drop()
 		}

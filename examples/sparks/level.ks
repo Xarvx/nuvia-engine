@@ -19,8 +19,8 @@ var turn = 0.0
 @ready var hero = $Hero
 
 func _ready():
-    $UI/Pause.while_paused = true
     $UI/Pause.chosen.connect(self.on_menu)
+    $UI/Pause.back.connect(self.resume)
     $UI/Rest.chosen.connect(self.on_menu)
     $UI/End.chosen.connect(self.on_menu)
     $UI/Pad.visible = Game.touch_available
@@ -77,26 +77,23 @@ func lose_heart():
     if hearts > 0:
         return
     hero.control = false
-    $UI/Rest.open()
-    $UI/Pad.visible = false
-    $UI/PauseButton.visible = false
+    $UI/Rest.visible = true
 
 func pause():
     if ended or hearts <= 0 or Game.paused:
         return
     Game.paused = true
-    $UI/Pad.visible = false
-    $UI/PauseButton.visible = false
     $UI/Pause/Sound.text = Run.volume_text()
-    $UI/Pause.open()
+    $UI/Pause.visible = true
 
-func on_menu(name):
-    match name:
+func resume():
+    Game.paused = false
+    $UI/Pause.visible = false
+
+func on_menu(button):
+    match button.name:
         "Resume":
-            Game.paused = false
-            $UI/Pause.visible = false
-            $UI/Pad.visible = Game.touch_available
-            $UI/PauseButton.visible = true
+            resume()
         "Sound":
             Run.next_volume()
             $UI/Pause/Sound.text = Run.volume_text()
@@ -210,7 +207,7 @@ func finish():
     f.then().call(self.show_end)
 
 func show_end():
-    $UI/End.open()
+    $UI/End.visible = true
 
 func _process(delta):
     if Input.is_action_just_pressed("pause"):

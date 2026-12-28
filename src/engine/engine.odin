@@ -25,6 +25,7 @@ Engine :: struct {
 	tree_rev: int,            // another each time that a node enters, leaves or moves (tree_changed)
 	lists:    Lists,          // the nodes by what is done with them (lists.odin)
 	between:  Between,        // what is seen on its way between two steps of the physics (between.odin)
+	menus:    Menu_State,     // who has the keys (menu.odin)
 	silent:   bool,           // the scene goes away: nobody is told who stops touching whom (touch.odin)
 	scenes:   map[string]^Scene_File, // the ones already read (scene.odin)
 	scenes_rev: int,          // goes up each time one is read
@@ -171,7 +172,7 @@ step :: proc(dt: f64, rest: ^f64) {
 		change_scene(path)
 		delete(path)
 	}
-	if !g.edit_mode { controls_update() }
+	if !g.edit_mode { controls_update(dt) }
 	phys_dt := 1.0 / f64(PHYSICS_FPS)
 	steps := 0
 	paused := g.game_paused

@@ -1,0 +1,42 @@
+# examples/menus: a Menu in the editor: its buttons go where it puts them
+wait 5
+# dragging one of its buttons takes the whole Menu, which is then the one that is chosen, to a whole pixel
+drag 698,347 738,317
+expect selected Home
+expect scene [Menu] Home\n        position = Vec2(536, 188)\n
+key ctrl+z
+expect scene [Menu] Home\n        position = Vec2(480, 230)\n
+# the arrows too
+click 640,347
+expect selected Home/Play
+key Right
+expect selected Home
+expect scene [Menu] Home\n        position = Vec2(481, 230)\n
+key ctrl+z
+# another button like the last one, in its place: a scene does not say where the buttons of a Menu are
+click 740,420
+click tree:Home
+expect screen Add a button
+click "Add a button"
+expect selected Home/Quit2
+expect scene [TouchButton] Quit2\n            texture = "button.png"\n
+expect not scene [TouchButton] Quit2\n            position
+expect screen Its Menu puts it in its place
+key ctrl+z
+expect not scene Quit2
+# a new Menu, with its first two buttons
+wheel tree:Home 60
+wait 3
+click tree:.
+key ctrl+shift+a
+until screen Search
+text Menu
+key Return
+expect selected Menu
+click "Add a button"
+expect selected Menu/Option
+expect scene [Menu] Menu\n        [TouchButton] Option\n            size = Vec2(240, 48)\n            text = "Option"
+click "Menu"
+expect selected Menu
+click "Add a button"
+expect selected Menu/Option2

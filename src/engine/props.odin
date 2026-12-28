@@ -14,7 +14,7 @@ import ks "../kscript"
 
 Kinds :: bit_set[Node_Kind]
 
-KINDS_2D     :: Kinds{.Node2D, .Sprite2D, .ColorRect, .Camera2D, .Label, .Shape2D, .Walker2D, .Zone2D, .AnimatedSprite2D, .TileMap, .TouchButton, .Joystick, .Joint2D}
+KINDS_2D     :: Kinds{.Node2D, .Sprite2D, .ColorRect, .Camera2D, .Label, .Shape2D, .Walker2D, .Zone2D, .AnimatedSprite2D, .TileMap, .TouchButton, .Joystick, .Menu, .Joint2D}
 KINDS_3D     :: Kinds{.Node3D, .Mesh3D, .Camera3D, .Sun3D, .Lamp3D, .Sky3D, .Walker3D, .Zone3D, .Joint3D}
 KINDS_ALL    :: Kinds{.Node} + KINDS_2D + KINDS_3D
 KINDS_BODY2D :: Kinds{.ColorRect, .Sprite2D, .AnimatedSprite2D, .Shape2D}
@@ -25,6 +25,8 @@ KINDS_JOINT  :: Kinds{.Joint2D, .Joint3D}
 KINDS_LAYERS :: KINDS_BODY + KINDS_WALKER + KINDS_ZONE + Kinds{.TileMap}
 KINDS_SPRITE :: Kinds{.Sprite2D, .AnimatedSprite2D}
 KINDS_TEXT   :: Kinds{.Label, .TouchButton}
+KINDS_CONTROL :: Kinds{.TouchButton, .Joystick, .Menu}
+KINDS_OVERLAY :: KINDS_BODY2D + Kinds{.Node2D, .Label, .TileMap}
 
 Prop_Type :: enum u8 {
 	Bool, Int, Float, Text, Vec2, Vec3, Color,
@@ -75,6 +77,7 @@ PROPS := [?]Prop{
 	{name = "position", kinds = KINDS_2D, type = .Vec2, flags = {.Place}, at = offset_of(Node, position)},
 	{name = "rotation", kinds = KINDS_2D, type = .Float, flags = {.Place}, at = offset_of(Node, rotation)},
 	{name = "scale", kinds = KINDS_2D, type = .Vec2, at = offset_of(Node, scale)},
+	{name = "overlay", kinds = KINDS_OVERLAY, type = .Bool, at = offset_of(Node, overlay), after = body_changed},
 	{name = "z_index", kinds = KINDS_2D, type = .Int, at = offset_of(Node, z_index)},
 	{name = "global_position", kinds = KINDS_2D, type = .Vec2, flags = {.Unsaved, .Place},
 		get = proc(n: ^Node) -> ks.Value { return world_flip(node_global_transform(n).o) },
@@ -124,7 +127,10 @@ PROPS := [?]Prop{
 	// ---- pictures and models
 	{name = "shape", kinds = {.Mesh3D, .Zone3D}, type = .Choice, at = offset_of(Node, shape), names = shape_names},
 	{name = "model", kinds = {.Mesh3D}, type = .Text, at = offset_of(Node, model_path), set = proc(n: ^Node, v: ks.Value) -> string { mesh_set_model(n, v.(string)); return "" }},
-	{name = "texture", kinds = KINDS_SPRITE + {.TileMap}, type = .Text, get = node_picture, set = node_set_picture},
+	{name = "texture", kinds = KINDS_SPRITE + {.TileMap, .TouchButton, .Joystick}, type = .Text, get = node_picture, set = node_set_picture},
+	{name = "texture_down", kinds = {.TouchButton}, type = .Text, get = node_picture2, set = node_set_picture2},
+	{name = "texture_stick", kinds = {.Joystick}, type = .Text, get = node_picture2, set = node_set_picture2},
+	{name = "border", kinds = {.Sprite2D, .TouchButton}, type = .Int, at = offset_of(Node, border), hi = 4096},
 	{name = "hframes", kinds = {.AnimatedSprite2D}, type = .Int, at = offset_of(Node, hframes), lo = 1, hi = 1024, after = anim_refresh},
 	{name = "vframes", kinds = {.AnimatedSprite2D}, type = .Int, at = offset_of(Node, vframes), lo = 1, hi = 1024, after = anim_refresh},
 	{name = "size", kinds = KINDS_BODY2D + {.Zone2D, .TouchButton}, type = .Vec2, at = offset_of(Node, size)},
@@ -190,6 +196,7 @@ PROPS := [?]Prop{
 	// ---- texts and controls
 	{name = "text", kinds = KINDS_TEXT, type = .Text, at = offset_of(Node, text)},
 	{name = "translate", kinds = KINDS_TEXT, type = .Bool, get = proc(n: ^Node) -> ks.Value { return !n.no_translate }, set = proc(n: ^Node, v: ks.Value) -> string { n.no_translate = !v.(bool); return "" }},
+	{name = "text_color", kinds = {.TouchButton}, type = .Color, at = offset_of(Node, color2)},
 	{name = "action", kinds = {.TouchButton}, type = .Text, at = offset_of(Node, action)},
 	{name = "font", kinds = KINDS_TEXT, type = .Text, at = offset_of(Node, font_path), set = node_set_font},
 	{name = "font_size", kinds = KINDS_TEXT, type = .Int, at = offset_of(Node, font_size), lo = 1, hi = 512},
@@ -198,12 +205,22 @@ PROPS := [?]Prop{
 	{name = "text_size", kinds = {.Label}, type = .Vec2, flags = {.Read, .Unsaved}, get = label_text_size},
 	{name = "radius", kinds = {.Joystick}, type = .Float, at = offset_of(Node, radius), hi = ENDLESS, flags = {.Above}},
 	{name = "deadzone", kinds = {.Joystick}, type = .Float, at = offset_of(Node, deadzone), hi = 0.95},
+	{name = "area", kinds = {.Joystick}, type = .Vec2, at = offset_of(Node, area), hi = ENDLESS},
+	{name = "enabled", kinds = {.TouchButton, .Joystick}, type = .Bool, at = offset_of(Node, enabled)},
 	{name = "action", kinds = {.Joystick}, type = .Text, at = offset_of(Node, action), set = joystick_set_actions},
 	{name = "color", also = "modulate", kinds = {.ColorRect, .Shape2D, .Label, .TouchButton, .Joystick}, type = .Color, at = offset_of(Node, color)},
 	{name = "value", kinds = {.Joystick}, type = .Vec2, flags = {.Read, .Unsaved}, at = offset_of(Node, stick)},
 	{name = "down", kinds = {.TouchButton, .Joystick}, type = .Bool, flags = {.Read, .Unsaved}, at = offset_of(Node, ctl_down)},
 	{name = "pressed", kinds = {.TouchButton}, type = .Signal, at = offset_of(Node, sig_entered)},
 	{name = "released", kinds = {.TouchButton}, type = .Signal, at = offset_of(Node, sig_exited)},
+	{name = "columns", kinds = {.Menu}, type = .Int, at = offset_of(Node, columns), lo = 1, hi = 1000},
+	{name = "gap", kinds = {.Menu}, type = .Float, at = offset_of(Node, gap)},
+	{name = "alone", kinds = {.Menu}, type = .Bool, at = offset_of(Node, alone)},
+	{name = "picked_color", kinds = {.Menu}, type = .Color, at = offset_of(Node, color)},
+	{name = "picked", kinds = {.Menu}, type = .Own, flags = {.Unsaved}, get = proc(n: ^Node) -> ks.Value { return node_value(menu_picked(n)) }, set = menu_set_picked},
+	{name = "chosen", kinds = {.Menu}, type = .Signal, at = offset_of(Node, sig_entered)},
+	{name = "moved", kinds = {.Menu}, type = .Signal, at = offset_of(Node, sig_exited)},
+	{name = "back", kinds = {.Menu}, type = .Signal, at = offset_of(Node, sig_finished)},
 
 	// ---- joints
 	{name = "type", kinds = {.Joint2D}, type = .Choice, at = JOINT + offset_of(Joint_Cfg, type), names = proc() -> []string { return joint_names()[:int(Joint_Kind.Ball)] }},
@@ -496,7 +513,7 @@ body_changed :: proc(n: ^Node) { tree_changed() }
 // Puts it at a place of the world, wherever its parent is.
 node_put_at :: proc(n: ^Node, place: Vec2) {
 	p := world_flip(place) // the engine works y-down
-	if n.parent == nil || !is_2d(n.parent) { n.position = local_flip(p, false); return }
+	if !held_flat(n) { n.position = local_flip(p, false); return }
 	n.position = local_flip(transform_xform(transform_inverse(node_global_transform(n.parent)), p), true)
 }
 
@@ -514,9 +531,11 @@ world_place :: proc(n: ^Node) -> (p: World_Place) {
 	return
 }
 
+// Without the crumbs that are left by going to the world and back: 536 and not 535.99994.
+tidy :: proc(x: f32) -> f32 { return math.round(x * 10000) / 10000 }
+
 // What is askew because of a holder that is wider than tall cannot be said with a turn and a scale: it takes the nearest.
 world_put_back :: proc(n: ^Node, p: World_Place) {
-	tidy :: proc(x: f32) -> f32 { return math.round(x * 10000) / 10000 }
 	near :: proc(a, b: Vec3) -> bool { return vlen(a - b) <= 1e-4 * max(vlen(a), vlen(b), 1e-3) }
 	if is_2d(n) {
 		node_put_at(n, world_flip(p.flat.o))
@@ -524,7 +543,7 @@ world_put_back :: proc(n: ^Node, p: World_Place) {
 		now := node_global_transform(n)
 		if near({now.x.x, now.x.y, 0}, {p.flat.x.x, p.flat.x.y, 0}) && near({now.y.x, now.y.y, 0}, {p.flat.y.x, p.flat.y.y, 0}) { return }
 		t := p.flat
-		if n.parent != nil && is_2d(n.parent) { t = transform_mul(transform_inverse(node_global_transform(n.parent)), t) }
+		if held_flat(n) { t = transform_mul(transform_inverse(node_global_transform(n.parent)), t) }
 		wide := math.sqrt(t.x.x * t.x.x + t.x.y * t.x.y)
 		if wide < 1e-9 { return }
 		n.rotation = tidy(angle_flip(math.atan2(t.x.y, t.x.x)) / DEG)
@@ -555,6 +574,17 @@ node_set_picture :: proc(n: ^Node, v: ks.Value) -> string {
 	n.texture = path == "" ? nil : load_texture(path)
 	if n.texture != nil && n.texture.missing { warn("the picture %s %s", n.texture.path, n.texture.problem) }
 	return ""
+}
+
+@(private = "file")
+node_picture2 :: proc(n: ^Node) -> ks.Value { return n.texture2 != nil ? n.texture2.path : "" }
+
+@(private = "file")
+node_set_picture2 :: proc(n: ^Node, v: ks.Value) -> string {
+	n.texture, n.texture2 = n.texture2, n.texture // the same, with the other one
+	problem := node_set_picture(n, v)
+	n.texture, n.texture2 = n.texture2, n.texture
+	return problem
 }
 
 // The file is read now: if it cannot be, that is told with the line that asks for it.

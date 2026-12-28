@@ -435,6 +435,7 @@ layout_text :: proc(font: ^Font, text: string, align: Text_Align, box_w: f32) ->
 }
 
 draw_layout :: proc(t: Transform2D, layout: Text_Layout, c: Color) { draw_glyphs(t, layout.glyphs[:], c) }
+draw_written :: proc(t: Transform2D, w: ^Written, c: Color) { draw_glyphs(t, w.glyphs[:], c) }
 
 @(private = "file")
 draw_glyphs :: proc(t: Transform2D, glyphs: []Glyph, c: Color) {
@@ -457,7 +458,7 @@ draw_glyphs :: proc(t: Transform2D, glyphs: []Glyph, c: Color) {
 	batch_done()
 }
 
-// ---------------- the text of a Label ----------------
+// ---------------- the text of a Label, or of a button ----------------
 
 // What it says, with the letters in their places. They are only put there again when something of it is not the same.
 Written :: struct {
@@ -471,14 +472,21 @@ Written :: struct {
 	lo, hi: Vec2,           // the box of the letters: they may come out of the other one
 }
 
-label_text :: proc(n: ^Node) -> ^Written {
+label_text :: proc(n: ^Node) -> ^Written { return write_down(n, n.align, n.size.x) }
+
+// What a button says goes in one line as wide as its letters, but if that is more than `room` they are smaller: it has to fit in every language.
+button_text :: proc(n: ^Node, room: f32) -> ^Written { return write_down(n, .Center, max(room, 1), fit = true) }
+
+@(private = "file")
+write_down :: proc(n: ^Node, align: Text_Align, width: f32, fit := false) -> ^Written {
 	f, text := get_font(n.font_path, n.font_size), display_text(n)
 	fallback_fonts() // they may be others now: the language changed
 	w := n.written
-	if w == nil { w = new(Written); n.written = w } else if w.font == f && w.age == g.fonts.age && w.fallback == fallback_epoch && w.align == n.align && w.width == n.size.x && w.text == text { return w }
-	l := layout_text(f, text, n.align, n.size.x)
+	if w == nil { w = new(Written); n.written = w } else if w.font == f && w.age == g.fonts.age && w.fallback == fallback_epoch && w.align == align && w.width == width && w.text == text { return w }
+	l := layout_text(f, text, align, fit ? 0 : width)
+	if fit && l.size.x > width { l = layout_text(get_font(n.font_path, int(f32(n.font_size) * width / l.size.x)), text, align, 0) }
 	if w.text != text { delete(w.text); w.text = strings.clone(text) }
-	w.font, w.age, w.fallback, w.align, w.width, w.size = f, g.fonts.age, fallback_epoch, n.align, n.size.x, l.size
+	w.font, w.age, w.fallback, w.align, w.width, w.size = f, g.fonts.age, fallback_epoch, align, width, l.size
 	clear(&w.glyphs)
 	append(&w.glyphs, ..l.glyphs[:])
 	w.lo, w.hi = {}, {}

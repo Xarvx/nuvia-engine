@@ -37,7 +37,8 @@ Game.paused = true
 Se paran los scripts (`_process` y `_physics_process`), la física, las animaciones, los `Flux` y `Game.time`. La música sigue.
 
 Lo que deba seguir vivo, como el menú de pausa, lleva `while_paused = true` (en el Inspector, *En pausa*); vale también para todo lo que tiene
-dentro. Las señales de los botones llegan siempre. Cambiar de escena quita la pausa.
+dentro. Los botones y los menús funcionan siempre, así que a una pausa hecha con un `Menu` no le hace falta (docs/INPUT.md, `examples/menus`).
+Cambiar de escena quita la pausa.
 
 ## Estado
 Probado en Windows con una partida entera de `examples/sparks` jugada de principio a fin con toques simulados. En un Galaxy S25 Ultra: la partida sigue ahí después de cerrar la app a la fuerza. En Linux (Ubuntu en WSL2): partida entera, se guarda en `~/.local/share/Nuvia/<nombre>/`. macOS: sin verificar.

@@ -49,8 +49,9 @@ node_info :: proc(k: engine.Node_Kind) -> NODE_INFO {
 	case .Lamp3D:           return {"A lamp: lights what is around it, up to its range.", "light bulb point torch fire glow omni 3d"}
 	case .Sun3D:            return {"The main light of the scene: direction, colour and strength.", "light lamp shadow 3d"}
 	case .Sky3D:            return {"A gradient sky with ambient light and optional fog.", "background fog horizon 3d"}
-	case .TouchButton:      return {"An on-screen button for phones. It triggers an input action like a keyboard key.", "mobile touch ui controls"}
-	case .Joystick:         return {"A virtual joystick for phones. It drives four input actions (left/right/up/down).", "mobile touch ui controls gamepad"}
+	case .TouchButton:      return {"A button on the screen, for a finger or the mouse, with a text or a picture. It presses an input action, as a key does.", "mobile touch ui controls click"}
+	case .Joystick:         return {"A stick on the screen, for phones. It drives four input actions (left, right, up, down).", "mobile touch ui controls gamepad"}
+	case .Menu:             return {"Puts the buttons inside it in a column, or in several, and lets the player choose one with the arrows, a gamepad, a finger or the mouse.", "options list buttons ui title pause levels grid column"}
 	}
 	return {}
 }

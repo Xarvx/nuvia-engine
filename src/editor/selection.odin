@@ -110,6 +110,16 @@ grip_take :: proc() {
 	for m in sel_top_level() { if !m.locked && (engine.is_2d(n) && engine.is_2d(m) || engine.is_3d(n) && engine.is_3d(m)) { append(&grip.all, as_it_is(m)) } }
 }
 
+// The place of a button that is in a Menu is said by its Menu: to move it is to move the Menu. true = that is what is taken now.
+grip_menu :: proc() -> bool {
+	m := engine.menu_of(ed.selected)
+	if m == nil || m.locked || len(sel_multi) > 1 { return false }
+	clear(&sel_multi)
+	ed.selected = m
+	grip_take()
+	return true
+}
+
 grip_drop :: proc() {
 	clear(&grip.all)
 	grip.chosen, grip.done, grip.still, grip.turned = {}, false, false, 0
@@ -147,6 +157,8 @@ grip_move :: proc(by: Vec3) {
 		to := t.place + by
 		// the property is in the axes of who uses it
 		if engine.is_3d(t.node) { engine.node_set_prop(&t.node.native, "global_position", ks.Vec3(to)) } else { engine.node_set_prop(&t.node.native, "global_position", ks.Vec2(engine.world_flip(to.xy))) }
+		for &x in t.node.position { x = engine.tidy(x) }
+		for &x in t.node.pos3 { x = engine.tidy(x) }
 	}
 	grip_changed()
 }
@@ -154,7 +166,7 @@ grip_move :: proc(by: Vec3) {
 // 2D: so many degrees, each one around its own place.
 grip_turn :: proc(by: f32) {
 	if by == 0 { grip_back(); return }
-	for t in grip.all { if !t.node.freed { t.node.rotation = t.own[1].x + by } }
+	for t in grip.all { if !t.node.freed { t.node.rotation = engine.tidy(t.own[1].x + by) } }
 	grip_changed()
 }
 
@@ -171,6 +183,7 @@ grip_turn_around :: proc(axis: Vec3, by: f32) {
 			for &a in axes { a = {engine.vdot(x, a), engine.vdot(y, a), engine.vdot(z, a)} }
 		}
 		t.node.rot3 = engine.euler_from_basis(axes[0], axes[1], axes[2])
+		for &x in t.node.rot3 { x = engine.tidy(x) }
 	}
 	grip_changed()
 }
@@ -183,7 +196,8 @@ grip_scale :: proc(k: f32, axes: bit_set[0 ..< 3], steps: bool) {
 		to := t.own[2]
 		for i in axes {
 			to[i] *= k
-			if steps { to[i] = math.round(to[i] * 10) / 10 }
+			fine: f32 = steps ? 10 : abs(to[i]) < 0.1 ? 1000 : 100
+			to[i] = math.round(to[i] * fine) / fine
 			if least: f32 = steps ? 0.1 : 0.01; abs(to[i]) < least { to[i] = t.own[2][i] < 0 ? -least : least } // never to nothing: nobody could take it any more
 		}
 		if engine.is_3d(t.node) { t.node.scale3 = to } else { t.node.scale = to.xy }

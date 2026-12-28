@@ -16,8 +16,8 @@ func refresh():
     if Save.has("best"):
         $Best.text = tr("menu.best", {"time": Run.clock(Save.get("best"))})
 
-func on_chosen(name):
-    match name:
+func on_chosen(button):
+    match button.name:
         "Continue":
             Run.resume = Save.get("game")
             Game.change_scene("level.nscn")

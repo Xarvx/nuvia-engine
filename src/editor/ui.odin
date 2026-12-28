@@ -331,6 +331,9 @@ long_end :: proc(ctx: ^mu.Context) { mu.end_panel(ctx) }
 
 long_row :: proc(l: Long_List, i: int) -> mu.Rect { return {l.at.x, l.at.y + i32(i) * l.at.h, l.at.w, l.at.h} }
 
+// Is it seen, or is the list further up or down?
+long_seen :: proc(l: Long_List, i: int) -> bool { return i >= l.first && i < l.last }
+
 long_pressed :: proc(ctx: ^mu.Context, l: Long_List) -> bool { return ctx.mouse_pressed_bits == {.LEFT} && ctx.focus_id == l.id }
 
 // The row that is in a place; -1 = none.

@@ -4,6 +4,7 @@ import "core:os"
 import "core:testing"
 import SDL "vendor:sdl2"
 import "../src/engine"
+import ks "../src/kscript"
 
 @(private = "file") SIDE :: 64
 
@@ -155,6 +156,155 @@ func circle():
 		testing.expect(t, pixel(20, 30) != RED && pixel(20, 5) == RED && pixel(38, 30) == RED)
 		call(main, "circle")
 		testing.expect(t, pixel(20, 30) != RED && pixel(10, 10) == RED && pixel(18, 18) != RED)
+	})
+}
+
+// The camera does not move what is on the screen, which is over the world: `overlay`, the controls, and all that is inside them.
+@(test)
+what_stays_on_the_screen :: proc(t: ^testing.T) {
+	with_screen(t, proc(t: ^testing.T) {
+		root := engine.g.root
+		cam := add(root, .Camera2D, "Camera")
+		cam.position = {132, 32}
+		score := add(root, .ColorRect, "Score", BLUE)
+		score.size, score.overlay = {10, 10}, true
+		world := add(root, .ColorRect, "World", RED)
+		world.position, world.size, world.z_index = {100, 0}, {64, 64}, 100
+		testing.expect(t, pixel(5, 5) == BLUE && pixel(15, 5) == RED)
+		inside := add(score, .ColorRect, "Inside", GREEN) // it goes with the one that holds it
+		inside.position, inside.size = {2, 20}, {4, 4}
+		testing.expect(t, pixel(3, 21) == GREEN && pixel(3, 15) == RED)
+		hero := add(root, .Node2D, "Hero") // ... and wherever it is, its place is one of the screen
+		hero.position, hero.scale = {500, 500}, {3, 3}
+		bar := add(hero, .ColorRect, "Bar", GREEN)
+		bar.position, bar.size, bar.overlay = {20, 0}, {10, 10}, true
+		testing.expect(t, pixel(25, 5) == GREEN && pixel(31, 5) == RED)
+		place, _ := engine.node_get_value(bar, "global_position")
+		testing.expect(t, place.(ks.Vec2) == {20, 0})
+		engine.node_put_at(bar, {40, 0})
+		testing.expect(t, bar.position == {40, 0} && pixel(45, 5) == GREEN)
+		cam.position, cam.zoom = {130, 40}, 2
+		testing.expect(t, pixel(5, 5) == BLUE && pixel(9, 9) == BLUE && pixel(11, 11) == RED && pixel(45, 5) == GREEN)
+
+		// a button is one more of them: what comes after it covers it
+		b := add(root, .TouchButton, "Button", GREEN)
+		b.position, b.size = {32, 32}, {20, 20}
+		seen := pixel(32, 32)
+		testing.expect(t, seen != RED && seen != BLUE)
+		menu := add(root, .Menu, "Menu")
+		menu.position = {32, 32}
+		panel := add(menu, .ColorRect, "Panel", BLUE)
+		panel.position, panel.size = {-16, -16}, {32, 32}
+		testing.expect(t, pixel(32, 32) == BLUE && pixel(18, 18) == BLUE)
+		yes := add(menu, .TouchButton, "Yes", GREEN)
+		yes.size = {10, 10}
+		testing.expect(t, pixel(32, 32) != BLUE && pixel(40, 40) == BLUE)
+		b.z_index = 1
+		testing.expect(t, pixel(24, 24) != BLUE && pixel(18, 18) == BLUE)
+		menu.visible = false
+		testing.expect(t, pixel(18, 18) == RED)
+	})
+}
+
+// A picture whose border is not like its middle: 12 x 12, 4 of border. Red corners, green sides, blue inside.
+@(private = "file")
+framed :: proc() -> string {
+	px: [12 * 12][4]u8
+	for &p, i in px {
+		x, y := i % 12, i / 12
+		side := int(x < 4 || x >= 8) + int(y < 4 || y >= 8)
+		p = side == 2 ? {255, 0, 0, 255} : side == 1 ? {0, 255, 0, 255} : {0, 0, 255, 255}
+	}
+	return string(engine.png_of((cast([^]u8)&px)[:size_of(px)], 12, 12))
+}
+
+@(test)
+a_picture_with_a_border :: proc(t: ^testing.T) {
+	with_screen(t, proc(t: ^testing.T) {
+		project_with({"frame.png", framed()})
+		n := add(engine.g.root, .Sprite2D, "Panel")
+		engine.node_set(n, "texture", "frame.png")
+		n.position, n.size = {32, 32}, {60, 40}
+		testing.expect_value(t, pixel(10, 32), GREEN) // it stretches with the rest: 20 px
+		n.border = 4
+		testing.expect_value(t, pixel(10, 32), BLUE)
+		px := picture()
+		for at in ([][3]int{{3, 13, 0}, {60, 13, 0}, {3, 50, 0}, {60, 50, 0}, {32, 13, 1}, {32, 50, 1}, {3, 32, 1}, {60, 32, 1}, {8, 18, 2}, {55, 45, 2}}) {
+			want := at.z == 0 ? u32(RED) : at.z == 1 ? u32(GREEN) : u32(BLUE)
+			testing.expectf(t, px[at.y * SIDE + at.x] == want, "%v is %x", at, px[at.y * SIDE + at.x])
+		}
+		n.size = {60, 4} // there is no room for both sides: half of it each
+		testing.expect(t, pixel(32, 31) == GREEN && pixel(32, 32) == GREEN && pixel(32, 28) != GREEN)
+		n.size = {-60, 40} // turned around it is as big
+		testing.expect(t, pixel(3, 13) == RED && pixel(10, 32) == BLUE)
+		n.border = 4096 // nonsense
+		testing.expect(t, pixel(3, 13) == RED)
+		n.size = {}
+		picture()
+	})
+}
+
+@(test)
+buttons_with_pictures :: proc(t: ^testing.T) {
+	with_screen(t, proc(t: ^testing.T) {
+		red, blue := [4]u8{255, 0, 0, 255}, [4]u8{0, 0, 255, 255}
+		square: [20 * 10][4]u8
+		for &p in square { p = {0, 255, 0, 255} }
+		project_with({"red.png", string(engine.png_of(red[:], 1, 1))}, {"blue.png", string(engine.png_of(blue[:], 1, 1))}, {"green.png", string(engine.png_of((cast([^]u8)&square)[:size_of(square)], 20, 10))})
+		b := add(engine.g.root, .TouchButton, "Button")
+		b.position = {32, 32}
+		b.size = {}
+		engine.node_set(b, "texture", "green.png") // without a size, the one of the picture
+		testing.expect(t, pixel(32, 32) == GREEN && pixel(23, 28) == GREEN && pixel(21, 32) != GREEN && pixel(32, 38) != GREEN)
+		testing.expect(t, engine.control_hit(b, {40, 36}) && !engine.control_hit(b, {40, 38}))
+		b.ctl_down = true
+		p := pixel(32, 32) >> 8 & 255
+		testing.expectf(t, p > 160 && p < 200, "%d", p) // the same one, darker
+		engine.node_set(b, "texture_down", "blue.png")
+		testing.expect_value(t, pixel(32, 32), BLUE)
+		b.ctl_down, b.enabled = false, false
+		p = pixel(32, 32) >> 8 & 255
+		testing.expectf(t, p > 80 && p < 120, "%d", p)
+		b.enabled, b.rotation = true, 90 // as wide as it was high
+		testing.expect(t, pixel(32, 24) == GREEN && pixel(24, 32) != GREEN)
+		b.rotation, b.scale = 0, {2, 4}
+		testing.expect(t, pixel(14, 14) == GREEN && pixel(50, 50) == GREEN)
+
+		// the two pictures of a joystick are seen at the same scale
+		b.visible = false
+		s := add(engine.g.root, .Joystick, "Stick")
+		s.position, s.radius = {32, 32}, 20
+		engine.node_set(s, "texture", "green.png")
+		engine.node_set(s, "texture_stick", "red.png")
+		testing.expect(t, pixel(14, 14) == GREEN && pixel(50, 50) == GREEN && pixel(54, 32) != GREEN)
+		testing.expect(t, pixel(32, 32) == RED && pixel(32, 29) == GREEN && pixel(34, 32) == GREEN) // 2 x 4 px
+		s.stick, s.ctl_at = {1, 0}, {-4, 0}
+		testing.expect(t, pixel(42, 32) == RED && pixel(9, 32) == GREEN && pixel(50, 32) != GREEN)
+	})
+}
+
+// What a button says does not come out of it: it is smaller, and it is the letters that are, not a picture of them.
+@(test)
+the_text_of_a_button_fits :: proc(t: ^testing.T) {
+	with_screen(t, proc(t: ^testing.T) {
+		b := add(engine.g.root, .TouchButton, "Button", 0)
+		b.position, b.size, b.font_size = {32, 32}, {60, 30}, 20
+		wide :: proc(b: ^engine.Node, text: string) -> (lo, hi: int) {
+			engine.set_text(&b.text, text)
+			lo, hi = SIDE, -1
+			for p, i in picture() { if p >> 8 & 255 > 100 { lo, hi = min(lo, i % SIDE), max(hi, i % SIDE) } }
+			return
+		}
+		lo, hi := wide(b, "Go")
+		testing.expectf(t, lo > 10 && hi < 54 && abs(lo + hi - 63) <= 5, "%d to %d", lo, hi)
+		size := engine.button_text(b, 52).size
+		testing.expect(t, size.y > 20)
+		lo, hi = wide(b, "A very long one")
+		testing.expectf(t, lo >= 5 && hi <= 58 && hi - lo > 40, "%d to %d", lo, hi)
+		small := engine.button_text(b, 52).size
+		testing.expectf(t, small.x <= 52 && small.y < size.y, "%v", small)
+		b.size.x = 200
+		testing.expect_value(t, engine.button_text(b, 192).size.y, size.y)
 	})
 }
 

@@ -1,0 +1,215 @@
+[Node2D] Main
+    script = "main.ks"
+    [Camera2D] Camera
+        position = Vec2(480, 270)
+    [ColorRect] Sky
+        position = Vec2(-1000, -400)
+        size = Vec2(3400, 1400)
+        color = "#a9d6ee"
+    [ColorRect] Sun
+        position = Vec2(700, 40)
+        shape = "circle"
+        size = Vec2(110, 110)
+        color = "#fff1b8"
+    [Node2D] Hills
+        [ColorRect] Hill1
+            position = Vec2(-422, 386)
+            shape = "circle"
+            size = Vec2(720, 720)
+            color = "#6fae9a"
+        [ColorRect] Hill2
+            position = Vec2(-114, 389)
+            shape = "circle"
+            size = Vec2(802, 802)
+            color = "#6fae9a"
+        [ColorRect] Hill3
+            position = Vec2(119, 381)
+            shape = "circle"
+            size = Vec2(646, 646)
+            color = "#6fae9a"
+        [ColorRect] Hill4
+            position = Vec2(467, 398)
+            shape = "circle"
+            size = Vec2(804, 804)
+            color = "#6fae9a"
+        [ColorRect] Hill5
+            position = Vec2(710, 413)
+            shape = "circle"
+            size = Vec2(630, 630)
+            color = "#6fae9a"
+        [ColorRect] Hill6
+            position = Vec2(1014, 397)
+            shape = "circle"
+            size = Vec2(874, 874)
+            color = "#6fae9a"
+        [ColorRect] Hill7
+            position = Vec2(1359, 386)
+            shape = "circle"
+            size = Vec2(688, 688)
+            color = "#6fae9a"
+        [ColorRect] Hill8
+            position = Vec2(-433, 429)
+            shape = "circle"
+            size = Vec2(654, 654)
+            color = "#4d8f7c"
+        [ColorRect] Hill9
+            position = Vec2(-108, 445)
+            shape = "circle"
+            size = Vec2(652, 652)
+            color = "#4d8f7c"
+        [ColorRect] Hill10
+            position = Vec2(61, 447)
+            shape = "circle"
+            size = Vec2(618, 618)
+            color = "#4d8f7c"
+        [ColorRect] Hill11
+            position = Vec2(370, 474)
+            shape = "circle"
+            size = Vec2(668, 668)
+            color = "#4d8f7c"
+        [ColorRect] Hill12
+            position = Vec2(551, 466)
+            shape = "circle"
+            size = Vec2(710, 710)
+            color = "#4d8f7c"
+        [ColorRect] Hill13
+            position = Vec2(875, 452)
+            shape = "circle"
+            size = Vec2(692, 692)
+            color = "#4d8f7c"
+        [ColorRect] Hill14
+            position = Vec2(1071, 439)
+            shape = "circle"
+            size = Vec2(778, 778)
+            color = "#4d8f7c"
+        [ColorRect] Hill15
+            position = Vec2(1350, 445)
+            shape = "circle"
+            size = Vec2(646, 646)
+            color = "#4d8f7c"
+        [ColorRect] Hill16
+            position = Vec2(-340, 511)
+            shape = "circle"
+            size = Vec2(484, 484)
+            color = "#35705f"
+        [ColorRect] Hill17
+            position = Vec2(-238, 494)
+            shape = "circle"
+            size = Vec2(592, 592)
+            color = "#35705f"
+        [ColorRect] Hill18
+            position = Vec2(92, 524)
+            shape = "circle"
+            size = Vec2(598, 598)
+            color = "#35705f"
+        [ColorRect] Hill19
+            position = Vec2(230, 502)
+            shape = "circle"
+            size = Vec2(700, 700)
+            color = "#35705f"
+        [ColorRect] Hill20
+            position = Vec2(504, 494)
+            shape = "circle"
+            size = Vec2(656, 656)
+            color = "#35705f"
+        [ColorRect] Hill21
+            position = Vec2(708, 486)
+            shape = "circle"
+            size = Vec2(660, 660)
+            color = "#35705f"
+        [ColorRect] Hill22
+            position = Vec2(912, 492)
+            shape = "circle"
+            size = Vec2(558, 558)
+            color = "#35705f"
+        [ColorRect] Hill23
+            position = Vec2(1105, 478)
+            shape = "circle"
+            size = Vec2(462, 462)
+            color = "#35705f"
+        [ColorRect] Hill24
+            position = Vec2(1397, 493)
+            shape = "circle"
+            size = Vec2(676, 676)
+            color = "#35705f"
+    [Label] Title
+        overlay = true
+        position = Vec2(180, 44)
+        text = "Seven stars"
+        font_size = 54
+        align = "center"
+        size = Vec2(600, 0)
+        color = "#24405c"
+    [Menu] Home
+        position = Vec2(480, 230)
+        gap = 12
+        picked_color = "#f0a63c"
+        [TouchButton] Play
+            size = Vec2(260, 56)
+            texture = "button.png"
+            texture_down = "button_down.png"
+            border = 16
+            color = "#5d7fb5"
+            text = "Play"
+            font_size = 22
+        [TouchButton] Levels
+            size = Vec2(260, 56)
+            texture = "button.png"
+            texture_down = "button_down.png"
+            border = 16
+            color = "#5d7fb5"
+            text = "Levels"
+            font_size = 22
+        [TouchButton] Quit
+            size = Vec2(260, 56)
+            texture = "button.png"
+            texture_down = "button_down.png"
+            border = 16
+            color = "#5d7fb5"
+            text = "Quit"
+            font_size = 22
+    [Menu] Levels
+        visible = false
+        position = Vec2(480, 230)
+        columns = 4
+        gap = 16
+        picked_color = "#f0a63c"
+    [Menu] Sure
+        visible = false
+        position = Vec2(480, 330)
+        columns = 2
+        gap = 20
+        alone = true
+        picked_color = "#f0a63c"
+        [ColorRect] Shade
+            position = Vec2(-480, -330)
+            size = Vec2(960, 540)
+            color = "#14243690"
+        [Sprite2D] Panel
+            position = Vec2(0, -50)
+            size = Vec2(440, 220)
+            texture = "panel.png"
+            border = 18
+            color = "#7f9cc9"
+        [Label] Question
+            position = Vec2(-200, -112)
+            text = "Leave the game?"
+            font_size = 28
+            align = "center"
+            size = Vec2(400, 0)
+        [TouchButton] Yes
+            size = Vec2(170, 56)
+            texture = "button.png"
+            texture_down = "button_down.png"
+            border = 16
+            color = "#5d7fb5"
+            text = "Yes"
+            font_size = 22
+        [TouchButton] No
+            size = Vec2(170, 56)
+            texture = "button.png"
+            texture_down = "button_down.png"
+            border = 16
+            color = "#5d7fb5"
+            text = "No"
+            font_size = 22

@@ -687,6 +687,7 @@ write_props :: proc(w: ^Writer, n, base: ^Node, depth: int, at: string) {
 		case "playing": // setting the animation starts it
 			same = n.playing == (animated ? n.animation != "" : base.playing)
 		case "frame": same ||= n.animation != "" // it is the animation that moves it
+		case "position": same ||= menu_of(n) != nil // its menu says where it is
 		case "map_offset", "map": // the text begins at the offset: one is not enough without the other
 			same = tm_same(n, base) || (p.name == "map_offset" && tm_offset(n) == base.map_offset)
 		}

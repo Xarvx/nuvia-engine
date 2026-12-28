@@ -61,6 +61,28 @@ print(enemigo.scene)                                    # "enemigos/slime.nscn"
 
 El archivo se lee una sola vez, así que crear muchas copias cuesta poco. Mientras se desarrolla, si cambia se vuelve a leer.
 
+## Lo que se queda fijo en la pantalla
+
+La `Camera2D` mueve el mundo entero. Para que algo no se mueva con ella, un marcador o una barra de vida, se le pone `overlay = true`:
+
+```
+[Node2D] Hud
+    overlay = true
+    [Label] Puntos
+        position = Vec2(16, 16)
+```
+
+Vale para él y para todo lo que tiene dentro. Su posición se mide desde la esquina de la pantalla, esté dentro de lo que esté, y se
+dibuja encima del mundo, con `z_index` para ordenar unos y otros. Los controles (`TouchButton`, `Joystick`, `Menu`) son así siempre
+(docs/INPUT.md). Sin una `Camera2D`, como en un juego en 3D, todo lo 2D está quieto y no hace falta.
+
+## Lo que no se pierde al cambiar de escena
+
+`autoload.Score = score.ks` en `project.nuvia`, o *Ajustes del proyecto ▸ Globales*, crea ese script (o esa `.nscn`) al arrancar y lo deja
+vivo aunque se cambie de escena. Cualquier script lo usa por su nombre: `Score.points += 1`, `Score.add(5)`. Se crean en el orden en que
+están escritos. El nombre lo elige cada uno, con letras, dígitos y `_`, y no puede ser uno de Nuvia (`Input`, `Game`, `Sprite2D`...).
+Ejemplo: `examples/globals`.
+
 ## En el editor
 
 - **Ponerla**: arrastra un `.nscn` desde Archivos a la vista o al árbol, o clic derecho > *Añadir a la escena abierta*.

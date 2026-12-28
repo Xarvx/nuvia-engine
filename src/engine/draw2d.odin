@@ -9,7 +9,7 @@ import SDL "vendor:sdl2"
 import stbi "vendor:stb/image"
 
 // The picture of each frame: the 3D world at the back (render_scene.odin), the 2D nodes over it, by z_index and then in the
-// order of the tree, the on-screen controls and the Konsole.
+// order of the tree, the ones that stay on the screen (`overlay` and the controls) in the same way, and the Konsole.
 
 // The one that is used: the first of the tree that is visible.
 find_camera :: proc() -> ^Node { return first_shown(.Camera_2D) }
@@ -30,47 +30,55 @@ draw_frame :: proc() {
 	}
 	middle, zoom := view_middle()
 	view := Transform2D{x = {zoom, 0}, y = {0, zoom}, o = g.view_size * 0.5 - middle * zoom}
-	render_world(view, TRANSFORM_IDENTITY) // controls are screen-space: the camera does not move them
+	render_world(view, TRANSFORM_IDENTITY) // the camera does not move what is on the screen
 	konsole_draw()
 }
 
-// Where a node is, and whether it and all that holds it are visible.
+// Where a node is, whether it and all that holds it are visible, and whether it stays on the screen.
 @(private = "file")
-Spot :: struct { t: Transform2D, shown: bool }
+Spot :: struct { t: Transform2D, shown, still: bool }
 
-// Draws the node tree with `view` (world -> screen). Used by the game and by the editor viewport.
-render_world :: proc(view: Transform2D, ui_view: Maybe(Transform2D) = nil) {
+// Draws the node tree with `view` (world -> screen), and what stays on the screen with `still`. Used by the game and by the editor viewport.
+render_world :: proc(view: Transform2D, still: Maybe(Transform2D) = nil) {
+	Round :: struct { order: [dynamic]u64, last: u64, mixed: bool } // what is drawn: its z_index, and its place in the tree
 	fonts_tidy()
+	menus_place()
 	batch_open()
 	defer batch_close()
 
 	all := lists_now().flat[:]
 	spots := make([]Spot, len(all), context.temp_allocator)
-	order := make([dynamic]u64, 0, len(all), context.temp_allocator) // what is drawn: its z_index, and its place in the tree
-	last: u64
-	sorted := true
+	rounds: [2]Round // the world, and then what is over it
+	for &r in rounds { r.order.allocator = context.temp_allocator }
 	for h, i in all {
 		n, s := h.node, &spots[i]
 		if !n.visible || (h.from >= 0 && !spots[h.from].shown) { continue }
 		s.shown = true
+		s.still = n.overlay || n.kind in KINDS_CONTROL || (h.from >= 0 && spots[h.from].still)
 		if !is_2d(n) { continue }
 		s.t = node_local_transform(n)
-		if h.from >= 0 && is_2d(all[h.from].node) { s.t = transform_mul(spots[h.from].t, s.t) }
+		if h.from >= 0 && held_flat(n) { s.t = transform_mul(spots[h.from].t, s.t) }
 		#partial switch n.kind {
 		case .Sprite2D, .AnimatedSprite2D, .TileMap:
 			if n.texture != nil { texture_look_again(n.texture) } // now: nothing that is waiting to be drawn uses the old one
 			if n.kind != .TileMap && (n.texture == nil || n.color.a <= 0) { continue }
 		case .Shape2D, .ColorRect, .Label: if n.color.a <= 0 { continue }
+		case .TouchButton, .Joystick:
+			if n.texture != nil { texture_look_again(n.texture) }
+			if n.texture2 != nil { texture_look_again(n.texture2) }
 		case: continue
 		}
+		r := &rounds[s.still ? 1 : 0]
 		key := u64(clamp(n.z_index, -1 << 31, 1 << 31 - 1) + 1 << 31) << 32 | u64(i)
-		append(&order, key)
-		sorted &&= key > last
-		last = key
+		append(&r.order, key)
+		r.mixed ||= key < r.last
+		r.last = key
 	}
-	if !sorted { slice.sort(order[:]) }
-	for key in order { i := key & (1 << 32 - 1); draw_node(all[i].node, transform_mul(view, spots[i].t)) }
-	draw_controls(ui_view.? or_else view)
+	for &r, i in rounds {
+		v := i == 0 ? view : still.? or_else view
+		if r.mixed { slice.sort(r.order[:]) }
+		for key in r.order { at := key & (1 << 32 - 1); draw_node(all[at].node, transform_mul(v, spots[at].t)) }
+	}
 }
 
 @(private = "file")
@@ -79,6 +87,8 @@ draw_node :: proc(n: ^Node, t: Transform2D) {
 	case .TileMap: tm_draw(t, n)
 	case .Shape2D: draw_outline(t, n)
 	case .Label:   draw_label(t, n)
+	case .TouchButton: draw_button(t, n)
+	case .Joystick:    draw_joystick(t, n)
 	case .ColorRect:
 		if n.outline == .Circle { // drawn as a disc
 			draw_disc(t, dir_flip(n.size * 0.5), max(n.size.x, n.size.y) * 0.5, n.color)
@@ -86,7 +96,7 @@ draw_node :: proc(n: ^Node, t: Transform2D) {
 	case .Sprite2D, .AnimatedSprite2D:
 		size := sprite_cell_size(n)
 		off := n.centered ? -size * 0.5 : (y_up() ? Vec2{0, -size.y} : {})
-		draw_quad(t, off, size, n.color, n.texture, sprite_uv(n))
+		if n.border > 0 { draw_picture(t, off, size, n.color, n.texture, n.border) } else { draw_quad(t, off, size, n.color, n.texture, sprite_uv(n)) }
 	}
 }
 
@@ -182,6 +192,34 @@ draw_quad :: proc(t: Transform2D, off, size: Vec2, c: Color, tex: ^Texture, uv :
 	v[2] = {{p[2].x, p[2].y}, col, {uv[1].x, uv[1].y}}
 	v[3] = {{p[3].x, p[3].y}, col, {uv[0].x, uv[1].y}}
 	quads_index(index, first)
+	batch_done()
+}
+
+// A whole picture, as big as it is wanted. `border`: the pixels at its four sides that do not stretch, only what is inside them does: a
+// frame or a button can be as wide as it has to, and its corners are always the same.
+draw_picture :: proc(t: Transform2D, off, size: Vec2, c: Color, tex: ^Texture, border: int) {
+	if border <= 0 || min(tex.size.x, tex.size.y) <= 0 { draw_quad(t, off, size, c, tex); return }
+	if !batch_sees_box(t, off, off + size) { return }
+	b := f32(border)
+	k := min(1, abs(size.x) / (b * 2), abs(size.y) / (b * 2)) // when there is no room for both sides they are smaller
+	places: [2][4]f32 // along x, along y
+	parts: [2][4]f32  // of the picture
+	for i in 0 ..< 2 {
+		side, part := math.copy_sign(b * k, size[i]), min(b / tex.size[i], 0.5)
+		places[i] = {0, side, size[i] - side, size[i]}
+		parts[i] = {0, part, 1 - part, 1}
+	}
+	col := draw_color(c)
+	v, index, first := batch_add(tex, 16, 54)
+	for y in 0 ..< 4 {
+		for x in 0 ..< 4 {
+			p := transform_xform(t, off + {places[0][x], places[1][y]})
+			v[y * 4 + x] = {{p.x, p.y}, col, {parts[0][x], parts[1][y]}}
+			if x == 3 || y == 3 { continue }
+			a, at := first + i32(y * 4 + x), (y * 3 + x) * 6
+			index[at], index[at + 1], index[at + 2], index[at + 3], index[at + 4], index[at + 5] = a, a + 1, a + 5, a, a + 5, a + 4
+		}
+	}
 	batch_done()
 }
 

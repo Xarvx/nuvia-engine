@@ -9,6 +9,5 @@ font.en = "font.ttf"
 font.es = "font.ttf"
 input.jump = Space, Pad A
 input.pause = P, Escape, Pad Start
-input.ui_accept = Return, Space, Pad A
 autoload.Run = run.ks
 format = 1

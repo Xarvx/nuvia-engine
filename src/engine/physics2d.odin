@@ -125,14 +125,15 @@ has_layers :: proc(n: ^Node) -> bool {
 Above :: struct {
 	parent: ^Node,
 	known:  bool,
+	out:    bool, // `overlay`: it does not matter
 	inside: bool, // `parent` is a 2D node
 	t:      Transform2D,
 }
 
 above_of :: proc(a: ^Above, n: ^Node) -> Transform2D {
-	if !a.known || a.parent != n.parent {
-		a.known, a.parent = true, n.parent
-		a.inside = n.parent != nil && is_2d(n.parent)
+	if !a.known || a.parent != n.parent || a.out != n.overlay {
+		a.known, a.parent, a.out = true, n.parent, n.overlay
+		a.inside = held_flat(n)
 		a.t = a.inside ? node_global_transform(n.parent) : TRANSFORM_IDENTITY
 	}
 	return a.t

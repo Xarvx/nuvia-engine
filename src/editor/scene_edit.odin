@@ -308,6 +308,27 @@ add_node :: proc(kind: engine.Node_Kind) {
 	if put_new(n, parent) { log_event(.Add, "Added %s under '%s'", node_label(n), parent.name) }
 }
 
+// One more button for a Menu, at its end: like the last one it has, or a new one.
+add_menu_button :: proc(m: ^Node) {
+	n: ^Node
+	#reverse for c in m.children {
+		if c.kind != .TouchButton || c.scene_path != "" { continue }
+		err: string
+		if n, err = engine.parse_scene(engine.node_to_string(c), ed.scene_path); err != "" { set_status("%s", err); return }
+		break
+	}
+	if n == nil {
+		n = engine.node_new(.TouchButton)
+		n.size = {240, 48}
+		engine.set_text(&n.name, "Option")
+	}
+	clear(&sel_multi)
+	if !put_new(n, m) { return }
+	engine.set_text(&n.text, n.name)
+	mark_changed(true)
+	log_event(.Add, "Added %s under '%s'", node_label(n), m.name)
+}
+
 delete_selected :: proc() {
 	list := sel_top_level()
 	if len(list) == 0 { if ed.selected != nil { set_status("The first node of a scene cannot be deleted") }; return }

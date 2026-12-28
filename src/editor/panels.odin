@@ -91,6 +91,7 @@ kind_icon :: proc(k: engine.Node_Kind) -> (mu.Icon, [4]u8) {
 	case .TileMap:          return IC_TILES, {120, 170, 255, 255}
 	case .TouchButton:      return IC_TOUCH, {120, 220, 160, 255}
 	case .Joystick:         return IC_STICK, {120, 220, 160, 255}
+	case .Menu:             return IC_MENU, {120, 220, 160, 255}
 	case .Node3D:           return IC_MOVE, {190, 160, 255, 255}
 	case .Mesh3D:           return IC_CUBE, {190, 160, 255, 255}
 	case .Walker3D:         return IC_WALKER, {120, 220, 160, 255}
@@ -109,7 +110,7 @@ NODE_MENU :: [?]struct{ title: string, kinds: []engine.Node_Kind }{
 	{"Visual", {.Sprite2D, .AnimatedSprite2D, .ColorRect, .Label, .TileMap, .Camera2D}},
 	{"Physics", {.Shape2D, .Walker2D, .Zone2D, .Joint2D}},
 	{"3D", {.Node3D, .Mesh3D, .Walker3D, .Zone3D, .Joint3D, .Camera3D, .Sun3D, .Lamp3D, .Sky3D}},
-	{"Touch controls", {.TouchButton, .Joystick}},
+	{"Controls", {.TouchButton, .Joystick, .Menu}},
 }
 
 // ---------------- top bar ----------------

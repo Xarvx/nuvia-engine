@@ -45,6 +45,8 @@ SCRIPT_FILES  := []string{".ks"}
 @(private = "file") is_moving :: proc(n: ^Node) -> bool { return n.body == .Dynamic || n.body == .Kinematic }
 @(private = "file") animated  :: proc(n: ^Node) -> bool { return n.animation != "" }
 @(private = "file") still     :: proc(n: ^Node) -> bool { return n.animation == "" }
+@(private = "file") in_menu   :: proc(n: ^Node) -> bool { return engine.menu_of(n) != nil }
+@(private = "file") pictured  :: proc(n: ^Node) -> bool { return n.texture != nil || n.texture2 != nil }
 @(private = "file") has_clips :: proc(n: ^Node) -> bool { return n.animation != "" || len(engine.mesh_clips(n.model)) > 0 }
 
 INSPECTOR := []Section{
@@ -55,10 +57,12 @@ INSPECTOR := []Section{
 		{label = "While paused", prop = "while_paused"},
 	}},
 	{title = "Transform", kinds = engine.KINDS_2D, rows = {
-		{label = "Position", prop = "position", step = 1, format = "%.1f"},
+		{label = "Position", prop = "position", step = 1, format = "%.1f", only = proc(n: ^Node) -> bool { return !in_menu(n) }},
+		{label = "Its Menu puts it in its place", only = in_menu},
 		{label = "Rotation", prop = "rotation", step = 0.5, format = "%.1f deg"},
 		{label = "Scale", prop = "scale", step = 0.01, format = "%.2f"},
 		{label = "Z index", prop = "z_index", step = 0.1, format = "%.0f"},
+		{label = "Overlay", prop = "overlay"},
 	}},
 	{title = "Transform 3D", kinds = engine.KINDS_3D, rows = {
 		{label = "Position", prop = "position", step = 0.05, format = "%.2f"},
@@ -70,6 +74,7 @@ INSPECTOR := []Section{
 	{kinds = {.Sprite2D}, rows = {
 		{label = "Texture", prop = "texture", files = PICTURE_FILES, choose = "Choose an image"},
 		{label = "Size", prop = "size", step = 1, format = "%.1f"},
+		{label = "Border", prop = "border", step = 0.2, format = "%.0f", only = pictured},
 		{label = "Centered", prop = "centered"},
 		{label = "Modulate", prop = "modulate"},
 	}},
@@ -132,8 +137,13 @@ INSPECTOR := []Section{
 	{kinds = {.TouchButton}, rows = {
 		{label = "Text", prop = "text", live = true},
 		{label = "Action", prop = "action"},
+		{label = "Enabled", prop = "enabled"},
 		{label = "Size", prop = "size", step = 1, format = "%.0f"},
+		{label = "Texture", prop = "texture", files = PICTURE_FILES, choose = "Choose an image"},
+		{label = "Texture down", prop = "texture_down", files = PICTURE_FILES, choose = "Choose an image", only = pictured},
+		{label = "Border", prop = "border", step = 0.2, format = "%.0f", only = pictured},
 		{label = "Color", prop = "color"},
+		{label = "Text color", prop = "text_color"},
 		{label = "Font", prop = "font", files = FONT_FILES, choose = "Choose a font"},
 		{label = "Font size", prop = "font_size", step = 0.2, format = "%.0f"},
 		{label = "Translate", prop = "translate"},
@@ -142,9 +152,22 @@ INSPECTOR := []Section{
 	{kinds = {.Joystick}, rows = {
 		{label = "Actions", prop = "action"},
 		{label = "Actions: left,right,up,down"},
+		{label = "Enabled", prop = "enabled"},
 		{label = "Radius", prop = "radius", step = 0.5, format = "%.0f"},
 		{label = "Deadzone", prop = "deadzone", step = 0.01, format = "%.2f"},
+		{label = "Area", prop = "area", step = 1, format = "%.0f"},
+		{label = "It comes to a finger that lands in its area. With 0 it stays in its place."},
+		{label = "Texture", prop = "texture", files = PICTURE_FILES, choose = "Choose an image"},
+		{label = "Stick texture", prop = "texture_stick", files = PICTURE_FILES, choose = "Choose an image"},
 		{label = "Color", prop = "color"},
+	}},
+	{kinds = {.Menu}, rows = {
+		{label = "Columns", prop = "columns", step = 0.05, format = "%.0f"},
+		{label = "Gap", prop = "gap", step = 0.5, format = "%.0f"},
+		{label = "Picked color", prop = "picked_color"},
+		{label = "Alone", prop = "alone"},
+		{label = "Alone: while it is seen, what is under it cannot be touched"},
+		{draw = menu_rows},
 	}},
 
 	{kinds = {.Mesh3D}, rows = {
@@ -873,6 +896,13 @@ link :: proc(ctx: ^mu.Context, text, tip: string) -> bool {
 @(private = "file")
 polygon_note :: proc(ctx: ^mu.Context, n: ^Node) {
 	note(ctx, fmt.tprintf(T("%d points. Drag them in the view; Ctrl+click an edge to add one, or a point to remove it."), len(n.points)))
+}
+
+@(private = "file")
+menu_rows :: proc(ctx: ^mu.Context, n: ^Node) {
+	mu.layout_row(ctx, {LABEL_W, -1}, 0)
+	mu.layout_next(ctx)
+	if .SUBMIT in mu.button(ctx, T("Add a button")) { add_menu_button(n) }
 }
 
 @(private = "file")

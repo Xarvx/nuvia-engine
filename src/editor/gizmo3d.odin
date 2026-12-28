@@ -102,7 +102,8 @@ g3_update :: proc(v: ^engine.View, at: Vec2) {
 		now, ok := around_axis(from, way, grip.chosen.place, g3.way)
 		if !ok { return }
 		by := now - g3.from
-		if ed.shift_down { by = math.round(by / (math.PI / 12)) * (math.PI / 12) }
+		step: f32 = ed.shift_down ? math.PI / 12 : math.PI / 1800 // 15 degrees, or a tenth of one
+		by = math.round(by / step) * step
 		grip_turn_around(g3.way, by)
 		return
 	}
@@ -110,7 +111,8 @@ g3_update :: proc(v: ^engine.View, at: Vec2) {
 	if !ok { return }
 	by := now - g3.from
 	if ed.tool == .Scale { grip_scale(1 + by / g3.len, {g3.axis}, ed.ctrl_down); return }
-	if ed.ctrl_down { by = math.round(by / 0.5) * 0.5 }
+	step := ed.ctrl_down ? 0.5 : math.pow(10, math.floor(math.log10(max(g3.len, 0.001)))) / 100 // about a hundredth of its arrow
+	by = math.round(by / step) * step
 	grip_move(g3.way * by)
 }
 

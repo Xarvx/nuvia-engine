@@ -508,17 +508,6 @@ zh = 物理
 zh-TW = 物理
 ko = 물리
 
-[Touch controls]
-es = Controles táctiles
-pt = Controles de toque
-fr = Commandes tactiles
-de = Touch-Steuerung
-ru = Сенсорное управление
-ja = タッチ操作
-zh = 触控
-zh-TW = 觸控
-ko = 터치 컨트롤
-
 [File]
 es = Archivo
 pt = Arquivo
@@ -3367,28 +3356,6 @@ ja = 環境光とお好みで霧を備えたグラデーションの空。
 zh = 带环境光和可选雾效的渐变天空。
 zh-TW = 帶環境光和可選霧效的漸變天空。
 ko = 환경광과 선택적 안개가 있는 그라데이션 하늘.
-
-[An on-screen button for phones. It triggers an input action like a keyboard key.]
-es = Un botón en pantalla para móviles. Activa una acción de entrada como una tecla del teclado.
-pt = Um botão na tela para celulares. Dispara uma ação de entrada como uma tecla do teclado.
-fr = Un bouton à l'écran pour téléphones. Déclenche une action d'entrée comme une touche du clavier.
-de = Eine Bildschirmtaste für Handys. Löst eine Eingabeaktion aus wie eine Tastaturtaste.
-ru = Экранная кнопка для телефонов. Вызывает действие ввода, как клавиша на клавиатуре.
-ja = スマートフォン用の画面上のボタン。キーボードのキーのように入力アクションを発生させます。
-zh = 手机上的屏幕按钮。像键盘按键一样触发输入动作。
-zh-TW = 手機上的螢幕按鈕。像鍵盤按鍵一樣觸發輸入動作。
-ko = 휴대폰용 화면 버튼. 키보드 키처럼 입력 액션을 발생시킵니다.
-
-[A virtual joystick for phones. It drives four input actions (left/right/up/down).]
-es = Un joystick virtual para móviles. Maneja cuatro acciones de entrada (izquierda/derecha/arriba/abajo).
-pt = Um joystick virtual para celulares. Controla quatro ações de entrada (esquerda/direita/cima/baixo).
-fr = Un joystick virtuel pour téléphones. Pilote quatre actions d'entrée (gauche/droite/haut/bas).
-de = Ein virtueller Joystick für Handys. Steuert vier Eingabeaktionen (links/rechts/oben/unten).
-ru = Виртуальный джойстик для телефонов. Управляет четырьмя действиями ввода (влево/вправо/вверх/вниз).
-ja = スマートフォン用の仮想ジョイスティック。4 つの入力アクション（左/右/上/下）を操作します。
-zh = 手机上的虚拟摇杆。驱动四个输入动作（左/右/上/下）。
-zh-TW = 手機上的虛擬搖桿。驅動四個輸入動作（左/右/上/下）。
-ko = 휴대폰용 가상 조이스틱. 입력 액션 네 개(왼쪽/오른쪽/위/아래)를 조작합니다.
 
 [Search everywhere...]
 es = Buscar en todo...
@@ -7811,3 +7778,212 @@ ja = 物理は毎秒60ステップで進みます。より速い画面では、�
 zh = 物理每秒计算 60 步。在刷新率更高的屏幕上，它移动的东西在两步之间的途中也会显示出来。
 zh-TW = 物理每秒計算 60 步。在更新率更高的螢幕上，它移動的東西在兩步之間的途中也會顯示出來。
 ko = 물리는 초당 60단계로 진행됩니다. 더 빠른 화면에서는 물리가 움직이는 것이 두 단계 사이를 지나는 모습도 보입니다.
+
+[Controls]
+es = Controles
+pt = Controles
+fr = Commandes
+de = Steuerung
+ru = Управление
+ja = コントロール
+zh = 控件
+zh-TW = 控制項
+ko = 컨트롤
+
+[A button on the screen, for a finger or the mouse, with a text or a picture. It presses an input action, as a key does.]
+es = Un botón en la pantalla, para un dedo o el ratón, con un texto o una imagen. Pulsa una acción de entrada, como hace una tecla.
+pt = Um botão na tela, para um dedo ou o mouse, com um texto ou uma imagem. Aciona uma ação de entrada, como faz uma tecla.
+fr = Un bouton à l'écran, pour un doigt ou la souris, avec un texte ou une image. Il déclenche une action d'entrée, comme une touche.
+de = Eine Schaltfläche auf dem Bildschirm, für Finger oder Maus, mit Text oder Bild. Sie löst eine Eingabeaktion aus, wie eine Taste.
+ru = Кнопка на экране для пальца или мыши, с текстом или картинкой. Вызывает действие ввода, как клавиша.
+ja = 画面上のボタン。指でもマウスでも押せて、文字や画像を付けられます。キーのように入力アクションを発生させます。
+zh = 屏幕上的按钮，用手指或鼠标按下，可以带文字或图片。像按键一样触发输入动作。
+zh-TW = 螢幕上的按鈕，用手指或滑鼠按下，可以帶文字或圖片。像按鍵一樣觸發輸入動作。
+ko = 화면 위의 버튼. 손가락이나 마우스로 누르고, 글자나 그림을 넣을 수 있습니다. 키처럼 입력 액션을 발생시킵니다.
+
+[A stick on the screen, for phones. It drives four input actions (left, right, up, down).]
+es = Un joystick en la pantalla, para móviles. Maneja cuatro acciones de entrada (izquierda, derecha, arriba, abajo).
+pt = Um joystick na tela, para celulares. Controla quatro ações de entrada (esquerda, direita, cima, baixo).
+fr = Un joystick à l'écran, pour téléphones. Il pilote quatre actions d'entrée (gauche, droite, haut, bas).
+de = Ein Joystick auf dem Bildschirm, für Handys. Er steuert vier Eingabeaktionen (links, rechts, oben, unten).
+ru = Джойстик на экране, для телефонов. Управляет четырьмя действиями ввода (влево, вправо, вверх, вниз).
+ja = 画面上のジョイスティック。スマートフォン用。4 つの入力アクション（左、右、上、下）を操作します。
+zh = 屏幕上的摇杆，用于手机。驱动四个输入动作（左、右、上、下）。
+zh-TW = 螢幕上的搖桿，用於手機。驅動四個輸入動作（左、右、上、下）。
+ko = 화면 위의 조이스틱. 휴대폰용입니다. 입력 액션 네 개(왼쪽, 오른쪽, 위, 아래)를 조작합니다.
+
+[Puts the buttons inside it in a column, or in several, and lets the player choose one with the arrows, a gamepad, a finger or the mouse.]
+es = Pone los botones que tiene dentro en una columna, o en varias, y deja que el jugador elija uno con las flechas, un mando, un dedo o el ratón.
+pt = Põe os botões que tem dentro em uma coluna, ou em várias, e deixa o jogador escolher um com as setas, um controle, um dedo ou o mouse.
+fr = Dispose les boutons qu'il contient en une colonne, ou plusieurs, et laisse le joueur en choisir un avec les flèches, une manette, un doigt ou la souris.
+de = Ordnet die Schaltflächen darin in einer oder mehreren Spalten an und lässt den Spieler eine wählen: mit Pfeiltasten, Gamepad, Finger oder Maus.
+ru = Расставляет кнопки внутри себя в один или несколько столбцов и даёт игроку выбрать одну: стрелками, геймпадом, пальцем или мышью.
+ja = 中にあるボタンを 1 列または複数列に並べ、矢印キー、ゲームパッド、指、マウスで 1 つ選べるようにします。
+zh = 把里面的按钮排成一列或多列，玩家可用方向键、手柄、手指或鼠标选择其中一个。
+zh-TW = 把裡面的按鈕排成一欄或多欄，玩家可用方向鍵、手把、手指或滑鼠選擇其中一個。
+ko = 안에 있는 버튼들을 한 열이나 여러 열로 놓고, 플레이어가 화살표 키, 게임패드, 손가락, 마우스로 하나를 고르게 합니다.
+
+[Its Menu puts it in its place]
+es = Su Menu lo pone en su sitio
+pt = O seu Menu o põe no lugar
+fr = Son Menu le met à sa place
+de = Sein Menu gibt ihm seinen Platz
+ru = На место его ставит его Menu
+ja = 位置は親の Menu が決めます
+zh = 位置由它的 Menu 决定
+zh-TW = 位置由它的 Menu 決定
+ko = 위치는 이 버튼의 Menu가 정합니다
+
+[Border]
+es = Borde
+pt = Borda
+fr = Bordure
+de = Rand
+ru = Рамка
+ja = 縁
+zh = 边框
+zh-TW = 邊框
+ko = 테두리
+
+[Enabled]
+es = Activo
+pt = Ativo
+fr = Actif
+de = Aktiv
+ru = Включено
+ja = 有効
+zh = 启用
+zh-TW = 啟用
+ko = 사용 가능
+
+[Texture down]
+es = Textura pulsado
+pt = Textura pressionado
+fr = Texture enfoncé
+de = Textur gedrückt
+ru = Текстура при нажатии
+ja = 押下時テクスチャ
+zh = 按下时纹理
+zh-TW = 按下時紋理
+ko = 눌린 텍스처
+
+[Text color]
+es = Color del texto
+pt = Cor do texto
+fr = Couleur du texte
+de = Textfarbe
+ru = Цвет текста
+ja = 文字の色
+zh = 文字颜色
+zh-TW = 文字顏色
+ko = 글자 색
+
+[Area]
+es = Área
+pt = Área
+fr = Zone
+de = Bereich
+ru = Область
+ja = 範囲
+zh = 区域
+zh-TW = 區域
+ko = 영역
+
+[It comes to a finger that lands in its area. With 0 it stays in its place.]
+es = Acude al dedo que se apoya en su área. Con 0 se queda en su sitio.
+pt = Vai até o dedo que toca na sua área. Com 0 fica no seu lugar.
+fr = Il vient au doigt qui se pose dans sa zone. Avec 0 il reste à sa place.
+de = Er kommt zu dem Finger, der seinen Bereich berührt. Mit 0 bleibt er an seinem Platz.
+ru = Он приходит к пальцу, который коснулся его области. С 0 остаётся на месте.
+ja = 範囲内に触れた指の所へ移動します。0 ならその場にとどまります。
+zh = 手指落在其区域内时，它会移到手指处。为 0 时留在原位。
+zh-TW = 手指落在其區域內時，它會移到手指處。為 0 時留在原位。
+ko = 영역 안에 손가락이 닿으면 그곳으로 옵니다. 0이면 제자리에 있습니다.
+
+[Stick texture]
+es = Textura palanca
+pt = Textura alavanca
+fr = Texture du stick
+de = Stick-Textur
+ru = Текстура стика
+ja = スティック画像
+zh = 摇杆纹理
+zh-TW = 搖桿紋理
+ko = 스틱 텍스처
+
+[Columns]
+es = Columnas
+pt = Colunas
+fr = Colonnes
+de = Spalten
+ru = Столбцы
+ja = 列数
+zh = 列数
+zh-TW = 欄數
+ko = 열 수
+
+[Gap]
+es = Separación
+pt = Espaço
+fr = Écart
+de = Abstand
+ru = Промежуток
+ja = 間隔
+zh = 间距
+zh-TW = 間距
+ko = 간격
+
+[Picked color]
+es = Color elegido
+pt = Cor escolhido
+fr = Couleur choisi
+de = Farbe gewählt
+ru = Цвет выбранной
+ja = 選択色
+zh = 选中颜色
+zh-TW = 選中顏色
+ko = 선택 색
+
+[Alone]
+es = Solo él
+pt = Só ele
+fr = Lui seul
+de = Allein
+ru = Только он
+ja = 単独
+zh = 独占
+zh-TW = 獨占
+ko = 단독
+
+[Alone: while it is seen, what is under it cannot be touched]
+es = Solo él: mientras se ve, no se puede tocar lo que tiene debajo
+pt = Só ele: enquanto é visto, não se pode tocar no que está embaixo
+fr = Lui seul : tant qu'il est visible, on ne peut pas toucher ce qui est dessous
+de = Allein: solange es zu sehen ist, lässt sich nichts darunter berühren
+ru = Только он: пока он виден, то, что под ним, нельзя нажать
+ja = 単独：表示中は、下にあるものに触れられません
+zh = 独占：显示时，下面的东西不能被触碰
+zh-TW = 獨占：顯示時，下面的東西不能被觸碰
+ko = 단독: 보이는 동안에는 아래에 있는 것을 만질 수 없습니다
+
+[Add a button]
+es = Añadir un botón
+pt = Adicionar um botão
+fr = Ajouter un bouton
+de = Schaltfläche hinzufügen
+ru = Добавить кнопку
+ja = ボタンを追加
+zh = 添加按钮
+zh-TW = 新增按鈕
+ko = 버튼 추가
+
+[Overlay]
+es = Fijo en pantalla
+pt = Fixo na tela
+fr = Fixé à l’écran
+de = Fest im Bild
+ru = На экране
+ja = 画面に固定
+zh = 固定在屏幕
+zh-TW = 固定在螢幕
+ko = 화면에 고정

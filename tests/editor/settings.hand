@@ -67,13 +67,13 @@ click ui_left+430,0
 expect screen Press a button...
 key Escape
 wait 2
-expect screen Left, A, Escape
+expect screen Left, A, Pad Left, Pad LStick Left, Escape
 click Apply
 wait 2
-expect file:project.nuvia input.ui_left = Left, A, Escape
+expect file:project.nuvia input.ui_left = Left, A, Pad Left, Pad LStick Left, Escape
 expect file:project.nuvia input.action1
 # what is not a key is said, with the one that was meant
-click "Left, A, Escape"
+click "Left, A, Pad Left, Pad LStick Left, Escape"
 key ctrl+a
 text Lefft
 click Apply
@@ -83,7 +83,7 @@ expect screen 'Lefft' is not a key name (action ui_left)
 key Escape
 wait 2
 expect not screen INPUT ACTIONS
-expect file:project.nuvia input.ui_left = Left, A, Escape
+expect file:project.nuvia input.ui_left = Left, A, Pad Left, Pad LStick Left, Escape
 # what another program writes there is noticed, and what the editor saves does not undo it
 write project.nuvia name = "From outside"\nmain_scene = "main.nscn"\nwidth = 700\nheight = 500\nmine = 1\n
 wait 2s

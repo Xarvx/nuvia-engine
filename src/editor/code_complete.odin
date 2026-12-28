@@ -342,7 +342,7 @@ offer_texts :: proc(o: ^Offer, s: Scope, line: string, pieces: []Piece) {
 	case name == "ease" || (name == "tween" && arg == 4): offer_names(o, ..engine.ease_names(), icon = IC_SLIDERS)
 	case name == "tr" || name == "tr_n": for key in engine.i18n.merged { offer(o, {name = key, icon = IC_GLOBE, tint = C_TEXT_DIM}) }
 	case target == "script": files(o, .Script)
-	case target == "texture": files(o, .Picture)
+	case target == "texture" || target == "texture_down" || target == "texture_stick": files(o, .Picture)
 	case target == "model": files(o, .Model)
 	case target == "font": files(o, .Font)
 	case target != "": // a property that is one of a few names

@@ -50,32 +50,35 @@
     [Sprite2D] Logo
         position = Vec2(900, 150)
         texture = "logo.png"
-    [Node2D] Panel
+    [Menu] Panel
         script = "panel.ks"
         position = Vec2(900, 300)
+        gap = 14
+        picked_color = "#e0a040"
         [TouchButton] Continue
             size = Vec2(360, 58)
+            color = "#5a628f"
             text = "menu.continue"
             font_size = 28
         [TouchButton] New
-            position = Vec2(0, 72)
             size = Vec2(360, 58)
+            color = "#5a628f"
             text = "menu.new"
             font_size = 28
         [TouchButton] Sound
-            position = Vec2(0, 144)
             size = Vec2(360, 58)
+            color = "#5a628f"
             text = "menu.sound"
             font_size = 28
         [TouchButton] Language
-            position = Vec2(0, 216)
             size = Vec2(360, 58)
+            color = "#5a628f"
             text = "English"
             translate = false
             font_size = 28
         [TouchButton] Quit
-            position = Vec2(0, 288)
             size = Vec2(360, 58)
+            color = "#5a628f"
             text = "menu.quit"
             font_size = 28
     [Label] Best

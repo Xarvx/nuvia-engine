@@ -14,7 +14,7 @@ Motor de videojuegos **2D y 3D** (el 3D acaba de nacer) escrito en [Odin](https:
 - **Física 2D** con Box2D (ejemplos `physics2d` y `slopes`) (`ColorRect`/`Sprite2D` con `body`, tiles, rampas, rebotes): [docs/PHYSICS.md](docs/PHYSICS.md).
 - **Física 3D** con Jolt: `Mesh3D` con `body`, `Walker3D`, `Zone3D`, `Joint3D`, capas, `Physics3D.raycast`: [docs/PHYSICS3D.md](docs/PHYSICS3D.md).
 - **Editor visual** en diez idiomas (árbol, vistas 2D y 3D, inspector, editor de código, depurador, pintura de `TileMap`): [docs/EDITOR.md](docs/EDITOR.md).
-- **Táctil**: multitouch y mando virtual (`Joystick`, `TouchButton`): [docs/INPUT.md](docs/INPUT.md).
+- **Entrada**: teclado, ratón, mandos y varios dedos; botones y joystick en la pantalla, y menús que se manejan con todo ello (`TouchButton`, `Joystick`, `Menu`): [docs/INPUT.md](docs/INPUT.md).
 - **Exportación** por plantillas + pack `.npk`; APK de Android generado sin Gradle.
 
 ## Empezar

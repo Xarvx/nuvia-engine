@@ -21,6 +21,7 @@ Node_Kind :: enum {
 	TileMap,
 	TouchButton,
 	Joystick,
+	Menu,
 	Node3D,
 	Mesh3D,
 	Camera3D,
@@ -37,7 +38,7 @@ NODE_KIND_NAMES := [Node_Kind]string{
 	.Node = "Node", .Node2D = "Node2D", .Sprite2D = "Sprite2D",
 	.ColorRect = "ColorRect", .Camera2D = "Camera2D", .Label = "Label",
 	.Shape2D = "Shape2D", .Walker2D = "Walker2D", .Zone2D = "Zone2D", .AnimatedSprite2D = "AnimatedSprite2D",
-	.TileMap = "TileMap", .TouchButton = "TouchButton", .Joystick = "Joystick",
+	.TileMap = "TileMap", .TouchButton = "TouchButton", .Joystick = "Joystick", .Menu = "Menu",
 	.Node3D = "Node3D", .Mesh3D = "Mesh3D", .Camera3D = "Camera3D", .Sun3D = "Sun3D", .Lamp3D = "Lamp3D", .Sky3D = "Sky3D", .Walker3D = "Walker3D", .Zone3D = "Zone3D",
 	.Joint2D = "Joint2D", .Joint3D = "Joint3D",
 }
@@ -65,6 +66,10 @@ kind_hint :: proc(name: string) -> string {
 	case "CollisionShape2D", "CollisionPolygon2D": return "Shape2D (or the shape of the body itself)"
 	case "StaticBody2D", "RigidBody2D": return "Shape2D, ColorRect or Sprite2D with a 'body'"
 	case "StaticBody3D", "RigidBody3D", "MeshInstance3D", "CollisionShape3D": return "Mesh3D (with a 'body' if it is solid)"
+	case "Button", "TextureButton", "TouchScreenButton": return "TouchButton"
+	case "VBoxContainer", "HBoxContainer", "GridContainer", "ItemList", "PopupMenu": return "Menu (with a TouchButton for each option)"
+	case "NinePatchRect", "TextureRect", "Panel", "PanelContainer": return "Sprite2D (with a 'border' that does not stretch)"
+	case "CanvasLayer", "Control": return "Node2D (with overlay = true: the camera does not move it)"
 	}
 	return ""
 }
@@ -147,6 +152,8 @@ Node :: struct {
 	map_offset:  Vec2,         // cell of the first row/column of the `map` string (load-time only)
 
 	// TouchButton / Joystick: screen-space virtual controls (touch_controls.odin). Position = centre.
+	texture2: ^Texture,        // TouchButton: its picture while it is down. Joystick: the one of the stick
+	border:   int,             // TouchButton, Sprite2D: pixels at the sides of its picture that do not stretch
 	action:   string,          // TouchButton: action it presses. Joystick: "left,right,up,down" action names
 	radius:   f32,             // Joystick
 	deadzone: f32,             // Joystick: 0..0.95
@@ -154,6 +161,16 @@ Node :: struct {
 	ctl_ptr:  int,             // runtime: that pointer (touch slot, -1 = mouse)
 	ctl_down: bool,            // runtime: pressed
 	stick:    Vec2,            // runtime: Joystick output, length 0..1
+	area:     Vec2,            // Joystick: it comes to a finger that lands in this box around it
+	ctl_at:   Vec2,            // runtime: how far from its place it has come
+	enabled:  bool,            // TouchButton, Joystick: it can be used
+	overlay:  bool,            // 2D: it is seen over the world, in its place of the screen
+
+	// Menu (menu.odin)
+	columns:  int,
+	gap:      f32,             // pixels between its buttons
+	alone:    bool,            // while it is seen, nothing that is under it can be touched
+	picked:   ^Node,           // the button that was picked last: menu_picked() says which one is now
 
 	// 3D (render3d.odin). Angles in DEGREES, +Y up, forward = -Z.
 	pos3, rot3, scale3: Vec3,  // Node3D transform (all 3D kinds)
@@ -171,7 +188,7 @@ Node :: struct {
 	glow:      f32,            // Mesh3D: light of its own (it does not light other things)
 	fov:       f32,            // Camera3D: vertical field of view
 	near_clip, far_clip: f32,  // Camera3D
-	color2:    Color,          // Sky3D: horizon colour (colour = zenith)
+	color2:    Color,          // Sky3D: horizon colour (colour = zenith). TouchButton: the one of its text
 	energy:    f32,            // Sun3D / Lamp3D: light strength (Lamp3D range = `radius`). Sky3D: ambient strength
 	fog:       f32,            // Sky3D: fog density towards the horizon colour
 	shadow, shadow_range: f32, // Sun3D, Lamp3D: how dark shadows are (0 = none). Sun3D: how far from the camera they reach
@@ -223,7 +240,9 @@ node_init_defaults :: proc(n: ^Node, kind: Node_Kind) {
 	n.centered = true
 	n.font_size = 16
 	if kind == .Shape2D || kind == .Zone2D { n.size = {32, 32} }
-	if kind == .TouchButton { n.size = {48, 48} }
+	if kind == .TouchButton || kind == .Joystick { n.enabled = true }
+	if kind == .TouchButton { n.size, n.color2 = {48, 48}, {1, 1, 1, 1} }
+	if kind == .Menu { n.columns, n.gap, n.color = 1, 12, {1, 0.69, 0.25, 1} }
 	n.radius, n.deadzone = 48, 0.2
 	if kind == .Joystick { n.action = JOYSTICK_DEFAULT_ACTIONS } // literal: node_new replaces it with a heap copy
 	n.hframes, n.vframes, n.fps, n.loop_anim = 1, 1, 10, true
@@ -499,12 +518,15 @@ local_flip :: proc(p: Vec2, under_2d: bool) -> Vec2 {
 }
 
 node_local_transform :: proc(n: ^Node) -> Transform2D {
-	if y_up() { return transform_from(local_flip(n.position, n.parent != nil && is_2d(n.parent)), -n.rotation * DEG, n.scale) }
+	if y_up() { return transform_from(local_flip(n.position, held_flat(n)), -n.rotation * DEG, n.scale) }
 	return transform_from(n.position, n.rotation * DEG, n.scale)
 }
 
 node_global_transform :: proc(n: ^Node) -> Transform2D {
 	t := node_local_transform(n)
-	if n.parent != nil && is_2d(n.parent) { t = transform_mul(node_global_transform(n.parent), t) }
+	if held_flat(n) { t = transform_mul(node_global_transform(n.parent), t) }
 	return t
 }
+
+// Is its place measured from its parent? With `overlay` it is measured from the corner of the screen, whatever it is in.
+held_flat :: proc(n: ^Node) -> bool { return n.parent != nil && is_2d(n.parent) && !n.overlay }

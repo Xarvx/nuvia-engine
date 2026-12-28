@@ -38,12 +38,15 @@ Input_State :: struct {
 	mouse_prev:  bool,
 	mouse_fresh: bool, // went down since the last poll
 	mouse_lift:  bool, // ... and up again too: the release waits for the next frame (see mouse_button)
+	mouse_taken, mouse_taken_prev: bool, // a control has that click: for the game the button is not down
 	mouse_mode:  Mouse_Mode,
 	virt_now:   [dynamic]Virt_Action, // actions held by on-screen controls this frame
 	virt_prev:  [dynamic]Virt_Action,
 	touches:    [MAX_TOUCHES]Touch,
+	keys_used:  Key_Table, // the ones that a Menu has taken: until they go up they are not down for anybody else
 	codes:      map[string]SDL.Scancode, // names of keys that a script has asked for
 	asked:      map[string]bool,         // the same with the actions
+	esc_heard:  int, // frames that it still counts that somebody has looked at Esc (phone_back)
 }
 
 MAX_TOUCHES :: 10
@@ -57,18 +60,19 @@ Touch :: struct {
 	pressed:  bool, // went down since the last poll
 	released: bool, // went up since the last poll
 	lift:     bool, // went down AND up since the last poll: the release waits for the next frame
+	taken:    bool, // a control has it
 }
 
 // ---------------- actions ----------------
 
 Action_Binding :: struct { name: string, keys: []SDL.Scancode, own: bool }
 DEFAULT_ACTIONS :: [?]Action_Binding{
-	{"ui_left",   {.LEFT, .A}, false},
-	{"ui_right",  {.RIGHT, .D}, false},
-	{"ui_up",     {.UP, .W}, false},
-	{"ui_down",   {.DOWN, .S}, false},
-	{"ui_accept", {.RETURN, .SPACE}, false},
-	{"ui_cancel", {.ESCAPE}, false},
+	{"ui_left",   {.LEFT, .A, SDL.Scancode(PSEUDO_PAD + 13), SDL.Scancode(PSEUDO_AXIS + 0)}, false},  // Pad Left, Pad LStick Left
+	{"ui_right",  {.RIGHT, .D, SDL.Scancode(PSEUDO_PAD + 14), SDL.Scancode(PSEUDO_AXIS + 1)}, false},
+	{"ui_up",     {.UP, .W, SDL.Scancode(PSEUDO_PAD + 11), SDL.Scancode(PSEUDO_AXIS + 2)}, false},
+	{"ui_down",   {.DOWN, .S, SDL.Scancode(PSEUDO_PAD + 12), SDL.Scancode(PSEUDO_AXIS + 3)}, false},
+	{"ui_accept", {.RETURN, .SPACE, SDL.Scancode(PSEUDO_PAD + 0)}, false}, // Pad A
+	{"ui_cancel", {.ESCAPE, SDL.Scancode(PSEUDO_PAD + 1)}, false},         // Pad B
 }
 
 actions: [dynamic]Action_Binding
@@ -136,11 +140,14 @@ action_state_keys :: proc(name: string, before: bool) -> bool {
 	tap := in_.in_physics && !before
 	for a in actions {
 		if a.name != name { continue }
-		for k in a.keys { if table[k] || tap && in_.phys_keys_tap[k] { return true } }
+		for k in a.keys {
+			if k == .ESCAPE { in_.esc_heard = ESC_HEARD }
+			if table[k] || tap && in_.phys_keys_tap[k] { return true }
+		}
 	}
 	if name == "click" {
-		if before { return in_.in_physics ? in_.phys_mouse_prev : in_.mouse_prev }
-		return in_.mouse_down || tap && in_.phys_mouse_tap
+		if before { return in_.in_physics ? in_.phys_mouse_prev : in_.mouse_prev && !in_.mouse_taken_prev }
+		return in_.mouse_down && !in_.mouse_taken || tap && in_.phys_mouse_tap
 	}
 	return false
 }
@@ -161,7 +168,10 @@ action_strength :: proc(name: string) -> f32 {
 // ---------------- keys ----------------
 
 // A key, or a button of the mouse or of a gamepad: is it down?
-code_down :: proc(sc: SDL.Scancode) -> bool { return g.input.keys_now[sc] || g.input.in_physics && g.input.phys_keys_tap[sc] }
+code_down :: proc(sc: SDL.Scancode) -> bool {
+	if sc == .ESCAPE { g.input.esc_heard = ESC_HEARD }
+	return g.input.keys_now[sc] || g.input.in_physics && g.input.phys_keys_tap[sc]
+}
 
 key_down :: proc(name: string) -> bool {
 	sc, known := g.input.codes[name]
@@ -223,8 +233,9 @@ mouse_button :: proc(down: bool) {
 
 // Start of a frame, before its events: this frame's state becomes "previous" and delayed releases are applied.
 input_begin_frame :: proc() {
-	g.input.mouse_prev = g.input.mouse_down
+	g.input.mouse_prev, g.input.mouse_taken_prev = g.input.mouse_down, g.input.mouse_taken
 	if g.input.mouse_lift { g.input.mouse_down = false }
+	g.input.mouse_taken &&= g.input.mouse_down
 	g.input.mouse_fresh, g.input.mouse_lift = false, false
 	g.input.mouse_delta = {}
 	for &t in g.input.touches {
@@ -253,10 +264,27 @@ input_finger :: proc(kind: SDL.EventType, id: i64, nx, ny: f32) {
 	}
 }
 
+// ---------------- the Back button of a phone ----------------
+
+ESC_HEARD :: 30 // frames: a _physics_process does not run in all of them
+
+// For the game it is the Esc key.
+phone_back :: proc(down: ^Key_Table) { down[SDL.Scancode.ESCAPE] |= down[SDL.Scancode.AC_BACK] }
+
+// If nobody in the game looks at Esc it does the same as in any other app: it goes out of this one.
+// To be asked once per frame, after the scripts.
+phone_back_out :: proc() -> bool {
+	in_ := &g.input
+	heard := in_.esc_heard > 0
+	in_.esc_heard = max(in_.esc_heard - 1, 0)
+	return !heard && in_.keys_now[SDL.Scancode.AC_BACK] && !in_.keys_prev[SDL.Scancode.AC_BACK]
+}
+
 // ---------------- each frame ----------------
 
 poll_events :: proc() {
 	in_ := &g.input
+	when ODIN_PLATFORM_SUBTARGET == .Android { if phone_back_out() { SDL.AndroidBackButton() } }
 	in_.keys_prev = in_.keys_now
 	in_.keys_tap = {}
 	virt_rotate()
@@ -295,9 +323,34 @@ poll_events :: proc() {
 		}
 	}
 	state := SDL.GetKeyboardState(nil)
-	for i in 0 ..< int(SDL.NUM_SCANCODES) { in_.keys_now[i] = (state[i] != 0 || in_.keys_tap[i]) && !kon.open }
-	pads_poll(&in_.keys_now, kon.open)
+	down: Key_Table
+	for i in 0 ..< int(SDL.NUM_SCANCODES) { down[i] = (state[i] != 0 || in_.keys_tap[i]) && !kon.open }
+	pads_poll(&down, kon.open)
+	when ODIN_PLATFORM_SUBTARGET == .Android { phone_back(&down) }
+	keys_take(&down)
 	if kon.open { in_.mouse_down = false }
+}
+
+// What is down in this frame.
+keys_take :: proc(down: ^Key_Table) {
+	in_ := &g.input
+	for d, i in down {
+		in_.keys_used[i] &&= d
+		in_.keys_now[i] = d && !in_.keys_used[i]
+	}
+}
+
+// The keys that are pressing an action are only for who asks for it: the one that chooses "Go on" in a menu does not make the hero jump.
+keys_use :: proc(action: string) {
+	for a in actions { if a.name == action { for k in a.keys { code_use(k) } } }
+}
+
+code_use :: proc(sc: SDL.Scancode) { if in_ := &g.input; in_.keys_now[sc] { in_.keys_used[sc], in_.keys_now[sc] = true, false } }
+
+// Are any of them still down?
+keys_used :: proc(action: string) -> bool {
+	for a in actions { if a.name == action { for k in a.keys { if g.input.keys_used[k] { return true } } } }
+	return false
 }
 
 @(private = "file")
@@ -314,7 +367,7 @@ next_language :: proc() {
 phys_input_seen :: proc() {
 	in_ := &g.input
 	for k in 0 ..< len(in_.keys_now) { in_.phys_keys_prev[k] = in_.keys_now[k] || in_.phys_keys_tap[k] }
-	in_.phys_mouse_prev = in_.mouse_down || in_.phys_mouse_tap
+	in_.phys_mouse_prev = in_.mouse_down && !in_.mouse_taken || in_.phys_mouse_tap
 	in_.phys_virt_prev, in_.phys_virt_tap = in_.phys_virt_tap, in_.phys_virt_prev
 	virt_add(&in_.phys_virt_prev, in_.virt_now[:])
 	virt_clear(&in_.phys_virt_tap)
@@ -325,6 +378,6 @@ phys_input_seen :: proc() {
 phys_input_keep :: proc() {
 	in_ := &g.input
 	for k in 0 ..< len(in_.keys_now) { in_.phys_keys_tap[k] |= in_.keys_now[k] }
-	in_.phys_mouse_tap |= in_.mouse_down
+	in_.phys_mouse_tap |= in_.mouse_down && !in_.mouse_taken
 	virt_add(&in_.phys_virt_tap, in_.virt_now[:])
 }
