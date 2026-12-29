@@ -12,7 +12,7 @@ import SDL "vendor:sdl2"
 import ks "../kscript"
 
 ENGINE_NAME    :: "Nuvia Engine"
-ENGINE_VERSION :: "0.1.0"
+ENGINE_VERSION :: "0.2.0"
 PHYSICS_FPS    :: 60
 MAX_STEPS      :: 5    // of the physics in a frame: when the computer cannot keep up the game goes slower, and not worse and worse
 GRAVITY_2D     :: 980  // units per second per second, unless the project or a script says something else
