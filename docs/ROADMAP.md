@@ -15,7 +15,7 @@ Está hecho y probado con lo que hay a mano (docs/EXPORT.md, "Estado verificado"
 
 ## Lo siguiente
 
-**Las próximas plantillas**, cuando se junten bastantes cambios. Antes hay que subir `ENGINE_VERSION`: un Nuvia anterior no sabe exportar con ellas
+**Las próximas plantillas**, cuando se junten bastantes cambios (las últimas son las de la 0.2.0). Con cada versión van las suyas: se sube `ENGINE_VERSION`
 (docs/EXPORT.md, "Cómo está hecho").
 
 ## Ideas sin decidir
