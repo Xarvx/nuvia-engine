@@ -388,7 +388,7 @@ game_methods := [?]ks.Host_Method{
 		return nil
 	}},
 	{use = "instantiate(path: String) -> Node", run = proc(it: ^ks.Interp, self: ^ks.Native, a: []ks.Value) -> ks.Value {
-		n, err := load_scene(a[0].(string))
+		n, err := scene_by_script(it, a[0].(string))
 		if err != "" { ks.rt_error(it, 0, "instantiate: %s", err); return nil }
 		return node_value(n)
 	}},

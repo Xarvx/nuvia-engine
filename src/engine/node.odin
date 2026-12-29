@@ -107,6 +107,7 @@ Node :: struct {
 	script_path: string,      // attached .ks (kept even in edit mode, where it is not instantiated)
 	script_vars: map[string]string, // @export values set in the scene: variable name -> KScript expression text
 	scene_path: string,       // the scene file it comes from: "enemies/slime.nscn". The text belongs to the cache of scenes
+	again:    bool,           // it was made by another copy of that same scene (crowd.odin)
 	from:     ^Node,          // editor: the node with `scene_path` whose file has this one; nil = it is of the scene being edited
 	lost:     [dynamic]string, // editor: lines of its scene that mean nothing now ("speed = 3"), kept for when they do
 	autoload: bool,           // project autoload (Globals-style): survives change_scene
@@ -411,17 +412,6 @@ node_add_child :: proc(parent, child: ^Node) -> (problem: string) {
 	return
 }
 
-// A scene can be inside itself: a tree whose branches are trees. But one that adds itself in each frame does it twice in the next one, and
-// then four times, and in a quarter of a second there are more nodes than anybody can play with.
-@(private = "file")
-endless :: proc(parent, child: ^Node) -> bool {
-	MOST :: 64 // one inside another
-	if child.scene_path == "" { return false }
-	times := 0
-	for p := parent; p != nil; p = p.parent { if p.scene_path == child.scene_path { times += 1 } }
-	return times > MOST || (times > 0 && g != nil && g.placed >= MANY_NODES)
-}
-
 node_remove_child :: proc(parent, child: ^Node) {
 	if child.parent != parent { return }
 	if i, found := slice.linear_search(parent.children[:], child); found { ordered_remove(&parent.children, i) }
@@ -445,8 +435,6 @@ node_enter_tree :: proc(n: ^Node) {
 	ks.run_ready_vars(&g.interp, n.native.instance) // @ready var x = $Child
 	ks.call_method(&g.interp, n.native.instance, "_ready")
 }
-
-MANY_NODES :: 10_000
 
 node_exit_tree :: proc(n: ^Node) {
 	if !n.in_tree { return }

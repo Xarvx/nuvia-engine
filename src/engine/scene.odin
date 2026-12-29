@@ -36,6 +36,7 @@ Scene_File :: struct {
 	memory: virtual.Arena, // everything above but the path
 	whole:  ^Node,        // editor: the scene by itself, to know what the ones that use it change
 	whole_rev: int,       // Engine.scenes_rev when it was made
+	again:  Again,        // what its own copies make of it (crowd.odin)
 }
 
 Scene_Line :: struct {

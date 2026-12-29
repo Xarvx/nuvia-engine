@@ -64,6 +64,8 @@ Engine :: struct {
 	heavy:     bool, // it has been told that its scripts keep too much
 	together:  Together, // what the scripts of a frame take (scripts_run)
 	placed:    int,  // nodes in the tree
+	crowd:     Crowd, // who fills it (crowd.odin)
+	frame:     int,  // how many there have been (step)
 }
 
 g: ^Engine
@@ -216,6 +218,7 @@ too_much :: proc(role: Role, nodes: []^Node, slow: bool) {
 
 // Advance the simulation by `real` seconds (also used by headless tests). `rest` = the time of the physics that has no step yet.
 step :: proc(real: f64, rest: ^f64) {
+	g.frame += 1
 	between_back()
 	save_update(real)
 	dt := g.game_paused ? real : real * g.speed // what goes on while the game is paused, a menu, does it at its own pace
@@ -252,7 +255,7 @@ step :: proc(real: f64, rest: ^f64) {
 		update_zones2d()
 		update_zones3d()
 		between_step_over()
-		if time.duration_seconds(time.tick_since(begun)) > 1 { break } // one of these is enough for a frame: the window has to answer
+		if time.duration_seconds(time.tick_since(begun)) > 0.05 { break } // they take longer than what they play: more of them would only be more waiting
 	}
 	if paused { between_put() } else { between_show(dt, rest^) }
 	scripts_run(.Process, dt)

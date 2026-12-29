@@ -178,7 +178,8 @@ Si una función parece hecha para que la llame el motor y nadie la llama (`_proc
 | Todos los `_process` de un fotograma, juntos | 3 segundos o 256 MB | Los que faltan esperan al fotograma siguiente, y van los primeros. Se avisa una vez, con el script que más se repite. |
 | Llamadas unas dentro de otras | 1 000 (menos en Android, donde la pila es más pequeña) | Termina con un error. |
 | Nodos que existen a la vez | 100 000 (con 10 000 en escena ya se avisa) | `new()` e `instantiate()` dan un error. |
-| Una escena dentro de sí misma | 64 veces; con 10 000 nodos en el juego, ninguna más | `add_child` da un error: para empezar otra vez una escena está `Game.change_scene`. |
+| Una escena dentro de sí misma | 64 veces | `add_child` da un error: para empezar otra vez una escena está `Game.change_scene`. |
+| Una escena cuyo script hace más copias de ella misma | Cuando en cada fotograma son el doble que en el anterior; o, si crecen poco a poco, con 10 000 nodos en el juego | `instantiate()` da un error y no hace más. Si se estaban doblando, las que hizo desaparecen y el juego sigue con la primera. Un fuego que se extiende o una célula que se divide no tienen problema. |
 | Lo que se pinta en un fotograma, unas cosas sobre otras | 400 veces la pantalla entera; 40 sin tarjeta gráfica (un juego normal, una o dos) | Lo que viene después no se ve, salvo lo que va por encima del mundo (`overlay`), y se avisa una vez con el nombre del nodo. Pasa con un fondo que se añade otra vez en cada fotograma, o con miles de partículas enormes. |
 | Lo que escriben `print` y los avisos | 10 000 líneas o 1 MB de golpe, y una décima parte más cada segundo | Lo que sobra no se escribe, y se dice cuántas líneas faltan. |
 

@@ -369,17 +369,78 @@ a_scene_inside_itself :: proc(t: ^testing.T) {
 			return engine.change_scene(fmt.tprintf("%s.nscn", name))
 		}
 		rest := 0.0
-		for c in ([][2]string{{"often", "_process(delta)"}, {"born", "_ready()"}}) {
-			testing.expect(t, scene(c[0], fmt.tprintf("extends Node2D\nfunc %s:\n    add_child(Game.instantiate(\"%s.nscn\"))\n", c[1], c[0])))
-			for _ in 0 ..< 16 { engine.step(1.0 / 60, &rest) }
+		for c in ([][4]string{ // inside itself, or beside
+			{"often", "_process(delta)", "add_child", "instantiate: often.nscn makes itself again in each frame, and so does each one of them: they would be twice as many each time, without end. The ones it made are gone"},
+			{"twice", "_process(delta)", "get_parent().add_child", "instantiate: twice.nscn makes itself again in each frame, and so does each one of them"},
+			{"born", "_ready()", "add_child", "add_child: born.nscn is put inside itself again and again, and that has no end"},
+		}) {
+			testing.expect(t, scene(c[0], fmt.tprintf("extends Node2D\nfunc %s:\n    %s(Game.instantiate(\"%s.nscn\"))\n", c[1], c[2], c[0])))
+			most := 0
+			for _ in 0 ..< 16 { engine.step(1.0 / 60, &rest); most = max(most, engine.g.placed) }
 			said := what_it_said()
-			testing.expectf(t, strings.contains(said, fmt.tprintf("add_child: %s.nscn is put inside itself again and again, and that has no end. To begin a scene again: Game.change_scene(\"%s.nscn\")", c[0], c[0])), said)
-			testing.expectf(t, engine.g.placed < 25_000, "%s: %d nodes", c[0], engine.g.placed)
+			testing.expectf(t, strings.contains(said, c[3]) && strings.contains(said, fmt.tprintf("To begin a scene again: Game.change_scene(\"%s.nscn\")", c[0])), said)
+			testing.expectf(t, most < 4000, "%s: %d nodes", c[0], most)
+			if c[0] != "born" { testing.expect_value(t, engine.g.placed, 5) } // the first one goes on
 		}
 		// a tree whose branches are trees
 		testing.expect(t, scene("tree", "extends Node2D\nfunc _ready():\n    if get_node(\"../../../..\"):\n        return\n    for i in 3:\n        add_child(Game.instantiate(\"tree.nscn\"))\n"))
 		testing.expect_value(t, what_it_said(), "")
 		testing.expect_value(t, engine.g.placed, 1 + 3 + 9 + 27)
+	})
+}
+
+// The one that does it once in each frame, and the others do not, comes to have too many as well, but little by little: there it stops.
+// And a fire that spreads as fast as it can has nothing to do with this.
+@(test)
+a_scene_that_makes_more :: proc(t: ^testing.T) {
+	with_game(t, proc(t: ^testing.T) {
+		project_with({"level.nscn", strings.concatenate({"[Node2D] Main\n    script = \"level.ks\"\n", strings.repeat("    [Node2D] Part\n", 200, context.temp_allocator)}, context.temp_allocator)},
+			{"level.ks", "extends Node2D\nvar life = 100\nfunc _process(delta):\n    if get_parent().name == \"root\":\n        add_child(Game.instantiate(\"level.nscn\"))\n"},
+			{"fire.nscn", "[Node2D] Fire\n    script = \"fire.ks\"\n    [Node2D] Light\n    [Node2D] Smoke\n"},
+			{"fire.ks", "extends Node2D\nvar spread = false\nfunc _process(delta):\n    if spread:\n        return\n    spread = true\n    for x in [-1, 0, 1]:\n        for y in [-1, 0, 1]:\n            var at = position + Vec2(x, y)\n            if get_parent().burns(at):\n                var other = Game.instantiate(\"fire.nscn\")\n                other.position = at\n                get_parent().add_child(other)\n"},
+			{"field.nscn", "[Node2D] Field\n    script = \"field.ks\"\n"},
+			{"field.ks", "extends Node2D\nvar taken = {}\nfunc _ready():\n    if burns(Vec2(0, 0)):\n        add_child(Game.instantiate(\"fire.nscn\"))\nfunc burns(at):\n    if str(at) in taken or abs(at.x) > 20 or abs(at.y) > 20:\n        return false\n    taken[str(at)] = true\n    return true\n"})
+		testing.expect(t, engine.change_scene("level.nscn"))
+		rest := 0.0
+		for _ in 0 ..< 60 { engine.step(1.0 / 60, &rest) }
+		said := what_it_said()
+		testing.expectf(t, strings.contains(said, "instantiate: level.nscn makes itself again and again, and there are already 10000 nodes: it makes no more"), said)
+		testing.expectf(t, engine.g.placed > 10_000 && engine.g.placed < 10_300, "%d", engine.g.placed)
+		testing.expect(t, engine.change_scene("field.nscn"))
+		for _ in 0 ..< 30 { engine.step(1.0 / 60, &rest) }
+		testing.expect_value(t, what_it_said(), "")
+		testing.expect_value(t, engine.g.placed, 1 + 41 * 41 * 3)
+	})
+}
+
+// In a game with a lot of nodes, a few that make themselves again are nothing.
+@(test)
+a_scene_that_divides :: proc(t: ^testing.T) {
+	with_game(t, proc(t: ^testing.T) {
+		project_with({"many.nscn", "[Node2D] Main\n    script = \"many.ks\"\n"}, {"many.ks", "extends Node2D\nfunc _ready():\n    for i in 12000:\n        add_child(Node2D.new())\n    add_child(Game.instantiate(\"cell.nscn\"))\n"},
+			{"cell.nscn", "[Node2D] Cell\n    script = \"cell.ks\"\n"}, {"cell.ks", "extends Node2D\nvar left = 6\nfunc _process(delta):\n    if left > 0:\n        left -= 1\n        var other = Game.instantiate(\"cell.nscn\")\n        other.left = left\n        get_parent().add_child(other)\n"})
+		testing.expect(t, engine.change_scene("many.nscn"))
+		rest := 0.0
+		for _ in 0 ..< 12 { engine.step(1.0 / 60, &rest) }
+		said := what_it_said()
+		testing.expectf(t, strings.count(said, "\n") == 1 && strings.contains(said, "already 10000 nodes in the game"), said)
+		testing.expect_value(t, engine.g.placed, 1 + 12000 + 64)
+	})
+}
+
+// When a step of the physics takes longer than what it plays, a frame has one and not five: more of them would only be more waiting.
+@(test)
+steps_that_are_slow :: proc(t: ^testing.T) {
+	with_game(t, proc(t: ^testing.T) {
+		project_with({"main.ks", "extends Node\nvar times = 0\nvar work = 0\nfunc _physics_process(delta):\n    times += 1\n    for i in work: pass\n"})
+		n := new_in(engine.g.root, .Node, "N")
+		testing.expect_value(t, engine.attach_script(n, "main.ks"), "")
+		for c in ([][2]i64{{0, 5}, {5_000_000, 1}}) {
+			ks.field_of(n.native.instance, "times")^, ks.field_of(n.native.instance, "work")^ = i64(0), c[0]
+			rest := 0.0
+			engine.step(0.25, &rest)
+			testing.expect_value(t, ks.field_of(n.native.instance, "times")^.(i64), c[1])
+		}
 	})
 }
 
