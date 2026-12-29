@@ -59,6 +59,11 @@ Case :: struct { code, want: string }
 	expect_err(t, in_ready("print(\"%d and %d\" % 1)"), "it has 2 place(s) for values and got 1")
 	expect_err(t, in_ready("print(\"%5\" % 1)"), "lonely '%'")
 	expect_err(t, in_ready("print(\"%d\" % \"x\")"), "%d needs a number, got String")
+	expect_err(t, in_ready("print(\"%02d\" % true)"), "%d needs a number, got bool") // nothing was written to put the zeros before: it closed the game
+	expect_err(t, in_ready("print(\"%06.2f|\" % [null])"), "%f needs a number, got null")
+	expect_err(t, in_ready("print(\"a%05\" % 1)"), "it ends with a lonely '%'")
+	expect_err(t, in_ready("print(\"%05q\" % 1)"), "there is no '%q'")
+	expect_err(t, in_ready("print(\"%05d and %05d\" % 1)"), "it has 2 place(s) for values and got 1")
 	expect_err(t, in_ready("print(\"a\" + 1)"), "cannot use '+' with String and int (str() makes a text of anything)")
 	expect_err(t, in_ready("var s = \"x\"\nwhile true:\n    s = s + s"), "too ")
 	expect_err(t, in_ready("print(\"ab\" * 99999999999)"), "too long")

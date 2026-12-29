@@ -155,7 +155,7 @@ angle_of :: proc(q: b2.Rot) -> f32 { return math.atan2(q.s, q.c) }
 // The same angle (radians) between -PI and PI.
 wrap_angle :: proc(a: f32) -> f32 { return a - 2 * math.PI * math.round(a / (2 * math.PI)) }
 
-// Puts a node there: its local transform is worked out from what it is in.
+// Puts a node there: its local transform is worked out from what it is in. If that is so large, or so small, that no number says it, it stays.
 node2d_put :: proc(n: ^Node, p: Vec2, q: b2.Rot, up: ^Above) {
 	t := above_of(up, n)
 	p, axis := p, Vec2{q.c, q.s}
@@ -164,8 +164,9 @@ node2d_put :: proc(n: ^Node, p: Vec2, q: b2.Rot, up: ^Above) {
 		p, axis = transform_xform(back, p), transform_xform_basis(back, axis)
 	}
 	if n.scale.x < 0 { axis = -axis } // it is the x axis of the body, which a mirrored node has backwards
-	n.position = local_flip(p, up.inside)
-	n.rotation = angle_flip(math.atan2(axis.y, axis.x)) / DEG
+	at, turn := local_flip(p, up.inside), angle_flip(math.atan2(axis.y, axis.x)) / DEG
+	if at - at == {} { n.position = at }
+	if turn - turn == 0 { n.rotation = turn }
 }
 
 // Where a node is in the world, how its body is turned, and the axes that its shape has then.
@@ -276,7 +277,7 @@ poses2d_out :: proc() {
 		r.moved = false
 		if r.going == .Going { r.going = .There }
 		if r.mode != .Dynamic { continue }
-		if moved && !(tame(b2.Body_GetPosition(r.body), 1e9) && tame(b2.Body_GetLinearVelocity(r.body), 1e6)) { // Box2D would crash with that body
+		if moved && !(tame(b2.Body_GetPosition(r.body), 1e9) && tame(b2.Body_GetLinearVelocity(r.body), 1e6) && tame([1]f32{b2.Body_GetAngularVelocity(r.body)}, 1e6)) { // Box2D would crash with that body
 			went_wild(n)
 			rec2_drop(r)
 			n.velocity, n.spin0.z = {}, 0

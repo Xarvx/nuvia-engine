@@ -3,7 +3,6 @@ package tests
 import "base:runtime"
 import "core:math"
 import "core:strings"
-import "core:sync"
 import "core:testing"
 import "../src/engine"
 
@@ -16,7 +15,7 @@ light_of :: proc(px: []u32, x, y: int) -> int { c := px[y * W + x]; return int(c
 
 @(test)
 lamps_and_shadows_3d :: proc(t: ^testing.T) {
-	sync.guard(&engine_g_lock)
+	engine_turn()
 	old := engine.g
 	context.allocator = runtime.default_allocator() // the renderer keeps its buffers
 	engine.g = new(engine.Engine)

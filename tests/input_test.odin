@@ -1,15 +1,13 @@
 package tests
 
-import "core:sync"
 import "core:testing"
 import "../src/engine"
 
-engine_g_lock: sync.Mutex // tests run in parallel: hold it while a test sets the global engine.g
 
 // A tap that goes down and up between two polls must last exactly one frame, for the finger and for the mouse it drives.
 @(test)
 quick_tap_lasts_one_frame :: proc(t: ^testing.T) {
-	sync.guard(&engine_g_lock)
+	engine_turn()
 	engine.g = new(engine.Engine)
 	defer { free(engine.g); engine.g = nil }
 	in_ := &engine.g.input
@@ -40,7 +38,7 @@ quick_tap_lasts_one_frame :: proc(t: ^testing.T) {
 // Every press reaches _physics_process exactly once, whatever the fps: from keys, the mouse and on-screen buttons.
 @(test)
 physics_sees_every_press_once :: proc(t: ^testing.T) {
-	sync.guard(&engine_g_lock)
+	engine_turn()
 	engine.g = new(engine.Engine)
 	defer { free(engine.g); engine.g = nil }
 	engine.actions_setup({})

@@ -48,7 +48,8 @@ Todo ello, y los mapas de sombras, se reparte entre los núcleos del procesador 
 depende de cuántos haya.
 
 De una vez dibuja como mucho cuatro millones de triángulos a la vista (`MOST_TRIANGLES`): cada uno ocupa unos 200 bytes mientras se hace la
-imagen, y un modelo pesado repetido cincuenta veces pediría gigas. Lo que pasa de ahí no se dibuja y se avisa.
+imagen, y un modelo pesado repetido cincuenta veces pediría gigas. Lo que pasa de ahí no se dibuja y se avisa. Las partículas, con GPU o sin ella,
+llenan como mucho 400 veces la imagen (`MOST_PAINT`, el mismo tope que en 2D).
 
 ### Con la GPU
 

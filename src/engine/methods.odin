@@ -51,7 +51,7 @@ NODE_METHODS := [?]Node_Method{
 	{kinds = KINDS_2D, moves = true, use = "rotate(degrees: float)", run = proc(n: ^Node, a: []ks.Value) -> ks.Value { give(n, &n.rotation, n.rotation + f32(a[0].(f64))); return nil }},
 	{kinds = KINDS_2D, moves = true, use = "look_at(target: Vec2)", run = proc(n: ^Node, a: []ks.Value) -> ks.Value {
 		d := a[0].(ks.Vec2) - world_flip(node_global_transform(n).o) // both in the user's space
-		if d != {} { n.rotation = math.atan2(d.y, d.x) / DEG }
+		if d != {} { give(n, &n.rotation, math.atan2(d.y, d.x) / DEG) }
 		return nil
 	}},
 	{kinds = KINDS_3D, moves = true, use = "translate(by: Vec3)", run = proc(n: ^Node, a: []ks.Value) -> ks.Value { give(n, &n.pos3, n.pos3 + a[0].(ks.Vec3)); return nil }}, // in the axes of its parent
@@ -62,14 +62,14 @@ NODE_METHODS := [?]Node_Method{
 	}},
 	{kinds = KINDS_3D, moves = true, use = "rotate(degrees: Vec3)", run = proc(n: ^Node, a: []ks.Value) -> ks.Value { give(n, &n.rot3, n.rot3 + a[0].(ks.Vec3)); return nil }},
 	{kinds = KINDS_3D, moves = true, use = "look_at(target: Vec3, up: Vec3 = null)", run = proc(n: ^Node, a: []ks.Value) -> ks.Value {
-		n.rot3 = look_rotation(mat_col(node_global_matrix3(n), 3), a[0].(ks.Vec3), a[1].(ks.Vec3) or_else {0, 1, 0})
+		give(n, &n.rot3, look_rotation(mat_col(node_global_matrix3(n), 3), a[0].(ks.Vec3), a[1].(ks.Vec3) or_else {0, 1, 0}))
 		return nil
 	}},
 	{kinds = KINDS_3D, moves = true, use = "orbit(target: Vec3, yaw: float, pitch: float, distance: float)", run = proc(n: ^Node, a: []ks.Value) -> ks.Value { // around it and looking at it: for cameras
 		t := a[0].(ks.Vec3)
 		yaw, pitch := f32(a[1].(f64)) * DEG, clamp(f32(a[2].(f64)), -89, 89) * DEG
 		if !give(n, &n.pos3, t + Vec3{math.sin(yaw) * math.cos(pitch), math.sin(pitch), math.cos(yaw) * math.cos(pitch)} * f32(max(a[3].(f64), 0.01))) { return nil }
-		n.rot3 = look_rotation(n.pos3, t, {0, 1, 0})
+		give(n, &n.rot3, look_rotation(n.pos3, t, {0, 1, 0}))
 		return nil
 	}},
 

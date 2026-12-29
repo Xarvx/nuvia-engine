@@ -198,7 +198,7 @@ centres :: proc(r: ^Joint3_Rec) {
 		r.frame[i] = {{}, QUAT_IDENTITY}
 		if n.kind == .Walker3D { r.frame[i].p.y = n.height * 0.5 } else if n.model != nil {
 			c := (n.model.lo + n.model.hi) * 0.5 * f.size
-			r.frame[i].p = f.x * c.x + f.y * c.y + f.z * c.z
+			r.frame[i].p = sane(f.x * c.x + f.y * c.y + f.z * c.z, FAR_3D)
 		}
 	}
 }
@@ -209,9 +209,11 @@ tie :: proc(r: ^Joint3_Rec) {
 		r.tied = true
 		m := node_global_matrix3(r.node)
 		turn, _, _, _ := turn_and_axes3(m)
+		if turn != turn { turn = QUAT_IDENTITY }
+		here := sane(mat_col(m, 3), FAR_3D)
 		for b, i in r.body {
 			p, q := pose3_of(b)
-			r.frame[i] = {quat_turn(quat_back(q), mat_col(m, 3) - p), quat_mul(quat_back(q), turn)}
+			r.frame[i] = {quat_turn(quat_back(q), here - p), quat_mul(quat_back(q), turn)}
 		}
 		centres(r)
 		r.length = vlen(held_at(r, 1) - held_at(r, 0))

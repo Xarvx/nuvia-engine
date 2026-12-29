@@ -351,7 +351,6 @@ tm_draw :: proc(t: Transform2D, n: ^Node) {
 	sheet := tile_sheet(n)
 	unknown := -1
 	tint := draw_color(n.color)
-	right, down := transform_xform_basis(t, {ts.x, 0}), transform_xform_basis(t, {0, ts.y})
 
 	corner :: proc(p, uv: Vec2, col: SDL.Color) -> SDL.Vertex { return {{p.x, p.y}, col, {uv.x, uv.y}} }
 	for b in tile_blocks(&n.tiles) {
@@ -363,6 +362,8 @@ tm_draw :: proc(t: Transform2D, n: ^Node) {
 		if quads == 0 { continue }
 		v, index, first := batch_add(tex, quads * 4, quads * 6)
 		quads_index(index, first)
+		corners: [TILE_BLOCK + 1][TILE_BLOCK + 1]Vec2 // each one is of four tiles, and the same for all of them: there are no cracks between them
+		for y in from.y ..= to.y + 1 { for x in from.x ..= to.x + 1 { corners[y][x] = seat(t, Vec2{f32(at.x + x), f32(at.y + y)} * ts) } }
 		for y in from.y ..= to.y {
 			for x in from.x ..= to.x {
 				id := int(b.ids[y][x])
@@ -374,9 +375,10 @@ tm_draw :: proc(t: Transform2D, n: ^Node) {
 					part, there = tile_part(n, id, sheet)
 					if !there { unknown, col = id, {} }
 				}
-				p := transform_xform(t, Vec2{f32(at.x + x), f32(at.y + y)} * ts)
+				part = part_for(t, part, tex)
 				a, b := part[0], part[1]
-				v[0], v[1], v[2], v[3] = corner(p, a, col), corner(p + right, {b.x, a.y}, col), corner(p + right + down, b, col), corner(p + down, {a.x, b.y}, col)
+				v[0], v[1] = corner(corners[y][x], a, col), corner(corners[y][x + 1], {b.x, a.y}, col)
+				v[2], v[3] = corner(corners[y + 1][x + 1], b, col), corner(corners[y + 1][x], {a.x, b.y}, col)
 				v = v[4:]
 			}
 		}

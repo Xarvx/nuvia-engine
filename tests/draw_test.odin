@@ -17,7 +17,6 @@ import ks "../src/kscript"
 @(private = "file") BLUE  :: 0xFF0000FF
 
 // A game that draws in memory, without a window.
-@(private = "file")
 with_screen :: proc(t: ^testing.T, body: proc(t: ^testing.T), background := "") {
 	@(static) todo: proc(t: ^testing.T)
 	@(static) back: string
@@ -36,6 +35,35 @@ with_screen :: proc(t: ^testing.T, body: proc(t: ^testing.T), background := "") 
 		SDL.FreeSurface(surface)
 		g.renderer = nil
 	})
+}
+
+// The same with each way that this computer has of using its graphics card, in a window that nobody sees. Without a card there is nothing to try.
+@(private = "file")
+with_cards :: proc(t: ^testing.T, body: proc(t: ^testing.T, card: string)) {
+	@(static) todo: proc(t: ^testing.T, card: string)
+	@(static) which: i32
+	@(static) info: SDL.RendererInfo
+	todo = body
+	if SDL.InitSubSystem({.VIDEO}) != 0 { return }
+	defer SDL.QuitSubSystem({.VIDEO})
+	for which = 0; which < SDL.GetNumRenderDrivers(); which += 1 {
+		if SDL.GetRenderDriverInfo(which, &info) != 0 || .SOFTWARE in info.flags { continue }
+		with_game(t, proc(t: ^testing.T) {
+			g := engine.g
+			window := SDL.CreateWindow("", 0, 0, SIDE, SIDE, {.HIDDEN, .BORDERLESS})
+			if window == nil { return }
+			defer SDL.DestroyWindow(window)
+			g.renderer = SDL.CreateRenderer(window, which, {})
+			if g.renderer == nil { return }
+			SDL.SetRenderDrawBlendMode(g.renderer, .BLEND)
+			g.view_size = {SIDE, SIDE}
+			todo(t, string(info.name))
+			said := what_it_said()
+			testing.expectf(t, !strings.contains(said, "cannot be drawn"), "%s: %s", info.name, said)
+			SDL.DestroyRenderer(g.renderer)
+			g.renderer = nil
+		})
+	}
 }
 
 @(private = "file")
@@ -810,6 +838,32 @@ particles_in_the_world :: proc(t: ^testing.T) {
 	})
 }
 
+// Thousands of particles as large as the screen: some of them are seen, it is said once, and what is solid is still there.
+@(test)
+a_cloud_too_thick :: proc(t: ^testing.T) {
+	with_game(t, proc(t: ^testing.T) {
+		defer engine.gl_close()
+		root := engine.g.root
+		cam := engine.node_new(.Camera3D, "Camera")
+		cam.pos3 = {0, 0, 5}
+		engine.node_add_child(root, cam)
+		fog := engine.node_new(.Particles3D, "Fog")
+		fog.playing, fog.color = false, {1, 0, 0, 0.5}
+		fog.spray.life, fog.spray.speed, fog.spray.size, fog.spray.shape = 10, 0, 50, .Box
+		fog.spray.colors.count = 1
+		engine.node_add_child(root, fog)
+		engine.particles_burst(fog, 1000, engine.Vec3{})
+		engine.particles_step(fog, 0.001)
+		for card in ([]bool{false, true}) {
+			px := engine.render_to_pixels(cam, SIDE, SIDE, card)
+			if card && px == nil { continue }
+			testing.expectf(t, px[SIDE * SIDE / 2] >> 16 & 255 > 240, "card %v: %x", card, px[SIDE * SIDE / 2])
+			said := what_it_said()
+			testing.expectf(t, card || strings.contains(said, "'Fog' is not seen whole") && strings.contains(said, "more than 400 times"), said)
+		}
+	})
+}
+
 // The processor and the graphics card have the same formulas written twice. Where there is no card there is nothing to compare.
 @(test)
 the_card_draws_the_same :: proc(t: ^testing.T) {
@@ -1014,5 +1068,181 @@ a_tile_that_is_not_there_in_a_scene :: proc(t: ^testing.T) {
 		engine.check_project()
 		said := what_it_said()
 		testing.expectf(t, strings.count(said, "has no tile") == 1 && strings.contains(said, "level7.nscn: Level: seven3.png has no tile 9"), "%s", said)
+	})
+}
+
+// Nine pictures of so many pixels a side: the one in the middle is green, and all those around it are red.
+@(private = "file")
+nine_of :: proc(side: int) -> string {
+	px := make([][4]u8, side * side * 9, context.temp_allocator)
+	for &p, i in px { p = i % (side * 3) / side == 1 && i / (side * 3) / side == 1 ? {0, 255, 0, 255} : {255, 0, 0, 255} }
+	return string(engine.png_of((cast([^]u8)raw_data(px))[:len(px) * 4], side * 3, side * 3))
+}
+
+// How many pixels are green, how many are of the blue that is behind everything, and how many of the red that is not to be seen.
+@(private = "file")
+colors_seen :: proc() -> (green, blue, others: int) {
+	px := picture()
+	for c in px { if c & 0xFFFFFF == GREEN & 0xFFFFFF { green += 1 } else if c & 0xFFFFFF == BLUE & 0xFFFFFF { blue += 1 } else { others += 1 } }
+	return
+}
+
+@(private = "file")
+SOMEWHERE :: [?]engine.Vec2{{0, 0}, {0.5, 0.5}, {3.5, -2}, {-7, 4.5}, {0.25, 0.75}, {-5.25, -0.5}, {1.137, 6.61}, {-3.3, 2.9}, {4.49, 0.51}, {-0.001, 5.999}}
+
+// From wherever it is looked at, between two tiles nothing of what is behind is seen, and no tile takes at its sides the color of the one
+// that is beside it in the sheet. Nor does somebody with an animation, nor a particle. And what has an odd number of pixels has them all.
+@(private = "file")
+whole_and_alone :: proc(t: ^testing.T, card: string) {
+	root := engine.g.root
+	engine.g.background = {0, 0, 1, 1}
+	project_with({"nine.png", nine_of(8)})
+	cam := add(root, .Camera2D, "Camera")
+
+	level := add(root, .TileMap, "Level")
+	engine.node_set(level, "texture", "nine.png")
+	engine.node_set(level, "tile_size", ks.Vec2{8, 8})
+	for y in -10 ..< 10 { for x in -10 ..< 10 { engine.tm_set(level, x, y, 4) } }
+	for turn in ([]f32{0, 90, 180, 45, 1}) {
+		if card == "" && turn != 0 && turn != 90 && turn != 180 { continue } // SDL leaves out some pixels of what is turned
+		for zoom in ([]f32{1, 1.5, 2, 3.3}) {
+			for at in SOMEWHERE {
+				level.rotation, cam.zoom, cam.position = turn, zoom, at
+				_, blue, others := colors_seen()
+				if !testing.expectf(t, blue == 0 && others == 0, "%s: a map turned %v, %v times larger, from %v: %d pixels of what is behind and %d of another tile", card, turn, zoom, at, blue, others) { return }
+			}
+		}
+	}
+	engine.node_destroy(level)
+
+	cam.zoom, cam.position = 1, {}
+	hero := add(root, .AnimatedSprite2D, "Hero")
+	engine.node_set(hero, "texture", "nine.png")
+	hero.hframes, hero.vframes, hero.frame = 3, 3, 4
+	for turn in ([]f32{0, 90, 45, 10}) {
+		for scale in ([]f32{1, 1.7, 3, -2}) {
+			for at, i in SOMEWHERE {
+				hero.rotation, hero.scale, hero.position, hero.flip = turn, {scale, abs(scale)}, at, i % 2 == 1
+				green, _, others := colors_seen()
+				if !testing.expectf(t, green > 40 && others == 0, "%s: turned %v, %v times larger, in %v: %d pixels, and %d of the picture beside it", card, turn, scale, at, green, others) { return }
+			}
+		}
+	}
+	engine.node_destroy(hero)
+
+	dust := add(root, .Particles2D, "Dust")
+	engine.node_set(dust, "texture", "nine.png")
+	dust.hframes, dust.vframes, dust.playing = 3, 3, false
+	dust.spray.life, dust.spray.speed, dust.spray.size, dust.spray.colors.count = 10, 0, 8, 1
+	engine.particles_burst(dust, 1)
+	dust.cloud.all[0].age = 5 // the one in the middle
+	for size in ([]f32{8, 16, 13.3}) {
+		for at in SOMEWHERE {
+			dust.cloud.all[0].size, dust.cloud.all[0].pos = size, {at.x, at.y, 0}
+			green, _, others := colors_seen()
+			if !testing.expectf(t, green > 40 && others == 0, "%s: a particle of %v in %v: %d pixels, and %d of the picture beside it", card, size, at, green, others) { return }
+		}
+	}
+	engine.node_destroy(dust)
+
+	ODD :: 15
+	board: [ODD * ODD][4]u8
+	for &p, i in board { p = (i % ODD + i / ODD) % 2 == 0 ? {0, 255, 0, 255} : {255, 0, 0, 255} }
+	project_with({"board15.png", string(engine.png_of((cast([^]u8)&board)[:size_of(board)], ODD, ODD))})
+	chess := add(root, .Sprite2D, "Chess") // its middle is in its place: its sides are at half a pixel
+	engine.node_set(chess, "texture", "board15.png")
+	for at in SOMEWHERE {
+		chess.position = at
+		px := picture()
+		count, alike := 0, 0
+		for c, i in px {
+			if c & 0xFFFFFF == BLUE & 0xFFFFFF { continue }
+			count += 1
+			if px[i + 1] == c || px[i + SIDE] == c { alike += 1 }
+		}
+		if !testing.expectf(t, count == ODD * ODD && alike == 0, "%s: in %v it has %d pixels of %d, and %d are twice", card, at, count, ODD * ODD, alike) { return }
+	}
+}
+
+@(test)
+nothing_between_two_tiles :: proc(t: ^testing.T) {
+	with_screen(t, proc(t: ^testing.T) { whole_and_alone(t, "") })
+	with_cards(t, whole_and_alone)
+}
+
+// A square picture whose four quarters are red, green, blue and white, as they are read.
+@(private = "file")
+quarters :: proc(side: int) -> string {
+	px := make([][4]u8, side * side, context.temp_allocator)
+	of := [4][4]u8{{255, 0, 0, 255}, {0, 255, 0, 255}, {0, 0, 255, 255}, {255, 255, 255, 255}}
+	for &p, i in px { p = of[int(i % side >= side / 2) + int(i / side >= side / 2) * 2] }
+	return string(engine.png_of((cast([^]u8)raw_data(px))[:len(px) * 4], side, side))
+}
+
+// However it is turned or mirrored, each quarter is where it should. A large one that is a little turned is there too: without a card SDL left it out.
+@(private = "file")
+each_quarter :: proc(t: ^testing.T, card: string) {
+	of := [4]u32{RED, GREEN, BLUE, 0xFFFFFFFF}
+	project_with({"small.png", quarters(32)}, {"large.png", quarters(1024)})
+	n := add(engine.g.root, .Sprite2D, "Quarters")
+	n.position = {32, 32}
+	for file in ([]string{"small.png", "large.png"}) {
+		engine.node_set(n, "texture", file)
+		for turn in ([]f32{0, 90, 180, 270, -90, 1, 30, -120}) {
+			for mirror in ([]engine.Vec2{{1, 1}, {-1, 1}, {1, -1}, {-1, -1}}) {
+				n.rotation, n.scale = turn, mirror
+				px := picture()
+				for at in ([]engine.Vec2{{-8, -8}, {8, -8}, {-8, 8}, {8, 8}}) {
+					own := engine.transform_xform(engine.transform_inverse(engine.node_global_transform(n)), n.position + at)
+					want := of[int(own.x > 0) + int(own.y > 0) * 2] & 0xFFFFFF
+					got := px[int(32 + at.y) * SIDE + int(32 + at.x)] & 0xFFFFFF
+					if !testing.expectf(t, got == want, "%s: %s turned %v and mirrored %v: at %v there is %6x and not %6x", card, file, turn, mirror, at, got, want) { return }
+				}
+			}
+		}
+	}
+}
+
+@(test)
+pictures_that_turn :: proc(t: ^testing.T) {
+	with_screen(t, proc(t: ^testing.T) { each_quarter(t, "") })
+	with_cards(t, each_quarter)
+}
+
+// A background that is added again in every frame, or thousands of particles as large as the screen. From some point on they are not drawn: a frame
+// would take seconds. It is said once, and what is over the world, like a menu, is still seen.
+@(test)
+one_thing_over_another :: proc(t: ^testing.T) {
+	with_screen(t, proc(t: ^testing.T) {
+		g := engine.g
+		project_with({"quarters.png", quarters(32)})
+		for _ in 0 ..< 300 {
+			n := add(g.root, .Sprite2D, "Sky")
+			engine.node_set(n, "texture", "quarters.png")
+			n.scale, n.color.a = {8, 8}, 0.5
+		}
+		add(g.root, .ColorRect, "Last", RED).size = {64, 64}
+		menu := add(g.root, .ColorRect, "Menu", GREEN)
+		menu.size, menu.overlay = {10, 10}, true
+		px := picture()
+		testing.expect(t, px[5 * SIDE + 5] == GREEN && px[40 * SIDE + 40] != RED)
+		said := what_it_said()
+		testing.expectf(t, strings.contains(said, "'Sky' is not seen whole") && strings.contains(said, "more than 40 times"), said)
+		picture()
+		testing.expect_value(t, what_it_said(), "") // only once
+
+		// half as many are fine
+		for len(g.root.children) > 39 + 2 { engine.node_destroy(g.root.children[0]) }
+		px = picture()
+		testing.expect(t, px[5 * SIDE + 5] == GREEN && px[40 * SIDE + 40] == RED)
+		testing.expect_value(t, what_it_said(), "")
+
+		// particles, and with numbers without end
+		for len(g.root.children) > 0 { engine.node_destroy(g.root.children[0]) }
+		fog := add(g.root, .Particles2D, "Fog")
+		fog.spray.size, fog.spray.life, fog.spray.rate, fog.spray.head_start = 1000, max(f32), 100_000, max(f32)
+		rest := 0.0
+		for _ in 0 ..< 3 { engine.step(1.0 / 60, &rest); picture() }
+		testing.expect(t, strings.contains(what_it_said(), "'Fog' is not seen whole"))
 	})
 }

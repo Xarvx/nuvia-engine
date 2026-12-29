@@ -6,7 +6,6 @@ import "core:math"
 import "core:math/rand"
 import "core:os"
 import "core:strings"
-import "core:sync"
 import "core:testing"
 import "core:time"
 import b2 "vendor:box2d"
@@ -239,6 +238,94 @@ bodies_out_of_control :: proc(t: ^testing.T) {
 	})
 }
 
+// What is so large, so far or so long that no number says it: each thing does what it can, or says that it cannot, and stays where it was.
+@(test)
+numbers_without_end :: proc(t: ^testing.T) {
+	with_game(t, proc(t: ^testing.T) {
+		project_with({"main.ks", `extends Node2D
+func _process(delta):
+    $Huge/Thing.global_position = Vec2(5e29, 1e30)
+    $Huge/Thing.look_at(Vec2(-3e38, 1))
+    $Tiny/Thing.global_position = Vec2(1e10, 0)
+`}, {"deep.ks", `extends Node3D
+func _process(delta):
+    $Eye.orbit(Vec3(3, 0, 0), 3e38, 90, 45)
+    $Thing.look_at(Vec3(-3e38, 1, 3e38))
+func _physics_process(delta):
+    $Thing.global_position = Vec3(3e38, 0, -3e38)
+`}, {"main.nscn", `[Node2D] Main
+    script = "main.ks"
+    [Particles2D] Dust
+        life = 3e38
+        head_start = 3e38
+        rate = 1000
+    [Particles3D] Smoke
+        life = 3e38
+        head_start = 3e38
+        rate = 1000
+    [ColorRect] Box
+        body = "dynamic"
+    [Mesh3D] Ball
+        body = "dynamic"
+        mass = 0.000001
+        gravity_scale = 1000000000000
+        spin = Vec3(3e38, -1, 1000)
+        scale = Vec3(1, 45, 1000)
+    [Node2D] Tiny
+        scale = Vec2(1e-30, 1e-30)
+        [Node2D] Thing
+            position = Vec2(3, 4)
+    [Node2D] Huge
+        scale = Vec2(1e30, 1e30)
+        [Node2D] Thing
+        [Joint2D] Pin
+            position = Vec2(3e38, 5)
+            a = "../../Box"
+        [Joint2D] Rope
+            type = "rope"
+            position = Vec2(-3e38, 5)
+            length = 3e38
+            a = "../../Box"
+        [Walker2D] Somebody
+            position = Vec2(100, 0)
+        [Menu] Choices
+            [TouchButton] Yes
+                text = "yes"
+            [TouchButton] No
+                text = "no"
+    [Node3D] Huge3
+        script = "deep.ks"
+        scale = Vec3(3e38, 3e38, 3e38)
+        [Node3D] Thing
+            position = Vec3(3, 4, 5)
+        [Camera3D] Eye
+        [Joint3D] Pin
+            position = Vec3(3e38, 5, 0)
+            a = "../../Ball"
+        [Walker3D] Somebody
+            position = Vec3(100, 0, 0)
+`})
+		testing.expect(t, engine.change_scene("main.nscn"))
+		main, rest := engine.g.root.children[0], 0.0
+		for _ in 0 ..< 20 { engine.step(1.0 / 60, &rest) }
+		look :: proc(t: ^testing.T, n: ^engine.Node) {
+			testing.expectf(t, n.position - n.position == {} && n.rotation - n.rotation == 0 && n.pos3 - n.pos3 == {} && n.rot3 - n.rot3 == {}, "%s is at %v, %v, turned %v, %v", n.name, n.position, n.pos3, n.rotation, n.rot3)
+			for c in n.children { look(t, c) }
+		}
+		look(t, main)
+		there := engine.node_get(main, "Huge/Thing").position
+		testing.expectf(t, engine.tame(there - {0.5, 1}, 0.001), "%v", there)
+		testing.expect_value(t, engine.node_get(main, "Tiny/Thing").position, engine.Vec2{3, 4})
+		testing.expect_value(t, engine.node_get(main, "Huge3/Thing").pos3, engine.Vec3{3, 4, 5})
+		for name in ([]string{"Dust", "Smoke"}) {
+			out := len(engine.node_get(main, name).cloud.all)
+			testing.expectf(t, out > 0 && out <= 10_000, "%s: %d", name, out)
+		}
+		said := what_it_said()
+		for name in ([]string{"Tiny", "Huge3"}) { testing.expectf(t, strings.contains(said, fmt.tprintf("cannot be there: the numbers are too large for something that is inside %s", name)), said) }
+	})
+}
+
 @(test)
 a_game_that_says_too_much :: proc(t: ^testing.T) {
 	with_game(t, proc(t: ^testing.T) {
@@ -337,7 +424,7 @@ too_many_pairs :: proc(t: ^testing.T) {
 // Whatever it says, it ends. (The same dice every time: what fails here fails always.)
 @(test)
 spoiled_examples :: proc(t: ^testing.T) {
-	sync.guard(&engine_g_lock)
+	engine_turn()
 	old := engine.g
 	context.allocator = runtime.default_allocator()
 	defer engine.g = old

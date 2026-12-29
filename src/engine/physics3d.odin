@@ -137,19 +137,21 @@ place3 :: proc(n: ^Node, above: Mat4) -> (at: Vec3, turn: Quat, x, y, z: Vec3) {
 	return at, turn, sane(x * n.scale3.x, BIG_3D), sane(y * n.scale3.y, BIG_3D), sane(z * n.scale3.z, BIG_3D)
 }
 
-// Puts a node there: its own place is worked out from what it is in.
+// Puts a node there: its own place is worked out from what it is in. If that is so large, or so small, that no number says it, it stays.
 node3d_put :: proc(n: ^Node, at: Vec3, turn: Quat, up: ^Above3) {
 	above := above3_of(up, n)
 	x, y, _ := quat_to_basis(turn)
-	n.pos3 = at
+	at := at
 	if up.inside {
 		if !up.turned { up.turned, up.back = true, linalg_inverse(above) }
-		n.pos3 = mat_point(up.back, at)
+		at = mat_point(up.back, at)
 		x = vnorm(mat_dir(up.back, x))
 		y = mat_dir(up.back, y)
 		y = vnorm(y - x * vdot(x, y))
 	}
-	n.rot3 = euler_from_basis(x, y, vcross(x, y))
+	turned := euler_from_basis(x, y, vcross(x, y))
+	if at - at == {} { n.pos3 = at }
+	if turned - turned == {} { n.rot3 = turned }
 }
 
 // Where a body is right now. nil = the world.
@@ -333,7 +335,7 @@ poses3d_out :: proc() {
 		if !was && !r.awake && !r.stray && above == r.above { continue }
 		r.stray = false
 		at, turn := pose3_of(r)
-		if !(tame(at, 1e9) && tame([4]f32{turn.x, turn.y, turn.z, turn.w}, 2) && tame(physics3d_get_velocity(r.node), 1e5)) {
+		if !(tame(at, 1e9) && tame([4]f32{turn.x, turn.y, turn.z, turn.w}, 2) && tame(physics3d_get_velocity(r.node), 1e5) && tame(physics3d_get_spin(r.node), 1e6)) {
 			n := r.node
 			went_wild(n)
 			rec3_drop(r)

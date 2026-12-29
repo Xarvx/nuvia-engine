@@ -94,10 +94,13 @@ render_world :: proc(view: Transform2D, still: Maybe(Transform2D) = nil) {
 	}
 	for &r, i in rounds {
 		v := i == 0 ? view : still.? or_else view
+		if i == 1 && len(r.order) > 0 { batch_send(); batch.paint, batch.full = 0, false } // however much the world is, the menu over it is seen
 		if r.mixed { slice.sort(r.order[:]) }
 		for key in r.order {
+			if batch.full { break }
 			at := by_height ? int(who[key & PLACE]) : int(key & PLACE)
 			n := all[at].node
+			batch.node = n
 			if n.kind == .Particles2D { draw_particles(n.spray.follow ? transform_mul(v, spots[at].t) : v, n) } else { draw_node(n, transform_mul(v, spots[at].t)) }
 		}
 	}
@@ -222,34 +225,43 @@ Batch :: struct {
 	verts: [dynamic]SDL.Vertex,
 	index: [dynamic]i32,
 	area:  Vec2, // how much is seen, from 0, 0
+	scale: Vec2, // pixels of the screen in each unit
 	plain: bool, // there is no graphics card: SDL does it all by itself
+	node:  ^Node, // the one whose things come now
+	who:   ^Node, // the one of the last ones that are waiting
+	paint: f32,   // how much is painted already
+	full:  bool,  // it is too much: see MOST_PAINT
 }
 @(private = "file") batch: Batch
 @(private = "file") BATCH_MOST :: 16384 // corners
-@(private = "file") LARGE      :: 4096 * 2048 // pixels
-@(private = "file") LONG       :: 32768       // pixels of one side
+@(private = "file") WASTE      :: 4096  // pixels
+@(private = "file") LONG       :: 32768 // pixels of one side
 @(private = "file") FAR        :: 1e6
+@(private = "file") HUGE       :: 1e30  // from here on, what is between two corners may have no number
 
 @(private = "file")
 batch_open :: proc() {
 	info: SDL.RendererInfo
 	batch.area = draw_area()
+	SDL.RenderGetScale(g.renderer, &batch.scale.x, &batch.scale.y)
+	if batch.scale.x <= 0 || batch.scale.y <= 0 { batch.scale = 1 }
 	batch.plain = SDL.GetRendererInfo(g.renderer, &info) == 0 && .SOFTWARE in info.flags
-	batch.open = true
+	batch.open, batch.paint, batch.full = true, 0, false
 }
 
 @(private = "file")
 batch_close :: proc() {
 	batch_send()
-	batch.open = false
+	batch.open, batch.node, batch.who = false, nil, nil
 }
 
 @(private = "file")
 batch_send :: proc() {
+	if batch.open { batch_measure() }
 	if len(batch.index) > 0 {
 		blend :: proc(mode: SDL.BlendMode) { if batch.tex != nil { SDL.SetTextureBlendMode(batch.tex, mode) } else { SDL.SetRenderDrawBlendMode(g.renderer, mode) } }
 		if batch.adds { blend(.ADD) }
-		if batch.plain { tame_large_ones() }
+		if batch.plain { in_whole_pixels() }
 		bad := SDL.RenderGeometry(g.renderer, batch.tex, raw_data(batch.verts), i32(len(batch.verts)), raw_data(batch.index), i32(len(batch.index)))
 		if bad != 0 { warn("a part of what is on the screen cannot be drawn: %s", SDL.GetError()) }
 		if batch.adds { blend(.BLEND) }
@@ -258,49 +270,162 @@ batch_send :: proc() {
 	clear(&batch.index)
 }
 
-// Without a card, what is huge is too much for SDL. It stretches a picture whole before it cuts what is out of the screen: one of 100 000
-// pixels a side asks for 40 GB, and one with a side of more than 65 535 is not even tried. So of the large ones it is only given what is
-// seen. And it counts in whole numbers: what is very far away goes past them.
+// How many times over the whole screen may be painted in a frame, with a graphics card and without one. A game paints it once or twice, and with
+// a few dozens it is already slow everywhere; from here on each frame would take a second, or many, and nobody could even close the window. It
+// comes from thousands of particles as large as the screen, or from a background that is added again in every frame.
+@(private) MOST_PAINT       :: 400.0
+@(private) MOST_PAINT_PLAIN :: 40.0
+
+@(private)
+too_much_paint :: proc(who: ^Node, most: f32) {
+	warn("so much is drawn, one thing over another, that it would fill the screen more than %v times: '%s' is not seen whole, nor what comes after it. Is something added in every frame, or are the particles too many and too large?", most, who != nil ? who.name : "")
+}
+
+// What goes beyond that is not drawn, nor what is out of the screen: SDL, without a card, works for it as for the rest.
 @(private = "file")
-tame_large_ones :: proc() {
+batch_measure :: proc() {
+	half :: proc(p, q, r: SDL.FPoint) -> f32 { return abs((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x)) * 0.5 }
+	b := &batch
+	screen, most := b.area.x * b.area.y, f32(b.plain ? MOST_PAINT_PLAIN : MOST_PAINT)
+	kept, i := 0, 0
+	#no_bounds_check for i + 2 < len(b.index) && !b.full { // every letter that is seen comes through here
+		t := raw_data(b.index)[i:]
+		two := i + 5 < len(b.index) && t[3] == t[0] && t[4] == t[2] // the halves of the same thing
+		p, q, r := b.verts[t[0]].position, b.verts[t[1]].position, b.verts[t[2]].position
+		s := two ? b.verts[t[5]].position : r
+		wide := min(max(p.x, q.x, r.x, s.x), b.area.x) - max(min(p.x, q.x, r.x, s.x), 0)
+		high := min(max(p.y, q.y, r.y, s.y), b.area.y) - max(min(p.y, q.y, r.y, s.y), 0)
+		at, size := i, two ? 6 : 3
+		i += size
+		if !(wide > 0 && high > 0) { continue } // or it has a corner that is nowhere
+		part := wide * high
+		if part > screen / 256 { part = min(part, half(p, q, r) + half(p, r, s)) } // a thin line from corner to corner paints little
+		b.paint += part
+		if b.paint > screen * most { b.full = true; too_much_paint(b.who, most); break }
+		if kept != at { copy(b.index[kept:][:size], t[:size]) }
+		kept += size
+	}
+	resize(&b.index, kept)
+}
+
+// Without a card SDL does it all by itself, and in whole numbers: it drops the fraction of each corner, of how wide something is and of the
+// part of the picture that it takes. What is 31.99997 is 31 for it, and there would be a crack between two tiles. So everything goes in
+// whole numbers already, and a quarter past them.
+//
+// What is huge is too much for it. It stretches a picture whole before it cuts what is out of the screen: one of 100 000 pixels a side asks
+// for 40 GB, and one with a side of more than 65 535 is not even tried. So when most of one is not seen it is only given what is. And what is
+// very far away goes past the numbers it has.
+@(private = "file")
+in_whole_pixels :: proc() {
 	b := &batch
 	w, h: i32
 	if b.tex != nil { SDL.QueryTexture(b.tex, nil, nil, &w, &h) }
-	for i := 0; w > 0 && h > 0 && i + 5 < len(b.index); i += 6 {
+	sheet := Vec2{f32(w), f32(h)}
+	not_beyond :: proc(v: ^SDL.Vertex, far: f32) { for x in ([2]^f32{&v.position.x, &v.position.y}) { if !(abs(x^) <= far) { x^ = x^ > 0 ? far : -far } } }
+	for &v in b.verts {
+		not_beyond(&v, HUGE)
+		at := Vec2{nearest(v.position.x * b.scale.x), nearest(v.position.y * b.scale.y)}
+		v.position = {past(at.x) / b.scale.x, past(at.y) / b.scale.y}
+		if w > 0 && h > 0 {
+			part := Vec2{v.tex_coord.x, v.tex_coord.y} * sheet + 2 * HAIR // one for `part_inside`, and another one
+			v.tex_coord = {min(past(math.floor(part.x)) / sheet.x, 1), min(past(math.floor(part.y)) / sheet.y, 1)}
+		}
+	}
+	for i := 0; i + 5 < len(b.index); {
 		t := b.index[i:][:6]
+		i += 3
 		if t[3] != t[0] || t[4] != t[2] { continue }
 		v := [4]^SDL.Vertex{&b.verts[t[0]], &b.verts[t[1]], &b.verts[t[2]], &b.verts[t[5]]}
 		from, to := v[0]^, v[2]^
-		if v[1].position != {to.position.x, from.position.y} || v[3].position != {from.position.x, to.position.y} { continue } // it is turned
-		wide, high := abs(to.position.x - from.position.x), abs(to.position.y - from.position.y)
-		if wide * high < LARGE && max(wide, high) < LONG { continue }
-		only_seen(&from.position.x, &to.position.x, &from.tex_coord.x, &to.tex_coord.x, f32(w), b.area.x)
-		only_seen(&from.position.y, &to.position.y, &from.tex_coord.y, &to.tex_coord.y, f32(h), b.area.y)
-		for c, k in v {
-			x, y := k == 0 || k == 3 ? from : to, k < 2 ? from : to
-			c.position, c.tex_coord = {x.position.x, y.position.y}, {x.tex_coord.x, y.tex_coord.y}
+		i += 3
+		if v[1].position != {to.position.x, from.position.y} || v[3].position != {from.position.x, to.position.y} { // it is turned
+			// If its sides are straight, SDL may take it for a rectangle that did not turn, and draw it in another way: not with a corner a hair away.
+			for c in v { not_beyond(c, FAR) }
+			i, j, k, l := v[0].position, v[1].position, v[2].position, v[3].position
+			if j == {i.x, k.y} && l == {k.x, i.y} || j == {k.x, i.y} && l == {i.x, k.y} { v[0].position.x += (i.x > 0 ? -0.125 : 0.125) / b.scale.x }
+			// And it leaves out a triangle, and says nothing, when its area times the place in the picture of its last corner does not fit in 32 bits:
+			// a large picture was not there as soon as it turned a little. So the last corner is the nearest one to where the picture begins.
+			q, last := [4]i32{t[0], t[1], t[2], t[5]}, 0
+			for c, k in v { if max(c.tex_coord.x, c.tex_coord.y) < max(v[last].tex_coord.x, v[last].tex_coord.y) { last = k } }
+			t[0], t[1], t[2] = q[(last + 1) % 4], q[(last + 2) % 4], q[last]
+			t[3], t[4], t[5] = q[(last + 2) % 4], q[(last + 3) % 4], q[last]
+			continue
+		}
+		wide, high := abs(to.position.x - from.position.x) * b.scale.x, abs(to.position.y - from.position.y) * b.scale.y
+		seen := within(from.position.x, to.position.x, b.area.x) * b.scale.x * within(from.position.y, to.position.y, b.area.y) * b.scale.y
+		large := w > 0 && (wide * high > seen * 4 + WASTE || max(wide, high) >= LONG)
+		x, y: [2]f32
+		uv: [2][2]f32
+		x, uv[0] = one_side({from.position.x, to.position.x}, {from.tex_coord.x, to.tex_coord.x}, sheet.x, b.area.x, b.scale.x, large)
+		y, uv[1] = one_side({from.position.y, to.position.y}, {from.tex_coord.y, to.tex_coord.y}, sheet.y, b.area.y, b.scale.y, large)
+		for c, k in v { // the first one is always the one above on the left: if not, for SDL it is no rectangle
+			right, down := int(k == 1 || k == 2), int(k >= 2)
+			c.position, c.tex_coord = {x[right], y[down]}, {uv[0][right], uv[1][down]}
 		}
 	}
-	for &v in b.verts { for x in ([2]^f32{&v.position.x, &v.position.y}) { if !(abs(x^) <= FAR) { x^ = x^ > 0 ? FAR : -FAR } } }
+	for &v in b.verts { not_beyond(&v, FAR) }
 }
 
-// One side of a picture, that goes from `a` to `b` on a screen of so many pixels, and from `u` to `v` in a picture of so many: it stays with
-// the pixels of the picture that are seen. When each of them is wider than the screen, with the one in the middle.
+// How much of what goes from `a` to `b` is between 0 and `most`.
 @(private = "file")
-only_seen :: proc(a, b, u, v: ^f32, pixels, screen: f32) {
-	from, to := u^ * pixels, v^ * pixels
-	each := (b^ - a^) / (to - from) // what one of them takes on the screen
-	lo, hi := clamp(a^, 0, screen), clamp(b^, 0, screen)
-	p, q := from + (lo - a^) / each, from + (hi - a^) / each
-	if abs(each) > 1024 {
-		middle := math.floor((p + q) * 0.5)
-		p, q = p <= q ? middle : middle + 1, p <= q ? middle + 1 : middle
-		a^, b^ = lo, hi
-	} else {
-		p, q = p <= q ? math.floor(p) : math.ceil(p), p <= q ? math.ceil(q) : math.floor(q)
-		a^, b^ = a^ + (p - from) * each, a^ + (q - from) * each
+within :: proc(a, b, most: f32) -> f32 { return max(min(max(a, b), most) - max(min(a, b), 0), 0) }
+
+// A whole number, and a quarter more: away from 0, which is where SDL cuts to.
+@(private = "file")
+past :: proc(x: f32) -> f32 { return x < 0 ? x - 0.25 : x + 0.25 }
+
+// One side of a rectangle: from where to where in the screen, and in a picture of so many pixels. `large`: only with the pixels of the
+// picture that are seen, or when each one of them is wider than the screen, with the one in the middle.
+@(private = "file")
+one_side :: proc(on, of: [2]f32, pixels, screen, scale: f32, large: bool) -> (at, part: [2]f32) {
+	a, b, p, q := math.round(on[0] * scale), math.round(on[1] * scale), math.floor(of[0] * pixels), math.floor(of[1] * pixels)
+	if a > b { a, b, p, q = b, a, q, p }
+	if large && p != q {
+		each := (b - a) / (q - p) // what one of them takes on the screen
+		from, first, last := p, min(p, q), max(p, q)
+		lo, hi, mirrored := clamp(a, 0, screen * scale), clamp(b, 0, screen * scale), p > q
+		p, q = clamp(from + (lo - a) / each, first, last), clamp(from + (hi - a) / each, first, last)
+		if abs(each) > 1024 {
+			middle := min(math.floor((p + q) * 0.5), last - 1)
+			p, q = mirrored ? middle + 1 : middle, mirrored ? middle : middle + 1
+			a, b = lo, hi
+		} else {
+			p, q = mirrored ? math.ceil(p) : math.floor(p), mirrored ? math.floor(q) : math.ceil(q)
+			a, b = a + (p - from) * each, a + (q - from) * each
+		}
+		a, b = math.round(a), math.round(b)
 	}
-	u^, v^ = clamp((p + 0.01) / pixels, 0, 1), clamp((q + (p < q ? 0.01 : -0.01)) / pixels, 0, 1) // SDL drops the fraction, and with less than a whole one it counts one less
+	at = {past(a) / scale, past(a) / scale}
+	if b > a { at[1] = (past(a) + b - a + 0.25) / scale }
+	if pixels > 0 { part = {min((p + 0.25) / pixels, 1), clamp((q + (p <= q ? 0.25 : -0.25)) / pixels, 0, 1)} }
+	return
+}
+
+// Where a point of something goes on the screen. What is straight goes where a pixel begins, and it covers the same ones as without this. But
+// the card asks the picture for the color in the middle of each pixel, and when that was right between two of the picture, a tile took at
+// its sides the color of the one that is beside it in the sheet.
+seat :: proc(t: Transform2D, p: Vec2) -> Vec2 {
+	q := transform_xform(t, p)
+	if !batch.open || is_turned(t) { return q }
+	s := batch.scale
+	return {nearest(q.x * s.x) / s.x, nearest(q.y * s.y) / s.y}
+}
+
+// The nearest whole number. What is in between, or a hair from there, always goes to the same side.
+@(private = "file")
+nearest :: proc(x: f32) -> f32 { return math.floor(x + 0.49) }
+
+// Not by a quarter of a turn, or two or three.
+is_turned :: proc(t: Transform2D) -> bool { return (t.x.y != 0 || t.y.x != 0) && (t.x.x != 0 || t.y.y != 0) }
+
+// The part of a picture that something takes. What is turned cannot go on whole pixels.
+part_for :: proc(t: Transform2D, part: [2]Vec2, tex: ^Texture) -> [2]Vec2 { return tex != nil && is_turned(t) ? part_inside(part, tex) : part }
+
+// A hair less at each side, for what does not go on whole pixels: not to see what is beyond.
+part_inside :: proc(part: [2]Vec2, tex: ^Texture) -> [2]Vec2 {
+	hair := HAIR / tex.size
+	for &h, i in hair { if part[0][i] > part[1][i] { h = -h } } // it is seen in a mirror
+	return {part[0] + hair, part[1] - hair}
 }
 
 // Room for some corners and for the triangles between them, which are to be written at once: `first` is the number of the first
@@ -311,7 +436,7 @@ batch_add :: proc(tex: ^Texture, corners, indices: int, light := false) -> (v: [
 	if b.verts.allocator.procedure == nil { b.verts.allocator, b.index.allocator = runtime.default_allocator(), runtime.default_allocator() }
 	handle := tex != nil ? tex.handle : nil
 	if handle != b.tex || adds != b.adds || len(b.verts) + corners > BATCH_MOST { batch_send() }
-	b.tex, b.adds = handle, adds
+	b.tex, b.adds, b.who = handle, adds, b.node
 	at, from := len(b.verts), len(b.index)
 	non_zero_resize(&b.verts, at + corners)
 	non_zero_resize(&b.index, from + indices)
@@ -340,10 +465,10 @@ quads_index :: proc(index: []i32, first: i32) {
 	}
 }
 
-draw_quad :: proc(t: Transform2D, off, size: Vec2, c: Color, tex: ^Texture, uv := [2]Vec2{{0, 0}, {1, 1}}) {
+draw_quad :: proc(t: Transform2D, off, size: Vec2, c: Color, tex: ^Texture, part := [2]Vec2{{0, 0}, {1, 1}}) {
 	if !batch_sees_box(t, off, off + size) { return }
-	p := [4]Vec2{transform_xform(t, off), transform_xform(t, off + {size.x, 0}), transform_xform(t, off + size), transform_xform(t, off + {0, size.y})}
-	col := draw_color(c)
+	p := [4]Vec2{seat(t, off), seat(t, off + {size.x, 0}), seat(t, off + size), seat(t, off + {0, size.y})}
+	col, uv := draw_color(c), part_for(t, part, tex)
 	v, index, first := batch_add(tex, 4, 6)
 	v[0] = {{p[0].x, p[0].y}, col, {uv[0].x, uv[0].y}}
 	v[1] = {{p[1].x, p[1].y}, col, {uv[1].x, uv[0].y}}
@@ -369,16 +494,14 @@ draw_picture :: proc(t: Transform2D, off, size: Vec2, c: Color, tex: ^Texture, b
 	}
 	if flip { parts[0] = {1, parts[0][2], parts[0][1], 0} }
 	col := draw_color(c)
-	v, index, first := batch_add(tex, 16, 54)
-	for y in 0 ..< 4 {
-		for x in 0 ..< 4 {
-			p := transform_xform(t, off + {places[0][x], places[1][y]})
-			v[y * 4 + x] = {{p.x, p.y}, col, {parts[0][x], parts[1][y]}}
-			if x == 3 || y == 3 { continue }
-			a, at := first + i32(y * 4 + x), (y * 3 + x) * 6
-			index[at], index[at + 1], index[at + 2], index[at + 3], index[at + 4], index[at + 5] = a, a + 1, a + 5, a, a + 5, a + 4
-		}
+	at: [4][4]SDL.Vertex
+	for &row, y in at { for &c, x in row { p := seat(t, off + {places[0][x], places[1][y]}); c = {{p.x, p.y}, col, {parts[0][x], parts[1][y]}} } }
+	v, index, first := batch_add(tex, 9 * 4, 9 * 6)
+	for i in 0 ..< 9 {
+		x, y, q := i % 3, i / 3, v[i * 4:]
+		q[0], q[1], q[2], q[3] = at[y][x], at[y][x + 1], at[y + 1][x + 1], at[y + 1][x]
 	}
+	quads_index(index, first)
 	batch_done()
 }
 

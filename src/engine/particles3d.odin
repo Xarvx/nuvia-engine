@@ -41,7 +41,12 @@ Dot :: struct {
 Dot_Run :: struct { first, count: int, image: ^Image3, shape: Speck_Shape }
 
 @(private)
-Dots :: struct { all: [dynamic]Dot, runs: [dynamic]Dot_Run, smooth: bool }
+Dots :: struct {
+	all:    [dynamic]Dot,
+	runs:   [dynamic]Dot_Run,
+	smooth: bool,
+	paint:  f32, // pixels that they fill, one over another
+}
 
 @(private)
 cloud_seen :: proc(n: ^Node, m: Mat4) -> (cloud: Render_Cloud, ok: bool) {
@@ -72,11 +77,12 @@ find_dots :: proc(scene: ^Render_Scene, view: ^View) -> (dots: Dots) {
 		if key & 0xFFFFFFFF == 0 { continue }
 		c := &scene.clouds[key & 0xFFFFFFFF - 1]
 		run := Dot_Run{first = len(dots.all), image = c.image, shape = c.spray.shape}
-		cloud_dots(&dots.all, c, &scene.light, view)
+		cloud_dots(&dots, c, &scene.light, view)
 		run.count = len(dots.all) - run.first
 		if run.count == 0 { continue }
 		if c.glow < 1 { sort_dots(dots.all[run.first:]) } // light adds up the same in any order
 		append(&dots.runs, run)
+		if dots.paint > MOST_PAINT * view.w * view.h { too_much_paint(c.node, MOST_PAINT); break }
 	}
 	return
 }
@@ -98,7 +104,7 @@ sort_dots :: proc(dots: []Dot) {
 }
 
 @(private = "file")
-cloud_dots :: proc(out: ^[dynamic]Dot, c: ^Render_Cloud, light: ^Lighting, view: ^View) {
+cloud_dots :: proc(dots: ^Dots, c: ^Render_Cloud, light: ^Lighting, view: ^View) {
 	THIN :: 0.6 // half of a side, in pixels: what is thinner is drawn this thick and fainter, or it would twinkle
 	s := c.spray
 	seen :: proc(view: ^View, p: Vec3, z: f32) -> Vec2 {
@@ -137,7 +143,10 @@ cloud_dots :: proc(out: ^[dynamic]Dot, c: ^Render_Cloud, light: ^Lighting, view:
 		}
 		d.a, d.b = way * long, Vec2{-way.y, way.x} * wide
 		reach := Vec2{abs(d.a.x) + abs(d.b.x), abs(d.a.y) + abs(d.b.y)}
-		if !(d.at.x + reach.x > 0 && d.at.x - reach.x < view.w && d.at.y + reach.y > 0 && d.at.y - reach.y < view.h) { continue }
+		lo, hi := Vec2{max(d.at.x - reach.x, 0), max(d.at.y - reach.y, 0)}, Vec2{min(d.at.x + reach.x, view.w), min(d.at.y + reach.y, view.h)}
+		if !(lo.x < hi.x && lo.y < hi.y) { continue }
+		dots.paint += min((hi.x - lo.x) * (hi.y - lo.y), 4 * long * wide)
+		if dots.paint > MOST_PAINT * view.w * view.h { return }
 		mist := clamp(1 - math.exp(-light.fog * z), 0, 1)
 		covers := alpha * (1 - c.glow)
 		rgb := tint.rgb * ((1 - mist) * alpha) + light.sky_bottom * (mist * covers)
@@ -152,7 +161,7 @@ cloud_dots :: proc(out: ^[dynamic]Dot, c: ^Render_Cloud, light: ^Lighting, view:
 			border := Vec2{min(0.5 / f32(level.w), part.x * 0.5), min(0.5 / f32(level.h), part.y * 0.5)} // it does not mix with what is beyond
 			d.uv = {d.uv[0] + border, d.uv[1] - border}
 		}
-		append(out, d)
+		append(&dots.all, d)
 	}
 }
 

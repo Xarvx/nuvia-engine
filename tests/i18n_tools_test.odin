@@ -4,7 +4,6 @@ import "base:runtime"
 import "core:fmt"
 import "core:math"
 import "core:strconv"
-import "core:sync"
 import "core:testing"
 import "core:strings"
 import "../src/engine"
@@ -364,7 +363,7 @@ shaping_runs_split_by_script :: proc(t: ^testing.T) {
 }
 
 @(test) localized_assets_pick_the_language_version :: proc(t: ^testing.T) {
-	sync.guard(&engine_g_lock)
+	engine_turn()
 	context.allocator = runtime.default_allocator() // the cache of localized_path outlives this test
 	engine.vfs_mount_dir("examples/languages")
 	engine.i18n_set_fallback("")
@@ -388,7 +387,7 @@ shaping_runs_split_by_script :: proc(t: ^testing.T) {
 	testing.expect_value(t, len(p.fallback_lang["zh-TW"]), 2)
 	testing.expect_value(t, p.fallback_lang["zh-TW"][0], "tc.ttf")
 	testing.expect_value(t, p.font_fallback[0], "a.ttf")
-	sync.guard(&engine_g_lock)
+	engine_turn()
 	engine.g = new(engine.Engine)
 	engine.g.project = p
 	set_locale :: proc(code: string) { context.allocator = runtime.default_allocator(); engine.i18n_set_locale(code) }

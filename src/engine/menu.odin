@@ -74,7 +74,7 @@ menu_place :: proc(m: ^Node) {
 		before = high
 		x := all * -0.5
 		for b, i in row {
-			b.position = dir_flip({x + wide[i] * 0.5, y})
+			if at := dir_flip({x + wide[i] * 0.5, y}); at - at == {} { b.position = at }
 			x += wide[i] + m.gap
 		}
 	}

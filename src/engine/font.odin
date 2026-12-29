@@ -411,34 +411,43 @@ line_width :: proc(f: ^Font, line: string) -> f32 {
 	return put_line(&glyphs, font_for_text(f, line), line, 0)
 }
 
+// Lines are measured many times to know where to cut them: always with the same room, or a long text would ask for a lot of memory.
+@(private = "file")
+Cutting :: struct { letters: [dynamic]Glyph, cuts: [dynamic]int }
+
 // Where to cut a line that does not fit in `room`: at the last space, or between two letters of those that are written without
 // any (or when a word alone is longer than that). `next` = where the following one begins.
 @(private = "file")
-line_cut :: proc(f: ^Font, line: string, room: f32) -> (end, next: int) {
+line_cut :: proc(with: ^Cutting, f: ^Font, line: string, room: f32) -> (end, next: int) {
+	measure :: proc(with: ^Cutting, f: ^Font, text: string) -> f32 { clear(&with.letters); return put_line(&with.letters, f, text, 0) }
 	loose :: proc(r: rune) -> bool { // of a writing that has no spaces
 		switch r {
 		case 0x2E80 ..= 0x9FFF, 0xAC00 ..= 0xD7AF, 0xF900 ..= 0xFAFF, 0xFE30 ..= 0xFE4F, 0xFF00 ..= 0xFFEF, 0x20000 ..= 0x3FFFF: return true
 		}
 		return false
 	}
-	fits :: proc(f: ^Font, text: string, room: f32) -> bool { return line_width(f, text) <= room }
-	last: rune
-	more := false
-	for r, i in line {
-		if i > 0 && (r == ' ' || r == '\t') && last != ' ' && last != '\t' || i > 0 && r != ' ' && (loose(r) || loose(last)) && !is_closing(r) {
-			if !fits(f, line[:i], room) { more = true; break }
-			end = i
-		}
-		last = r
+	part := line // what may fit: the whole of a very long one is not to be measured for each of the lines that come out of it
+	for n := 32; n < len(line); n *= 2 {
+		for n < len(line) && line[n] & 0xC0 == 0x80 { n += 1 }
+		if measure(with, f, line[:n]) > room + f.size * 4 { part = line[:n]; break }
 	}
-	if !more && fits(f, line, room) { return len(line), len(line) }
-	if end == 0 { // not even its first word
-		for r, i in line {
-			if i > 0 && !uni.is_mark(r) && !fits(f, line[:i], room) { break }
-			if i > 0 && !uni.is_mark(r) { end = i }
+	cuts := &with.cuts
+	for letters in ([]bool{false, true}) { // between two words or, if not even the first one fits, between two letters
+		clear(cuts)
+		append(cuts, 0)
+		last: rune
+		for r, i in part {
+			space := (r == ' ' || r == '\t') && last != ' ' && last != '\t' || r != ' ' && (loose(r) || loose(last)) && !is_closing(r)
+			if i > 0 && (letters ? !uni.is_mark(r) : space) { append(cuts, i) }
+			last = r
 		}
-		if end == 0 { return len(line), len(line) } // not even its first letter
+		append(cuts, len(part))
+		good, bad := 0, len(cuts) // the last one that fits
+		for bad - good > 1 { if mid := (good + bad) / 2; measure(with, f, part[:cuts[mid]]) <= room { good = mid } else { bad = mid } }
+		end = cuts[good]
+		if end > 0 { break }
 	}
+	if end == 0 { return len(line), len(line) } // not even its first letter
 	next = end
 	for next < len(line) && (line[next] == ' ' || line[next] == '\t') { next += 1 }
 	return
@@ -460,12 +469,13 @@ layout_text :: proc(font: ^Font, text: string, align: Text_Align, box_w: f32, wr
 	Line :: struct { first: int, width: f32 }
 	out := Text_Layout{glyphs = make([dynamic]Glyph, 0, len(text), context.temp_allocator)}
 	lines := make([dynamic]Line, context.temp_allocator)
+	with := Cutting{make([dynamic]Glyph, context.temp_allocator), make([dynamic]int, context.temp_allocator)}
 	width := box_w
 	rest := text
 	for whole in strings.split_iterator(&rest, "\n") {
 		for line, more := strings.trim_suffix(whole, "\r"), true; more; {
 			end, next := len(line), len(line)
-			if wrap && box_w > 0 { end, next = line_cut(f, line, box_w) }
+			if wrap && box_w > 0 { end, next = line_cut(&with, f, line, box_w) }
 			first := len(out.glyphs)
 			w := put_line(&out.glyphs, f, line[:end], f32(len(lines)) * f.line_h)
 			append(&lines, Line{first, w})

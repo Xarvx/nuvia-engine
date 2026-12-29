@@ -5,7 +5,6 @@ import "core:encoding/endian"
 import "core:fmt"
 import "core:os"
 import "core:strings"
-import "core:sync"
 import "core:testing"
 import "../src/command"
 import "../src/engine"
@@ -97,7 +96,7 @@ put :: proc(path: string, data: string) {
 // `nuvia export`, from the words to the file, with a template that is made up.
 @(private = "file")
 exporting :: proc(t: ^testing.T, body: proc(t: ^testing.T, program: string)) {
-	sync.guard(&engine_g_lock)
+	engine_turn()
 	old, old_vfs := engine.g, engine.vfs
 	defer { engine.g = old; engine.vfs = old_vfs }
 	context.allocator = runtime.default_allocator()

@@ -240,6 +240,7 @@ format_percent :: proc(it: ^Interp, text: string, arg: Value, line: int) -> Valu
 		case 0: bad = "it ends with a lonely '%' (write %% for the sign itself)"
 		case:   bad = fmt.tprintf("there is no '%%%c': only %%s, %%d, %%f and %%x (write %%%% for the sign itself)", rune(kind))
 		}
+		if bad != "" { break } // nothing was written: there is nothing to give room to
 		if room := width - strings.rune_count(string(sb.buf[from:])); room > 0 {
 			zeros &&= !left
 			at := left ? len(sb.buf) : from

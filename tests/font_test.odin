@@ -2,6 +2,7 @@ package tests
 
 import "core:fmt"
 import "core:math/rand"
+import "core:mem"
 import "core:slice"
 import "core:strings"
 import "core:testing"
@@ -47,6 +48,32 @@ lines_that_go_on :: proc(t: ^testing.T) {
 		f := engine.get_font("fonts/NotoSansJP.ttf", 20)
 		testing.expect_value(t, lines(f, "日本語。日本語。", width(f, "日本語") + 1), 3) // 日本, 語。日, 本語。
 		testing.expect_value(t, lines(f, "日本語日本語", width(f, "日本語") + 1), 2)
+	})
+}
+
+// A text that a game makes longer in every frame. Each line only looks at what may fit in it: when it looked at all the rest, this took more
+// memory than a computer has. So here it only has some, and no more: if it asks for too much, letters are missing, and nothing else happens.
+@(test)
+a_text_that_grows :: proc(t: ^testing.T) {
+	with_game(t, proc(t: ^testing.T) {
+		engine.vfs_mount_dir(LANGUAGES)
+		ROOM :: 32 << 20
+		some := make([]byte, ROOM)
+		defer delete(some)
+		for path in ([]string{"", "fonts/NotoSans.ttf"}) {
+			f := engine.get_font(path, 20)
+			box := width(f, "xxxxxxxxxx") + 0.5
+			for word in ([]string{"x", "xxxx "}) {
+				text := strings.repeat(word, 10_000 / len(word))
+				defer delete(text)
+				arena: mem.Arena
+				mem.arena_init(&arena, some)
+				context.temp_allocator = mem.arena_allocator(&arena)
+				l := engine.layout_text(f, text, .Left, box, wrap = true)
+				testing.expect_value(t, int(l.size.y / f.line_h + 0.5), 1000)
+				testing.expectf(t, arena.peak_used < ROOM * 3 / 4, "'%s': %d MB", path, arena.peak_used >> 20)
+			}
+		}
 	})
 }
 

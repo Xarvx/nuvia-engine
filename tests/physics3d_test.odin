@@ -1,7 +1,6 @@
 package tests
 
 import "base:runtime"
-import "core:sync"
 import "core:testing"
 import "../src/engine"
 import ks "../src/kscript"
@@ -21,7 +20,7 @@ near3 :: proc(a, b, eps: f32) -> bool { return abs(a - b) <= eps }
 @(private = "file")
 with_world :: proc(t: ^testing.T, body: proc(t: ^testing.T, root: ^engine.Node)) {
 	when !engine.JOLT { return } else {
-		sync.guard(&engine_g_lock)
+		engine_turn()
 		old := engine.g
 		context.allocator = runtime.default_allocator()
 		engine.g = new(engine.Engine)

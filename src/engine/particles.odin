@@ -177,7 +177,7 @@ born :: proc(n: ^Node, c: ^Cloud, f: ^Frame, o: Vec3, ago: f32, pull: Vec3, tint
 		d := drift_of(s.drag, ago, pull)
 		drift(&p, &d, ago)
 	}
-	append(&c.all, p)
+	if is_near(&p) { append(&c.all, p) }
 }
 
 // Many at once. at = a place of the world, in the axes of the engine; nil = where the node is.
@@ -238,9 +238,11 @@ particles_look :: proc(n: ^Node, moves: bool, dt: f32) {
 	c.still = now
 }
 
+@(private = "file") FAR :: 1e7 // from here on the numbers have no room for how they move
+@(private = "file") is_near :: #force_inline proc(p: ^Particle) -> bool { return max(abs(p.pos.x), abs(p.pos.y), abs(p.pos.z)) < FAR } // false too when it is nowhere
+
 @(private = "file")
 particles_go :: proc(n: ^Node, c: ^Cloud, f: ^Frame, dt: f32) {
-	FAR :: 1e7 // from here on the numbers have no room for how they move
 	s := &n.spray
 	pull := pull_of(n, f)
 	d := drift_of(s.drag, dt, pull)
@@ -250,14 +252,14 @@ particles_go :: proc(n: ^Node, c: ^Cloud, f: ^Frame, dt: f32) {
 		p.age += dt
 		if !(p.age < p.life) { continue }
 		drift(&p, &d, dt)
-		if !(max(abs(p.pos.x), abs(p.pos.y), abs(p.pos.z)) < FAR) { continue }
+		if !is_near(&p) { continue }
 		c.all[kept] = p
 		kept += 1
 	}
 	resize(&c.all, kept)
 
 	if n.playing && s.rate > 0 {
-		c.due += s.rate * dt
+		c.due += min(s.rate * dt, PARTICLES_MOST) // of a time without end there are only the last ones
 		count := int(c.due)
 		c.due -= f32(count)
 		for left := min(count, PARTICLES_MOST - kept) - 1; left >= 0; left -= 1 { // each one at its moment, and where the node was then
@@ -355,7 +357,7 @@ draw_particles :: proc(t: Transform2D, n: ^Node) {
 				life := p.age / p.life
 				mid, a, b := speck_sides(&p, s, life)
 				o, x, y := transform_xform(t, mid), transform_xform_basis(t, a), transform_xform_basis(t, b)
-				uv := sheet ? speck_uv(n, life) : whole
+				uv := sheet ? part_inside(speck_uv(n, life), picture) : whole
 				col := table[min(int(life * SHADES), SHADES - 1)]
 				if p.tint != WHITE { for k in 0 ..< 4 { col[k] = u8(u32(col[k]) * u32(p.tint[k]) / 255) } }
 				paint := transmute(SDL.Color)col

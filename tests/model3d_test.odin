@@ -5,7 +5,6 @@ import "core:encoding/base64"
 import "core:fmt"
 import "core:os"
 import "core:strings"
-import "core:sync"
 import "core:testing"
 import "../src/engine"
 import ks "../src/kscript"
@@ -14,7 +13,7 @@ import ks "../src/kscript"
 
 @(private = "file")
 with_models :: proc(t: ^testing.T, body: proc(t: ^testing.T, root: ^engine.Node)) {
-	sync.guard(&engine_g_lock)
+	engine_turn()
 	old := engine.g
 	context.allocator = runtime.default_allocator() // models and buffers are kept
 	engine.g = new(engine.Engine)

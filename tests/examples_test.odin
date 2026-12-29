@@ -4,7 +4,6 @@ import "base:runtime"
 import "core:math/rand"
 import "core:os"
 import "core:strings"
-import "core:sync"
 import "core:testing"
 import SDL "vendor:sdl2"
 import "../src/engine"
@@ -14,7 +13,7 @@ import ks "../src/kscript"
 // presses all the keys it listens to, and clicks here and there. None of them may have anything to complain about.
 @(test)
 every_example_plays :: proc(t: ^testing.T) {
-	sync.guard(&engine_g_lock)
+	engine_turn()
 	old := engine.g
 	context.allocator = runtime.default_allocator()
 	defer engine.g = old

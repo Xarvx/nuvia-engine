@@ -179,6 +179,7 @@ Si una función parece hecha para que la llame el motor y nadie la llama (`_proc
 | Llamadas unas dentro de otras | 1 000 (menos en Android, donde la pila es más pequeña) | Termina con un error. |
 | Nodos que existen a la vez | 100 000 (con 10 000 en escena ya se avisa) | `new()` e `instantiate()` dan un error. |
 | Una escena dentro de sí misma | 64 veces; con 10 000 nodos en el juego, ninguna más | `add_child` da un error: para empezar otra vez una escena está `Game.change_scene`. |
+| Lo que se pinta en un fotograma, unas cosas sobre otras | 400 veces la pantalla entera; 40 sin tarjeta gráfica (un juego normal, una o dos) | Lo que viene después no se ve, salvo lo que va por encima del mundo (`overlay`), y se avisa una vez con el nombre del nodo. Pasa con un fondo que se añade otra vez en cada fotograma, o con miles de partículas enormes. |
 | Lo que escriben `print` y los avisos | 10 000 líneas o 1 MB de golpe, y una décima parte más cada segundo | Lo que sobra no se escribe, y se dice cuántas líneas faltan. |
 
 Mientras una función trabaja, el juego espera: `while Game.time - start < 2:` no espera dos segundos, no termina nunca. Para hacer algo más tarde, cuenta el tiempo en `_process(delta)` o usa `Flux.new().wait(2).call(self.name)`; si hay mucho que hacer, haz una parte en cada fotograma.

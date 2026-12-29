@@ -2,7 +2,6 @@ package tests
 
 import "base:runtime"
 import "core:math"
-import "core:sync"
 import "core:testing"
 import "../src/engine"
 
@@ -20,7 +19,7 @@ steps :: proc(count: int) { for _ in 0 ..< count { engine.physics2d_step(1.0 / 6
 // One world at a time: Physics2D is a singleton, like in a game.
 @(test)
 walkers_zones_and_polygons :: proc(t: ^testing.T) {
-	sync.guard(&engine_g_lock)
+	engine_turn()
 	old := engine.g
 	context.allocator = runtime.default_allocator() // the world outlives the test: not the test's own allocator
 	engine.g = new(engine.Engine)
@@ -85,7 +84,7 @@ walkers_zones_and_polygons :: proc(t: ^testing.T) {
 // Angles are degrees everywhere a game sees them, and a mirrored node keeps its rotation.
 @(test)
 angles_2d_are_degrees :: proc(t: ^testing.T) {
-	sync.guard(&engine_g_lock)
+	engine_turn()
 	old := engine.g
 	context.allocator = runtime.default_allocator()
 	engine.g = new(engine.Engine)
@@ -118,7 +117,7 @@ angles_2d_are_degrees :: proc(t: ^testing.T) {
 
 @(test)
 platforms_carry_walkers_2d :: proc(t: ^testing.T) {
-	sync.guard(&engine_g_lock)
+	engine_turn()
 	old := engine.g
 	context.allocator = runtime.default_allocator()
 	engine.g = new(engine.Engine)

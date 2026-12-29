@@ -86,10 +86,10 @@ PROPS := [?]Prop{
 	{name = "y_sort", kinds = KINDS_2D, type = .Bool, at = offset_of(Node, y_sort)},
 	{name = "global_position", kinds = KINDS_2D, type = .Vec2, flags = {.Unsaved, .Place},
 		get = proc(n: ^Node) -> ks.Value { return world_flip(node_global_transform(n).o) },
-		set = proc(n: ^Node, v: ks.Value) -> string { node_put_at(n, v.(ks.Vec2)); return "" }},
+		set = proc(n: ^Node, v: ks.Value) -> string { return node_put_at(n, v.(ks.Vec2)) ? "" : too_far(n) }},
 	{name = "global_position", kinds = KINDS_3D, type = .Vec3, flags = {.Unsaved, .Place},
 		get = proc(n: ^Node) -> ks.Value { return mat_col(node_global_matrix3(n), 3) },
-		set = proc(n: ^Node, v: ks.Value) -> string { node3d_put_at(n, v.(ks.Vec3)); return "" }},
+		set = proc(n: ^Node, v: ks.Value) -> string { return node3d_put_at(n, v.(ks.Vec3)) ? "" : too_far(n) }},
 	{name = "forward", kinds = KINDS_3D, type = .Vec3, flags = {.Read, .Unsaved}, get = proc(n: ^Node) -> ks.Value { return -vnorm(mat_col(node_global_matrix3(n), 2)) }},
 	{name = "right", kinds = KINDS_3D, type = .Vec3, flags = {.Read, .Unsaved}, get = proc(n: ^Node) -> ks.Value { return vnorm(mat_col(node_global_matrix3(n), 0)) }},
 	{name = "up", kinds = KINDS_3D, type = .Vec3, flags = {.Read, .Unsaved}, get = proc(n: ^Node) -> ks.Value { return vnorm(mat_col(node_global_matrix3(n), 1)) }},
@@ -582,17 +582,25 @@ ALIGN_NAMES := [Text_Align]string{.Left = "left", .Center = "center", .Right = "
 body_changed :: proc(n: ^Node) { tree_changed(); solid_came() }
 
 // Puts it at a place of the world, wherever its parent is.
-node_put_at :: proc(n: ^Node, place: Vec2) {
+node_put_at :: proc(n: ^Node, place: Vec2) -> (ok: bool) {
 	p := world_flip(place) // the engine works y-down
-	if !held_flat(n) { n.position = local_flip(p, false); return }
-	n.position = local_flip(transform_xform(transform_inverse(node_global_transform(n.parent)), p), true)
+	held := held_flat(n)
+	at := local_flip(held ? transform_xform(transform_inverse(node_global_transform(n.parent)), p) : p, held)
+	ok = at - at == {}
+	if ok { n.position = at }
+	return
 }
 
-node3d_put_at :: proc(n: ^Node, p: Vec3) {
-	held, ok := node_parent_matrix3(n)
-	if !ok { n.pos3 = p; return }
-	n.pos3 = mat_point(linalg_inverse(held), p)
+node3d_put_at :: proc(n: ^Node, p: Vec3) -> (ok: bool) {
+	held, is_held := node_parent_matrix3(n)
+	at := is_held ? mat_point(linalg_inverse(held), p) : p
+	ok = at - at == {}
+	if ok { n.pos3 = at }
+	return
 }
+
+@(private = "file")
+too_far :: proc(n: ^Node) -> string { return fmt.tprintf("cannot be there: the numbers are too large for something that is inside %s", n.parent != nil ? n.parent.name : "it") }
 
 // Where a node is in the world, to leave it there when another one holds it (the editor, when a row of the tree is dragged).
 World_Place :: struct { flat: Transform2D, deep: Mat4 }
@@ -603,7 +611,7 @@ world_place :: proc(n: ^Node) -> (p: World_Place) {
 }
 
 // Without the crumbs that are left by going to the world and back: 536 and not 535.99994.
-tidy :: proc(x: f32) -> f32 { return math.round(x * 10000) / 10000 }
+tidy :: proc(x: f32) -> f32 { return abs(x) < 1e6 ? math.round(x * 10000) / 10000 : x }
 
 // What is askew because of a holder that is wider than tall cannot be said with a turn and a scale: it takes the nearest.
 world_put_back :: proc(n: ^Node, p: World_Place) {

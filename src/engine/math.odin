@@ -18,6 +18,7 @@ TRANSFORM_IDENTITY :: Transform2D{x = {1, 0}, y = {0, 1}, o = {0, 0}}
 transform_from :: proc(pos: Vec2, rot: f32, scale: Vec2) -> Transform2D {
 	if rot == 0 { return {x = {scale.x, 0}, y = {0, scale.y}, o = pos} } // most nodes
 	c, s := math.cos(rot), math.sin(rot)
+	if abs(c) < 1e-5 { c = 0 } else if abs(s) < 1e-5 { s = 0 } // a quarter of a turn is as straight as none
 	return Transform2D{x = {c * scale.x, s * scale.x}, y = {-s * scale.y, c * scale.y}, o = pos}
 }
 
@@ -62,12 +63,14 @@ color_from_hex :: proc(s: string) -> (c: Color, ok: bool) {
 }
 
 transform_inverse :: proc(t: Transform2D) -> Transform2D {
-	det := t.x.x * t.y.y - t.y.x * t.x.y
+	ax, ay, bx, by, ox, oy := f64(t.x.x), f64(t.x.y), f64(t.y.x), f64(t.y.y), f64(t.o.x), f64(t.o.y) // what is very large, or very small, fits when it is multiplied
+	det := ax * by - bx * ay
 	if det == 0 { return TRANSFORM_IDENTITY }
-	inv := 1 / det
-	xx, xy := t.y.y * inv, -t.x.y * inv
-	yx, yy := -t.y.x * inv, t.x.x * inv
-	return Transform2D{x = {xx, xy}, y = {yx, yy}, o = {-(xx * t.o.x + yx * t.o.y), -(xy * t.o.x + yy * t.o.y)}}
+	return Transform2D{
+		x = {f32(by / det), f32(-ay / det)},
+		y = {f32(-bx / det), f32(ax / det)},
+		o = {f32((bx * oy - by * ox) / det), f32((ay * ox - ax * oy) / det)},
+	}
 }
 
 // "#rrggbb", or "#rrggbbaa" when it is not whole.

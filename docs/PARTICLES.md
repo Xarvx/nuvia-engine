@@ -77,7 +77,7 @@ print($Fire.count)                               # cuántas hay
 - Con el juego en pausa se paran, salvo con `while_paused`.
 - Un nodo tiene hasta 10 000 a la vez; las que no caben no salen. Salen `rate * life`, así que 500 por segundo que duran 3 son 1500.
 - En 3D miran siempre a la cámara, lo que está delante las tapa y no tienen sombra. Solo se ordenan de lejos a cerca las que tapan algo (`glow` menor que 1).
-- Lo que cuesta es sobre todo lo que ocupan en la pantalla: mil chispas son gratis, y veinte nubes de humo tan grandes como la pantalla no.
+- Lo que cuesta es sobre todo lo que ocupan en la pantalla: mil chispas son gratis, y veinte nubes de humo tan grandes como la pantalla no. Al llegar a 400 veces la pantalla entera (40 en 2D sin tarjeta gráfica) las que faltan no se ven, y se avisa.
 
 ## En el editor
 

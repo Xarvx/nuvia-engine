@@ -273,7 +273,7 @@ centres :: proc(r: ^Joint_Rec) -> (changed: bool) {
 	for n, i in ([2]^Node{r.ends.b, r.ends.a}) {
 		if n == nil { continue }
 		f := &n.rec2.form
-		if p := f.x * f.center.x + f.y * f.center.y; r.anchor[i] != {p, {1, 0}} { r.anchor[i], changed = {p, {1, 0}}, true }
+		if p := sane(f.x * f.center.x + f.y * f.center.y, FAR_2D); r.anchor[i] != {p, {1, 0}} { r.anchor[i], changed = {p, {1, 0}}, true }
 	}
 	return
 }
@@ -285,7 +285,8 @@ tie :: proc(r: ^Joint_Rec) {
 		r.tied = true
 		t := node_global_transform(n)
 		turn, _, _ := turn_and_axes(t)
-		for body, i in r.body { r.anchor[i] = b2.InvMulTransforms(b2.Body_GetTransform(body), {t.o, rot_of(turn)}) }
+		here := b2.Transform{sane(t.o, FAR_2D), rot_of(sane(turn, math.PI))}
+		for body, i in r.body { r.anchor[i] = b2.InvMulTransforms(b2.Body_GetTransform(body), here) }
 		centres(r)
 		at: [2]Vec2
 		for body, i in r.body { at[i] = b2.TransformPoint(b2.Body_GetTransform(body), r.anchor[i].p) }
@@ -305,7 +306,7 @@ tie :: proc(r: ^Joint_Rec) {
 	case .Spring, .Rope: d := b2.DefaultDistanceJointDef();  fill(&d.base, r); r.id = b2.CreateDistanceJoint(p2.world, d)
 	case .Ball: return
 	}
-	tune(r)
+	if b2.Joint_IsValid(r.id) { tune(r) } // it makes none with what it does not like
 }
 
 STILL_2D :: 0.05 * LENGTH_UNITS // slower than this for half a second, a body goes to sleep

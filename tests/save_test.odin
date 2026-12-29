@@ -52,7 +52,7 @@ a_file_that_somebody_reads :: proc(t: ^testing.T) {
 
 @(test)
 save_and_pause :: proc(t: ^testing.T) {
-	sync.guard(&engine_g_lock)
+	engine_turn()
 	old := engine.g
 	context.allocator = runtime.default_allocator()
 	engine.g = new(engine.Engine)

@@ -5,7 +5,6 @@ import "core:encoding/endian"
 import "core:mem"
 import "core:os"
 import "core:strings"
-import "core:sync"
 import "core:testing"
 import "../src/engine"
 import ks "../src/kscript"
@@ -13,7 +12,7 @@ import ks "../src/kscript"
 // Exported games read their files out of one big pack: nobody may free a piece of it.
 @(test)
 sounds_from_a_pack :: proc(t: ^testing.T) {
-	sync.guard(&engine_g_lock)
+	engine_turn()
 	old_g, old_vfs := engine.g, engine.vfs
 	defer { engine.g = old_g; engine.vfs = old_vfs }
 	context.allocator = runtime.default_allocator()
@@ -57,7 +56,7 @@ paths_have_one_name :: proc(t: ^testing.T) {
 // What the exporter packs is what the game reads, whatever the capitals; a damaged pack is refused and changes nothing.
 @(test)
 a_packed_project :: proc(t: ^testing.T) {
-	sync.guard(&engine_g_lock)
+	engine_turn()
 	old := engine.vfs
 	defer engine.vfs = old
 	engine.vfs = {}
