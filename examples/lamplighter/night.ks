@@ -12,12 +12,12 @@ const MOST = 320         # that are there at once
 const HOURS = [
     {"who": ["gloom"], "many": 14, "every": 0.7},
     {"who": ["gloom", "gloom", "moth"], "many": 28, "every": 0.5},
-    {"who": ["gloom", "moth", "scarecrow"], "many": 46, "every": 0.4},
-    {"who": ["scarecrow", "ghost", "gloom"], "many": 64, "every": 0.38},
-    {"who": ["ghost", "wolf", "moth"], "many": 90, "every": 0.32},
-    {"who": ["wolf", "scarecrow", "ghost"], "many": 125, "every": 0.26},
-    {"who": ["ghost", "wolf", "scarecrow", "moth"], "many": 170, "every": 0.2},
-    {"who": ["wolf", "ghost", "scarecrow", "gloom"], "many": 220, "every": 0.16},
+    {"who": ["gloom", "moth", "scarecrow"], "many": 43, "every": 0.4},
+    {"who": ["scarecrow", "ghost", "gloom"], "many": 59, "every": 0.38},
+    {"who": ["ghost", "wolf", "moth"], "many": 82, "every": 0.32},
+    {"who": ["wolf", "scarecrow", "ghost"], "many": 113, "every": 0.26},
+    {"who": ["ghost", "wolf", "scarecrow", "moth"], "many": 153, "every": 0.2},
+    {"who": ["wolf", "ghost", "scarecrow", "gloom"], "many": 198, "every": 0.16},
 ]
 
 # What comes only once: [when, who, how many, all around him].
@@ -86,7 +86,7 @@ func happen(event):
 func comes(who, at):
     var foe = Game.instantiate("foes/" + who + ".nscn")
     foe.position = $Field.inside(at)
-    foe.hp *= 1 + time / HOUR * 0.24 # they are harder as the night goes on
+    foe.hp *= 1 + time / HOUR * 0.22 # they are harder as the night goes on
     $Field/Foes.add_child(foe)
     if foe.boss:
         $Hud.boss(foe)
