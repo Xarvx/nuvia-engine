@@ -25,7 +25,7 @@
         position = Vec2(320, 56)
         texture = "art/logo.png"
     [Menu] Panel
-        position = Vec2(320, 88)
+        position = Vec2(320, 94)
         gap = 0
         picked_color = "#ffc86040"
         [TouchButton] Play
