@@ -8,6 +8,10 @@ name.es = Español
 en = Light the first lamp
 es = Encender el primer farol
 
+[menu.endless]
+en = Endless night
+es = Noche sin fin
+
 [menu.sound]
 en = Sound: {n}%
 es = Sonido: {n} %
@@ -23,6 +27,10 @@ es = Salir
 [menu.best]
 en = Best night: until {time}, {n} gone
 es = Mejor noche: hasta las {time}, {n} fuera
+
+[menu.best_endless]
+en = Endless night: {time}, {n} gone
+es = Noche sin fin: {time}, {n} fuera
 
 [pause.title]
 en = The night waits
@@ -71,6 +79,10 @@ es = El farol se apagó
 [end.time]
 en = It was {time}
 es = Eran las {time}
+
+[end.lasted]
+en = You held out {time}
+es = Aguantaste {time}
 
 [end.level]
 en = Level {n}

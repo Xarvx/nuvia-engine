@@ -1,6 +1,7 @@
 extends Node2D
 
-# A night, from ten to six. Who comes and when, what is learnt on the way, and how it ends.
+# A night, from ten to six. Who comes and when, what is learnt on the way, and how it ends. If it is an endless one
+# (Run.endless), at six it goes on, harder each hour.
 
 const HOUR = 60.0
 const DAWN = HOUR * 8
@@ -35,6 +36,7 @@ const EVENTS = [
 var time = 0.0
 var next = 0.0           # when somebody else comes
 var event = 0            # the first of EVENTS that has not come
+var later = 0            # how many times something came after dawn, in an endless night
 var kills = 0
 var lamps = 0
 var level = 1
@@ -58,18 +60,21 @@ func _physics_process(delta):
     if over:
         return
     time += delta
-    if time >= DAWN:
+    if time >= DAWN and not Run.endless:
         dawn()
         return
     while event < EVENTS.size() and time >= EVENTS[event][0]:
         happen(EVENTS[event])
         event += 1
+    if Run.endless and time >= DAWN + later * HOUR / 2:
+        goes_on()
+        later += 1
     next -= delta
     if next <= 0:
-        var hour = HOURS[int(time / HOUR)]
+        var hour = HOURS[min(int(time / HOUR), HOURS.size() - 1)]
         next = hour.every
         var there = $Field/Foes.get_child_count()
-        var more = clamp((hour.many - there) / 6, 1, 8) # the further from what there should be, the more at a time
+        var more = clamp((hour.many + int(beyond() * 30) - there) / 6, 1, 8) # the further from what there should be, the more at a time
         for i in more:
             if there + i < MOST:
                 comes(hour.who.pick_random(), around())
@@ -83,10 +88,25 @@ func happen(event):
         Audio.play("sounds/roar.wav")
         $Hud.say(tr("say." + event[1]))
 
+# The hours after the one in which it should have dawned.
+func beyond():
+    return max(time - DAWN, 0) / HOUR
+
+# In an endless night, every half an hour: one of the big ones, or many all around him.
+func goes_on():
+    var half = later / 2
+    if later % 2 == 1:
+        happen([time, ["ghost", "scarecrow", "wolf"][half % 3], 40, true])
+    elif half % 2 == 0:
+        happen([time, "king", min(2 + half / 2, 5), false])
+    else:
+        happen([time, "night", min(1 + half / 4, 3), false])
+
 func comes(who, at):
     var foe = Game.instantiate("foes/" + who + ".nscn")
     foe.position = $Field.inside(at)
-    foe.hp *= 1 + time / HOUR * 0.22 # they are harder as the night goes on
+    foe.hp *= (1 + time / HOUR * 0.22) * pow(1.2, beyond()) # they are harder as the night goes on
+    foe.harm *= 1 + beyond() * 0.15
     $Field/Foes.add_child(foe)
     if foe.boss:
         $Hud.boss(foe)
@@ -156,4 +176,4 @@ func dawn():
     Flux.new().wait(3).call(self.the_end)
 
 func the_end():
-    $End.open(time >= DAWN)
+    $End.open(time >= DAWN and not Run.endless)

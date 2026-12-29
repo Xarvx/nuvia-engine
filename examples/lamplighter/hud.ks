@@ -7,7 +7,7 @@ var full = 1.0               # and how much it had
 
 func _process(_delta):
     var night = Run.night
-    $Clock.text = Run.clock(night.time)
+    $Clock.text = Run.lasted(night.time) if Run.endless else Run.clock(night.time)
     if watched:
         $Boss/Left.size.x = 240 * watched.hp / full
     $Boss.visible = watched != null

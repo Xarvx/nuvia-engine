@@ -5,6 +5,7 @@ extends Node
 
 var night = null     # night.ks
 var hero = null      # hero.ks
+var endless = false  # a night without a dawn: it lasts as long as he does
 
 func _ready():
     while_paused = true
@@ -32,3 +33,7 @@ func volume_text():
 # The night goes from ten to six, and each of its hours lasts a minute.
 func clock(seconds):
     return "%02d:%02d" % [(22 + int(seconds) / 60) % 24, int(seconds) % 60]
+
+# Without a dawn there is no hour to tell: what counts is how long it has been.
+func lasted(seconds):
+    return "%d:%02d" % [int(seconds) / 60, int(seconds) % 60]

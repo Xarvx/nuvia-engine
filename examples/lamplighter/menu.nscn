@@ -25,7 +25,7 @@
         position = Vec2(320, 56)
         texture = "art/logo.png"
     [Menu] Panel
-        position = Vec2(320, 112)
+        position = Vec2(320, 88)
         gap = 0
         picked_color = "#ffc86040"
         [TouchButton] Play
@@ -36,6 +36,14 @@
             font_size = 11
             outline = 1
             outline_color = "#060a18"
+        [TouchButton] Endless
+            size = Vec2(180, 18)
+            text = "menu.endless"
+            text_color = "#c8d4ec"
+            font_size = 11
+            outline = 1
+            outline_color = "#060a18"
+            color = "#00000000"
         [TouchButton] Sound
             size = Vec2(180, 18)
             color = "#00000000"
